@@ -23,6 +23,7 @@ import { useFundedAccountsRefresh } from "popup/helpers/useFundedAccountsRefresh
 
 import { AccountAssets } from "popup/components/account/AccountAssets";
 import { AccountCollectibles } from "popup/components/account/AccountCollectibles";
+import { AccountPositions } from "popup/components/account/AccountPositions";
 import { AccountHeader } from "popup/components/account/AccountHeader";
 import { InlineAddButton } from "popup/components/account/InlineAddButton";
 import { useHiddenCollectibles } from "popup/components/account/hooks/useHiddenCollectibles";
@@ -33,6 +34,7 @@ import { isMainnet } from "helpers/stellar";
 import { onAccountValue } from "helpers/accountFunding";
 import { newTabHref } from "helpers/urls";
 import { getTotalUsd, getTotalUsdLabel } from "popup/helpers/balance";
+import { isEarnSupportedNetwork } from "@shared/constants/blend";
 import { reRouteOnboarding } from "popup/helpers/route";
 import { ROUTES } from "popup/constants/routes";
 import { AppDataType } from "helpers/hooks/useGetAppData";
@@ -62,7 +64,19 @@ export const Account = () => {
   // account with a blank identicon (and a copy button holding "").
   const reduxPublicKey = useSelector(publicKeySelector);
   const networkDetails = useSelector(settingsNetworkDetailsSelector);
-  const { activeTab } = useContext(AccountTabsContext);
+  const { activeTab, setActiveTab } = useContext(AccountTabsContext);
+
+  // The Positions button is hidden where Earn is unsupported. Switching networks
+  // while that tab is active would otherwise leave the pane on screen with no
+  // button to switch away from it.
+  useEffect(() => {
+    if (
+      activeTab === TabsList.POSITIONS &&
+      !isEarnSupportedNetwork(networkDetails)
+    ) {
+      setActiveTab(TabsList.TOKENS);
+    }
+  }, [activeTab, networkDetails, setActiveTab]);
 
   const isFullscreenModeEnabled = isFullscreenMode();
   const {
@@ -387,6 +401,13 @@ export const Account = () => {
                   />
                 )
               ),
+              <div data-testid="account-positions-pane">
+                <AccountPositions
+                  positions={resolvedData?.positions ?? null}
+                  isLoading={!!resolvedData && !resolvedData.hasLoadedPositions}
+                  hasError={!!resolvedData?.hasPositionsError}
+                />
+              </div>,
               <div data-testid="account-collectibles">
                 <AccountCollectibles
                   collections={collections}
