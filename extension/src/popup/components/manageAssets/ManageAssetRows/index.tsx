@@ -509,6 +509,7 @@ const AssetRows = ({
           name = "",
           contract = "",
           isSuspicious,
+          isMalicious,
           price,
           isUnableToScan,
           blockaidData,
@@ -545,6 +546,7 @@ const AssetRows = ({
                 isContract,
                 issuer,
                 isSuspicious,
+                isMalicious,
                 isRemovable: getIsRemovable({
                   contract,
                   isSac,
