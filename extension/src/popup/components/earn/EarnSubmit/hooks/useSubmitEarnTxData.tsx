@@ -42,6 +42,7 @@ import {
   submitFreighterSorobanTransaction,
   transactionSubmissionSelector,
 } from "popup/ducks/transactionSubmission";
+import { earnSelector } from "popup/ducks/earn";
 
 interface SubmitEarnTxData {
   status: "success";
@@ -108,6 +109,9 @@ export function useSubmitEarnTxData({
   const { transactionSimulation } = useSelector(transactionSubmissionSelector);
   const allBalancesCache = useSelector(balancesSelector);
   const allTokenPricesCache = useSelector(tokenPricesSelector);
+  // Read directly rather than added as a prop, so EarnSubmit itself needs no
+  // change to hand it through.
+  const { source } = useSelector(earnSelector);
   const [state, dispatch] = useReducer(
     reducer<SubmitEarnTxData, unknown>,
     initialState,
@@ -125,6 +129,7 @@ export function useSubmitEarnTxData({
       assetCode,
       poolId,
       reasonCode: getFailureReasonCode(error),
+      source,
       // The category reads result codes only, as payment.failed's does:
       // reason_code can fall back to the error's text.
       volume: volume && {
@@ -242,6 +247,7 @@ export function useSubmitEarnTxData({
         poolId,
         apy,
         viaSwap,
+        source,
         volume,
       });
 

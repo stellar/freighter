@@ -1,7 +1,8 @@
 import React from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 import { MAINNET_NETWORK_DETAILS } from "@shared/constants/stellar";
+import { BlendCatalogPool } from "@shared/api/types/blend";
 import { AccountPositions } from "popup/components/account/AccountPositions";
 import { TEST_PUBLIC_KEY, Wrapper } from "popup/__testHelpers__";
 
@@ -52,7 +53,6 @@ const twoAssetPositions = withSupply([
   supply(),
   supply({ assetId: XLM_SAC, symbol: null, name: null, usdValue: 120.04 }),
 ]);
-const unpricedPositions = withSupply([supply({ usdValue: null })]);
 
 const noPositions = {
   address: TEST_PUBLIC_KEY,
@@ -62,37 +62,55 @@ const noPositions = {
   backstop: [],
 } as never;
 
-// The null/zero/positive boundary on interestEarnedUsd: a positive figure is
-// a real gain (colored), a flat zero is real but not a gain (shown, not
-// colored), and null is unavailable (shown as --, not colored either).
-const positiveGainPositions = withSupply([supply()]);
-const zeroGainPositions = withSupply([supply({ interestEarnedUsd: 0 })]);
-const unavailableGainPositions = withSupply([
-  supply({ interestEarnedUsd: null }),
-]);
-const unavailableRatePositions = withSupply([supply({ apy: null })]);
+const pool = {
+  id: POOL_ID,
+  name: "Fixed Pool v2",
+  status: "ACTIVE",
+  suppliedUsd: 50050000,
+  borrowedUsd: 16150000,
+  interestApy: 0.0424,
+  netApy: 0.1694,
+  backstopUsd: 1530000,
+  reserves: [],
+} as never as BlendCatalogPool;
+
+const defaultState = {
+  settings: {
+    networkDetails: MAINNET_NETWORK_DETAILS,
+    networksList: [MAINNET_NETWORK_DETAILS],
+  },
+};
 
 const renderTab = (
-  props: Partial<React.ComponentProps<typeof AccountPositions>>,
-) =>
-  render(
-    <Wrapper state={{}} routes={["/"]}>
+  props: Partial<React.ComponentProps<typeof AccountPositions>> & {
+    state?: Record<string, unknown>;
+  },
+) => {
+  const { state, ...componentProps } = props;
+  return render(
+    <Wrapper state={{ ...defaultState, ...state }} routes={["/"]}>
       <AccountPositions
         positions={null}
         isLoading={false}
         hasError={false}
         assetIcons={{}}
         networkDetails={MAINNET_NETWORK_DETAILS}
-        onSelectRow={() => {}}
         projectedUsd={null}
         bestApy={null}
         onStartEarning={() => {}}
-        {...props}
+        pools={[]}
+        onDeposit={() => {}}
+        {...componentProps}
       />
     </Wrapper>,
   );
+};
 
 describe("AccountPositions", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
   it("spins while the request is in flight", () => {
     renderTab({ isLoading: true });
 
@@ -143,67 +161,53 @@ describe("AccountPositions", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("renders one row per supplied token, each opening its pool", () => {
-    const onSelectRow = jest.fn();
-    renderTab({ positions: twoAssetPositions, onSelectRow });
+  it("hides Start Earning when the flag is off but keeps the projection", () => {
+    renderTab({
+      positions: noPositions,
+      projectedUsd: "89.32",
+      bestApy: 0.1694,
+      state: { remoteConfig: { earn_deposit: false } },
+    });
 
-    expect(screen.getByTestId("position-row-USDC")).toBeInTheDocument();
-    expect(screen.getByTestId("position-row-XLM")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("account-positions-start-earning"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId("account-positions-projection"),
+    ).toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByTestId("position-row-USDC"));
-    expect(onSelectRow).toHaveBeenCalledWith(
-      expect.objectContaining({ code: "USDC", poolId: POOL_ID }),
+  it("renders one card per pool, not per supplied token", () => {
+    // twoAssetPositions holds ONE pool with TWO supplied assets. The old tab
+    // showed two rows; the pool-shaped tab shows one card.
+    //
+    // PoolCard also carries `pool-card-value-*`, `pool-card-gain-*` and
+    // `pool-card-apy-*` child testids, all of which start with "pool-card-"
+    // too -- so the card root is matched by its id ending exactly at the pool
+    // id, not merely starting with the shared prefix.
+    renderTab({ positions: twoAssetPositions });
+
+    expect(screen.getAllByTestId(/^pool-card-[A-Z0-9]+$/)).toHaveLength(1);
+    expect(screen.queryByTestId("position-row-USDC")).not.toBeInTheDocument();
+  });
+
+  it("opens My position when a pool card is tapped", async () => {
+    renderTab({ positions: twoAssetPositions, pools: [pool] });
+
+    fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+
+    expect(await screen.findByTestId("my-position-sheet")).toBeInTheDocument();
+  });
+
+  it("closes My position from its X without leaving the tab", async () => {
+    renderTab({ positions: twoAssetPositions, pools: [pool] });
+
+    fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+    fireEvent.click(await screen.findByTestId("my-position-close"));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("my-position-sheet")).not.toBeInTheDocument(),
     );
-  });
-
-  it("renders an unavailable value as -- rather than zero", () => {
-    renderTab({ positions: unpricedPositions });
-
-    expect(screen.getByTestId("position-value-USDC")).toHaveTextContent("--");
-  });
-
-  it("colors a real interest gain and shows the amount", () => {
-    renderTab({ positions: positiveGainPositions });
-
-    const gain = screen.getByTestId("position-gain-USDC");
-    expect(gain).toHaveClass("PositionRow__gain--positive");
-    expect(gain).toHaveTextContent("+$0.12");
-  });
-
-  it("shows a flat-zero interest gain without coloring it like a real gain", () => {
-    renderTab({ positions: zeroGainPositions });
-
-    const gain = screen.getByTestId("position-gain-USDC");
-    expect(gain).not.toHaveClass("PositionRow__gain--positive");
-    expect(gain).toHaveTextContent("+$0.00");
-  });
-
-  it("renders an unavailable interest gain as -- without coloring it", () => {
-    renderTab({ positions: unavailableGainPositions });
-
-    const gain = screen.getByTestId("position-gain-USDC");
-    expect(gain).not.toHaveClass("PositionRow__gain--positive");
-    expect(gain).toHaveTextContent("--");
-  });
-
-  it("routes the rate line through translation (not the bare fallback) when the rate is available", () => {
-    renderTab({ positions: positiveGainPositions });
-
-    // react-i18next's t() is mocked in this test env to echo its key
-    // untouched (config/jest/setupTests.tsx) rather than interpolate --
-    // formatRate's own tests cover the actual "16.94%" formatting. This just
-    // proves the available-rate branch (through t()) is taken instead of the
-    // bare "--" fallback.
-    expect(screen.getByTestId("position-apy-USDC")).toHaveTextContent(
-      "{{rate}} APY",
-    );
-  });
-
-  it("renders the rate line as a bare -- when the rate is unavailable, not '-- APY'", () => {
-    renderTab({ positions: unavailableRatePositions });
-
-    const apy = screen.getByTestId("position-apy-USDC");
-    expect(apy).toHaveTextContent("--");
-    expect(apy).not.toHaveTextContent("APY");
+    expect(screen.getByTestId(`pool-card-${POOL_ID}`)).toBeInTheDocument();
   });
 });

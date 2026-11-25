@@ -241,20 +241,14 @@ export const getBlendPositions = async ({
   publicKey: string;
   networkDetails: NetworkDetails;
 }): Promise<AccountPositions> => {
-  const { status, body } = await fetchBackendV2({
+  const data = await fetchBlendData<ApiAccountPositions[]>({
     method: "POST",
     path: `/accounts/positions?network=${networkDetails.network}`,
     body: JSON.stringify({ addresses: [publicKey] }),
+    label: "Blend positions",
   });
 
-  const parsed = body as { data?: ApiAccountPositions[] };
-  if (status !== 200 || !parsed?.data) {
-    const _err = JSON.stringify(body);
-    captureException(`Failed to fetch Blend positions - ${status}: ${_err}`);
-    throw new Error(_err);
-  }
-
-  const entry = parsed.data[0];
+  const entry = data[0];
   if (!entry) {
     return {
       address: publicKey,

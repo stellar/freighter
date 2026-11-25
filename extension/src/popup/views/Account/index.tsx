@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useContext } from "react";
-import { Navigate, useLocation } from "react-router-dom";
-import { useSelector } from "react-redux";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
 import { Notification } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
 import { isEqual } from "lodash";
@@ -16,7 +16,18 @@ import {
   accountNameSelector,
   publicKeySelector,
 } from "popup/ducks/accountServices";
-import { closeWindow, openTab } from "popup/helpers/navigate";
+import {
+  resetSubmission,
+  saveAsset,
+  saveDestination,
+  saveIsToken,
+} from "popup/ducks/transactionSubmission";
+import {
+  saveEarnPool,
+  saveSelectedAssetApy,
+  saveSelectedAssetId,
+} from "popup/ducks/earn";
+import { closeWindow, navigateTo, openTab } from "popup/helpers/navigate";
 import { isFullscreenMode } from "popup/helpers/isFullscreenMode";
 import { useSwapTopTokensPrewarm } from "popup/helpers/useSwapTopTokensPrewarm";
 import { useFundedAccountsRefresh } from "popup/helpers/useFundedAccountsRefresh";
@@ -31,16 +42,25 @@ import { Loading } from "popup/components/Loading";
 import { NotFundedMessage } from "popup/components/account/NotFundedMessage";
 
 import { isMainnet } from "helpers/stellar";
+import { getCanonicalFromAsset } from "@shared/helpers/stellar";
 import { onAccountValue } from "helpers/accountFunding";
 import { newTabHref } from "helpers/urls";
 import { getTotalUsd, getTotalUsdLabel } from "popup/helpers/balance";
 import { isEarnSupportedNetwork } from "@shared/constants/blend";
+import { BlendCatalogPool } from "@shared/api/types/blend";
 import { projectAnnualEarnings } from "popup/components/earn/helpers/earnProjection";
+import { PositionTokenRow } from "popup/components/earn/helpers/positionRows";
 import { reRouteOnboarding } from "popup/helpers/route";
 import { ROUTES } from "popup/constants/routes";
 import { AppDataType } from "helpers/hooks/useGetAppData";
 import { AccountBalances } from "helpers/hooks/useGetBalances";
 import { MultiPaneSlider } from "popup/components/SlidingPaneSwitcher";
+import {
+  EARN_PREFILL_QUERY,
+  EARN_SOURCE,
+  EARN_SOURCE_KEY,
+} from "popup/constants/earn";
+import { trackPositionsEmptyCtaSelected } from "popup/metrics/positions";
 
 import { useGetAccountData, RequestState } from "./hooks/useGetAccountData";
 import { useGetAccountHistoryData } from "./hooks/useGetAccountHistoryData";
@@ -56,6 +76,8 @@ import "./styles.scss";
 
 export const Account = () => {
   const { t } = useTranslation();
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
   const location = useLocation();
   const isSorobanSuported = useSelector(settingsSorobanSupportedSelector);
   const { userNotification } = useSelector(settingsSelector);
@@ -307,6 +329,28 @@ export const Account = () => {
     networkDetails,
   });
 
+  const onDepositFromPosition = (
+    row: PositionTokenRow,
+    pool: BlendCatalogPool,
+  ) => {
+    // The same sequence EarnTokenPicker.onSelect runs. Kept in step with it:
+    // the amount screen reads all six values and renders blank without any one.
+    dispatch(resetSubmission());
+    dispatch(saveEarnPool(pool));
+    dispatch(saveSelectedAssetApy(row.apy));
+    dispatch(saveSelectedAssetId(row.assetId));
+    dispatch(saveAsset(getCanonicalFromAsset(row.code, row.issuer)));
+    // The pool contract is the transaction's destination; isContractId() on it
+    // routes the flow down the Soroban path rather than the classic one.
+    dispatch(saveDestination(row.poolId));
+    dispatch(saveIsToken(true));
+    navigateTo(
+      ROUTES.earn,
+      navigate,
+      `${EARN_PREFILL_QUERY}&${EARN_SOURCE_KEY}=${EARN_SOURCE.POSITION_ROW}`,
+    );
+  };
+
   return (
     <>
       <AccountHeader
@@ -416,15 +460,20 @@ export const Account = () => {
                 <AccountPositions
                   positions={resolvedData?.positions ?? null}
                   isLoading={!!resolvedData && !resolvedData.hasLoadedPositions}
-                  hasError={!!resolvedData?.hasPositionsError}
+                  // A failed account fetch (hasError) discards `resolvedData`
+                  // entirely (see helpers/request.ts), so hasPositionsError
+                  // alone would never see it -- and AccountPositions would
+                  // fall through to its empty state, telling the account it
+                  // holds nothing when the truth is "unknown". A position is
+                  // money; see that component's own file comment.
+                  hasError={hasError || !!resolvedData?.hasPositionsError}
                   assetIcons={resolvedIcons}
                   networkDetails={networkDetails}
-                  // Task 10 opens the pool-details sheet from here.
-                  onSelectRow={() => {}}
                   projectedUsd={projection.usd}
                   bestApy={projection.bestApy}
-                  // Task 12 wires this to an analytics event.
-                  onStartEarning={() => {}}
+                  onStartEarning={trackPositionsEmptyCtaSelected}
+                  pools={resolvedData?.pools ?? []}
+                  onDeposit={onDepositFromPosition}
                 />
               </div>,
               <div data-testid="account-collectibles">
