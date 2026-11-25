@@ -21,6 +21,7 @@
   "{{rate}} Deposit APY": "{{rate}} APY de depósito",
   "{{rate}} Net APY": "{{rate}} APY líquida",
   "{{rate}}% APY": "{{rate}}% APY",
+  "{{tokenCode}} position": "Posição em {{tokenCode}}",
   "{{walletType}} logo": "Logo {{walletType}}",
   "* All Stellar accounts must maintain a minimum balance of lumens.": "* Todas as contas Stellar devem manter um saldo mínimo de lumens.",
   "0.5 XLM required": "0,5 XLM necessários",
