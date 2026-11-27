@@ -6,6 +6,8 @@ import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { BlendCatalogPool } from "@shared/api/types/blend";
 import { AccountPositions } from "popup/components/account/AccountPositions";
 import { TEST_PUBLIC_KEY, Wrapper } from "popup/__testHelpers__";
+import { emitMetric } from "helpers/metrics";
+import { METRIC_NAMES } from "popup/constants/metricsNames";
 import { Account, BASE_FEE, Networks, TransactionBuilder } from "stellar-sdk";
 import {
   BlendRequestType,
@@ -115,6 +117,11 @@ const renderTab = (
     </Wrapper>,
   );
 };
+
+jest.mock("helpers/metrics", () => ({
+  ...jest.requireActual("helpers/metrics"),
+  emitMetric: jest.fn(),
+}));
 
 describe("AccountPositions", () => {
   beforeEach(() => {
@@ -356,6 +363,14 @@ describe("AccountPositions", () => {
       expect(
         screen.getByTestId("earn-pool-frozen-sheet").closest(".SlideupModal"),
       ).toHaveClass("open");
+      expect(emitMetric).toHaveBeenCalledWith(
+        METRIC_NAMES.earnPoolFrozenInfoOpened,
+        expect.objectContaining({
+          pool_id: POOL_ID,
+          pool_status: "FROZEN",
+          source: "position_row",
+        }),
+      );
     });
 
     it("goes back to Home from the frozen sheet, closing the token's and pool's screens", async () => {

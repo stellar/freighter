@@ -30,8 +30,10 @@ import { ROUTES } from "popup/constants/routes";
 import { earnDepositSelector } from "popup/ducks/remoteConfig";
 import {
   POOL_DETAILS_SOURCE,
+  POOL_FROZEN_INFO_SOURCE,
   trackEarnPoolDetailsOpened,
   trackEarnPoolDetailsTabSelected,
+  trackEarnPoolFrozenInfoOpened,
 } from "popup/metrics/earn";
 import {
   trackPoolSelected,
@@ -295,6 +297,15 @@ export const AccountPositions = ({
                       source: POOL_DETAILS_SOURCE.POSITION_ROW,
                     })
                   }
+                  onFrozenInfoOpen={() => {
+                    if (selectedPool) {
+                      trackEarnPoolFrozenInfoOpened({
+                        poolId: selectedPool.id,
+                        poolStatus: selectedPool.status,
+                        source: POOL_FROZEN_INFO_SOURCE.POSITION_ROW,
+                      });
+                    }
+                  }}
                 />
               )}
             </SheetContent>

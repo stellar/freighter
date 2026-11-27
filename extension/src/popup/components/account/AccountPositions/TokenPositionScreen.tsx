@@ -60,6 +60,8 @@ interface TokenPositionScreenProps {
   onDeposit: () => void;
   /** Fires on a tap that changes the tab, never on mount. */
   onTabChange: (tab: PoolDetailsTab) => void;
+  /** Fires when the frozen banner's tap opens its sheet. */
+  onFrozenInfoOpen?: () => void;
 }
 
 /** A section's small grey heading over its content. */
@@ -113,6 +115,7 @@ export const TokenPositionScreen = ({
   onBackToHome,
   onDeposit,
   onTabChange,
+  onFrozenInfoOpen,
 }: TokenPositionScreenProps) => {
   const { t } = useTranslation();
   const [tab, setTab] = useState<PoolDetailsTab>("your_position");
@@ -182,7 +185,12 @@ export const TokenPositionScreen = ({
 
           {canDeposit && isPoolFrozen && (
             <>
-              <PoolFrozenBanner onOpen={() => setIsFrozenSheetOpen(true)} />
+              <PoolFrozenBanner
+                onOpen={() => {
+                  setIsFrozenSheetOpen(true);
+                  onFrozenInfoOpen?.();
+                }}
+              />
               <PoolFrozenSheet
                 isOpen={isFrozenSheetOpen}
                 onClose={() => setIsFrozenSheetOpen(false)}

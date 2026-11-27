@@ -71,10 +71,12 @@ export type PoolDetailsSource =
 
 /**
  * The screen whose frozen-pool banner opened the "Why can't I deposit?"
- * sheet, named like the flow's screens: the token picker.
+ * sheet: the token picker, or a supplied token's position screen (named as in
+ * `POOL_DETAILS_SOURCE`).
  */
 export const POOL_FROZEN_INFO_SOURCE = {
   EARN_SELECT_TOKEN: "earn_select_token",
+  POSITION_ROW: "position_row",
 } as const;
 
 export type PoolFrozenInfoSource =
