@@ -336,6 +336,69 @@ describe("AccountPositions", () => {
       ).not.toBeInTheDocument();
     });
 
+    it("keeps Deposit in view but disabled, under a banner, while the pool is frozen", async () => {
+      renderTab({
+        positions: twoAssetPositions,
+        pools: [{ ...pool, status: "FROZEN" }],
+        state: flagOn,
+      });
+
+      fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+      fireEvent.click(await screen.findByTestId("position-row-USDC"));
+
+      expect(
+        await screen.findByTestId("earn-pool-frozen-banner"),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("token-position-deposit")).toBeDisabled();
+
+      fireEvent.click(screen.getByTestId("earn-pool-frozen-banner"));
+
+      expect(
+        screen.getByTestId("earn-pool-frozen-sheet").closest(".SlideupModal"),
+      ).toHaveClass("open");
+    });
+
+    it("goes back to Home from the frozen sheet, closing the token's and pool's screens", async () => {
+      renderTab({
+        positions: twoAssetPositions,
+        pools: [{ ...pool, status: "FROZEN" }],
+        state: flagOn,
+      });
+
+      fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+      fireEvent.click(await screen.findByTestId("position-row-USDC"));
+      fireEvent.click(await screen.findByTestId("earn-pool-frozen-banner"));
+      fireEvent.click(screen.getByTestId("earn-pool-frozen-sheet-action"));
+
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId("token-position-screen"),
+        ).not.toBeInTheDocument(),
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId("pool-position-screen"),
+        ).not.toBeInTheDocument(),
+      );
+      expect(screen.getByTestId(`pool-card-${POOL_ID}`)).toBeInTheDocument();
+    });
+
+    it("says nothing about freezing on a pool Earn doesn't offer", async () => {
+      renderTab({
+        positions: withSupply([supply()], OTHER_POOL_ID),
+        pools: [{ ...pool, id: OTHER_POOL_ID, status: "FROZEN" }],
+        state: flagOn,
+      });
+
+      fireEvent.click(screen.getByTestId(`pool-card-${OTHER_POOL_ID}`));
+      fireEvent.click(await screen.findByTestId("position-row-USDC"));
+      await screen.findByTestId("token-position-screen");
+
+      expect(
+        screen.queryByTestId("earn-pool-frozen-banner"),
+      ).not.toBeInTheDocument();
+    });
+
     it("ends the list with a Deposit button into Earn", () => {
       renderTab({ positions: twoAssetPositions, pools: [pool], state: flagOn });
 

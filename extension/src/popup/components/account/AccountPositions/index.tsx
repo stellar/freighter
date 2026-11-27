@@ -37,6 +37,7 @@ import {
   trackPoolSelected,
   trackPositionRowSelected,
 } from "popup/metrics/positions";
+import { isPoolFrozen } from "popup/components/earn/helpers/poolStatus";
 import { PoolCard } from "./PoolCard";
 import { EmptyState } from "./EmptyState";
 import { PoolPositionScreen } from "./PoolPositionScreen";
@@ -279,7 +280,9 @@ export const AccountPositions = ({
                     Boolean(selectedPool) &&
                     selectedPosition.id === getBlendPoolId(networkDetails)
                   }
+                  isPoolFrozen={isPoolFrozen(selectedPool)}
                   onClose={() => setSelectedAssetId(null)}
+                  onBackToHome={closePool}
                   onDeposit={() => {
                     if (selectedPool) {
                       onDeposit(selectedRow, selectedPool);

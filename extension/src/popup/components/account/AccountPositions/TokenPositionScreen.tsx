@@ -10,6 +10,10 @@ import { SubviewHeader } from "popup/components/SubviewHeader";
 import { AssetIcon } from "popup/components/account/AccountAssets";
 import { PoolIcon } from "popup/components/earn/PoolIcon";
 import { PositionActivity } from "popup/components/earn/PositionActivity";
+import {
+  PoolFrozenBanner,
+  PoolFrozenSheet,
+} from "popup/components/earn/PoolFrozenBanner";
 import { formatProjection } from "popup/components/earn/EarnReview/helpers/projectEarnings";
 import {
   formatAccountUsd,
@@ -42,7 +46,17 @@ interface TokenPositionScreenProps {
   networkDetails: NetworkDetails;
   /** Deposit is offered (flag and network); otherwise the footer is empty. */
   canDeposit: boolean;
+  /**
+   * The pool is frozen: Deposit stays in view but disabled, under a banner
+   * that says why. Only read where Deposit is offered.
+   */
+  isPoolFrozen?: boolean;
   onClose: () => void;
+  /**
+   * The frozen sheet's "Back to home": closes this screen and the pool's
+   * under it, back to Home's Positions tab.
+   */
+  onBackToHome: () => void;
   onDeposit: () => void;
   /** Fires on a tap that changes the tab, never on mount. */
   onTabChange: (tab: PoolDetailsTab) => void;
@@ -94,12 +108,15 @@ export const TokenPositionScreen = ({
   assetIcons,
   networkDetails,
   canDeposit,
+  isPoolFrozen = false,
   onClose,
+  onBackToHome,
   onDeposit,
   onTabChange,
 }: TokenPositionScreenProps) => {
   const { t } = useTranslation();
   const [tab, setTab] = useState<PoolDetailsTab>("your_position");
+  const [isFrozenSheetOpen, setIsFrozenSheetOpen] = useState(false);
   const summary = getPositionSummary({
     position,
     focusedAssetId: row.assetId,
@@ -135,6 +152,7 @@ export const TokenPositionScreen = ({
               isFullWidth
               isRounded
               onClick={onDeposit}
+              disabled={isPoolFrozen}
               data-testid="token-position-deposit"
             >
               {t("Deposit")}
@@ -161,6 +179,17 @@ export const TokenPositionScreen = ({
               {gain ?? NO_FIAT_VALUE}
             </div>
           </div>
+
+          {canDeposit && isPoolFrozen && (
+            <>
+              <PoolFrozenBanner onOpen={() => setIsFrozenSheetOpen(true)} />
+              <PoolFrozenSheet
+                isOpen={isFrozenSheetOpen}
+                onClose={() => setIsFrozenSheetOpen(false)}
+                onBackToHome={onBackToHome}
+              />
+            </>
+          )}
 
           <PositionTabs
             active={tab}
