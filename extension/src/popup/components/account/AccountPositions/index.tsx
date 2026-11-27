@@ -8,7 +8,10 @@ import {
   BlendCatalogPool,
 } from "@shared/api/types/blend";
 import { AssetIcons } from "@shared/api/types";
-import { isEarnSupportedNetwork } from "@shared/constants/blend";
+import {
+  getBlendPoolId,
+  isEarnSupportedNetwork,
+} from "@shared/constants/blend";
 import { NetworkDetails } from "@shared/constants/stellar";
 
 import {
@@ -267,8 +270,15 @@ export const AccountPositions = ({
                   row={selectedRow}
                   assetIcons={assetIcons}
                   networkDetails={networkDetails}
-                  // Depositing prefills the pool, so it needs its catalog entry.
-                  canDeposit={canDeposit && Boolean(selectedPool)}
+                  // Depositing prefills the pool, so it needs its catalog
+                  // entry, and only the pool Earn offers qualifies: the token
+                  // picker lists that one pool alone, so this entry must not
+                  // open deposits into a pool the flow hasn't vetted.
+                  canDeposit={
+                    canDeposit &&
+                    Boolean(selectedPool) &&
+                    selectedPosition.id === getBlendPoolId(networkDetails)
+                  }
                   onClose={() => setSelectedAssetId(null)}
                   onDeposit={() => {
                     if (selectedPool) {
