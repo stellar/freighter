@@ -247,9 +247,9 @@ const holdsTokens = (position: PoolPosition) =>
  * Every Blend position the account holds, across every pool the indexer tracks,
  * leaving out the pools it has fully left.
  *
- * Powers the Home Positions tab. This is the full payload behind the narrow
- * `getBlendSuppliedTokens` below, which exists only because it predates this
- * client — see the design doc's Deferred work for retiring it.
+ * Powers the Home Positions tab, and the deposit screen's "before" balance
+ * through `getBlendSuppliedTokens` below. This is the one client for the
+ * endpoint.
  *
  * The endpoint is a batch keyed by address; we always ask for one and unwrap it.
  * An account unknown to the indexer still gets an entry with empty `positions`,
@@ -284,16 +284,15 @@ export const getBlendPositions = async ({
 };
 
 /**
- * NOTE: superseded by `getBlendPositions` above, which returns this same payload
- * in full. Kept while EarnAmount still calls it; see the design doc's Deferred
- * work for the swap-over.
- *
  * The account's existing supplied balance for one (pool, asset), in raw token
  * units. This is the "before" side of the Review screen's `0.00 -> 500.00`.
  *
- * Reads `total_tokens` — the sum of the plain-supply and collateral buckets.
- * Deposits use SupplyCollateral, so the balance lands in `collateral_tokens` and
- * reading `supplied_tokens` would always report zero.
+ * A fresh read through `getBlendPositions`, never the Home cache: the deposit
+ * screen has to show the balance as it is now.
+ *
+ * Reads `totalTokens` — the sum of the plain-supply and collateral buckets.
+ * Deposits use SupplyCollateral, so the balance lands in `collateralTokens` and
+ * reading `suppliedTokens` would always report zero.
  *
  * Returns "0" for an account with no position, which is indistinguishable by
  * design from an account unknown to the indexer.
@@ -312,18 +311,11 @@ export const getBlendSuppliedTokens = async ({
   assetId: string;
   networkDetails: NetworkDetails;
 }): Promise<string> => {
-  // The endpoint is a batch: `data` is an array with one entry per requested
-  // address, so unwrap the single element we asked for.
-  const data = await fetchBlendData<ApiAccountPositions[]>({
-    method: "POST",
-    path: `/accounts/positions?network=${networkDetails.network}`,
-    body: JSON.stringify({ addresses: [publicKey] }),
-    label: "Blend positions",
-  });
+  const { positions } = await getBlendPositions({ publicKey, networkDetails });
 
-  const supplyRow = data[0]?.positions
-    ?.find((position) => position.id === poolId)
-    ?.blend?.supply?.find((row) => row.asset_id === assetId);
+  const supplyRow = positions
+    .find((position) => position.id === poolId)
+    ?.blend?.supply.find((row) => row.assetId === assetId);
 
-  return supplyRow?.total_tokens || "0";
+  return supplyRow?.totalTokens || "0";
 };
