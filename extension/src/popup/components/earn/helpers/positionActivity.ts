@@ -5,7 +5,6 @@ import {
   Operation,
   TransactionBuilder,
   scValToNative,
-  xdr,
 } from "stellar-sdk";
 
 import { AssetBalanceChange, HorizonOperation } from "@shared/api/types";
@@ -14,8 +13,9 @@ import { BlendRequestType } from "@shared/helpers/soroban/blend";
 import { NetworkDetails } from "@shared/constants/stellar";
 import {
   CLASSIC_ASSET_DECIMALS,
+  ContractInvocation,
   SOROBAN_OPERATION_TYPES,
-  addressToString,
+  getContractInvocation,
 } from "popup/helpers/soroban";
 
 /**
@@ -73,24 +73,17 @@ const BLEND_REQUEST_ACTIVITY: Partial<Record<number, PositionActivityType>> = {
   [BlendRequestType.WithdrawCollateral]: PositionActivityType.WITHDRAW,
 };
 
-/** Classic assets, and so every SAC, have 7 decimals. */
 interface BlendRequest {
   address: string;
   amount: bigint;
   request_type: number;
 }
 
-interface PoolInvocation {
-  contractId: string;
-  fnName: string;
-  args: xdr.ScVal[];
-}
-
 /** The contract call an operation made, read from its transaction envelope. */
 const getInvocation = (
   operation: HorizonOperation,
   networkDetails: NetworkDetails,
-): PoolInvocation | null => {
+): ContractInvocation | null => {
   const envelopeXdr = operation.transaction_attr?.envelope_xdr;
   if (!envelopeXdr) {
     return null;
@@ -103,23 +96,9 @@ const getInvocation = (
       networkDetails.networkPassphrase,
     );
     // A Soroban transaction carries exactly one operation.
-    const hostFn = transaction.operations[0] as Operation.InvokeHostFunction;
-    const func = hostFn?.func;
-    if (!func || func.type !== "hostFunctionTypeInvokeContract") {
-      return null;
-    }
-
-    const invoked = func.invokeContract;
-    const fnName = invoked.functionName.asStringOrBytes();
-    if (typeof fnName !== "string") {
-      return null;
-    }
-
-    return {
-      contractId: addressToString(invoked.contractAddress),
-      fnName,
-      args: invoked.args,
-    };
+    return getContractInvocation(
+      transaction.operations[0] as Operation.InvokeHostFunction,
+    );
   } catch {
     // One undecodable envelope must not cost the rest of the list.
     return null;
