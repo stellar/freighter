@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useLocation, useNavigate } from "react-router-dom";
 
-import { getCanonicalFromAsset } from "@shared/helpers/stellar";
 import { ROUTES } from "popup/constants/routes";
 import {
   getEarnSourceFromSearch,
@@ -19,9 +18,6 @@ import { resetSimulation } from "popup/ducks/token-payment";
 import {
   resetSubmission,
   resetSubmitStatus,
-  saveAsset,
-  saveDestination,
-  saveIsToken,
   transactionSubmissionSelector,
 } from "popup/ducks/transactionSubmission";
 import {
@@ -29,10 +25,7 @@ import {
   resetEarn,
   resetEarnAttempt,
   saveCurrentPositionTokens,
-  saveEarnPool,
   saveEarnSource,
-  saveSelectedAssetApy,
-  saveSelectedAssetId,
   setDidSwapInFlow,
   setEarnSubmitFailed,
 } from "popup/ducks/earn";
@@ -48,6 +41,7 @@ import { EarnSwap } from "popup/components/earn/EarnSwap";
 import { pickSwapSource } from "popup/components/earn/EarnSwap/helpers/pickSwapSource";
 import { tokenPricesSelector } from "popup/ducks/cache";
 import { resolveSwapDestination } from "popup/components/earn/EarnTokenPicker/helpers/resolveSwapDestination";
+import { seedEarnDeposit } from "popup/components/earn/helpers/seedEarnDeposit";
 import {
   DestinationTokenDetails,
   saveDestinationAsset,
@@ -286,17 +280,10 @@ export const Earn = () => {
                 dispatch(saveCurrentPositionTokens("0"));
                 dispatch(setEarnSubmitFailed(false));
               }
-              dispatch(saveEarnPool(resolved.pool));
-              dispatch(saveSelectedAssetApy(option.apy));
-              dispatch(saveSelectedAssetId(option.assetId));
-              dispatch(
-                saveAsset(getCanonicalFromAsset(option.code, option.issuer)),
-              );
-              // The pool contract is the transaction's destination;
-              // isContractId() on it is what routes the flow down the Soroban
-              // simulation path rather than the classic one.
-              dispatch(saveDestination(option.poolId));
-              dispatch(saveIsToken(true));
+              seedEarnDeposit(dispatch, {
+                pool: resolved.pool,
+                token: option,
+              });
               goToStep(STEPS.AMOUNT, "from-right");
             }}
             onSwapRequested={async (option, resolved) => {

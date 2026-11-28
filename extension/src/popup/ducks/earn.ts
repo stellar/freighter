@@ -4,18 +4,6 @@ import { BlendCatalogPool } from "@shared/api/types/blend";
 import { EARN_SOURCE, EarnSource } from "popup/constants/earn";
 
 /**
- * Earn-domain state that has no home in `transactionSubmission`.
- *
- * The deposit's transaction-shaped state (asset, amount, destination, fee,
- * simulation, submit status) deliberately lives in `transactionSubmission`
- * instead: every terminal component the flow reuses — TransactionConfirm,
- * SendingTransaction, SubmitFail, ReviewTx — reads that slice directly, and the
- * swap branch *is* the Swap components, so it has to use it regardless.
- *
- * What lands here is what must survive `resetSubmission()` or has no equivalent
- * field there.
- */
-/**
  * A deposit that has landed on the ledger but may not be in Positions yet.
  *
  * Positions come from an indexer that trails the ledger by a few seconds, so a
@@ -38,6 +26,18 @@ export interface AwaitedDeposit {
   expiresAt: number;
 }
 
+/**
+ * Earn-domain state that has no home in `transactionSubmission`.
+ *
+ * The deposit's transaction-shaped state (asset, amount, destination, fee,
+ * simulation, submit status) deliberately lives in `transactionSubmission`
+ * instead: every terminal component the flow reuses — TransactionConfirm,
+ * SendingTransaction, SubmitFail, ReviewTx — reads that slice directly, and the
+ * swap branch *is* the Swap components, so it has to use it regardless.
+ *
+ * What lands here is what must survive `resetSubmission()` or has no equivalent
+ * field there.
+ */
 export interface EarnState {
   /** Catalog entry for the allowlisted pool; null until the fetch resolves. */
   pool: BlendCatalogPool | null;

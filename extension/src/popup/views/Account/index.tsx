@@ -16,17 +16,7 @@ import {
   accountNameSelector,
   publicKeySelector,
 } from "popup/ducks/accountServices";
-import {
-  resetSubmission,
-  saveAsset,
-  saveDestination,
-  saveIsToken,
-} from "popup/ducks/transactionSubmission";
-import {
-  saveEarnPool,
-  saveSelectedAssetApy,
-  saveSelectedAssetId,
-} from "popup/ducks/earn";
+import { resetSubmission } from "popup/ducks/transactionSubmission";
 import { canShowPositionsSelector } from "popup/components/earn/helpers/positionsAvailability";
 import { closeWindow, navigateTo, openTab } from "popup/helpers/navigate";
 import { isFullscreenMode } from "popup/helpers/isFullscreenMode";
@@ -43,13 +33,13 @@ import { Loading } from "popup/components/Loading";
 import { NotFundedMessage } from "popup/components/account/NotFundedMessage";
 
 import { isMainnet } from "helpers/stellar";
-import { getCanonicalFromAsset } from "@shared/helpers/stellar";
 import { onAccountValue } from "helpers/accountFunding";
 import { newTabHref } from "helpers/urls";
 import { getTotalUsd, getTotalUsdLabel } from "popup/helpers/balance";
 import { BlendCatalogPool } from "@shared/api/types/blend";
 import { projectAnnualEarnings } from "popup/components/earn/helpers/earnProjection";
 import { PositionTokenRow } from "popup/components/earn/helpers/positionRows";
+import { seedEarnDeposit } from "popup/components/earn/helpers/seedEarnDeposit";
 import { reRouteOnboarding } from "popup/helpers/route";
 import { ROUTES } from "popup/constants/routes";
 import { AppDataType } from "helpers/hooks/useGetAppData";
@@ -332,17 +322,9 @@ export const Account = () => {
     row: PositionTokenRow,
     pool: BlendCatalogPool,
   ) => {
-    // The same sequence EarnTokenPicker.onSelect runs. Kept in step with it:
-    // the amount screen reads all six values and renders blank without any one.
+    // A fresh submission, then the same seed the token picker uses.
     dispatch(resetSubmission());
-    dispatch(saveEarnPool(pool));
-    dispatch(saveSelectedAssetApy(row.apy));
-    dispatch(saveSelectedAssetId(row.assetId));
-    dispatch(saveAsset(getCanonicalFromAsset(row.code, row.issuer)));
-    // The pool contract is the transaction's destination; isContractId() on it
-    // routes the flow down the Soroban path rather than the classic one.
-    dispatch(saveDestination(row.poolId));
-    dispatch(saveIsToken(true));
+    seedEarnDeposit(dispatch, { pool, token: row });
     navigateTo(
       ROUTES.earn,
       navigate,
