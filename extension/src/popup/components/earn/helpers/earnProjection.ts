@@ -10,9 +10,10 @@ import { getCatalogAssetIdentity } from "./earnAssetIcons";
 
 /**
  * The rate for one catalog option: the best pool's supply APY, interest only
- * (BLND emissions are left out, as everywhere in Earn). A pool with no fresh
- * price is skipped rather than folded in as zero. Null when the option has no
- * priced pool at all.
+ * (BLND emissions are left out, as everywhere in Earn). The options carry only
+ * the pool Freighter supports (`getBlendEarnOptions` drops the rest), so this
+ * is that pool's rate. A pool with no fresh price is skipped rather than folded
+ * in as zero. Null when the option has no priced pool at all.
  */
 const bestApyForOption = (option: BlendEarnAssetOption): number | null =>
   option.pools.reduce<number | null>((best, pool) => {

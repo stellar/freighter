@@ -154,9 +154,8 @@ const buildEarnRows = ({
   networkDetails: NetworkDetails;
   cachedIcons: Record<string, string | null>;
 }) => {
-  // The backend's allowlist should already have narrowed this to the Fixed
-  // pool, but pin it to our own constant too: a drifted allowlist would
-  // otherwise silently offer deposits into a pool the flow never vetted.
+  // The Blend clients already keep only the supported pool, but pick it by
+  // its id here too: the flow only ever deposits into this one pool.
   const poolId = getBlendPoolId(networkDetails);
   const pool = pools.find((p) => p.id === poolId) || null;
 

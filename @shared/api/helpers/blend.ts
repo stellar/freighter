@@ -1,5 +1,6 @@
 import { captureException } from "@sentry/browser";
 
+import { isEarnSupportedPool } from "@shared/constants/blend";
 import { NetworkDetails } from "@shared/constants/stellar";
 import { fetchBackendV2 } from "./fetchBackendV2";
 import { redactErrorBody } from "./redactErrorBody";
@@ -37,6 +38,9 @@ import {
  * enum), which is what the handler validates against. Networks outside those two
  * are rejected with a 400 — callers should gate on `isEarnSupportedNetwork`
  * rather than relying on the error.
+ *
+ * Each client keeps only the pools Freighter supports (`isEarnSupportedPool`,
+ * the Fixed pool today), so no caller sees a pool it can't deposit into.
  */
 
 /**
@@ -183,8 +187,9 @@ const mapPoolPosition = (position: ApiPoolPosition): PoolPosition => ({
 
 /**
  * Assets that can be deposited into a Blend pool, with each pool's headline
- * rate. Already filtered by the backend's operator-curated allowlist, so on a
- * configured deployment this is the Fixed Pool only.
+ * rate. Only the supported pool's offers are kept, and an asset with no offer
+ * left is dropped, so the Choose Token screen and the Positions empty state's
+ * "Earn up to" only count rates Freighter can deposit at.
  *
  * Powers the Choose Token screen; `supply_apy + emissions_supply_apr` is the
  * badge figure.
@@ -200,13 +205,21 @@ export const getBlendEarnOptions = async ({
     label: "Blend earn options",
   });
 
-  return (data.options || []).map(mapEarnAssetOption);
+  return (data.options || [])
+    .map(mapEarnAssetOption)
+    .map((option) => ({
+      ...option,
+      pools: option.pools.filter((pool) =>
+        isEarnSupportedPool(pool.id, networkDetails),
+      ),
+    }))
+    .filter((option) => option.pools.length > 0);
 };
 
 /**
- * The full pool catalog — unfiltered by the earn allowlist. Used for the pool
- * details sheet's Lending Interest / Current Net APY / Supplied / Borrowed /
- * Backstop rows.
+ * The pool catalog, narrowed to the supported pool. Used for the pool details
+ * sheet's Lending Interest / Current Net APY / Supplied / Borrowed / Backstop
+ * rows.
  */
 export const getBlendPools = async ({
   networkDetails,
@@ -219,7 +232,9 @@ export const getBlendPools = async ({
     label: "Blend pools",
   });
 
-  return (data.pools || []).map(mapCatalogPool);
+  return (data.pools || [])
+    .map(mapCatalogPool)
+    .filter((pool) => isEarnSupportedPool(pool.id, networkDetails));
 };
 
 /** An account with no positions: what a missing entry, or a gated read, returns. */
@@ -244,8 +259,10 @@ const holdsTokens = (position: PoolPosition) =>
   position.blend.borrow.length > 0;
 
 /**
- * Every Blend position the account holds, across every pool the indexer tracks,
- * leaving out the pools it has fully left.
+ * The account's Blend positions in the supported pool, leaving it out once the
+ * account has fully left it. Positions in other pools are dropped, and so are
+ * their backstop rows. The account-level `totalValueUsd` and `netApy` still
+ * cover every pool the indexer tracks; nothing reads them.
  *
  * Powers the Home Positions tab, and the deposit screen's "before" balance
  * through `getBlendSuppliedTokens` below. This is the one client for the
@@ -278,8 +295,16 @@ export const getBlendPositions = async ({
     address: entry.address,
     totalValueUsd: entry.total_value_usd ?? null,
     netApy: entry.net_apy ?? null,
-    positions: (entry.positions || []).map(mapPoolPosition).filter(holdsTokens),
-    backstop: (entry.backstop || []).map(mapBackstopRow),
+    positions: (entry.positions || [])
+      .map(mapPoolPosition)
+      .filter(
+        (position) =>
+          isEarnSupportedPool(position.id, networkDetails) &&
+          holdsTokens(position),
+      ),
+    backstop: (entry.backstop || [])
+      .map(mapBackstopRow)
+      .filter((row) => isEarnSupportedPool(row.poolId, networkDetails)),
   };
 };
 

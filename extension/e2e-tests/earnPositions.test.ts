@@ -112,6 +112,9 @@ test("Positions tab shows the empty state and enters Earn", async ({
     context,
     stubOverrides: () => stubBlendEarn(page, context),
   });
+  // On the network the stubs' pool belongs to: the Blend clients keep only
+  // that network's supported pool.
+  await switchToMainnet(page);
 
   await page.getByTestId("account-tab-positions").click();
   await expect(page.getByTestId("account-positions-empty")).toBeVisible();
@@ -148,6 +151,9 @@ test("a pool card opens its position screen", async ({
     stubOverrides: () =>
       stubBlendEarn(page, context, { positions: positionsFixture() }),
   });
+  // On the network the stubs' pool belongs to: the Blend clients keep only
+  // that network's supported pool.
+  await switchToMainnet(page);
 
   await page.getByTestId("account-tab-positions").click();
   await expect(page.getByTestId(`pool-card-${POOL_ID}`)).toBeVisible();
@@ -185,6 +191,9 @@ test("the Deposit pill enters Earn with its source", async ({
     stubOverrides: () =>
       stubBlendEarn(page, context, { positions: positionsFixture() }),
   });
+  // On the network the stubs' pool belongs to: the Blend clients keep only
+  // that network's supported pool.
+  await switchToMainnet(page);
 
   await page.getByTestId("account-tab-positions").click();
   await page.getByTestId("positions-deposit-btn").click();
