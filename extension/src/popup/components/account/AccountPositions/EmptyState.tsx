@@ -85,7 +85,7 @@ export const EmptyState = ({
         <Button
           type="button"
           variant="secondary"
-          size="md"
+          size="lg"
           isRounded
           onClick={() => {
             onStartEarning();
