@@ -194,4 +194,14 @@
     @include text(xs);
     color: var(--sds-clr-gray-11);
   }
+
+  // Raised without growing the line it sits on, so the APY pill keeps its
+  // height.
+  &__footnote-mark {
+    position: relative;
+    top: -0.4em;
+    font-size: 0.75em;
+    line-height: 0;
+    vertical-align: baseline;
+  }
 }

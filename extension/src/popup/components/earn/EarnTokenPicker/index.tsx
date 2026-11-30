@@ -62,6 +62,11 @@ interface EarnTokenPickerProps {
   refreshKey?: number;
 }
 
+/** The asterisk that ties each rate to the footnote under the list. */
+const FootnoteMark = () => (
+  <sup className="EarnTokenPicker__footnote-mark">*</sup>
+);
+
 /** Solid green pill showing the pool's headline rate for an asset. */
 const ApyBadge = ({ apy, code }: { apy: number | null; code: string }) => {
   const { t } = useTranslation();
@@ -70,11 +75,14 @@ const ApyBadge = ({ apy, code }: { apy: number | null; code: string }) => {
     <div className="EarnTokenPicker__apy" data-testid={`earn-apy-${code}`}>
       {/* A null rate means no fresh oracle price — genuinely unknown, and
           distinct from a rate that really is zero. */}
-      {apy === null
-        ? NO_FIAT_VALUE
-        : t("{{rate}}% APY*", {
-            rate: formatRatePercent(apy),
-          })}
+      {apy === null ? (
+        NO_FIAT_VALUE
+      ) : (
+        <>
+          {t("{{rate}}% APY", { rate: formatRatePercent(apy) })}
+          <FootnoteMark />
+        </>
+      )}
     </div>
   );
 };
@@ -324,6 +332,9 @@ export const EarnTokenPicker = ({
 
   const hasHeld = held.length > 0;
   const isFrozen = isPoolFrozen(data.pool);
+  // The footnote explains the rates' asterisk, so it goes only with a rate.
+  const isRateShown =
+    !isFrozen && [...held, ...supported].some((option) => option.apy !== null);
 
   return (
     <>
@@ -332,7 +343,7 @@ export const EarnTokenPicker = ({
 
         {/* A frozen pool offers nothing to pick; the backend already leaves
             it out of the options, so without this the list would read as
-            "no supported assets in your wallet". */}
+            "no supported tokens in your wallet". */}
         {isFrozen ? (
           <PoolFrozenBanner
             onOpen={() => {
@@ -356,10 +367,10 @@ export const EarnTokenPicker = ({
                 data-testid="earn-token-empty"
               >
                 <Text as="div" size="md" weight="medium">
-                  {t("No supported assets in your wallet")}
+                  {t("No supported tokens in your wallet")}
                 </Text>
                 <div className="EarnTokenPicker__empty-body">
-                  {t("Add a supported asset to start earning.")}
+                  {t("Add a supported token to start earning.")}
                 </div>
               </div>
             )}
@@ -368,10 +379,13 @@ export const EarnTokenPicker = ({
           </div>
         )}
 
-        {/* Pairs with the asterisk on each rate, so it goes with them. */}
-        {!isFrozen && (
-          <div className="EarnTokenPicker__disclaimer">
-            {t("*APY is variable and subject to change.")}
+        {isRateShown && (
+          <div
+            className="EarnTokenPicker__disclaimer"
+            data-testid="earn-apy-disclaimer"
+          >
+            <FootnoteMark />
+            {t("APY is variable and subject to change.")}
           </div>
         )}
       </PickerShell>

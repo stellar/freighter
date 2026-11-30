@@ -101,9 +101,7 @@ describe("EarnTokenPicker's Deposit into chip", () => {
 
     expect(screen.getByTestId("earn-pool-frozen-banner")).toBeInTheDocument();
     expect(screen.queryByTestId("earn-token-empty")).not.toBeInTheDocument();
-    expect(
-      screen.queryByText("*APY is variable and subject to change."),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("earn-apy-disclaimer")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("earn-pool-frozen-banner"));
 
