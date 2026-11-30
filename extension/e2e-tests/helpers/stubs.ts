@@ -3936,8 +3936,15 @@ export const stubBlendEarn = async (
   context: BrowserContext,
   {
     positions = [],
+    isPoolFrozen = false,
   }: {
     positions?: unknown[];
+    /**
+     * Answers as the backend does for a frozen pool: the pool with its status
+     * and every reserve, and no earn options, which leave out a pool that
+     * takes no deposits.
+     */
+    isPoolFrozen?: boolean;
   } = {},
 ) => {
   const { XLM: XLM_SAC, USDC: USDC_SAC, EURC: EURC_SAC } = PUBLIC_SACS;
@@ -3961,6 +3968,10 @@ export const stubBlendEarn = async (
   });
 
   await context.route("**/protocols/blend/earn-options**", async (route) => {
+    if (isPoolFrozen) {
+      await route.fulfill({ json: { data: { options: [] } } });
+      return;
+    }
     await route.fulfill({
       json: {
         data: {
@@ -4003,7 +4014,7 @@ export const stubBlendEarn = async (
             {
               id: POOL_ID,
               name: "Fixed v2.1",
-              status: "ACTIVE",
+              status: isPoolFrozen ? "FROZEN" : "ACTIVE",
               supplied_usd: 50050000,
               borrowed_usd: 16150000,
               interest_apy: 0.0424,

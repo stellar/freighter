@@ -1,7 +1,7 @@
 @use "../../../styles/utils.scss" as *;
 
-// Figma: Varial 4878:106535, the "Withdrawals temporarily unavailable" card.
-// The SDS amber scale carries the design's warning tokens exactly
+// Figma: Varial 5004:136195, the frozen pool's warning card. The SDS amber
+// scale carries the design's warning tokens exactly
 // (background/secondary #fff9ed, border/primary #ffd386, text/primary
 // #ad5700) and their dark-theme pairs.
 .PoolFrozenBanner {
@@ -42,31 +42,10 @@
   }
 }
 
-// Figma: Varial 4878:106729, the "Why can't I withdraw?" sheet. Its header,
-// grey body copy and "Got it" button are InfoBottomSheet's.
+// Figma: Varial 4992:134499. Its header, grey body copy and full-width button
+// are InfoBottomSheet's.
 .PoolFrozenSheet {
   display: flex;
   flex-direction: column;
-  gap: pxToRem(16);
-
-  &__summary {
-    display: flex;
-    flex-direction: column;
-    gap: pxToRem(8);
-    padding: pxToRem(16);
-    border-radius: pxToRem(16);
-    background: var(--sds-clr-gray-03);
-  }
-
-  &__row {
-    display: flex;
-    justify-content: space-between;
-    gap: pxToRem(12);
-  }
-
-  &__value {
-    color: var(--sds-clr-gray-12);
-    font-weight: var(--sds-fw-semi-bold);
-    text-align: right;
-  }
+  gap: pxToRem(8);
 }

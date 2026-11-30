@@ -16,6 +16,7 @@ import {
   getCatalogIconKey,
   resolveEarnAssetIcons,
 } from "popup/components/earn/helpers/earnAssetIcons";
+import { isPoolFrozen } from "popup/components/earn/helpers/poolStatus";
 import { AppDispatch } from "popup/App";
 import { settingsSelector } from "popup/ducks/settings";
 import {
@@ -81,6 +82,60 @@ export interface ResolvedEarnTokens {
 
 export type EarnTokens = NeedsReRoute | ResolvedEarnTokens;
 
+/** One of the pool's reserves, as the picker lists it. */
+interface PoolOffer {
+  assetId: string;
+  symbol: string | null;
+  name: string | null;
+  decimals: number | null;
+  supplyApy: number | null;
+  poolId: string;
+}
+
+/**
+ * The pool's reserves as the picker lists them. earn-options leaves out a pool
+ * that takes no deposits, so a frozen pool's come from its enabled reserves in
+ * the pools catalog instead, for the picker to show without offering them.
+ */
+const getPoolOffers = ({
+  earnOptions,
+  pool,
+  poolId,
+}: {
+  earnOptions: BlendEarnAssetOption[];
+  pool: BlendCatalogPool | null;
+  poolId: string | undefined;
+}): PoolOffer[] => {
+  if (pool && isPoolFrozen(pool)) {
+    return pool.reserves
+      .filter((reserve) => reserve.enabled)
+      .map((reserve) => ({
+        assetId: reserve.assetId,
+        symbol: reserve.symbol,
+        name: reserve.name,
+        decimals: reserve.decimals,
+        supplyApy: reserve.supplyApy,
+        poolId: pool.id,
+      }));
+  }
+
+  return earnOptions.flatMap((option) => {
+    const offer = option.pools.find((p) => p.id === poolId);
+    return offer
+      ? [
+          {
+            assetId: option.assetId,
+            symbol: option.symbol,
+            name: option.name,
+            decimals: option.decimals,
+            supplyApy: offer.supplyApy,
+            poolId: offer.id,
+          },
+        ]
+      : [];
+  });
+};
+
 /**
  * Splits the pool's reserves into the picker's two sections. Each row takes its
  * icon from the session's icon cache; rows still without one get it looked up
@@ -114,14 +169,9 @@ const buildEarnRows = ({
   // new one (and no second operation or reserve).
   const heldBalances = balances.unfilteredBalances ?? balances.balances;
 
-  earnOptions.forEach((option) => {
-    const offer = option.pools.find((p) => p.id === poolId);
-    if (!offer) {
-      return;
-    }
-
+  getPoolOffers({ earnOptions, pool, poolId }).forEach((offer) => {
     const balance = getBalanceByKey(
-      option.assetId,
+      offer.assetId,
       heldBalances,
       networkDetails,
     );
@@ -134,9 +184,9 @@ const buildEarnRows = ({
 
     // The code, issuer and nativeness the catalog itself implies.
     const catalog = getCatalogAssetIdentity({
-      symbol: option.symbol,
-      name: option.name,
-      assetId: option.assetId,
+      symbol: offer.symbol,
+      name: offer.name,
+      assetId: offer.assetId,
       networkDetails,
     });
 
@@ -161,10 +211,10 @@ const buildEarnRows = ({
     // only by its SAC. Without it an account holding no XLM had no code to
     // fall back on and the row rendered a truncated contract address.
     const code =
-      option.symbol ||
+      offer.symbol ||
       balanceCode ||
       catalog.code ||
-      `${option.assetId.slice(0, 4)}…`;
+      `${offer.assetId.slice(0, 4)}…`;
 
     // Icons are keyed by canonical, and come from the session's icon cache:
     // Home fills it for what the account holds, and the picker's own lookup
@@ -174,16 +224,16 @@ const buildEarnRows = ({
     const canonical = getCatalogIconKey({
       code,
       issuer,
-      assetId: option.assetId,
+      assetId: offer.assetId,
       networkDetails,
     });
 
     const row: EarnTokenOption = {
-      assetId: option.assetId,
+      assetId: offer.assetId,
       code,
       issuer,
       iconUrl: cachedIcons[canonical] || undefined,
-      decimals: option.decimals ?? CLASSIC_ASSET_DECIMALS,
+      decimals: offer.decimals ?? CLASSIC_ASSET_DECIMALS,
       total: total ? total.toFixed() : "0",
       hasTrustline: Boolean(balance),
       // Supply interest only. BLND emissions (`emissionsSupplyApr`) are left
@@ -192,7 +242,7 @@ const buildEarnRows = ({
       // yet. Showing them would take a component of their own. Null means no
       // fresh oracle price: unknown, not zero.
       apy: offer.supplyApy,
-      poolId: offer.id,
+      poolId: offer.poolId,
     };
 
     if (total && total.gt(0)) {

@@ -196,6 +196,42 @@ describe("useGetEarnTokensData", () => {
     ]);
   });
 
+  it("lists a frozen pool's enabled reserves, which earn-options leaves out", async () => {
+    const reserve = (assetId: string, symbol: string | null) => ({
+      assetId,
+      symbol,
+      name: null,
+      decimals: 7,
+      enabled: true,
+      supplyApy: 0.2,
+    });
+    // As the backend answers for a frozen pool: no options, and the pool
+    // with every reserve.
+    mockGetBlendEarnOptions.mockResolvedValue([]);
+    mockGetBlendPools.mockResolvedValue([
+      {
+        id: POOL_ID,
+        name: "Fixed",
+        status: "FROZEN",
+        reserves: [
+          reserve(XLM_SAC, null),
+          reserve(USDC_SAC, "USDC"),
+          { ...reserve("CDISABLED", "AQUA"), enabled: false },
+        ],
+      },
+    ]);
+    const { result } = renderData();
+
+    await act(() => result.current.fetchData(true));
+
+    expect(resolvedData(result).held).toEqual([
+      expect.objectContaining({ code: "XLM", apy: 0.2, poolId: POOL_ID }),
+    ]);
+    expect(resolvedData(result).supported).toEqual([
+      expect.objectContaining({ code: "USDC", apy: 0.2, poolId: POOL_ID }),
+    ]);
+  });
+
   it("lists a token the user has hidden as held, at its balance", async () => {
     mockFetchBalances.mockResolvedValue({
       ...balancesOf(xlmBalance),

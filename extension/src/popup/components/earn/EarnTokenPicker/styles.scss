@@ -180,6 +180,18 @@
     padding: pxToRem(4) pxToRem(6);
     @include text(xs, medium);
     white-space: nowrap;
+
+    // Figma 5004:136195: a frozen pool's rates, on State/Secondary.
+    &--disabled {
+      background: var(--sds-clr-gray-05);
+      color: var(--sds-clr-gray-11);
+    }
+  }
+
+  // Figma 5004:136195: a frozen pool's rows keep their card and text, with the
+  // token icon at half strength.
+  &__sections--disabled .BalanceRow__left .AccountAssets__asset--logo {
+    opacity: 0.5;
   }
 
   &__loader {

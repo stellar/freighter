@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import BigNumber from "bignumber.js";
+import classnames from "classnames";
 import { Icon, IconButton, Loader, Text } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
 import { useSelector } from "react-redux";
@@ -67,12 +68,28 @@ const FootnoteMark = () => (
   <sup className="EarnTokenPicker__footnote-mark">*</sup>
 );
 
-/** Solid green pill showing the pool's headline rate for an asset. */
-const ApyBadge = ({ apy, code }: { apy: number | null; code: string }) => {
+/**
+ * Solid pill showing the pool's headline rate for an asset: green, or grey on
+ * a row that can't be picked.
+ */
+const ApyBadge = ({
+  apy,
+  code,
+  isDisabled,
+}: {
+  apy: number | null;
+  code: string;
+  isDisabled: boolean;
+}) => {
   const { t } = useTranslation();
 
   return (
-    <div className="EarnTokenPicker__apy" data-testid={`earn-apy-${code}`}>
+    <div
+      className={classnames("EarnTokenPicker__apy", {
+        "EarnTokenPicker__apy--disabled": isDisabled,
+      })}
+      data-testid={`earn-apy-${code}`}
+    >
       {/* A null rate means no fresh oracle price — genuinely unknown, and
           distinct from a rate that really is zero. */}
       {apy === null ? (
@@ -94,10 +111,13 @@ const ApyBadge = ({ apy, code }: { apy: number | null; code: string }) => {
  */
 const PickerShell = ({
   onClose,
+  banner,
   children,
   "data-testid": dataTestId,
 }: {
   onClose: () => void;
+  /** Shown above the title, as the frozen-pool warning is. */
+  banner?: React.ReactNode;
   children: React.ReactNode;
   "data-testid": string;
 }) => {
@@ -120,6 +140,7 @@ const PickerShell = ({
       </div>
 
       <div className="EarnTokenPicker__content">
+        {banner}
         <div className="EarnTokenPicker__copy">
           <h1 className="EarnTokenPicker__title">{t("Choose a token")}</h1>
           <div className="EarnTokenPicker__subtitle">
@@ -292,6 +313,10 @@ export const EarnTokenPicker = ({
     ...data.supported,
   ];
 
+  const isFrozen = isPoolFrozen(data.pool);
+
+  // A frozen pool's rows show what it holds, but take no tap: there is no
+  // deposit to start.
   const renderRow = (option: EarnTokenOption, isHeld: boolean) => (
     <BalanceRow
       key={option.assetId}
@@ -299,9 +324,13 @@ export const EarnTokenPicker = ({
       issuerKey={option.issuer}
       iconUrl={option.iconUrl}
       amount={`${formatAmount(getRowAmount(option))} ${option.code}`}
-      rightSlot={<ApyBadge apy={option.apy} code={option.code} />}
-      onClick={() =>
-        isHeld ? onSelect(option, data) : openNotEnoughSheet(option)
+      rightSlot={
+        <ApyBadge apy={option.apy} code={option.code} isDisabled={isFrozen} />
+      }
+      onClick={
+        isFrozen
+          ? undefined
+          : () => (isHeld ? onSelect(option, data) : openNotEnoughSheet(option))
       }
       data-testid={`earn-token-row-${option.code}`}
     />
@@ -331,53 +360,58 @@ export const EarnTokenPicker = ({
     : null;
 
   const hasHeld = held.length > 0;
-  const isFrozen = isPoolFrozen(data.pool);
   // The footnote explains the rates' asterisk, so it goes only with a rate.
-  const isRateShown =
-    !isFrozen && [...held, ...supported].some((option) => option.apy !== null);
+  const isRateShown = [...held, ...supported].some(
+    (option) => option.apy !== null,
+  );
 
   return (
     <>
-      <PickerShell onClose={onClose} data-testid="earn-token-picker">
+      <PickerShell
+        onClose={onClose}
+        data-testid="earn-token-picker"
+        banner={
+          isFrozen && (
+            <PoolFrozenBanner
+              onOpen={() => {
+                setIsFrozenSheetOpen(true);
+                if (data.pool) {
+                  trackEarnPoolFrozenInfoOpened({
+                    poolId: data.pool.id,
+                    poolStatus: data.pool.status,
+                    source: POOL_FROZEN_INFO_SOURCE.EARN_SELECT_TOKEN,
+                  });
+                }
+              }}
+            />
+          )
+        }
+      >
         <DepositInto pool={data.pool} networkDetails={data.networkDetails} />
 
-        {/* A frozen pool offers nothing to pick; the backend already leaves
-            it out of the options, so without this the list would read as
-            "no supported tokens in your wallet". */}
-        {isFrozen ? (
-          <PoolFrozenBanner
-            onOpen={() => {
-              setIsFrozenSheetOpen(true);
-              if (data.pool) {
-                trackEarnPoolFrozenInfoOpened({
-                  poolId: data.pool.id,
-                  poolStatus: data.pool.status,
-                  source: POOL_FROZEN_INFO_SOURCE.EARN_SELECT_TOKEN,
-                });
-              }
-            }}
-          />
-        ) : (
-          <div className="EarnTokenPicker__sections">
-            {hasHeld ? (
-              renderSection(t("In your wallet"), held, true)
-            ) : (
-              <div
-                className="EarnTokenPicker__empty"
-                data-testid="earn-token-empty"
-              >
-                <Text as="div" size="md" weight="medium">
-                  {t("No supported tokens in your wallet")}
-                </Text>
-                <div className="EarnTokenPicker__empty-body">
-                  {t("Add a supported token to start earning.")}
-                </div>
+        <div
+          className={classnames("EarnTokenPicker__sections", {
+            "EarnTokenPicker__sections--disabled": isFrozen,
+          })}
+        >
+          {hasHeld ? (
+            renderSection(t("In your wallet"), held, true)
+          ) : (
+            <div
+              className="EarnTokenPicker__empty"
+              data-testid="earn-token-empty"
+            >
+              <Text as="div" size="md" weight="medium">
+                {t("No supported tokens in your wallet")}
+              </Text>
+              <div className="EarnTokenPicker__empty-body">
+                {t("Add a supported token to start earning.")}
               </div>
-            )}
-            {supported.length > 0 &&
-              renderSection(t("Supported tokens"), supported, false)}
-          </div>
-        )}
+            </div>
+          )}
+          {supported.length > 0 &&
+            renderSection(t("Supported tokens"), supported, false)}
+        </div>
 
         {isRateShown && (
           <div
@@ -393,7 +427,7 @@ export const EarnTokenPicker = ({
       <PoolFrozenSheet
         isOpen={isFrozenSheetOpen}
         onClose={() => setIsFrozenSheetOpen(false)}
-        poolName={data.pool?.name ?? null}
+        onBackToHome={onClose}
       />
 
       <SlideupModal

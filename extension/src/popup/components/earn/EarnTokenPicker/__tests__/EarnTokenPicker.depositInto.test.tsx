@@ -27,19 +27,23 @@ jest.mock("popup/helpers/useNetworkFees", () => ({
   useNetworkFees: () => ({ recommendedFee: "0.00001" }),
 }));
 
-const renderPicker = () =>
+const renderPicker = () => {
+  const onClose = jest.fn();
+  const onSelect = jest.fn();
   render(
     <Wrapper
       routes={["/earn"]}
       state={{ settings: { networkDetails: TESTNET_NETWORK_DETAILS } }}
     >
       <EarnTokenPicker
-        onClose={jest.fn()}
-        onSelect={jest.fn()}
+        onClose={onClose}
+        onSelect={onSelect}
         onSwapRequested={jest.fn()}
       />
     </Wrapper>,
   );
+  return { onClose, onSelect };
+};
 
 describe("EarnTokenPicker's Deposit into chip", () => {
   it("stays behind the spinner while the list loads", () => {
@@ -77,7 +81,17 @@ describe("EarnTokenPicker's Deposit into chip", () => {
     );
   });
 
-  it("shows the frozen banner instead of an empty list when the pool takes no deposits", () => {
+  it("puts the frozen banner on top and lists the pool's tokens, none of them pickable", () => {
+    const row = (code: string, total: string) => ({
+      assetId: `C${code}`,
+      code,
+      issuer: "GISSUER",
+      decimals: 7,
+      total,
+      hasTrustline: total !== "0",
+      apy: 0.1,
+      poolId: "C123",
+    });
     mockState = {
       state: RequestState.SUCCESS,
       error: null,
@@ -86,8 +100,8 @@ describe("EarnTokenPicker's Deposit into chip", () => {
         publicKey: "G123",
         networkDetails: TESTNET_NETWORK_DETAILS,
         balances: { balances: [] },
-        held: [],
-        supported: [],
+        held: [row("USDC", "500")],
+        supported: [row("EURC", "0")],
         pool: {
           id: "C123",
           name: "Fixed v2.1 Pool",
@@ -97,13 +111,33 @@ describe("EarnTokenPicker's Deposit into chip", () => {
       },
     };
 
-    renderPicker();
+    const { onClose, onSelect } = renderPicker();
 
-    expect(screen.getByTestId("earn-pool-frozen-banner")).toBeInTheDocument();
-    expect(screen.queryByTestId("earn-token-empty")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("earn-apy-disclaimer")).not.toBeInTheDocument();
+    // Above everything else on the screen, the title included.
+    const banner = screen.getByTestId("earn-pool-frozen-banner");
+    expect(
+      banner.compareDocumentPosition(screen.getByText("Choose a token")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
-    fireEvent.click(screen.getByTestId("earn-pool-frozen-banner"));
+    // Listed as always, at their rates and with the footnote.
+    const usdc = screen.getByTestId("earn-token-row-USDC");
+    expect(screen.getByTestId("earn-token-row-EURC")).toBeInTheDocument();
+    expect(screen.getByTestId("earn-apy-USDC")).toHaveClass(
+      "EarnTokenPicker__apy--disabled",
+    );
+    expect(screen.getByTestId("earn-apy-disclaimer")).toBeInTheDocument();
+
+    // But a tap starts nothing.
+    expect(usdc).not.toHaveAttribute("role", "button");
+    fireEvent.click(usdc);
+    fireEvent.click(screen.getByTestId("earn-token-row-EURC"));
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(
+      screen.queryByTestId("earn-not-enough-sheet"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(banner);
 
     expect(
       screen.getByTestId("earn-pool-frozen-sheet").closest(".SlideupModal"),
@@ -116,5 +150,9 @@ describe("EarnTokenPicker's Deposit into chip", () => {
         source: "earn_select_token",
       }),
     );
+
+    // Back to home leaves the flow the way the picker's X does.
+    fireEvent.click(screen.getByTestId("earn-pool-frozen-sheet-action"));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
