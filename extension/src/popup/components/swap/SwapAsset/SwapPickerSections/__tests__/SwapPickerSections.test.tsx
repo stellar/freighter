@@ -345,6 +345,23 @@ describe("SwapPickerSections", () => {
     expect(onViewDetails).toHaveBeenCalledWith(usdc, "balances");
   });
 
+  it("a Your tokens row matched by a search reports the search section", () => {
+    const onViewDetails = jest.fn();
+    const usdc = rec("USDC", true);
+    render(
+      <SwapPickerSections
+        {...baseProps}
+        searchTerm="US"
+        onViewDetails={onViewDetails}
+        result={{ ...emptyResult, yourTokens: [usdc] }}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("SwapTokenRow-USDC-view-details"));
+
+    expect(onViewDetails).toHaveBeenCalledWith(usdc, "search");
+  });
+
   it("without onViewDetails, held rows have no info button and discover rows keep the menu", () => {
     render(
       <SwapPickerSections

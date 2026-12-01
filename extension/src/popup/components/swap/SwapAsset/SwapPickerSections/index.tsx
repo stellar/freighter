@@ -247,7 +247,12 @@ export const SwapPickerSections = ({
               >
                 {t("Your tokens")}
               </div>
-              {renderBalanceRows(yourTokens, "balances")}
+              {renderBalanceRows(
+                yourTokens,
+                // A held match for a search counts as a search pick, as on
+                // mobile.
+                isSearching ? "search" : "balances",
+              )}
             </>
           )}
 

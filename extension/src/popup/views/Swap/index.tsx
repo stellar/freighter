@@ -321,7 +321,7 @@ export const Swap = () => {
             hiddenAssets={[transactionData.destinationAsset]}
             goBack={() => setActiveStep(STEPS.AMOUNT)}
             onAssetHiddenOrRemoved={clearHiddenSelection}
-            onClickAsset={(canonical: string, isContract: boolean) => {
+            onClickAsset={(canonical: string, isContract: boolean, details) => {
               dispatch(saveAsset(canonical));
               dispatch(saveIsToken(isContract));
               dispatch(saveAmount("0"));
@@ -338,7 +338,7 @@ export const Swap = () => {
               emitMetric(METRIC_NAMES.swapSourceSelected, {
                 asset_code: getAssetFromCanonical(canonical).code,
                 asset_issuer: getAssetFromCanonical(canonical).issuer,
-                source: "balances",
+                source: details?.source ?? "balances",
               });
               setActiveStep(STEPS.AMOUNT);
             }}

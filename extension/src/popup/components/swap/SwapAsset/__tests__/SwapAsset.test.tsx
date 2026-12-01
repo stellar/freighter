@@ -1163,8 +1163,29 @@ describe("SwapAsset source: View details", () => {
     expect(button).toHaveTextContent("USDC");
     fireEvent.click(button);
 
-    expect(onClickAsset).toHaveBeenCalledWith(`USDC:${USDC_ISSUER}`, false);
+    expect(onClickAsset).toHaveBeenCalledWith(
+      `USDC:${USDC_ISSUER}`,
+      false,
+      expect.objectContaining({ tokenCode: "USDC", source: "balances" }),
+    );
     expect(screen.queryByTestId("asset-detail-sheet")).toBeNull();
+  });
+
+  it("Swap from in the sheet reports the search section when opened during a search", () => {
+    const onClickAsset = jest.fn();
+    renderSourcePicker(true, onClickAsset);
+    fireEvent.change(screen.getByTestId("swap-from-search"), {
+      target: { value: "US" },
+    });
+
+    fireEvent.click(screen.getByTestId("SwapTokenRow-USDC-view-details"));
+    fireEvent.click(screen.getByTestId("asset-detail-swap-to-button"));
+
+    expect(onClickAsset).toHaveBeenCalledWith(
+      `USDC:${USDC_ISSUER}`,
+      false,
+      expect.objectContaining({ source: "search" }),
+    );
   });
 
   it("with a search typed, a hide reloads the source list with that search applied", async () => {

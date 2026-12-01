@@ -552,7 +552,11 @@ export const SwapAsset = ({
                       buildSelection(record, source),
                     );
                   } else {
-                    onClickAsset(record.canonical, record.isContract);
+                    onClickAsset(
+                      record.canonical,
+                      record.isContract,
+                      buildSelection(record, source),
+                    );
                   }
                 },
               }
