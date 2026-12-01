@@ -51,6 +51,7 @@ import { getMnemonicPhrase } from "./handlers/getMnemonicPhrase";
 import { confirmMnemonicPhrase } from "./handlers/confirmMnemonicPhrase";
 import { confirmMigratedMnemonicPhrase } from "./handlers/confirmMigratedMnemonicPhrase";
 import { recoverAccount } from "./handlers/recoverAccount";
+import { recoverAccountFromSecretKey } from "./handlers/recoverAccountFromSecretKey";
 import { showBackupPhrase } from "./handlers/showBackupPhrase";
 import { revealSecretKey } from "./handlers/revealSecretKey";
 import { confirmPassword } from "./handlers/confirmPassword";
@@ -89,6 +90,8 @@ import { getMigratedMnemonicPhrase } from "./handlers/getMigratedMnemonicPhrase"
 import { generateRecoveryPhrase } from "./handlers/generateRecoveryPhrase";
 import { clearPendingRecoveryPhrase } from "./handlers/clearPendingRecoveryPhrase";
 import { addRecoveryPhraseSource } from "./handlers/addRecoveryPhraseSource";
+import { importRecoveryPhrase } from "./handlers/importRecoveryPhrase";
+import { discoverPhraseAccounts } from "./handlers/discoverPhraseAccounts";
 import { migrateAccounts } from "./handlers/migrateAccounts";
 import { addAssetsList } from "./handlers/addAssetsList";
 import { modifyAssetsList } from "./handlers/modifyAssetsList";
@@ -115,6 +118,7 @@ import { getCachedSwapTopTokens } from "./handlers/getCachedSwapTopTokens";
 import { cacheSwapTopTokens } from "./handlers/cacheSwapTopTokens";
 
 const numOfPublicKeysToCheck = 5;
+const phraseImportDiscoveryDepth = 50;
 
 let sidebarWindowId: number | null = null;
 
@@ -169,6 +173,7 @@ const ACTIVE_KEY_INDEPENDENT_SERVICE_TYPES: ReadonlySet<SERVICE_TYPES> =
     SERVICE_TYPES.IMPORT_ACCOUNT,
     SERVICE_TYPES.IMPORT_HARDWARE_WALLET,
     SERVICE_TYPES.ADD_RECOVERY_PHRASE_SOURCE,
+    SERVICE_TYPES.IMPORT_RECOVERY_PHRASE,
   ]);
 
 export const popupMessageListener = (
@@ -226,6 +231,12 @@ export const popupMessageListener = (
       return fundAccount({ request, localStore });
     }
     case SERVICE_TYPES.CREATE_ACCOUNT: {
+      // With `isOverwritingAccount` this clears the wallet without a password,
+      // so only our own pages may send it: dev builds forward any type from
+      // any page (see `isFromDevServer` above).
+      if (!isFromExtensionPage && !isFromDevServer) {
+        return { error: "Unauthorized" };
+      }
       return createAccount({
         request,
         localStore,
@@ -270,6 +281,32 @@ export const popupMessageListener = (
         return { error: "Unauthorized" };
       }
       return clearPendingRecoveryPhrase({ request, sessionStore });
+    }
+    case SERVICE_TYPES.DISCOVER_PHRASE_ACCOUNTS: {
+      // Off the lock and read-only, but it fans out to Horizon, so only our
+      // own pages may start it.
+      if (!isFromExtensionPage && !isFromDevServer) {
+        return { error: "Unauthorized" };
+      }
+      return discoverPhraseAccounts({
+        request,
+        localStore,
+        discoveryDepth: phraseImportDiscoveryDepth,
+      });
+    }
+    case SERVICE_TYPES.IMPORT_RECOVERY_PHRASE: {
+      // Same gate as GENERATE_RECOVERY_PHRASE.
+      if (!isFromExtensionPage && !isFromDevServer) {
+        return { error: "Unauthorized" };
+      }
+      return importRecoveryPhrase({
+        request,
+        localStore,
+        sessionStore,
+        keyManager,
+        sessionTimer,
+        discoveryDepth: phraseImportDiscoveryDepth,
+      });
     }
     case SERVICE_TYPES.IMPORT_ACCOUNT: {
       return importAccount({
@@ -354,6 +391,12 @@ export const popupMessageListener = (
       });
     }
     case SERVICE_TYPES.RECOVER_ACCOUNT: {
+      // Recovery replaces the whole wallet and has no password to verify, so
+      // only our own pages may send it: dev builds forward any type from any
+      // page (see `isFromDevServer` above).
+      if (!isFromExtensionPage && !isFromDevServer) {
+        return { error: "Unauthorized" };
+      }
       return recoverAccount({
         request,
         sessionStore,
@@ -361,6 +404,20 @@ export const popupMessageListener = (
         keyManager,
         sessionTimer,
         numOfPublicKeysToCheck,
+      });
+    }
+    case SERVICE_TYPES.RECOVER_ACCOUNT_FROM_SECRET_KEY: {
+      // Same as RECOVER_ACCOUNT: this replaces the wallet with the submitted
+      // key and has no password to verify.
+      if (!isFromExtensionPage && !isFromDevServer) {
+        return { error: "Unauthorized" };
+      }
+      return recoverAccountFromSecretKey({
+        request,
+        sessionStore,
+        localStore,
+        keyManager,
+        sessionTimer,
       });
     }
     case SERVICE_TYPES.SHOW_BACKUP_PHRASE: {

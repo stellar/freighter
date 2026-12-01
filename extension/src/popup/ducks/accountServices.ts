@@ -10,6 +10,8 @@ import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import {
   addAccount as addAccountService,
   addRecoveryPhraseSource as addRecoveryPhraseSourceService,
+  discoverPhraseAccounts as discoverPhraseAccountsService,
+  importRecoveryPhrase as importRecoveryPhraseService,
   importAccount as importAccountService,
   importHardwareWallet as importHardwareWalletService,
   makeAccountActive as makeAccountActiveService,
@@ -20,6 +22,7 @@ import {
   createAccount as createAccountService,
   fundAccount as fundAccountService,
   recoverAccount as recoverAccountService,
+  recoverAccountFromSecretKey as recoverAccountFromSecretKeyService,
   confirmPassword as confirmPasswordService,
   signOut as signOutService,
   resetWallet as resetWalletService,
@@ -153,6 +156,37 @@ export const addRecoveryPhraseSource = createAsyncThunk<
     } catch (e) {
       const message = e instanceof Error ? e.message : JSON.stringify(e);
       console.error("Failed when adding a recovery phrase: ", message);
+      return rejectWithValue({
+        errorMessage: message,
+      });
+    }
+  },
+);
+
+export const importRecoveryPhrase = createAsyncThunk<
+  AddedAccountPayload,
+  { password: string; mnemonicPhrase: string },
+  { rejectValue: ErrorMessage }
+>(
+  "auth/importRecoveryPhrase",
+  async ({ password, mnemonicPhrase }, { getState, rejectWithValue }) => {
+    const activePublicKey = publicKeySelector(getState() as AppState);
+
+    try {
+      // Discovery is its own message so its lookups run off the background's
+      // account-mutation lock; the import then only stores.
+      const fundedIndices = await discoverPhraseAccountsService({
+        mnemonicPhrase,
+      });
+      return await importRecoveryPhraseService({
+        activePublicKey,
+        password,
+        mnemonicPhrase,
+        fundedIndices,
+      });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : JSON.stringify(e);
+      console.error("Failed when importing a recovery phrase: ", message);
       return rejectWithValue({
         errorMessage: message,
       });
@@ -340,6 +374,55 @@ export const recoverAccount = createAsyncThunk<
     if (!res.publicKey || res.error) {
       return thunkApi.rejectWithValue({
         errorMessage: res.error || "The phrase you entered is incorrect",
+      });
+    }
+
+    return res;
+  },
+);
+
+export const recoverAccountFromSecretKey = createAsyncThunk<
+  {
+    allAccounts: Account[];
+    hasPrivateKey: boolean;
+    publicKey: string;
+    activeAccountId: string;
+    error: string;
+  },
+  {
+    password: string;
+    secretKey: string;
+    isOverwritingAccount?: boolean;
+  },
+  { rejectValue: ErrorMessage }
+>(
+  "auth/recoverAccountFromSecretKey",
+  async ({ password, secretKey, isOverwritingAccount = false }, thunkApi) => {
+    let res = {
+      allAccounts: [] as Account[],
+      publicKey: "",
+      activeAccountId: "",
+      hasPrivateKey: false,
+      error: "",
+    };
+
+    try {
+      res = await recoverAccountFromSecretKeyService({
+        password,
+        secretKey,
+        isOverwritingAccount,
+      });
+    } catch (e) {
+      // Log a fixed string only; never the secret key.
+      console.error("Failed when importing an account from a secret key");
+      return thunkApi.rejectWithValue({
+        errorMessage: "Error importing account",
+      });
+    }
+
+    if (!res.publicKey || res.error) {
+      return thunkApi.rejectWithValue({
+        errorMessage: res.error || "Error importing account",
       });
     }
 
@@ -808,6 +891,8 @@ const authSlice = createSlice({
     builder.addCase(addAccount.rejected, onAccountAddFailed);
     builder.addCase(addRecoveryPhraseSource.fulfilled, onAccountAdded);
     builder.addCase(addRecoveryPhraseSource.rejected, onAccountAddFailed);
+    builder.addCase(importRecoveryPhrase.fulfilled, onAccountAdded);
+    builder.addCase(importRecoveryPhrase.rejected, onAccountAddFailed);
     builder.addCase(importAccount.fulfilled, (state, action) => {
       const { publicKey, allAccounts, hasPrivateKey } = action.payload || {
         publicKey: "",
@@ -919,6 +1004,30 @@ const authSlice = createSlice({
       };
     });
     builder.addCase(recoverAccount.rejected, (state, action) => {
+      const { errorMessage } = action.payload || { errorMessage: "" };
+
+      return {
+        ...state,
+        error: errorMessage,
+      };
+    });
+    builder.addCase(recoverAccountFromSecretKey.fulfilled, (state, action) => {
+      const { publicKey, allAccounts, hasPrivateKey } = action.payload || {
+        publicKey: "",
+        allAccounts: [],
+        hasPrivateKey: false,
+      };
+
+      return {
+        ...state,
+        error: "",
+        allAccounts,
+        hasPrivateKey,
+        applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
+        publicKey,
+      };
+    });
+    builder.addCase(recoverAccountFromSecretKey.rejected, (state, action) => {
       const { errorMessage } = action.payload || { errorMessage: "" };
 
       return {
@@ -1075,6 +1184,7 @@ const authSlice = createSlice({
         importHardwareWallet,
         makeAccountActive,
         recoverAccount,
+        recoverAccountFromSecretKey,
         confirmPassword,
         migrateAccounts,
       ),
