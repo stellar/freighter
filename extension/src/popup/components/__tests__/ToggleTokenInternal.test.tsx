@@ -39,10 +39,12 @@ const renderSheet = ({
   isTrustlineActive,
   onCancel,
   onSuccess,
+  name = "Test Token",
 }: {
   isTrustlineActive: boolean;
   onCancel: () => void;
   onSuccess: () => void;
+  name?: string;
 }) =>
   render(
     <Wrapper state={{}} routes={["/"]}>
@@ -54,7 +56,7 @@ const renderSheet = ({
           isTrustlineActive,
           domain: null,
           contract: CONTRACT,
-          name: "Test Token",
+          name,
         }}
         networkDetails={TESTNET_NETWORK_DETAILS}
         publicKey={PUBLIC_KEY}
@@ -129,6 +131,20 @@ describe("ToggleTokenInternal", () => {
     });
     expect(toastSpy).not.toHaveBeenCalled();
     expect(mockFetchBalances).toHaveBeenCalledTimes(1);
+  });
+
+  it("names an unnamed contract token by its code, not its contract id", async () => {
+    // Popular's records carry a code but no name.
+    renderSheet({
+      isTrustlineActive: false,
+      onCancel: jest.fn(),
+      onSuccess: jest.fn(),
+      name: "",
+    });
+
+    expect(screen.getByTestId("ToggleToken__asset-code")).toHaveTextContent(
+      /^TOK$/,
+    );
   });
 
   it("leaves the flow open and toasts when the add fails", async () => {

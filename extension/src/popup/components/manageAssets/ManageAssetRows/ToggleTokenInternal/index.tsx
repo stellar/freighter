@@ -91,7 +91,7 @@ export const ToggleTokenInternal = ({
   // toast so both name the same thing.
   const label = isSac
     ? asset.code
-    : asset.name || truncateString(asset.contract!);
+    : asset.name || asset.code || truncateString(asset.contract!);
 
   const handleCancel = () => {
     if (isRemoveFlow) {
