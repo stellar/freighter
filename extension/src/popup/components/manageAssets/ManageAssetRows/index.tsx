@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { BlockAidScanAssetResult } from "@shared/api/types";
 import { createPortal } from "react-dom";
 import { useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
@@ -37,6 +38,8 @@ export type ManageAssetCurrency = {
   isSuspicious?: boolean;
   isMalicious?: boolean;
   isUnableToScan?: boolean;
+  /** The scan behind the flags, for the details sheet's reasons. */
+  blockaidData?: BlockAidScanAssetResult;
   decimals?: number;
   balance?: string;
   name?: string;
@@ -143,6 +146,7 @@ export const ManageAssetRows = ({
               name,
               price,
               isUnableToScan,
+              blockaidData,
             }) => {
               const canonicalAsset = getCanonicalFromAsset(code, issuer);
               // A held asset the user hid offers Unhide instead of the menu.
@@ -176,6 +180,7 @@ export const ManageAssetRows = ({
                             isMalicious,
                             spotPrice: price,
                             isUnableToScan,
+                            blockaidData,
                           })
                       : undefined
                   }
@@ -317,6 +322,7 @@ const AssetRows = ({
     isSac: boolean;
     price?: number;
     isUnableToScan?: boolean;
+    blockaidData?: BlockAidScanAssetResult;
   }) => React.ReactNode;
 }) => {
   const { t } = useTranslation();
@@ -349,6 +355,7 @@ const AssetRows = ({
             isMalicious,
             price,
             isUnableToScan,
+            blockaidData,
           }) => {
             if (!accountBalances.balances) {
               return null;
@@ -395,6 +402,7 @@ const AssetRows = ({
                   name,
                   price,
                   isUnableToScan,
+                  blockaidData,
                 })}
               </div>
             );
@@ -424,6 +432,7 @@ const AssetRows = ({
             isMalicious,
             price,
             isUnableToScan,
+            blockaidData,
           }) => {
             if (!accountBalances.balances) {
               return null;
@@ -471,6 +480,7 @@ const AssetRows = ({
                   name,
                   price,
                   isUnableToScan,
+                  blockaidData,
                 })}
               </div>
             );
@@ -501,6 +511,7 @@ const AssetRows = ({
           isSuspicious,
           price,
           isUnableToScan,
+          blockaidData,
         }) => {
           if (!accountBalances.balances) {
             return null;
@@ -546,6 +557,7 @@ const AssetRows = ({
                 name,
                 price,
                 isUnableToScan,
+                blockaidData,
               })}
             </div>
           );

@@ -5,6 +5,7 @@ import {
   screen,
   waitFor,
   fireEvent,
+  within,
 } from "@testing-library/react";
 
 import {
@@ -55,6 +56,16 @@ const shx: NonHeldAssetDescriptor = {
   domain: "stronghold.co",
   iconUrl: null,
 };
+const maliciousScan = {
+  result_type: "Malicious",
+  features: [
+    {
+      feature_id: "KNOWN_MALICIOUS",
+      description: "Known phishing token",
+      type: "Malicious",
+    },
+  ],
+} as unknown as NonHeldAssetDescriptor["blockaidData"];
 const CONTRACT_ID = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
 const tkn: NonHeldAssetDescriptor = {
   canonical: `TKN:${CONTRACT_ID}`,
@@ -152,8 +163,84 @@ describe("NonHeldAssetDetail", () => {
     expect(screen.queryByTestId("asset-detail-swap-to-button")).toBeNull();
     fireEvent.click(screen.getByTestId("asset-detail-swap-to-cancel"));
     expect(handleClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("Swap to anyway opens the reasons sheet, whose own anyway picks the token", async () => {
+    const onSelect = jest.fn();
+    const handleClose = jest.fn();
+    render(
+      <Wrapper routes={[ROUTES.account]} state={makeState(true)}>
+        <NonHeldAssetDetail
+          asset={{ ...shx, isMalicious: true, blockaidData: maliciousScan }}
+          source={TokenChartSource.SwapPicker}
+          handleClose={handleClose}
+          swapTo={{ code: "SHX", side: "to", onSelect }}
+        />
+      </Wrapper>,
+    );
+    await waitFor(() => screen.getByTestId("AssetDetail__price"));
+
     fireEvent.click(screen.getByTestId("asset-detail-swap-to-anyway"));
+    expect(onSelect).not.toHaveBeenCalled();
+    const sheet = await screen.findByTestId("AssetDetail__scan-sheet");
+    expect(sheet).toHaveTextContent("Known phishing token");
+
+    // The sheet's Cancel only dismisses the sheet.
+    fireEvent.click(within(sheet).getByTestId("asset-detail-swap-to-cancel"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("AssetDetail__scan-sheet")).toBeNull(),
+    );
+    expect(handleClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("asset-detail-swap-to-anyway"));
+    fireEvent.click(
+      within(await screen.findByTestId("AssetDetail__scan-sheet")).getByTestId(
+        "asset-detail-swap-to-anyway",
+      ),
+    );
     expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      "a flagged token with no scan keeps the banner's verdict",
+      { isMalicious: true },
+      "This token has been flagged as malicious",
+    ],
+    [
+      "a Spam scan behind a suspicious banner reads as suspicious",
+      {
+        isSuspicious: true,
+        blockaidData: {
+          result_type: "Spam",
+          features: [],
+        } as unknown as NonHeldAssetDescriptor["blockaidData"],
+      },
+      "This token has been flagged as suspicious",
+    ],
+  ])("the reasons sheet matches the banner: %s", async (_name, flags, text) => {
+    renderDetail({ ...shx, ...flags });
+    await waitFor(() => screen.getByTestId("AssetDetail__price"));
+
+    fireEvent.click(screen.getByTestId("AssetDetail__warning-button"));
+
+    const sheet = await screen.findByTestId("AssetDetail__scan-sheet");
+    expect(sheet).toHaveTextContent(text);
+    expect(sheet).not.toHaveTextContent("unable to scan");
+  });
+
+  it("opens the reasons sheet from the flagged banner", async () => {
+    renderDetail({ ...shx, isMalicious: true, blockaidData: maliciousScan });
+    await waitFor(() => screen.getByTestId("AssetDetail__price"));
+
+    fireEvent.click(screen.getByTestId("AssetDetail__warning-button"));
+
+    const sheet = await screen.findByTestId("AssetDetail__scan-sheet");
+    expect(sheet).toHaveTextContent("Known phishing token");
+    // Not opened from a swap picker: no swap actions in the sheet.
+    expect(
+      within(sheet).queryByTestId("asset-detail-swap-to-anyway"),
+    ).toBeNull();
   });
 
   it("renders the body with no Balance or Value rows and no Hide/Remove", async () => {

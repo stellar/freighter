@@ -85,6 +85,7 @@ const toDescriptor = (r: SwapTokenRecord): NonHeldAssetDescriptor => ({
   isSuspicious: r.securityLevel === SecurityLevel.SUSPICIOUS,
   isMalicious: r.securityLevel === SecurityLevel.MALICIOUS,
   isUnableToScan: r.securityLevel === SecurityLevel.UNABLE_TO_SCAN,
+  blockaidData: r.blockaidData,
   spotPrice: r.spotPrice,
 });
 

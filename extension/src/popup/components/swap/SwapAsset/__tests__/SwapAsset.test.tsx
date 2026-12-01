@@ -16,6 +16,7 @@ import * as UseSwapFromData from "popup/components/swap/SwapAsset/hooks/useSwapF
 import * as UseSwapTokenLookup from "popup/components/swap/SwapAsset/hooks/useSwapTokenLookup";
 import * as Soroban from "popup/helpers/soroban";
 import { SwapAsset } from "popup/components/swap/SwapAsset";
+import { SecurityLevel } from "popup/constants/blockaid";
 
 jest.mock("@sentry/browser", () => ({ captureException: jest.fn() }));
 
@@ -30,6 +31,7 @@ jest.mock("popup/components/account/AssetDetail/AssetDetailSheet", () => ({
       name?: string;
       spotPrice?: number;
       isUnableToScan?: boolean;
+      blockaidData?: { result_type?: string };
     } | null;
     swapTo?: { code: string; side: "to" | "from"; onSelect: () => void };
     onBalancesChanged?: (change: "hidden" | "removed") => void;
@@ -40,6 +42,7 @@ jest.mock("popup/components/account/AssetDetail/AssetDetailSheet", () => ({
         data-name={asset.name}
         data-spot-price={asset.spotPrice}
         data-unable-to-scan={String(!!asset.isUnableToScan)}
+        data-scan-result={asset.blockaidData?.result_type ?? ""}
       >
         {asset.canonical}
         <button
@@ -752,6 +755,26 @@ describe("SwapAsset destination: View details", () => {
       }),
     );
     expect(screen.queryByTestId("asset-detail-sheet")).toBeNull();
+  });
+
+  it("passes a flagged row's scan to the detail sheet for its reasons", async () => {
+    mockLookup([
+      {
+        ...usdcRecord,
+        securityLevel: SecurityLevel.MALICIOUS,
+        blockaidData: { result_type: "Malicious", features: [] },
+      },
+    ]);
+    renderPicker(true);
+
+    fireEvent.click(
+      await screen.findByTestId("SwapTokenRow-USDC-view-details"),
+    );
+
+    expect(screen.getByTestId("asset-detail-sheet")).toHaveAttribute(
+      "data-scan-result",
+      "Malicious",
+    );
   });
 
   it("opens the detail sheet for the chosen Popular row and keeps the search term", async () => {

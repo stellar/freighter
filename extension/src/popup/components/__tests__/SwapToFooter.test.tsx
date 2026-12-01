@@ -60,6 +60,25 @@ describe("SwapToFooter", () => {
     },
   );
 
+  it("sends a flagged token's Swap to anyway to the warning review when one is given", () => {
+    const onSelect = jest.fn();
+    const onReviewWarning = jest.fn();
+    render(
+      <SwapToFooter
+        code="SHX"
+        side="to"
+        onSelect={onSelect}
+        onCancel={jest.fn()}
+        onReviewWarning={onReviewWarning}
+        isMalicious
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("asset-detail-swap-to-anyway"));
+    expect(onReviewWarning).toHaveBeenCalledTimes(1);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it("keeps the plain button on the source side even for a flagged token", () => {
     render(
       <SwapToFooter

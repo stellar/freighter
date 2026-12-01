@@ -18,6 +18,7 @@ import {
 } from "popup/helpers/blockaid";
 
 import { SwapToAction, SwapToFooter } from "./SwapToFooter";
+import { TokenScanSheet } from "./TokenScanSheet";
 
 import { NetworkDetails } from "@shared/constants/stellar";
 import {
@@ -83,6 +84,7 @@ import {
   AssetType,
   LiquidityPoolShareAsset,
 } from "@shared/api/types/account-balance";
+import { BlockAidScanAssetResult } from "@shared/api/types";
 import { OperationDataRow } from "popup/views/AccountHistory/hooks/useGetHistoryData";
 import { navigateTo } from "popup/helpers/navigate";
 import { ROUTES } from "popup/constants/routes";
@@ -169,6 +171,8 @@ interface AssetDetailProps {
   isUnableToScan?: boolean;
   isMalicious?: boolean;
   isSuspicious?: boolean;
+  /** The record's scan, listed by the banner's sheet when it set the flag. */
+  blockaidData?: BlockAidScanAssetResult;
   /** The account hid this token; Hide is then not offered (no Unhide here). */
   isHidden?: boolean;
 }
@@ -185,6 +189,7 @@ export const AssetDetail = ({
   isUnableToScan: isRecordUnableToScan = false,
   isMalicious: isRecordMalicious = false,
   isSuspicious: isRecordSuspicious = false,
+  blockaidData: recordBlockaidData,
   isHidden = false,
 }: AssetDetailProps) => {
   const { t } = useTranslation();
@@ -269,6 +274,15 @@ export const AssetDetail = ({
   // a token neither could scan.
   const isUnableToScan =
     isRecordUnableToScan && isAssetUnableToScan(blockaidData);
+  // The sheet lists the reasons of the scan behind the banner's verdict: the
+  // more severe of the two, the balance's on a tie.
+  const isRecordScanMoreSevere =
+    (isAssetMalicious(recordBlockaidData) && !isAssetMalicious(blockaidData)) ||
+    (isAssetSuspicious(recordBlockaidData) && !isAssetSuspicious(blockaidData));
+  const flaggingScan = isRecordScanMoreSevere
+    ? recordBlockaidData
+    : (blockaidData ?? recordBlockaidData);
+  const [isScanSheetOpen, setIsScanSheetOpen] = React.useState(false);
 
   const icons = assetIcons || {};
   const assetIconUrl = isNativeBalance(selectedBalance)
@@ -566,6 +580,7 @@ export const AssetDetail = ({
               isMalicious={isMalicious}
               isSuspicious={isSuspicious}
               isUnableToScan={isUnableToScan}
+              onWarningClick={() => setIsScanSheetOpen(true)}
             >
               <div className="AssetDetail__balance-info">
                 <div
@@ -674,8 +689,17 @@ export const AssetDetail = ({
             onCancel={handleClose}
             isMalicious={isMalicious}
             isSuspicious={isSuspicious}
+            onReviewWarning={() => setIsScanSheetOpen(true)}
           />
         ) : null}
+        <TokenScanSheet
+          isOpen={isScanSheetOpen}
+          onClose={() => setIsScanSheetOpen(false)}
+          scanResult={flaggingScan}
+          swapTo={swapTo}
+          isMalicious={isMalicious}
+          isSuspicious={isSuspicious}
+        />
         {isNative && (
           <SlideupModal
             isModalOpen={isModalOpen}

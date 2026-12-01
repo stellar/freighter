@@ -6,6 +6,7 @@ import {
   screen,
   act,
   fireEvent,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import BigNumber from "bignumber.js";
@@ -467,6 +468,96 @@ describe("AssetDetail", () => {
     await screen.findByTestId("AssetDetail");
     expect(screen.queryByTestId("AssetDetail__warning")).toBeNull();
   });
+
+  it.each([
+    {
+      name: "the balance's scan when it raised the flag",
+      balanceScan: {
+        result_type: "Malicious",
+        features: [{ feature_id: "A", description: "Balance reason" }],
+      },
+      recordScan: undefined,
+      record: {},
+      reason: "Balance reason",
+    },
+    {
+      name: "the record's scan when only the record flagged it",
+      balanceScan: { result_type: "Benign", features: [] },
+      recordScan: {
+        result_type: "Warning",
+        features: [{ feature_id: "B", description: "Record reason" }],
+      },
+      record: { isSuspicious: true },
+      reason: "Record reason",
+    },
+    {
+      name: "the more severe scan when the two disagree",
+      balanceScan: {
+        result_type: "Warning",
+        features: [{ feature_id: "A", description: "Balance reason" }],
+      },
+      recordScan: {
+        result_type: "Malicious",
+        features: [{ feature_id: "B", description: "Record reason" }],
+      },
+      record: { isMalicious: true },
+      reason: "Record reason",
+    },
+  ])(
+    "the flagged banner opens the reasons of $name",
+    async ({ balanceScan, recordScan, record, reason }) => {
+      const onSelect = jest.fn();
+      render(
+        <Wrapper
+          routes={[ROUTES.account]}
+          state={{
+            auth: {
+              error: null,
+              applicationState: ApplicationState.PASSWORD_CREATED,
+              publicKey: "G1",
+              allAccounts: mockAccounts,
+            },
+            settings: { networkDetails: TESTNET_NETWORK_DETAILS },
+          }}
+        >
+          <AssetDetail
+            handleClose={jest.fn()}
+            accountBalances={
+              {
+                balances: [
+                  {
+                    available: new BigNumber(100),
+                    token: {
+                      code: "USDC",
+                      issuer: {
+                        key: "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM",
+                      },
+                    },
+                    total: new BigNumber(100),
+                    blockaidData: balanceScan,
+                  },
+                ],
+              } as any
+            }
+            selectedAsset="USDC:GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM"
+            historyData={mockHistoryData}
+            swapTo={{ code: "USDC", side: "to", onSelect }}
+            blockaidData={recordScan as any}
+            {...record}
+          />
+        </Wrapper>,
+      );
+      await screen.findByTestId("AssetDetail");
+
+      fireEvent.click(screen.getByTestId("AssetDetail__warning-button"));
+      const sheet = await screen.findByTestId("AssetDetail__scan-sheet");
+      expect(sheet).toHaveTextContent(reason);
+
+      // The footer's anyway reaches the pick only through the sheet.
+      fireEvent.click(within(sheet).getByTestId("asset-detail-swap-to-anyway"));
+      expect(onSelect).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it.each([
     {

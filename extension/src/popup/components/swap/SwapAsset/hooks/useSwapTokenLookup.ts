@@ -79,6 +79,8 @@ export interface SwapTokenRecord extends ManageAssetCurrency {
   /** Friendly per-feature Blockaid reasons from the token's asset scan, carried
    * to the review's "Do not proceed" pane. */
   securityWarnings?: BlockaidWarning[];
+  /** The scan itself, for the details sheet's reasons. */
+  blockaidData?: BlockAidScanAssetResult;
   /** Formatted held-token balance (held rows only). */
   tokenAmount?: string;
   fiatValue?: string;
@@ -465,6 +467,7 @@ export const mergeScanResults = ({
       ...row,
       securityLevel,
       ...(securityWarnings.length ? { securityWarnings } : {}),
+      ...(scan ? { blockaidData: scan } : {}),
     };
   });
 

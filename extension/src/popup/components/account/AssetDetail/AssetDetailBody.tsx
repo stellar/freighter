@@ -53,6 +53,8 @@ export interface AssetDetailBodyProps {
   isMalicious?: boolean;
   isSuspicious?: boolean;
   isUnableToScan?: boolean;
+  /** Opens the reasons behind the flagged banner. */
+  onWarningClick?: () => void;
   /** Rendered between the chart and the About card (the held Balance/Value rows). */
   children?: React.ReactNode;
 }
@@ -71,6 +73,7 @@ export const AssetDetailBody = ({
   isMalicious = false,
   isSuspicious = false,
   isUnableToScan = false,
+  onWarningClick,
   children,
 }: AssetDetailBodyProps) => {
   const { t } = useTranslation();
@@ -194,10 +197,24 @@ export const AssetDetailBody = ({
           className="AssetDetail__warning"
           data-testid="AssetDetail__warning"
         >
-          <Notification
-            variant={flaggedWarning.variant}
-            title={flaggedWarning.title}
-          />
+          {onWarningClick ? (
+            <button
+              type="button"
+              className="AssetDetail__warning-button"
+              data-testid="AssetDetail__warning-button"
+              onClick={onWarningClick}
+            >
+              <Notification
+                variant={flaggedWarning.variant}
+                title={flaggedWarning.title}
+              />
+            </button>
+          ) : (
+            <Notification
+              variant={flaggedWarning.variant}
+              title={flaggedWarning.title}
+            />
+          )}
         </div>
       ) : null}
       {isChartShown ? (

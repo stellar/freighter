@@ -426,6 +426,8 @@ describe("mergeScanResults", () => {
     expect(merged[0].securityWarnings).toEqual([
       { description: "bad thing", isError: true, featureId: "mal" },
     ]);
+    // The scan itself rides along for the details sheet's reasons.
+    expect(merged[0].blockaidData?.result_type).toBe("Malicious");
   });
 
   it("leaves rows without a scan entry UNDECORATED when skipUnscanned is true", () => {

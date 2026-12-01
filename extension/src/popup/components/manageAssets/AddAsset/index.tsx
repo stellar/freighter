@@ -155,6 +155,7 @@ export const AddAsset = () => {
         name: tokenDetailsResponse.name,
         isSuspicious: isAssetSuspicious(scannedAsset),
         isMalicious: isAssetMalicious(scannedAsset),
+        blockaidData: scannedAsset ?? undefined,
       } as ManageAssetCurrency;
     };
 
@@ -246,6 +247,8 @@ export const AddAsset = () => {
               isMalicious: isAssetMalicious(
                 scannedAssets?.results[`${record.code}-${record.issuer}`],
               ),
+              blockaidData:
+                scannedAssets?.results[`${record.code}-${record.issuer}`],
             }) as ManageAssetCurrency,
         );
 

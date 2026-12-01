@@ -428,3 +428,12 @@
 .AssetDetail__warning {
   margin-top: pxToRem(16px);
 }
+
+.AssetDetail__warning-button {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}

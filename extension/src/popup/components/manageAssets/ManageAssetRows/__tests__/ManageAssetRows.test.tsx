@@ -23,6 +23,7 @@ jest.mock("popup/components/account/AssetDetail/AssetDetailSheet", () => ({
       contractId?: string;
       spotPrice?: number;
       isUnableToScan?: boolean;
+      blockaidData?: { result_type?: string };
     } | null;
     onBalancesChanged?: (change: "hidden" | "removed") => void;
     isAssetHidden?: (canonical: string) => boolean;
@@ -34,6 +35,7 @@ jest.mock("popup/components/account/AssetDetail/AssetDetailSheet", () => ({
         data-contract-id={asset.contractId}
         data-spot-price={asset.spotPrice}
         data-unable-to-scan={String(!!asset.isUnableToScan)}
+        data-scan-result={asset.blockaidData?.result_type ?? ""}
         data-hidden={String(!!isAssetHidden?.(asset.canonical))}
       >
         {asset.canonical}
@@ -107,6 +109,24 @@ describe("ManageAssetRows row tap", () => {
     expect(screen.getByTestId("ManageAssetRowButton")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("ManageAssetRowButton"));
     expect(screen.getByTestId("change-trust")).toBeInTheDocument();
+  });
+
+  it("passes the row's scan to the detail sheet for its reasons", () => {
+    renderRows(true, true, [
+      {
+        code: "USDC",
+        issuer: ISSUER,
+        domain: "centre.io",
+        isMalicious: true,
+        blockaidData: { result_type: "Malicious" },
+      },
+    ]);
+
+    fireEvent.click(screen.getByTestId("ManageAssetRow-USDC-body"));
+    expect(screen.getByTestId("asset-detail-sheet")).toHaveAttribute(
+      "data-scan-result",
+      "Malicious",
+    );
   });
 
   it.each([

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { CopyText, Icon, Link } from "@stellar/design-system";
 
 import { getTokenPrices } from "@shared/api/internal";
+import { BlockAidScanAssetResult } from "@shared/api/types";
 import {
   getNativeContractId,
   isNativeAssetId,
@@ -25,6 +26,7 @@ import { TokenChartSource } from "popup/components/account/TokenPriceChart/const
 
 import { AssetDetailBody, AssetDetailBodyProps } from "./AssetDetailBody";
 import { SwapToAction, SwapToFooter } from "./SwapToFooter";
+import { TokenScanSheet } from "./TokenScanSheet";
 
 import "./styles.scss";
 
@@ -39,6 +41,8 @@ export interface NonHeldAssetDescriptor {
   isSuspicious?: boolean;
   isMalicious?: boolean;
   isUnableToScan?: boolean;
+  /** The scan behind the flags; the banner's sheet lists its reasons. */
+  blockaidData?: BlockAidScanAssetResult;
   /** USD price from the search record; used when the backend has none. */
   spotPrice?: number;
 }
@@ -59,6 +63,7 @@ export const NonHeldAssetDetail = ({
   const networkDetails = useSelector(settingsNetworkDetailsSelector);
   const isChartEnabled = useSelector(tokenPriceHistoryEnabledSelector);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [isScanSheetOpen, setIsScanSheetOpen] = useState(false);
   const [price, setPrice] = useState<AssetDetailBodyProps["spotPrice"]>(null);
 
   const isNative = isNativeAssetId(asset.canonical);
@@ -189,6 +194,7 @@ export const NonHeldAssetDetail = ({
             isMalicious={asset.isMalicious}
             isSuspicious={asset.isSuspicious}
             isUnableToScan={asset.isUnableToScan}
+            onWarningClick={() => setIsScanSheetOpen(true)}
           />
         </div>
       </View.Content>
@@ -198,8 +204,17 @@ export const NonHeldAssetDetail = ({
           onCancel={handleClose}
           isMalicious={asset.isMalicious}
           isSuspicious={asset.isSuspicious}
+          onReviewWarning={() => setIsScanSheetOpen(true)}
         />
       ) : null}
+      <TokenScanSheet
+        isOpen={isScanSheetOpen}
+        onClose={() => setIsScanSheetOpen(false)}
+        scanResult={asset.blockaidData}
+        swapTo={swapTo}
+        isMalicious={asset.isMalicious}
+        isSuspicious={asset.isSuspicious}
+      />
     </View>
   );
 };

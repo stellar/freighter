@@ -91,6 +91,7 @@ export const AssetDetailSheet = ({
                 isUnableToScan={asset.isUnableToScan}
                 isMalicious={asset.isMalicious}
                 isSuspicious={asset.isSuspicious}
+                blockaidData={asset.blockaidData}
                 isHidden={!!isAssetHidden?.(asset.canonical)}
               />
             ) : (
