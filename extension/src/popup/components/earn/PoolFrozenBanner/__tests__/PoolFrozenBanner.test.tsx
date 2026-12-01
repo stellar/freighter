@@ -4,39 +4,50 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { Wrapper } from "popup/__testHelpers__";
 import {
   PoolFrozenBanner,
+  PoolFrozenNotice,
   PoolFrozenSheet,
 } from "popup/components/earn/PoolFrozenBanner";
 
-const Host = ({ onBackToHome }: { onBackToHome: () => void }) => {
+const Host = ({
+  isNotice = false,
+  actionLabel,
+  onAction,
+}: {
+  isNotice?: boolean;
+  actionLabel: string;
+  onAction?: () => void;
+}) => {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
-      <PoolFrozenBanner onOpen={() => setIsOpen(true)} />
+      {isNotice ? (
+        <PoolFrozenNotice onOpen={() => setIsOpen(true)} />
+      ) : (
+        <PoolFrozenBanner onOpen={() => setIsOpen(true)} />
+      )}
       <PoolFrozenSheet
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
-        onBackToHome={onBackToHome}
+        actionLabel={actionLabel}
+        onAction={onAction}
       />
     </>
   );
 };
 
-const renderBanner = () => {
-  const onBackToHome = jest.fn();
+const renderHost = (props: React.ComponentProps<typeof Host>) =>
   render(
     <Wrapper state={{}} routes={["/"]}>
-      <Host onBackToHome={onBackToHome} />
+      <Host {...props} />
     </Wrapper>,
   );
-  return { onBackToHome };
-};
 
 const sheetModal = () =>
   screen.getByTestId("earn-pool-frozen-sheet").closest(".SlideupModal");
 
 describe("PoolFrozenBanner", () => {
   it("says deposits are unavailable and offers the reason", () => {
-    renderBanner();
+    renderHost({ actionLabel: "Back to home" });
 
     const banner = screen.getByTestId("earn-pool-frozen-banner");
     expect(banner).toHaveTextContent("Deposits temporarily unavailable");
@@ -48,7 +59,7 @@ describe("PoolFrozenBanner", () => {
   });
 
   it("opens the reason in a sheet, which its X closes", () => {
-    renderBanner();
+    renderHost({ actionLabel: "Back to home" });
 
     fireEvent.click(screen.getByTestId("earn-pool-frozen-banner"));
 
@@ -61,14 +72,37 @@ describe("PoolFrozenBanner", () => {
     expect(sheetModal()).toHaveClass("closed");
   });
 
-  it("takes the user home from the sheet", () => {
-    const { onBackToHome } = renderBanner();
+  it("runs the sheet's action under the label it is given", () => {
+    const onAction = jest.fn();
+    renderHost({ actionLabel: "Back to home", onAction });
 
     fireEvent.click(screen.getByTestId("earn-pool-frozen-banner"));
     const action = screen.getByTestId("earn-pool-frozen-sheet-action");
     expect(action).toHaveTextContent("Back to home");
 
     fireEvent.click(action);
-    expect(onBackToHome).toHaveBeenCalledTimes(1);
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("PoolFrozenNotice", () => {
+  it("says deposits are unavailable in one line", () => {
+    renderHost({ isNotice: true, actionLabel: "Got it" });
+
+    const notice = screen.getByTestId("earn-pool-frozen-notice");
+    expect(notice).toHaveTextContent("Deposits temporarily unavailable");
+    expect(notice).not.toHaveTextContent("Why can’t I deposit?");
+  });
+
+  it("opens the same sheet, whose Got it only closes it", () => {
+    renderHost({ isNotice: true, actionLabel: "Got it" });
+
+    fireEvent.click(screen.getByTestId("earn-pool-frozen-notice"));
+    expect(sheetModal()).toHaveClass("open");
+
+    const action = screen.getByTestId("earn-pool-frozen-sheet-action");
+    expect(action).toHaveTextContent("Got it");
+    fireEvent.click(action);
+    expect(sheetModal()).toHaveClass("closed");
   });
 });

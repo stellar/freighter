@@ -13,6 +13,10 @@
  *     link to the pool's contract on Stellar Expert.
  *  5. Deposit from a token's position lands on the amount screen prefilled
  *     with that token.
+ *  6. A frozen pool: the card's Frozen badge, the pool screen's notice, and
+ *     the token screen's notice pinned above its disabled Deposit, each
+ *     opening the "Why can't I deposit?" sheet, whose Got it only closes it.
+ *  7. The tab stays hidden while its `positions_enabled` flag is off.
  *
  * Paths: tab -> pool card -> pool screen -> a supplied token -> token screen.
  * Both screens are sheets over Home, so closing them needs no navigation.
@@ -37,15 +41,14 @@
  * stubBlendEarn documents: getCatalogAssetIdentity resolves a row's displayed
  * code by deriving its SAC, so a placeholder id would leave it blank.
  *
- * Most tests stay on Testnet (where login lands): it has its own
- * BLEND_FIXED_POOL_IDS entry, so the Positions tab and its screens are
- * reachable straight after login — see earnDeposit.test.ts's network-gating
- * test for the same reasoning, and @shared/constants/blend for the map
- * itself. Two switch to Mainnet, the network the fixture's ids belong to: the
- * Activity test, whose withdrawal amount is the transfer Horizon reports,
- * matched by the token's SAC on the current network; and the Deposit test,
- * since Deposit is offered only on the network's own Fixed pool. The tab needs the `positions_enabled` flag and its deposit entry points
- * the `earn_deposit` flag; stubAmplitudeFlags pins them on before login.
+ * Login lands on Testnet, but every test that opens the tab switches to
+ * Mainnet, the network the fixture's ids belong to: the Blend clients keep
+ * only the current network's supported pool (@shared/constants/blend), so on
+ * Testnet the fixture's pool is dropped. The Activity test also needs it for
+ * the withdrawal amount Horizon reports, matched by the token's SAC on the
+ * current network. The tab needs the `positions_enabled` flag and its deposit
+ * entry points the `earn_deposit` flag; stubAmplitudeFlags pins them on before
+ * login.
  *
  * testid index:
  *  - account-tab-positions            AccountTabs/index.tsx
@@ -53,6 +56,10 @@
  *  - account-positions-projection     AccountPositions/EmptyState.tsx
  *  - account-positions-start-earning  AccountPositions/EmptyState.tsx
  *  - pool-card-<POOL_ID>              AccountPositions/PoolCard.tsx
+ *  - pool-card-frozen-<POOL_ID>       AccountPositions/PoolCard.tsx
+ *  - earn-pool-frozen-notice          earn/PoolFrozenBanner (both screens)
+ *  - earn-pool-frozen-sheet-action    earn/PoolFrozenBanner (the sheet)
+ *  - token-position-footer            AccountPositions/TokenPositionScreen.tsx
  *  - positions-deposit-btn            AccountPositions/index.tsx
  *  - pool-position-screen             AccountPositions/PoolPositionScreen.tsx
  *  - pool-position-total              AccountPositions/PoolPositionScreen.tsx
@@ -352,7 +359,66 @@ test("Deposit from a token's position lands on the amount screen prefilled", asy
 });
 
 // ---------------------------------------------------------------------------
-// 6. The tab waits on its flag
+// 6. A frozen pool: badge, notices and the sheet's Got it
+// ---------------------------------------------------------------------------
+test("a frozen pool says so on its card and screens, Deposit disabled", async ({
+  page,
+  extensionId,
+  context,
+}) => {
+  test.slow();
+
+  await stubAmplitudeFlags(context, {
+    positions_enabled: true,
+    earn_deposit: true,
+  });
+  await loginToTestAccount({
+    page,
+    extensionId,
+    context,
+    stubOverrides: () =>
+      stubBlendEarn(page, context, {
+        positions: positionsFixture(),
+        isPoolFrozen: true,
+      }),
+  });
+  await switchToMainnet(page);
+  // Both screens render their own copy of the sheet: act on the open one.
+  const openSheetAction = page.locator(
+    '.SlideupModal.open [data-testid="earn-pool-frozen-sheet-action"]',
+  );
+
+  await page.getByTestId("account-tab-positions").click();
+  await expect(page.getByTestId(`pool-card-frozen-${POOL_ID}`)).toHaveText(
+    "Frozen",
+  );
+  await page.getByTestId(`pool-card-${POOL_ID}`).click();
+
+  const poolScreen = page.getByTestId("pool-position-screen");
+  await poolScreen.getByTestId("earn-pool-frozen-notice").click();
+  await expect(openSheetAction).toHaveText("Got it");
+  await openSheetAction.click();
+  await expect(page.locator(".SlideupModal.open")).toHaveCount(0);
+  await expect(poolScreen).toBeVisible();
+
+  await page.getByTestId("position-row-USDC").click();
+  const footer = page.getByTestId("token-position-footer");
+  await expect(footer.getByTestId("token-position-deposit")).toBeDisabled();
+
+  // Pinned with Deposit: still in view with the screen scrolled to its end.
+  await page.getByTestId("token-position-screen").hover();
+  await page.mouse.wheel(0, 3000);
+  await expect(footer.getByTestId("earn-pool-frozen-notice")).toBeInViewport();
+
+  await footer.getByTestId("earn-pool-frozen-notice").click();
+  await expect(openSheetAction).toHaveText("Got it");
+  await openSheetAction.click();
+  await expect(page.locator(".SlideupModal.open")).toHaveCount(0);
+  await expect(page.getByTestId("token-position-screen")).toBeVisible();
+});
+
+// ---------------------------------------------------------------------------
+// 7. The tab waits on its flag
 // ---------------------------------------------------------------------------
 test("the Positions tab stays hidden while positions_enabled is off", async ({
   page,

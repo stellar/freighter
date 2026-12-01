@@ -427,7 +427,8 @@ export const EarnTokenPicker = ({
       <PoolFrozenSheet
         isOpen={isFrozenSheetOpen}
         onClose={() => setIsFrozenSheetOpen(false)}
-        onBackToHome={onClose}
+        actionLabel={t("Back to home")}
+        onAction={onClose}
       />
 
       <SlideupModal

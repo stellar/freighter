@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Button, Icon } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
+import classnames from "classnames";
 
 import { AssetIcons } from "@shared/api/types";
 import { PoolPosition } from "@shared/api/types/blend";
@@ -11,7 +12,7 @@ import { AssetIcon } from "popup/components/account/AccountAssets";
 import { PoolIcon } from "popup/components/earn/PoolIcon";
 import { PositionActivity } from "popup/components/earn/PositionActivity";
 import {
-  PoolFrozenBanner,
+  PoolFrozenNotice,
   PoolFrozenSheet,
 } from "popup/components/earn/PoolFrozenBanner";
 import { StatRow } from "popup/components/earn/StatRow";
@@ -52,20 +53,16 @@ interface TokenPositionScreenProps {
   /** Deposit is offered (flag and network); otherwise the footer is empty. */
   canDeposit: boolean;
   /**
-   * The pool is frozen: Deposit stays in view but disabled, under a banner
-   * that says why. Only read where Deposit is offered.
+   * The pool is frozen: Deposit stays in view but disabled, under a notice
+   * that says why, both pinned to the footer. Only read where Deposit is
+   * offered.
    */
   isPoolFrozen?: boolean;
   onClose: () => void;
-  /**
-   * The frozen sheet's "Back to home": closes this screen and the pool's
-   * under it, back to Home's Positions tab.
-   */
-  onBackToHome: () => void;
   onDeposit: () => void;
   /** Fires on a tap that changes the tab, never on mount. */
   onTabChange: (tab: PoolDetailsTab) => void;
-  /** Fires when the frozen banner's tap opens its sheet. */
+  /** Fires when the frozen notice's tap opens its sheet. */
   onFrozenInfoOpen?: () => void;
 }
 
@@ -75,7 +72,8 @@ interface TokenPositionScreenProps {
  * earnings and activity, and an "Overview" tab about the pool.
  *
  * Deposits are principal and earnings are interest, so the two always add up
- * to the balance at the top (Q2). Withdraw is not offered yet.
+ * to the balance at the top (Q2). Withdraw is not offered yet. A frozen
+ * pool's notice sits above Deposit (Figma Varial 4992:135000).
  */
 export const TokenPositionScreen = ({
   position,
@@ -85,7 +83,6 @@ export const TokenPositionScreen = ({
   canDeposit,
   isPoolFrozen = false,
   onClose,
-  onBackToHome,
   onDeposit,
   onTabChange,
   onFrozenInfoOpen,
@@ -122,17 +119,32 @@ export const TokenPositionScreen = ({
         hasNoTopPadding
         contentFooter={
           canDeposit ? (
-            <Button
-              size="md"
-              variant="secondary"
-              isFullWidth
-              isRounded
-              onClick={onDeposit}
-              disabled={isPoolFrozen}
-              data-testid="token-position-deposit"
+            <div
+              className={classnames("PositionScreen__footer", {
+                "PositionScreen__footer--frozen": isPoolFrozen,
+              })}
+              data-testid="token-position-footer"
             >
-              {t("Deposit")}
-            </Button>
+              {isPoolFrozen && (
+                <PoolFrozenNotice
+                  onOpen={() => {
+                    setIsFrozenSheetOpen(true);
+                    onFrozenInfoOpen?.();
+                  }}
+                />
+              )}
+              <Button
+                size="md"
+                variant="secondary"
+                isFullWidth
+                isRounded
+                onClick={onDeposit}
+                disabled={isPoolFrozen}
+                data-testid="token-position-deposit"
+              >
+                {t("Deposit")}
+              </Button>
+            </div>
           ) : undefined
         }
       >
@@ -144,22 +156,6 @@ export const TokenPositionScreen = ({
             gainValue={interestUsd}
             testIdPrefix="token-position"
           />
-
-          {canDeposit && isPoolFrozen && (
-            <>
-              <PoolFrozenBanner
-                onOpen={() => {
-                  setIsFrozenSheetOpen(true);
-                  onFrozenInfoOpen?.();
-                }}
-              />
-              <PoolFrozenSheet
-                isOpen={isFrozenSheetOpen}
-                onClose={() => setIsFrozenSheetOpen(false)}
-                onBackToHome={onBackToHome}
-              />
-            </>
-          )}
 
           <PositionTabs
             active={tab}
@@ -316,6 +312,11 @@ export const TokenPositionScreen = ({
           )}
         </div>
       </View.Content>
+      <PoolFrozenSheet
+        isOpen={isFrozenSheetOpen}
+        onClose={() => setIsFrozenSheetOpen(false)}
+        actionLabel={t("Got it")}
+      />
     </View>
   );
 };

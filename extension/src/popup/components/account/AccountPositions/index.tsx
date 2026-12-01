@@ -31,6 +31,7 @@ import { earnDepositSelector } from "popup/ducks/remoteConfig";
 import {
   POOL_DETAILS_SOURCE,
   POOL_FROZEN_INFO_SOURCE,
+  PoolFrozenInfoSource,
   trackEarnPoolDetailsOpened,
   trackEarnPoolDetailsTabSelected,
   trackEarnPoolFrozenInfoOpened,
@@ -121,6 +122,26 @@ export const AccountPositions = ({
     poolRows.find((row) => row.assetId === selectedAssetId) ?? null;
   const selectedPool =
     pools.find((pool) => pool.id === selectedPosition?.id) ?? null;
+  // Depositing prefills the pool, so it needs its catalog entry, and only the
+  // pool Earn offers qualifies: the token picker lists that one pool alone, so
+  // these screens must not open deposits into a pool the flow hasn't vetted.
+  // The token screen's frozen notice follows it, since it explains a disabled
+  // Deposit; the pool screen's explains the card's badge, so it does not.
+  const canDepositIntoPool =
+    canDeposit &&
+    Boolean(selectedPool) &&
+    selectedPosition?.id === getBlendPoolId(networkDetails);
+  const isSelectedPoolFrozen = isPoolFrozen(selectedPool);
+
+  const trackFrozenInfoOpened = (source: PoolFrozenInfoSource) => {
+    if (selectedPool) {
+      trackEarnPoolFrozenInfoOpened({
+        poolId: selectedPool.id,
+        poolStatus: selectedPool.status,
+        source,
+      });
+    }
+  };
 
   const closePool = () => {
     setSelectedPoolId(null);
@@ -197,6 +218,9 @@ export const AccountPositions = ({
           <PoolCard
             key={position.id}
             position={position}
+            isFrozen={isPoolFrozen(
+              pools.find((pool) => pool.id === position.id),
+            )}
             onClick={() => {
               trackPoolSelected({
                 poolId: position.id,
@@ -236,6 +260,7 @@ export const AccountPositions = ({
               position={selectedPosition}
               rows={poolRows}
               assetIcons={assetIcons}
+              isPoolFrozen={isSelectedPoolFrozen}
               onBack={closePool}
               onSelectToken={(row) => {
                 trackPositionRowSelected({
@@ -249,6 +274,9 @@ export const AccountPositions = ({
                 });
                 setSelectedAssetId(row.assetId);
               }}
+              onFrozenInfoOpen={() =>
+                trackFrozenInfoOpened(POOL_FROZEN_INFO_SOURCE.POOL_CARD)
+              }
             />
           )}
 
@@ -271,18 +299,9 @@ export const AccountPositions = ({
                   row={selectedRow}
                   assetIcons={assetIcons}
                   networkDetails={networkDetails}
-                  // Depositing prefills the pool, so it needs its catalog
-                  // entry, and only the pool Earn offers qualifies: the token
-                  // picker lists that one pool alone, so this entry must not
-                  // open deposits into a pool the flow hasn't vetted.
-                  canDeposit={
-                    canDeposit &&
-                    Boolean(selectedPool) &&
-                    selectedPosition.id === getBlendPoolId(networkDetails)
-                  }
-                  isPoolFrozen={isPoolFrozen(selectedPool)}
+                  canDeposit={canDepositIntoPool}
+                  isPoolFrozen={isSelectedPoolFrozen}
                   onClose={() => setSelectedAssetId(null)}
-                  onBackToHome={closePool}
                   onDeposit={() => {
                     if (selectedPool) {
                       onDeposit(selectedRow, selectedPool);
@@ -295,15 +314,9 @@ export const AccountPositions = ({
                       source: POOL_DETAILS_SOURCE.POSITION_ROW,
                     })
                   }
-                  onFrozenInfoOpen={() => {
-                    if (selectedPool) {
-                      trackEarnPoolFrozenInfoOpened({
-                        poolId: selectedPool.id,
-                        poolStatus: selectedPool.status,
-                        source: POOL_FROZEN_INFO_SOURCE.POSITION_ROW,
-                      });
-                    }
-                  }}
+                  onFrozenInfoOpen={() =>
+                    trackFrozenInfoOpened(POOL_FROZEN_INFO_SOURCE.POSITION_ROW)
+                  }
                 />
               )}
             </SheetContent>

@@ -152,7 +152,9 @@ describe("EarnTokenPicker's Deposit into chip", () => {
     );
 
     // Back to home leaves the flow the way the picker's X does.
-    fireEvent.click(screen.getByTestId("earn-pool-frozen-sheet-action"));
+    const action = screen.getByTestId("earn-pool-frozen-sheet-action");
+    expect(action).toHaveTextContent("Back to home");
+    fireEvent.click(action);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

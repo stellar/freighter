@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AssetIcons } from "@shared/api/types";
@@ -6,6 +6,10 @@ import { PoolPosition } from "@shared/api/types/blend";
 import { View } from "popup/basics/layout/View";
 import { SubviewHeader } from "popup/components/SubviewHeader";
 import { AssetIcon } from "popup/components/account/AccountAssets";
+import {
+  PoolFrozenNotice,
+  PoolFrozenSheet,
+} from "popup/components/earn/PoolFrozenBanner";
 import { PoolIcon } from "popup/components/earn/PoolIcon";
 import {
   formatAccountUsd,
@@ -23,23 +27,34 @@ interface PoolPositionScreenProps {
   /** The tokens the account supplies to this pool. */
   rows: PositionTokenRow[];
   assetIcons: AssetIcons;
+  /**
+   * The pool is frozen: a notice under the figures says deposits are paused
+   * and opens the reason, explaining the card's Frozen badge.
+   */
+  isPoolFrozen?: boolean;
   onBack: () => void;
   onSelectToken: (row: PositionTokenRow) => void;
+  /** Fires when the frozen notice's tap opens its sheet. */
+  onFrozenInfoOpen?: () => void;
 }
 
 /**
  * Everything the account holds in one pool (Figma Varial 4875:104953): the
  * pool's total and its gain on principal, then one card per supplied token,
- * each opening that token's position screen.
+ * each opening that token's position screen. A frozen pool adds a notice
+ * under the figures (Figma Varial 4992:134915).
  */
 export const PoolPositionScreen = ({
   position,
   rows,
   assetIcons,
+  isPoolFrozen = false,
   onBack,
   onSelectToken,
+  onFrozenInfoOpen,
 }: PoolPositionScreenProps) => {
   const { t } = useTranslation();
+  const [isFrozenSheetOpen, setIsFrozenSheetOpen] = useState(false);
   const summary = getPoolPositionSummary(position);
   const gain = formatPositionGain(summary.interestUsd, summary.gainPercent);
 
@@ -66,6 +81,15 @@ export const PoolPositionScreen = ({
             testIdPrefix="pool-position"
           />
 
+          {isPoolFrozen && (
+            <PoolFrozenNotice
+              onOpen={() => {
+                setIsFrozenSheetOpen(true);
+                onFrozenInfoOpen?.();
+              }}
+            />
+          )}
+
           <Section title={t("Supplied tokens")}>
             {rows.map((row) => (
               <PositionTokenLine
@@ -90,6 +114,11 @@ export const PoolPositionScreen = ({
           </Section>
         </div>
       </View.Content>
+      <PoolFrozenSheet
+        isOpen={isFrozenSheetOpen}
+        onClose={() => setIsFrozenSheetOpen(false)}
+        actionLabel={t("Got it")}
+      />
     </View>
   );
 };

@@ -70,12 +70,13 @@ export type PoolDetailsSource =
   (typeof POOL_DETAILS_SOURCE)[keyof typeof POOL_DETAILS_SOURCE];
 
 /**
- * The screen whose frozen-pool banner opened the "Why can't I deposit?"
- * sheet: the token picker, or a supplied token's position screen (named as in
- * `POOL_DETAILS_SOURCE`).
+ * The screen whose frozen-pool warning opened the "Why can't I deposit?"
+ * sheet: the token picker, a pool's position screen (opened by its pool card)
+ * or a supplied token's (opened by its row, as in `POOL_DETAILS_SOURCE`).
  */
 export const POOL_FROZEN_INFO_SOURCE = {
   EARN_SELECT_TOKEN: "earn_select_token",
+  POOL_CARD: "pool_card",
   POSITION_ROW: "position_row",
 } as const;
 

@@ -1,4 +1,5 @@
 import React from "react";
+import { Icon } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
 
 import { PoolPosition } from "@shared/api/types/blend";
@@ -15,15 +16,22 @@ import { formatGainBadge, getGainModifier } from "./positionFigures";
 
 interface PoolCardProps {
   position: PoolPosition;
+  /** The pool takes no deposits: a "Frozen" badge on the card's right. */
+  isFrozen?: boolean;
   onClick: () => void;
 }
 
 /**
  * One pool the account supplies to, on the Positions tab (Figma Varial
  * 4470:111628): the pool and its provider, what the account holds there, its
- * gain on principal, and the pool's net APY.
+ * gain on principal, and the pool's net APY. A frozen pool's card says so
+ * (Figma Varial 5004:136495).
  */
-export const PoolCard = ({ position, onClick }: PoolCardProps) => {
+export const PoolCard = ({
+  position,
+  isFrozen = false,
+  onClick,
+}: PoolCardProps) => {
   const { t } = useTranslation();
   const summary = getPoolPositionSummary(position);
   const gain = formatGainBadge(summary.gainPercent);
@@ -73,6 +81,15 @@ export const PoolCard = ({ position, onClick }: PoolCardProps) => {
           {t("{{rate}} Net APY", { rate: formatRate(summary.apy) })}
         </span>
       </span>
+      {isFrozen && (
+        <span
+          className="PositionPoolCard__frozen"
+          data-testid={`pool-card-frozen-${position.id}`}
+        >
+          <Icon.Snowflake01 />
+          {t("Frozen")}
+        </span>
+      )}
     </button>
   );
 };

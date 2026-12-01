@@ -162,6 +162,27 @@
     @include text(xs, medium);
     color: var(--sds-clr-gray-11);
   }
+
+  // Figma Varial 5004:136495: a frozen pool's badge, at the card's right.
+  &__frozen {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: pxToRem(4);
+    margin-left: auto;
+    padding: pxToRem(4) pxToRem(12);
+    border: 1px solid var(--sds-clr-gray-06);
+    border-radius: pxToRem(1000);
+    background-color: var(--sds-clr-gray-03);
+    @include text(xs, medium);
+    color: var(--sds-clr-gray-11);
+
+    svg {
+      width: pxToRem(14);
+      height: pxToRem(14);
+      stroke: currentColor;
+    }
+  }
 }
 
 .PositionTabs {
@@ -235,6 +256,27 @@
 
   &__token-mark {
     display: flex;
+  }
+
+  // Only as wide as its text, so the tap lands on the words, not the row.
+  .PoolFrozenNotice {
+    align-self: flex-start;
+  }
+
+  // Figma Varial 4992:135000: a frozen pool's notice pinned above Deposit, in
+  // the footer that never scrolls.
+  &__footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: pxToRem(12);
+    width: 100%;
+
+    // Space between the scrolled content's edge and the notice, which
+    // otherwise sits flush against whatever row the footer cuts.
+    &--frozen {
+      padding-top: pxToRem(16);
+    }
   }
 
   // Figma's Display/XS: 24px on 32px, tracked in by 4%.

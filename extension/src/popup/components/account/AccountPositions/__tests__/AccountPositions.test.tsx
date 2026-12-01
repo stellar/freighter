@@ -1,5 +1,11 @@
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
 
 import { MAINNET_NETWORK_DETAILS, NETWORKS } from "@shared/constants/stellar";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
@@ -122,6 +128,27 @@ jest.mock("helpers/metrics", () => ({
   ...jest.requireActual("helpers/metrics"),
   emitMetric: jest.fn(),
 }));
+
+/**
+ * The open "Why can't I deposit?" sheet. The pool's screen stays mounted under
+ * a token's, and each renders its own copy of the sheet.
+ */
+const openFrozenSheet = () => {
+  const open = screen
+    .getAllByTestId("earn-pool-frozen-sheet")
+    .filter((sheet) =>
+      sheet.closest(".SlideupModal")?.classList.contains("open"),
+    );
+  expect(open).toHaveLength(1);
+  return open[0];
+};
+
+const hasOpenFrozenSheet = () =>
+  screen
+    .queryAllByTestId("earn-pool-frozen-sheet")
+    .some((sheet) =>
+      sheet.closest(".SlideupModal")?.classList.contains("open"),
+    );
 
 describe("AccountPositions", () => {
   beforeEach(() => {
@@ -317,7 +344,17 @@ describe("AccountPositions", () => {
       });
 
       fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+      // A pool taking deposits says nothing about freezing.
+      const poolScreen = await screen.findByTestId("pool-position-screen");
+      expect(
+        within(poolScreen).queryByTestId("earn-pool-frozen-notice"),
+      ).not.toBeInTheDocument();
       fireEvent.click(await screen.findByTestId("position-row-USDC"));
+      expect(
+        within(
+          await screen.findByTestId("token-position-footer"),
+        ).queryByTestId("earn-pool-frozen-notice"),
+      ).not.toBeInTheDocument();
       fireEvent.click(await screen.findByTestId("token-position-deposit"));
 
       expect(onDeposit).toHaveBeenCalledWith(
@@ -343,7 +380,65 @@ describe("AccountPositions", () => {
       ).not.toBeInTheDocument();
     });
 
-    it("keeps Deposit in view but disabled, under a banner, while the pool is frozen", async () => {
+    it("badges a frozen pool's card", () => {
+      renderTab({
+        positions: twoAssetPositions,
+        pools: [{ ...pool, status: "FROZEN" }],
+        state: flagOn,
+      });
+
+      expect(
+        screen.getByTestId(`pool-card-frozen-${POOL_ID}`),
+      ).toHaveTextContent("Frozen");
+    });
+
+    it.each([
+      ["taking deposits", "ACTIVE"],
+      ["with no status yet", null],
+    ])("shows no badge on a pool %s", (_, status) => {
+      renderTab({
+        positions: twoAssetPositions,
+        pools: [{ ...pool, status }],
+        state: flagOn,
+      });
+
+      expect(
+        screen.queryByTestId(`pool-card-frozen-${POOL_ID}`),
+      ).not.toBeInTheDocument();
+    });
+
+    it("says on a frozen pool's screen that deposits are paused, and why", async () => {
+      renderTab({
+        positions: twoAssetPositions,
+        pools: [{ ...pool, status: "FROZEN" }],
+        state: flagOn,
+      });
+
+      fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+      const poolScreen = await screen.findByTestId("pool-position-screen");
+      fireEvent.click(
+        within(poolScreen).getByTestId("earn-pool-frozen-notice"),
+      );
+
+      const sheet = openFrozenSheet();
+      expect(emitMetric).toHaveBeenCalledWith(
+        METRIC_NAMES.earnPoolFrozenInfoOpened,
+        expect.objectContaining({
+          pool_id: POOL_ID,
+          pool_status: "FROZEN",
+          source: "pool_card",
+        }),
+      );
+
+      // Got it closes the sheet alone: the position stays useful.
+      const action = within(sheet).getByTestId("earn-pool-frozen-sheet-action");
+      expect(action).toHaveTextContent("Got it");
+      fireEvent.click(action);
+      expect(hasOpenFrozenSheet()).toBe(false);
+      expect(screen.getByTestId("pool-position-screen")).toBeInTheDocument();
+    });
+
+    it("keeps Deposit in view but disabled, under a notice, while the pool is frozen", async () => {
       renderTab({
         positions: twoAssetPositions,
         pools: [{ ...pool, status: "FROZEN" }],
@@ -353,16 +448,14 @@ describe("AccountPositions", () => {
       fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
       fireEvent.click(await screen.findByTestId("position-row-USDC"));
 
+      // Pinned to the footer with Deposit, so it never scrolls away.
+      const footer = await screen.findByTestId("token-position-footer");
       expect(
-        await screen.findByTestId("earn-pool-frozen-banner"),
-      ).toBeInTheDocument();
-      expect(screen.getByTestId("token-position-deposit")).toBeDisabled();
+        within(footer).getByTestId("token-position-deposit"),
+      ).toBeDisabled();
+      fireEvent.click(within(footer).getByTestId("earn-pool-frozen-notice"));
 
-      fireEvent.click(screen.getByTestId("earn-pool-frozen-banner"));
-
-      expect(
-        screen.getByTestId("earn-pool-frozen-sheet").closest(".SlideupModal"),
-      ).toHaveClass("open");
+      const sheet = openFrozenSheet();
       expect(emitMetric).toHaveBeenCalledWith(
         METRIC_NAMES.earnPoolFrozenInfoOpened,
         expect.objectContaining({
@@ -371,46 +464,58 @@ describe("AccountPositions", () => {
           source: "position_row",
         }),
       );
+
+      fireEvent.click(
+        within(sheet).getByTestId("earn-pool-frozen-sheet-action"),
+      );
+      expect(hasOpenFrozenSheet()).toBe(false);
+      expect(screen.getByTestId("token-position-screen")).toBeInTheDocument();
     });
 
-    it("goes back to Home from the frozen sheet, closing the token's and pool's screens", async () => {
-      renderTab({
-        positions: twoAssetPositions,
-        pools: [{ ...pool, status: "FROZEN" }],
-        state: flagOn,
-      });
-
-      fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
-      fireEvent.click(await screen.findByTestId("position-row-USDC"));
-      fireEvent.click(await screen.findByTestId("earn-pool-frozen-banner"));
-      fireEvent.click(screen.getByTestId("earn-pool-frozen-sheet-action"));
-
-      await waitFor(() =>
-        expect(
-          screen.queryByTestId("token-position-screen"),
-        ).not.toBeInTheDocument(),
-      );
-      await waitFor(() =>
-        expect(
-          screen.queryByTestId("pool-position-screen"),
-        ).not.toBeInTheDocument(),
-      );
-      expect(screen.getByTestId(`pool-card-${POOL_ID}`)).toBeInTheDocument();
-    });
-
-    it("says nothing about freezing on a pool Earn doesn't offer", async () => {
+    it("explains a frozen pool Earn doesn't offer, but adds no Deposit notice", async () => {
       renderTab({
         positions: withSupply([supply()], OTHER_POOL_ID),
         pools: [{ ...pool, id: OTHER_POOL_ID, status: "FROZEN" }],
         state: flagOn,
       });
 
+      // The pool's status is the pool's, whoever offers deposits into it.
+      expect(
+        screen.getByTestId(`pool-card-frozen-${OTHER_POOL_ID}`),
+      ).toBeInTheDocument();
       fireEvent.click(screen.getByTestId(`pool-card-${OTHER_POOL_ID}`));
+      const poolScreen = await screen.findByTestId("pool-position-screen");
+      expect(
+        within(poolScreen).getByTestId("earn-pool-frozen-notice"),
+      ).toBeInTheDocument();
+
+      // No Deposit on its tokens, so no notice explaining one.
       fireEvent.click(await screen.findByTestId("position-row-USDC"));
       await screen.findByTestId("token-position-screen");
+      expect(
+        screen.queryByTestId("token-position-footer"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("explains a frozen pool with the flag off, but adds no Deposit notice", async () => {
+      renderTab({
+        positions: twoAssetPositions,
+        pools: [{ ...pool, status: "FROZEN" }],
+      });
 
       expect(
-        screen.queryByTestId("earn-pool-frozen-banner"),
+        screen.getByTestId(`pool-card-frozen-${POOL_ID}`),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+      const poolScreen = await screen.findByTestId("pool-position-screen");
+      expect(
+        within(poolScreen).getByTestId("earn-pool-frozen-notice"),
+      ).toBeInTheDocument();
+
+      fireEvent.click(await screen.findByTestId("position-row-USDC"));
+      await screen.findByTestId("token-position-screen");
+      expect(
+        screen.queryByTestId("token-position-footer"),
       ).not.toBeInTheDocument();
     });
 

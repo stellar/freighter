@@ -42,8 +42,29 @@
   }
 }
 
-// Figma: Varial 4992:134499. Its header, grey body copy and full-width button
-// are InfoBottomSheet's.
+// Figma: Varial 4992:134915 and 4992:135000: the banner's title line alone,
+// as a link to its sheet.
+.PoolFrozenNotice {
+  display: inline-flex;
+  align-items: center;
+  gap: pxToRem(8);
+  padding: 0;
+  border: none;
+  background: none;
+  @include text(sm, medium);
+  color: var(--sds-clr-amber-11);
+  cursor: pointer;
+
+  svg {
+    flex-shrink: 0;
+    width: pxToRem(16);
+    height: pxToRem(16);
+    stroke: currentColor;
+  }
+}
+
+// Figma: Varial 4992:134499 and 4992:134903. Their header, grey body copy and
+// full-width button are InfoBottomSheet's.
 .PoolFrozenSheet {
   display: flex;
   flex-direction: column;
