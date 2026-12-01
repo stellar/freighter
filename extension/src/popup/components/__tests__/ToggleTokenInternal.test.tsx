@@ -41,17 +41,19 @@ const renderSheet = ({
   onCancel,
   onSuccess,
   name = "Test Token",
+  code = "TOK",
 }: {
   isTrustlineActive: boolean;
   onCancel: () => void;
   onSuccess: () => void;
   name?: string;
+  code?: string;
 }) =>
   render(
     <Wrapper state={{}} routes={["/"]}>
       <ToggleTokenInternal
         asset={{
-          code: "TOK",
+          code,
           issuer: CONTRACT,
           image: null,
           isTrustlineActive,
@@ -163,6 +165,26 @@ describe("ToggleTokenInternal", () => {
     expect(screen.getByTestId("ToggleToken__asset-code")).toHaveTextContent(
       /^TOK$/,
     );
+  });
+
+  it("reports a code-less token's add by its full contract id", async () => {
+    jest
+      .spyOn(ApiInternal, "addTokenId")
+      .mockResolvedValue({ tokenIdList: [CONTRACT] } as any);
+    const onSuccess = jest.fn();
+    renderSheet({
+      isTrustlineActive: false,
+      onCancel: jest.fn(),
+      onSuccess,
+      name: "",
+      code: "CCXV…NGBJ",
+    });
+    await userEvent.click(screen.getByText("Confirm"));
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    expect(metricCalls("asset.added")).toEqual([
+      { asset_code: CONTRACT, asset_issuer: CONTRACT },
+    ]);
   });
 
   it("leaves the flow open and toasts when the add fails", async () => {

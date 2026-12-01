@@ -1,6 +1,10 @@
 import { Asset, Networks } from "stellar-sdk";
 
-import { getChartAssetIdentity, getTokenType } from "popup/helpers/token";
+import {
+  getChartAssetIdentity,
+  getTokenType,
+  metricAssetCode,
+} from "popup/helpers/token";
 
 // §N refs: wallet-eng-monorepo/design-docs/token-price-graphs/token-price-graphs-design.md
 
@@ -65,6 +69,30 @@ describe("getChartAssetIdentity", () => {
     expect(getChartAssetIdentity(`XLM:${NATIVE_SAC}`)).toEqual({
       asset_code: "XLM",
       asset_issuer: NATIVE_SAC,
+      token_type: "soroban",
+    });
+  });
+});
+
+describe("metricAssetCode", () => {
+  const CODELESS = "CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV";
+
+  it("names a code-less contract token by its full contract id", () => {
+    expect(metricAssetCode("CBI7…IHRV", CODELESS)).toBe(CODELESS);
+    expect(metricAssetCode("", CODELESS)).toBe(CODELESS);
+    expect(metricAssetCode(undefined, CODELESS)).toBe(CODELESS);
+  });
+
+  it("keeps a real code", () => {
+    expect(metricAssetCode("TKN", CODELESS)).toBe("TKN");
+    expect(metricAssetCode("USDC", CLASSIC_ISSUER)).toBe("USDC");
+    expect(metricAssetCode("XLM", undefined)).toBe("XLM");
+  });
+
+  it("reports a code-less contract token's chart identity by its full id", () => {
+    expect(getChartAssetIdentity("CBI7…IHRV:" + CODELESS, PUBNET)).toEqual({
+      asset_code: CODELESS,
+      asset_issuer: CODELESS,
       token_type: "soroban",
     });
   });

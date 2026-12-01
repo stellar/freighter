@@ -21,6 +21,7 @@ import { addTokenId } from "popup/ducks/accountServices";
 import { removeTokenId } from "popup/ducks/transactionSubmission";
 
 import { isAssetSac } from "popup/helpers/soroban";
+import { metricAssetCode } from "popup/helpers/token";
 import {
   getCanonicalFromAsset,
   isMainnet,
@@ -93,12 +94,14 @@ export const ToggleTokenInternal = ({
     ? asset.code
     : asset.name || asset.code || truncateString(asset.contract!);
 
+  const metricCode = metricAssetCode(asset.code, asset.contract);
+
   const handleCancel = () => {
     if (isRemoveFlow) {
       emitMetric(METRIC_NAMES.assetRemoveResponded, {
         decision: "reject",
         source,
-        asset_code: asset.code,
+        asset_code: metricCode,
       });
     }
     onCancel();
@@ -106,7 +109,7 @@ export const ToggleTokenInternal = ({
 
   // The same add/remove events the trustline flow and mobile send. No
   // transaction runs here, so a failure has no op code to report.
-  const assetMetric = { asset_code: asset.code, asset_issuer: asset.contract };
+  const assetMetric = { asset_code: metricCode, asset_issuer: asset.contract };
 
   const onFailure = (errorMessage?: string) => {
     emitMetric(METRIC_NAMES.assetOperationFailed, {
@@ -164,7 +167,7 @@ export const ToggleTokenInternal = ({
         emitMetric(METRIC_NAMES.assetRemoveResponded, {
           decision: "confirm",
           source,
-          asset_code: asset.code,
+          asset_code: metricCode,
         });
         const res = await dispatch(
           removeTokenId({
