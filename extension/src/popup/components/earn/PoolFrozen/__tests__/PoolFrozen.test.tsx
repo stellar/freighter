@@ -32,11 +32,11 @@ const sheetModal = () =>
   screen.getByTestId("earn-pool-frozen-sheet").closest(".SlideupModal");
 
 describe("PoolFrozenNotice", () => {
-  it("says deposits are unavailable in one line, with the sheet closed", () => {
+  it("says deposits are limited in one line, with the sheet closed", () => {
     renderHost();
 
     expect(screen.getByTestId("earn-pool-frozen-notice")).toHaveTextContent(
-      "Deposits temporarily unavailable",
+      "Deposits temporarily limited",
     );
     expect(sheetModal()).toHaveClass("closed");
   });
@@ -44,13 +44,13 @@ describe("PoolFrozenNotice", () => {
 
 describe("PoolFrozenSheet", () => {
   it("explains the pool under the title it is given", () => {
-    renderHost("Deposits temporarily unavailable");
+    renderHost("Deposits temporarily limited");
 
     fireEvent.click(screen.getByTestId("earn-pool-frozen-notice"));
 
     const sheet = screen.getByTestId("earn-pool-frozen-sheet");
     expect(sheetModal()).toHaveClass("open");
-    expect(sheet).toHaveTextContent("Deposits temporarily unavailable");
+    expect(sheet).toHaveTextContent("Deposits temporarily limited");
     expect(sheet).toHaveTextContent(
       "This pool is currently frozen and isn’t accepting new deposits.",
     );

@@ -252,7 +252,7 @@
   "Deposited!": "Deposited!",
   "Depositing": "Depositing",
   "Depositing tokens involves smart contract, liquidation, and liquidity risks. Returns are not guaranteed, and withdrawals depend on available pool liquidity.": "Depositing tokens involves smart contract, liquidation, and liquidity risks. Returns are not guaranteed, and withdrawals depend on available pool liquidity.",
-  "Deposits temporarily unavailable": "Deposits temporarily unavailable",
+  "Deposits temporarily limited": "Deposits temporarily limited",
   "Description": "Description",
   "Destination": "Destination",
   "Destination account does not accept this asset": "Destination account does not accept this asset",

@@ -34,7 +34,7 @@ export const PoolFrozenNotice = ({ onOpen }: PoolFrozenNoticeProps) => {
       data-testid="earn-pool-frozen-notice"
     >
       <Icon.AlertCircle />
-      {t("Deposits temporarily unavailable")}
+      {t("Deposits temporarily limited")}
     </button>
   );
 };
@@ -44,7 +44,7 @@ interface PoolFrozenSheetProps {
   onClose: () => void;
   /**
    * "Why can't I deposit?" from a position's notice, "Deposits temporarily
-   * unavailable" from an entry into Earn the frozen pool turns away.
+   * limited" from an entry into Earn the frozen pool turns away.
    */
   title: string;
 }

@@ -17,7 +17,7 @@
  *     the token screen's notice pinned above its disabled Deposit, each
  *     opening the "Why can't I deposit?" sheet, whose Got it only closes it.
  *     The Deposit button under the cards and Home's Earn tile open "Deposits
- *     temporarily unavailable" instead of Earn.
+ *     temporarily limited" instead of Earn.
  *  7. The tab stays hidden while its `positions_enabled` flag is off.
  *
  * Paths: tab -> pool card -> pool screen -> a supplied token -> token screen.
@@ -430,7 +430,7 @@ test("a frozen pool says so on its card and screens, and keeps Home out of Earn"
   await expect(poolScreen).toBeHidden();
   for (const entry of ["positions-deposit-btn", "nav-link-earn"]) {
     await page.getByTestId(entry).click();
-    await expect(openSheet).toContainText("Deposits temporarily unavailable");
+    await expect(openSheet).toContainText("Deposits temporarily limited");
     await openSheetAction.click();
     await expect(page.locator(".SlideupModal.open")).toHaveCount(0);
     await expect(page).not.toHaveURL(/#\/earn/);

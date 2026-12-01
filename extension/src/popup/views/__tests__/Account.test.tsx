@@ -2473,7 +2473,7 @@ describe("Account view", () => {
       );
       const sheet = screen.getByTestId("earn-pool-frozen-sheet");
       expect(sheet.closest(".SlideupModal")).toHaveClass("open");
-      expect(sheet).toHaveTextContent("Deposits temporarily unavailable");
+      expect(sheet).toHaveTextContent("Deposits temporarily limited");
       expect(emitMetric).toHaveBeenCalledWith(
         METRIC_NAMES.earnPoolFrozenInfoOpened,
         expect.objectContaining({ pool_status: "FROZEN", source: "home" }),

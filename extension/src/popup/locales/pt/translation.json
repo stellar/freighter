@@ -254,7 +254,7 @@
   "Deposited!": "Depositado!",
   "Depositing": "Depositando",
   "Depositing tokens involves smart contract, liquidation, and liquidity risks. Returns are not guaranteed, and withdrawals depend on available pool liquidity.": "Depositar tokens envolve riscos de contrato inteligente, de liquidação e de liquidez. Os rendimentos não são garantidos, e os saques dependem da liquidez disponível no pool.",
-  "Deposits temporarily unavailable": "Depósitos temporariamente indisponíveis",
+  "Deposits temporarily limited": "Depósitos temporariamente limitados",
   "Description": "Descrição",
   "Destination": "Destino",
   "Destination account does not accept this asset": "A conta de destino não aceita este ativo",
