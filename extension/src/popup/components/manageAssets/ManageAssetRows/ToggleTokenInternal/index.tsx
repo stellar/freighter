@@ -104,7 +104,16 @@ export const ToggleTokenInternal = ({
     onCancel();
   };
 
+  // The same add/remove events the trustline flow and mobile send. No
+  // transaction runs here, so a failure has no op code to report.
+  const assetMetric = { asset_code: asset.code, asset_issuer: asset.contract };
+
   const onFailure = (errorMessage?: string) => {
+    emitMetric(METRIC_NAMES.assetOperationFailed, {
+      operation: isRemoveFlow ? "remove" : "add",
+      reason_code: "unknown",
+      ...assetMetric,
+    });
     captureException(
       `Failed to ${isRemoveFlow ? "remove" : "add"} token ${
         asset.contract
@@ -142,6 +151,7 @@ export const ToggleTokenInternal = ({
           onFailure(res.payload?.errorMessage);
           return;
         }
+        emitMetric(METRIC_NAMES.assetAdded, assetMetric);
 
         // A token the user adds on purpose must show up; see
         // clearHiddenAssetFlag.
@@ -167,6 +177,7 @@ export const ToggleTokenInternal = ({
           onFailure(res.payload?.errorMessage);
           return;
         }
+        emitMetric(METRIC_NAMES.assetRemoved, assetMetric);
 
         // The hidden map outlives the token entry, so a flag left behind would
         // hide this token if it comes back another way (dApp, swap).
