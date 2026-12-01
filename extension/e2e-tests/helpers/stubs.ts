@@ -3947,6 +3947,14 @@ export const stubBlendEarn = async (
     isPoolFrozen?: boolean;
   } = {},
 ) => {
+  // `earn_deposit` defaults off in every build, so turn it on for Earn specs.
+  // Registered after `stubExperimentDefaults`, so this context route wins.
+  await context.route(AMPLITUDE_EXPERIMENT_VARDATA_ROUTE, async (route) => {
+    await route.fulfill({
+      json: { earn_deposit: { key: "on", value: "on" } },
+    });
+  });
+
   const { XLM: XLM_SAC, USDC: USDC_SAC, EURC: EURC_SAC } = PUBLIC_SACS;
   // A reserve the pool carries but earn-options never offers, so it exists only
   // to exercise the disabled-reserve path. Its real mainnet SAC, derived the
