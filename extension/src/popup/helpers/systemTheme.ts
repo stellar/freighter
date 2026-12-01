@@ -67,8 +67,9 @@ const updatePreference = (
     !window.matchMedia?.(REDUCED_MOTION_QUERY)?.matches
   ) {
     // Cross-fades from a snapshot of the old theme. The class must change
-    // inside the callback, after that snapshot is taken.
-    document.startViewTransition(applyColorScheme);
+    // inside the callback, after that snapshot is taken. A skipped fade rejects
+    // `ready`; the callback still applies the theme.
+    document.startViewTransition(applyColorScheme).ready.catch(() => {});
   } else {
     applyColorScheme();
   }

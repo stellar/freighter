@@ -225,7 +225,7 @@ describe("systemTheme", () => {
       runUpdate = () => {};
       document.startViewTransition = jest.fn((update) => {
         runUpdate = update as () => void;
-        return {} as ViewTransition;
+        return { ready: Promise.resolve() } as ViewTransition;
       });
     });
 
@@ -245,6 +245,20 @@ describe("systemTheme", () => {
 
       runUpdate();
       expect(isDark()).toBe(true);
+    });
+
+    it("handles the rejected ready promise of a skipped fade", async () => {
+      const ready = Promise.reject(new DOMException("Skipped", "AbortError"));
+      const catchSpy = jest.spyOn(ready, "catch");
+      (document.startViewTransition as jest.Mock).mockReturnValueOnce({
+        ready,
+      });
+      mockMatchMedia({ prefersDark: false });
+      initColorScheme();
+
+      setThemePreference("dark", { fade: true });
+      expect(catchSpy).toHaveBeenCalledTimes(1);
+      await expect(ready).rejects.toThrow("Skipped");
     });
 
     it("applies at once when the scheme won't change", () => {
