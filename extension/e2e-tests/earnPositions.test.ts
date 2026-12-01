@@ -16,7 +16,7 @@
  *  6. A frozen pool: the card's Frozen badge, the pool screen's notice, and
  *     the token screen's notice pinned above its disabled Deposit, each
  *     opening the "Why can't I deposit?" sheet, whose Got it only closes it.
- *     The Deposit button under the cards and Home's Earn tile open "Deposit
+ *     The Deposit button under the cards and Home's Earn tile open "Deposits
  *     temporarily unavailable" instead of Earn.
  *  7. The tab stays hidden while its `positions_enabled` flag is off.
  *
