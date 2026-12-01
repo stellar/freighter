@@ -440,16 +440,10 @@ let lastIdentifiedTraits: string | null = null;
 
 let lastIdentifiedThemePreference: ThemePreference | null = null;
 
-/**
- * Sends the Settings theme choice as the `preferred_theme` user property.
- * Unlike `color_scheme` (event-level, flips with the device), this only changes
- * when the user changes the setting. Same consent and dirty-check rules as
- * syncIdentifyTraits.
- *
- * `force` skips the dirty-check. The check only knows what this page sent,
- * while every open extension page shares one Amplitude profile, so a pick
- * must always send: another page may have changed the profile since.
- */
+// Extension's own name so it doesn't collide and overwrite mobile's
+const PREFERRED_THEME_USER_PROPERTY = "preferred_extension_theme";
+
+/** `force` resends an unchanged value, since another open extension page may have overwritten it. */
 export const syncPreferredThemeTrait = (
   preference: ThemePreference,
   { force = false }: { force?: boolean } = {},
@@ -460,7 +454,7 @@ export const syncPreferredThemeTrait = (
 
   try {
     const identify = new amplitude.Identify();
-    identify.set("preferred_theme", preference);
+    identify.set(PREFERRED_THEME_USER_PROPERTY, preference);
     amplitude.identify(identify);
     lastIdentifiedThemePreference = preference;
   } catch (e) {
