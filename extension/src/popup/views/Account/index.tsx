@@ -513,7 +513,7 @@ export const Account = () => {
       <PoolFrozenSheet
         isOpen={isDepositUnavailableOpen}
         onClose={() => setIsDepositUnavailableOpen(false)}
-        title={t("Deposit temporarily unavailable")}
+        title={t("Deposits temporarily unavailable")}
       />
     </>
   );

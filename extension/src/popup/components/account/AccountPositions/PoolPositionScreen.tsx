@@ -42,7 +42,7 @@ interface PoolPositionScreenProps {
  * Everything the account holds in one pool (Figma Varial 4875:104953): the
  * pool's total and its gain on principal, then one card per supplied token,
  * each opening that token's position screen. A frozen pool adds a notice
- * under the figures (Figma Varial 4992:134915).
+ * under the figures (Figma Varial 5131:158534).
  */
 export const PoolPositionScreen = ({
   position,

@@ -20,7 +20,7 @@ interface PoolFrozenNoticeProps {
  * One line saying deposits are paused, for a position in a frozen pool: what
  * the account holds there can still be withdrawn, so the warning stays quiet.
  *
- * Figma: Varial 4992:134915 (a pool's position) and 4992:135000 (a token's,
+ * Figma: Varial 5131:158534 (a pool's position) and 5131:158212 (a token's,
  * above its Deposit button).
  */
 export const PoolFrozenNotice = ({ onOpen }: PoolFrozenNoticeProps) => {
@@ -43,7 +43,7 @@ interface PoolFrozenSheetProps {
   isOpen: boolean;
   onClose: () => void;
   /**
-   * "Why can't I deposit?" from a position's notice, "Deposit temporarily
+   * "Why can't I deposit?" from a position's notice, "Deposits temporarily
    * unavailable" from an entry into Earn the frozen pool turns away.
    */
   title: string;
@@ -54,7 +54,7 @@ interface PoolFrozenSheetProps {
  * gives it. Its one button, Got it, only closes it, and is sized as a
  * position's Deposit is.
  *
- * Figma: Varial 4992:134903 and 5131:156669, without their "Learn more" link,
+ * Figma: Varial 5131:158622 and 5131:157573, without their "Learn more" link,
  * which has nowhere to go yet.
  */
 export const PoolFrozenSheet = ({

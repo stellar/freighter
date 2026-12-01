@@ -44,13 +44,13 @@ describe("PoolFrozenNotice", () => {
 
 describe("PoolFrozenSheet", () => {
   it("explains the pool under the title it is given", () => {
-    renderHost("Deposit temporarily unavailable");
+    renderHost("Deposits temporarily unavailable");
 
     fireEvent.click(screen.getByTestId("earn-pool-frozen-notice"));
 
     const sheet = screen.getByTestId("earn-pool-frozen-sheet");
     expect(sheetModal()).toHaveClass("open");
-    expect(sheet).toHaveTextContent("Deposit temporarily unavailable");
+    expect(sheet).toHaveTextContent("Deposits temporarily unavailable");
     expect(sheet).toHaveTextContent(
       "This pool is currently frozen and isn’t accepting new deposits.",
     );

@@ -430,7 +430,7 @@ test("a frozen pool says so on its card and screens, and keeps Home out of Earn"
   await expect(poolScreen).toBeHidden();
   for (const entry of ["positions-deposit-btn", "nav-link-earn"]) {
     await page.getByTestId(entry).click();
-    await expect(openSheet).toContainText("Deposit temporarily unavailable");
+    await expect(openSheet).toContainText("Deposits temporarily unavailable");
     await openSheetAction.click();
     await expect(page.locator(".SlideupModal.open")).toHaveCount(0);
     await expect(page).not.toHaveURL(/#\/earn/);

@@ -25,7 +25,7 @@ interface PoolCardProps {
  * One pool the account supplies to, on the Positions tab (Figma Varial
  * 4470:111628): the pool and its provider, what the account holds there, its
  * gain on principal, and the pool's net APY. A frozen pool's card says so
- * (Figma Varial 5004:136495).
+ * (Figma Varial 5151:29809).
  */
 export const PoolCard = ({
   position,

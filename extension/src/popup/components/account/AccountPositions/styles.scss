@@ -163,23 +163,23 @@
     color: var(--sds-clr-gray-11);
   }
 
-  // Figma Varial 5004:136495: a frozen pool's badge, at the card's right.
+  // Figma Varial 5151:29809: a frozen pool's badge, at the card's right.
   &__frozen {
     display: flex;
     flex-shrink: 0;
     align-items: center;
     gap: pxToRem(4);
     margin-left: auto;
-    padding: pxToRem(4) pxToRem(12);
+    padding: pxToRem(4) pxToRem(6);
     border: 1px solid var(--sds-clr-gray-06);
     border-radius: pxToRem(1000);
     background-color: var(--sds-clr-gray-03);
-    @include text(xs, medium);
+    @include text(xs, semi-bold);
     color: var(--sds-clr-gray-11);
 
     svg {
-      width: pxToRem(14);
-      height: pxToRem(14);
+      width: pxToRem(12);
+      height: pxToRem(12);
       stroke: currentColor;
     }
   }
@@ -259,11 +259,13 @@
   }
 
   // Only as wide as its text, so the tap lands on the words, not the row.
+  // Figma Varial 5131:158534: 24px under the figures, 16px over the tokens.
   .PoolFrozenNotice {
     align-self: flex-start;
+    margin-top: pxToRem(8);
   }
 
-  // Figma Varial 4992:135000: a frozen pool's notice pinned above Deposit, in
+  // Figma Varial 5131:158212: a frozen pool's notice pinned above Deposit, in
   // the footer that never scrolls.
   &__footer {
     display: flex;

@@ -73,7 +73,7 @@ interface TokenPositionScreenProps {
  *
  * Deposits are principal and earnings are interest, so the two always add up
  * to the balance at the top (Q2). Withdraw is not offered yet. A frozen
- * pool's notice sits above Deposit (Figma Varial 4992:135000).
+ * pool's notice sits above Deposit (Figma Varial 5131:158212).
  */
 export const TokenPositionScreen = ({
   position,
