@@ -50,6 +50,17 @@ const mockHorizon = (record: Record<string, unknown> | null) => {
   });
 };
 
+/** Horizon fails the by-hash read. */
+const mockHorizonFailure = () => {
+  (stellarSdkServer as jest.Mock).mockReturnValue({
+    transactions: () => ({
+      transaction: () => ({
+        call: () => Promise.reject(new Error("Not Found")),
+      }),
+    }),
+  });
+};
+
 const renderSheet = (props = {}) =>
   render(
     <Wrapper state={{}} routes={["/"]}>
@@ -117,12 +128,17 @@ describe("EarnDepositDetailsSheet", () => {
     expect(
       await screen.findByTestId("earn-withdraw-details-btn"),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("earn-withdraw-details-btn-pending"),
+    ).toBeNull();
     expect(screen.getByTestId("earn-withdraw-details-fee")).toHaveTextContent(
       "0.0051234 XLM",
     );
   });
 
-  it("leaves Transaction details out until there is an envelope", async () => {
+  // The sheet sizes itself to its content as it slides up: a button that
+  // lands later would make it grow a second time.
+  it("holds Transaction details' place while Horizon is on its way", async () => {
     renderSheet();
 
     await waitFor(() =>
@@ -131,6 +147,31 @@ describe("EarnDepositDetailsSheet", () => {
       ).toBeInTheDocument(),
     );
     expect(screen.queryByTestId("earn-deposit-details-btn")).toBeNull();
+    expect(screen.getByTestId("earn-deposit-details-btn-pending")).toHaveClass(
+      "EarnDepositDetailsSheet__pending",
+    );
+  });
+
+  it("lets the held place go when Horizon fails", async () => {
+    mockHorizonFailure();
+    renderSheet();
+
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("earn-deposit-details-btn-pending"),
+      ).toBeNull(),
+    );
+    expect(screen.queryByTestId("earn-deposit-details-btn")).toBeNull();
+    expect(screen.getByTestId("earn-deposit-details-fee")).toHaveTextContent(
+      "--",
+    );
+  });
+
+  it("holds no place when the envelope is in hand", () => {
+    renderSheet({ xdr: ENVELOPE });
+
+    expect(screen.getByTestId("earn-deposit-details-btn")).toBeInTheDocument();
+    expect(screen.queryByTestId("earn-deposit-details-btn-pending")).toBeNull();
   });
 
   it("tells the caller which action was tapped", () => {

@@ -72,7 +72,9 @@ export type EarnDetailsAction = "transaction_details" | "explorer";
  * The date and the fee actually charged come from Horizon by hash: the submit
  * response carries neither. The fee reads "--" until that lands, or if it
  * fails, and so does the date unless the caller knows it. The status is always
- * Success, since only a settled transaction opens this.
+ * Success, since only a settled transaction opens this. Without an envelope in
+ * hand, Transaction details' place is held until Horizon answers, so the sheet
+ * opens at its full height.
  */
 export const EarnDepositDetailsSheet = ({
   type = "deposit",
@@ -100,6 +102,8 @@ export const EarnDepositDetailsSheet = ({
     feeCharged: string;
     envelopeXdr: string;
   } | null>(null);
+  // Whether Horizon has answered, with or without a usable record.
+  const [isReadDone, setIsReadDone] = useState(false);
   const [isOnDetailsPane, setIsOnDetailsPane] = useState(false);
 
   useEffect(() => {
@@ -125,6 +129,11 @@ export const EarnDepositDetailsSheet = ({
       })
       .catch(() => {
         // Leaves the date and fee at "--"; the rest of the sheet stands.
+      })
+      .finally(() => {
+        if (isCurrent) {
+          setIsReadDone(true);
+        }
       });
     return () => {
       isCurrent = false;
@@ -245,7 +254,7 @@ export const EarnDepositDetailsSheet = ({
           />
         </div>
 
-        {transaction && (
+        {transaction ? (
           <TransactionDetailsButton
             testId={`${testIdPrefix}-details-btn`}
             onClick={() => {
@@ -253,6 +262,19 @@ export const EarnDepositDetailsSheet = ({
               setIsOnDetailsPane(true);
             }}
           />
+        ) : (
+          // Holds the button's place, unseen, while Horizon's envelope is on
+          // its way. The sheet sizes itself to its content as it slides up,
+          // so a button landing after the slide (a cold connection's first
+          // read) made it stop, then grow again.
+          !xdr &&
+          !isReadDone && (
+            <TransactionDetailsButton
+              className="EarnDepositDetailsSheet__pending"
+              testId={`${testIdPrefix}-details-btn-pending`}
+              onClick={() => undefined}
+            />
+          )
         )}
       </div>
     </SheetLayout>
