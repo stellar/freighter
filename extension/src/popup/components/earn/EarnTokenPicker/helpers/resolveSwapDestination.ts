@@ -1,5 +1,6 @@
 import { Networks } from "stellar-sdk";
 
+import { EARN_REQUEST_TIMEOUT_MS } from "@shared/constants/blend";
 import { NetworkDetails } from "@shared/constants/stellar";
 import { getTokenDetails } from "@shared/api/internal";
 import {
@@ -51,11 +52,16 @@ export const resolveSwapDestination = async ({
   let issuer = classicIssuer;
 
   if (!canonical) {
+    // Aborted if it outlasts Earn's request timeout, which getTokenDetails
+    // reports as no details: a failed lookup, so the swap isn't started.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), EARN_REQUEST_TIMEOUT_MS);
     const tokenDetails = await getTokenDetails({
       contractId: option.assetId,
       publicKey,
       networkDetails,
-    });
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timer));
 
     if (!tokenDetails?.name) {
       return null;

@@ -1,5 +1,6 @@
 import { Asset } from "stellar-sdk";
 
+import { EARN_REQUEST_TIMEOUT_MS } from "@shared/constants/blend";
 import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { getTokenDetails } from "@shared/api/internal";
 
@@ -48,6 +49,29 @@ describe("resolveSwapDestination", () => {
     expect(await resolve()).toEqual(
       expect.objectContaining({ canonical: `EURC:${EURC_ISSUER}` }),
     );
+  });
+
+  // Aborted past Earn's request timeout, which getTokenDetails reports as no
+  // details: the swap isn't started, rather than the tap waiting forever.
+  it("gives up on a lookup that never answers", async () => {
+    jest.useFakeTimers();
+    try {
+      (getTokenDetails as jest.Mock).mockImplementation(
+        ({ signal }: { signal: AbortSignal }) =>
+          new Promise((resolve) => {
+            signal.addEventListener("abort", () => resolve(null));
+          }),
+      );
+
+      const result = resolve();
+      await jest.advanceTimersByTimeAsync(EARN_REQUEST_TIMEOUT_MS);
+
+      expect(await result).toBeNull();
+      const [{ signal }] = (getTokenDetails as jest.Mock).mock.calls[0];
+      expect(signal.aborted).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("declines a name that resolves to another token", async () => {

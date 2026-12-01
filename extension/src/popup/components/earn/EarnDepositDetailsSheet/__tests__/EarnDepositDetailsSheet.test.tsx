@@ -1,5 +1,11 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import {
   Account,
   Asset,
@@ -9,6 +15,7 @@ import {
   TransactionBuilder,
 } from "stellar-sdk";
 
+import { EARN_REQUEST_TIMEOUT_MS } from "@shared/constants/blend";
 import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
 import { EarnDepositDetailsSheet } from "popup/components/earn/EarnDepositDetailsSheet";
@@ -165,6 +172,30 @@ describe("EarnDepositDetailsSheet", () => {
     expect(screen.getByTestId("earn-deposit-details-fee")).toHaveTextContent(
       "--",
     );
+  });
+
+  it("lets the held place go when Horizon never answers", async () => {
+    jest.useFakeTimers();
+    try {
+      // mockHorizon(null): the read never settles.
+      renderSheet();
+      expect(
+        screen.getByTestId("earn-deposit-details-btn-pending"),
+      ).toBeInTheDocument();
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(EARN_REQUEST_TIMEOUT_MS);
+      });
+
+      expect(
+        screen.queryByTestId("earn-deposit-details-btn-pending"),
+      ).toBeNull();
+      expect(screen.getByTestId("earn-deposit-details-fee")).toHaveTextContent(
+        "--",
+      );
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("holds no place when the envelope is in hand", () => {

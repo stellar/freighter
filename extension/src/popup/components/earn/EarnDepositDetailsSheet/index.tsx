@@ -3,6 +3,7 @@ import { Button, Icon } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
 import { Transaction, TransactionBuilder } from "stellar-sdk";
 
+import { EARN_REQUEST_TIMEOUT_MS } from "@shared/constants/blend";
 import { NetworkDetails } from "@shared/constants/stellar";
 import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
 import { isCustomNetwork } from "@shared/helpers/stellar";
@@ -19,6 +20,7 @@ import { TransactionDetailsButton } from "popup/components/TransactionDetailsBut
 import { getStellarExpertUrl } from "popup/helpers/account";
 import { NO_FIAT_VALUE } from "popup/helpers/formatters";
 import { openTab } from "popup/helpers/navigate";
+import { withTimeout } from "popup/helpers/withTimeout";
 import { AssetIcons } from "@shared/api/types";
 
 import "./styles.scss";
@@ -108,13 +110,20 @@ export const EarnDepositDetailsSheet = ({
 
   useEffect(() => {
     let isCurrent = true;
-    stellarSdkServer(
-      networkDetails.networkUrl,
-      networkDetails.networkPassphrase,
+    // Capped, so a Horizon that never answers settles the sheet as a failed
+    // read does: the date and fee stay as they are, and Transaction details'
+    // held place is let go.
+    withTimeout(
+      stellarSdkServer(
+        networkDetails.networkUrl,
+        networkDetails.networkPassphrase,
+      )
+        .transactions()
+        .transaction(transactionHash)
+        .call(),
+      EARN_REQUEST_TIMEOUT_MS,
+      "Earn transaction read",
     )
-      .transactions()
-      .transaction(transactionHash)
-      .call()
       .then((record) => {
         const isUsable =
           !Number.isNaN(Date.parse(record.created_at)) &&
