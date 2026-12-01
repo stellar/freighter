@@ -14,7 +14,7 @@ import { PositionActivity } from "popup/components/earn/PositionActivity";
 import {
   PoolFrozenNotice,
   PoolFrozenSheet,
-} from "popup/components/earn/PoolFrozenBanner";
+} from "popup/components/earn/PoolFrozen";
 import { StatRow } from "popup/components/earn/StatRow";
 import { formatProjection } from "popup/components/earn/EarnReview/helpers/projectEarnings";
 import {
@@ -315,7 +315,7 @@ export const TokenPositionScreen = ({
       <PoolFrozenSheet
         isOpen={isFrozenSheetOpen}
         onClose={() => setIsFrozenSheetOpen(false)}
-        actionLabel={t("Got it")}
+        title={t("Why can’t I deposit?")}
       />
     </View>
   );

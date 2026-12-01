@@ -29,7 +29,10 @@ import { NetworkDetails } from "@shared/constants/stellar";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import { AppDispatch, AppState } from "popup/App";
-import { waitForPositionsAvailable } from "popup/components/earn/helpers/positionsAvailability";
+import {
+  waitForEarnDepositAvailable,
+  waitForPositionsAvailable,
+} from "popup/components/earn/helpers/positionsAvailability";
 import { makeAccountActive } from "popup/ducks/accountServices";
 import { awaitedDepositSelector, saveAwaitedDeposit } from "popup/ducks/earn";
 import {
@@ -84,10 +87,10 @@ interface ResolvedAccountData {
    */
   earnOptions: BlendEarnAssetOption[] | null;
   /**
-   * The full pool catalog, fetched alongside positions -- it backs the
-   * pool-details sheet a Positions row opens, so unlike `earnOptions` it is
-   * needed precisely when the account already holds positions, not only when
-   * it doesn't.
+   * The full pool catalog, fetched wherever Positions shows or Earn takes
+   * deposits. It backs a position's Deposit and pool details, so unlike
+   * `earnOptions` it is needed when the account already holds positions too,
+   * and it says whether Earn's pool is frozen before Home opens Earn.
    */
   pools: BlendCatalogPool[];
 }
@@ -240,19 +243,25 @@ function useGetAccountData(options: {
       // Same treatment as positions: started before the balances await so its
       // round trip overlaps balances/collectibles/positions instead of adding
       // to the critical path in front of the Blockaid rescan below. Only
-      // fetched where Earn exists at all; landed once positions has resolved,
-      // alongside the pools dispatch below.
+      // fetched where Earn exists at all, and landed as soon as it arrives,
+      // after the first balances dispatch.
       //
-      // The catalog and the earn options below back only the Positions tab, so
-      // both also wait on `positions_enabled`: with it off, Home makes none of
-      // the tab's requests. Resolved once the flags settle, without holding up
-      // the requests started above.
+      // The earn options below back only the Positions tab, so they wait on
+      // `positions_enabled`: with it off, Home makes none of the tab's
+      // requests. The catalog also says whether Earn's pool is frozen, which
+      // Home's Earn tile checks before opening Earn, so it is read wherever
+      // deposits are offered too. Both resolve once the flags settle, without
+      // holding up the requests started above.
       const isPositionsEnabledRequest = waitForPositionsAvailable(
         store,
         networkDetails,
       );
-      const poolsRequest = isPositionsEnabledRequest.then((isEnabled) =>
-        isEnabled ? getBlendPools({ networkDetails }) : null,
+      const isPoolsNeededRequest = Promise.all([
+        isPositionsEnabledRequest,
+        waitForEarnDepositAvailable(store, networkDetails),
+      ]).then(([isPositions, isDeposit]) => isPositions || isDeposit);
+      const poolsRequest = isPoolsNeededRequest.then((isNeeded) =>
+        isNeeded ? getBlendPools({ networkDetails }) : null,
       );
       poolsRequest.catch(() => {});
 
@@ -304,6 +313,22 @@ function useGetAccountData(options: {
 
       dispatchData(payload);
 
+      // The catalog lands as soon as it arrives rather than after the slower
+      // reads below: until it does, Home can't tell whether Earn's pool is
+      // frozen, and its entries into Earn open Earn regardless. Every later
+      // write spreads `payload`, so they all carry it.
+      poolsRequest.then(
+        (pools) => {
+          if (pools) {
+            payload.pools = pools;
+            dispatchData({ ...payload });
+          }
+        },
+        (error) => {
+          captureException(`Error fetching pools on Account - ${error}`);
+        },
+      );
+
       const { error: collectiblesError, ...collectibles } =
         await collectiblesRequest;
       payload.collectibles = collectibles;
@@ -328,27 +353,10 @@ function useGetAccountData(options: {
       // collectibles dispatch above: the reducer holds this very object.
       dispatchData({ ...payload });
 
-      // Landed here (not yet awaited when it was started, above) and, for
-      // earnOptions, only ever STARTED once we know it applies -- neither sits
-      // in front of the Blockaid rescan below.
+      // Only ever STARTED once we know it applies, so it never sits in front of
+      // the Blockaid rescan below.
       let earnOptionsRequest: Promise<BlendEarnAssetOption[]> | null = null;
       if (await isPositionsEnabledRequest) {
-        // Unlike earnOptions below, fetched regardless of whether the account
-        // has positions -- it backs the pool-details sheet a Positions row
-        // opens, so it is needed precisely when positions exist, not only
-        // when they don't. By the time this await runs, poolsRequest has had
-        // the whole balances/collectibles/positions round trip to resolve, so
-        // this rarely waits at all.
-        try {
-          const pools = await poolsRequest;
-          if (pools) {
-            payload.pools = pools;
-            dispatchData({ ...payload });
-          }
-        } catch (error) {
-          captureException(`Error fetching pools on Account - ${error}`);
-        }
-
         // Only the empty state needs the catalog, and only to price its
         // projection. Skipped entirely for an account that already has positions.
         if (

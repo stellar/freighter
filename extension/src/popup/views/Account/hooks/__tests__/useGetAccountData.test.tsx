@@ -141,6 +141,20 @@ const wrapperWithPositionsOff = ({
   </Provider>
 );
 
+const wrapperWithDepositOnly = ({
+  children,
+}: {
+  children: React.ReactNode;
+}) => (
+  <Provider
+    store={makeDummyStore({
+      remoteConfig: { ...TEST_REMOTE_CONFIG, earn_deposit: true },
+    })}
+  >
+    {children}
+  </Provider>
+);
+
 const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
 
 /** The account holding `tokens` USDC (7 decimals) in the pool. */
@@ -389,5 +403,27 @@ describe("useGetAccountData", () => {
     expect(getPoolsSpy).not.toHaveBeenCalled();
     expect(getEarnOptionsSpy).not.toHaveBeenCalled();
     expect((result.current.state.data as any).pools).toEqual([]);
+  });
+
+  // Home's Earn tile checks the catalog for a frozen pool before opening Earn,
+  // so it is read wherever deposits are offered, tab or no tab.
+  it("fetches the pool catalog alone while only earn_deposit is on", async () => {
+    const frozenPool = { id: POOL_ID, status: "FROZEN", reserves: [] };
+    getPoolsSpy.mockResolvedValueOnce([frozenPool] as any);
+    const { result } = renderHook(
+      () => useGetAccountData({ showHidden: false, includeIcons: false }),
+      { wrapper: wrapperWithDepositOnly },
+    );
+
+    await act(async () => {
+      await result.current.fetchData({ useAppDataCache: false });
+    });
+
+    expect(getPoolsSpy).toHaveBeenCalledTimes(1);
+    expect(getEarnOptionsSpy).not.toHaveBeenCalled();
+    // On Home's data, where the Earn tile reads the pool's status.
+    await waitFor(() =>
+      expect((result.current.state.data as any).pools).toEqual([frozenPool]),
+    );
   });
 });

@@ -1,0 +1,82 @@
+import React, { useState } from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
+
+import { Wrapper } from "popup/__testHelpers__";
+import {
+  PoolFrozenNotice,
+  PoolFrozenSheet,
+} from "popup/components/earn/PoolFrozen";
+
+const Host = ({ title }: { title: string }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <>
+      <PoolFrozenNotice onOpen={() => setIsOpen(true)} />
+      <PoolFrozenSheet
+        isOpen={isOpen}
+        onClose={() => setIsOpen(false)}
+        title={title}
+      />
+    </>
+  );
+};
+
+const renderHost = (title = "Why can’t I deposit?") =>
+  render(
+    <Wrapper state={{}} routes={["/"]}>
+      <Host title={title} />
+    </Wrapper>,
+  );
+
+const sheetModal = () =>
+  screen.getByTestId("earn-pool-frozen-sheet").closest(".SlideupModal");
+
+describe("PoolFrozenNotice", () => {
+  it("says deposits are unavailable in one line, with the sheet closed", () => {
+    renderHost();
+
+    expect(screen.getByTestId("earn-pool-frozen-notice")).toHaveTextContent(
+      "Deposits temporarily unavailable",
+    );
+    expect(sheetModal()).toHaveClass("closed");
+  });
+});
+
+describe("PoolFrozenSheet", () => {
+  it("explains the pool under the title it is given", () => {
+    renderHost("Deposit temporarily unavailable");
+
+    fireEvent.click(screen.getByTestId("earn-pool-frozen-notice"));
+
+    const sheet = screen.getByTestId("earn-pool-frozen-sheet");
+    expect(sheetModal()).toHaveClass("open");
+    expect(sheet).toHaveTextContent("Deposit temporarily unavailable");
+    expect(sheet).toHaveTextContent(
+      "This pool is currently frozen and isn’t accepting new deposits.",
+    );
+    expect(sheet).toHaveTextContent(
+      "You can still withdraw your existing deposits, subject to available liquidity.",
+    );
+  });
+
+  it("closes on Got it, a md button like a position's Deposit", () => {
+    renderHost();
+
+    fireEvent.click(screen.getByTestId("earn-pool-frozen-notice"));
+    const action = screen.getByTestId("earn-pool-frozen-sheet-action");
+    expect(action).toHaveTextContent("Got it");
+    expect(action).toHaveClass("Button--md");
+
+    fireEvent.click(action);
+    expect(sheetModal()).toHaveClass("closed");
+  });
+
+  it("closes on its X", () => {
+    renderHost();
+
+    fireEvent.click(screen.getByTestId("earn-pool-frozen-notice"));
+    fireEvent.click(screen.getByTestId("earn-pool-frozen-sheet-close"));
+
+    expect(sheetModal()).toHaveClass("closed");
+  });
+});

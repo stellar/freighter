@@ -19,8 +19,13 @@ interface EmptyStateProps {
   projectedUsd: string | null;
   /** Best rate on offer — the fallback figure, and null when even that is unknown. */
   bestApy: number | null;
-  /** Fired when the CTA is pressed, before it navigates to Earn. */
+  /** Fired when the CTA is pressed, before it opens Earn (or says why not). */
   onStartEarning: () => void;
+  /**
+   * Set while Earn's pool is frozen: the CTA runs it, to say why, instead of
+   * opening Earn.
+   */
+  onDepositUnavailable?: () => void;
 }
 
 /**
@@ -39,6 +44,7 @@ export const EmptyState = ({
   projectedUsd,
   bestApy,
   onStartEarning,
+  onDepositUnavailable,
 }: EmptyStateProps) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -89,6 +95,10 @@ export const EmptyState = ({
           isRounded
           onClick={() => {
             onStartEarning();
+            if (onDepositUnavailable) {
+              onDepositUnavailable();
+              return;
+            }
             navigateTo(
               ROUTES.earn,
               navigate,

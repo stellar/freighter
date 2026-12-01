@@ -64,12 +64,18 @@ interface AccountPositionsProps {
   projectedUsd: string | null;
   /** Empty state's fallback figure — the best rate on offer; null when unknown too. */
   bestApy: number | null;
-  /** Empty state's CTA was pressed, before it navigates to Earn. */
+  /** Empty state's CTA was pressed, before it opens Earn (or says why not). */
   onStartEarning: () => void;
   /** The catalog the token screen's Deposit needs to prefill the flow. */
   pools: BlendCatalogPool[];
   /** Deposit tapped on a token's position screen, with its resolved pool. */
   onDeposit: (row: PositionTokenRow, pool: BlendCatalogPool) => void;
+  /**
+   * Set while Earn's pool is frozen: the tab's entries into Earn (the Deposit
+   * button under the cards, the empty state's Start Earning) run it, with
+   * their source, to say why instead of opening Earn.
+   */
+  onDepositUnavailable?: (source: PoolFrozenInfoSource) => void;
 }
 
 /**
@@ -96,6 +102,7 @@ export const AccountPositions = ({
   onStartEarning,
   pools,
   onDeposit,
+  onDepositUnavailable,
 }: AccountPositionsProps) => {
   const { t } = useTranslation();
   const isEarnDepositEnabled = useSelector(earnDepositSelector);
@@ -206,6 +213,12 @@ export const AccountPositions = ({
           projectedUsd={projectedUsd}
           bestApy={bestApy}
           onStartEarning={onStartEarning}
+          onDepositUnavailable={
+            onDepositUnavailable
+              ? () =>
+                  onDepositUnavailable(POOL_FROZEN_INFO_SOURCE.POSITIONS_EMPTY)
+              : undefined
+          }
         />
       </div>
     );
@@ -238,6 +251,14 @@ export const AccountPositions = ({
           label={t("Deposit")}
           route={ROUTES.earn}
           search={`?${EARN_SOURCE_KEY}=${EARN_SOURCE.POSITIONS_PILL}`}
+          onClick={
+            onDepositUnavailable
+              ? (event) => {
+                  event.preventDefault();
+                  onDepositUnavailable(POOL_FROZEN_INFO_SOURCE.POSITIONS_PILL);
+                }
+              : undefined
+          }
           data-testid="positions-deposit-btn"
         />
       )}

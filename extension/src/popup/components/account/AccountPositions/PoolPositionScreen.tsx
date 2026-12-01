@@ -9,7 +9,7 @@ import { AssetIcon } from "popup/components/account/AccountAssets";
 import {
   PoolFrozenNotice,
   PoolFrozenSheet,
-} from "popup/components/earn/PoolFrozenBanner";
+} from "popup/components/earn/PoolFrozen";
 import { PoolIcon } from "popup/components/earn/PoolIcon";
 import {
   formatAccountUsd,
@@ -117,7 +117,7 @@ export const PoolPositionScreen = ({
       <PoolFrozenSheet
         isOpen={isFrozenSheetOpen}
         onClose={() => setIsFrozenSheetOpen(false)}
-        actionLabel={t("Got it")}
+        title={t("Why can’t I deposit?")}
       />
     </View>
   );

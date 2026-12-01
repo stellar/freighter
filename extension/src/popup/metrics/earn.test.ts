@@ -191,11 +191,11 @@ describe("Earn funnel metrics", () => {
     );
   });
 
-  it("reports which frozen pool's sheet opened, its status and screen", () => {
+  it("reports which frozen pool's sheet opened, its status and what opened it", () => {
     trackEarnPoolFrozenInfoOpened({
       poolId: POOL_ID,
       poolStatus: "FROZEN",
-      source: POOL_FROZEN_INFO_SOURCE.EARN_SELECT_TOKEN,
+      source: POOL_FROZEN_INFO_SOURCE.HOME,
     });
 
     expect(mockEmitMetric).toHaveBeenCalledWith(
@@ -204,7 +204,7 @@ describe("Earn funnel metrics", () => {
         protocol: "blend",
         pool_id: POOL_ID,
         pool_status: "FROZEN",
-        source: "earn_select_token",
+        source: "home",
       },
     );
   });

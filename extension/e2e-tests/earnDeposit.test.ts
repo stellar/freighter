@@ -15,8 +15,6 @@
  *     shown while the rest of Home's load lands
  *  6. Pool details sheet, including its Backstop row
  *  7. Earn tile hidden on a custom network with no allowlisted pool
- *  8. Frozen pool: the warning on top, the pool's tokens listed but not
- *     pickable, and its sheet's Back to home
  *
  * Stub URL shapes (all registered by stubBlendEarn), on the CONTEXT:
  *  - earn options:  "** /protocols/blend/earn-options**"
@@ -59,9 +57,6 @@
  *  - earn-pool-card            EarnAmount/PoolCard.tsx
  *  - earn-pool-details-sheet   PoolDetailsSheet/index.tsx
  *  - earn-pool-backstop        PoolDetailsSheet/index.tsx
- *  - earn-pool-frozen-banner   PoolFrozenBanner/index.tsx
- *  - earn-pool-frozen-sheet    PoolFrozenBanner/index.tsx
- *  - earn-pool-frozen-sheet-action  PoolFrozenBanner/index.tsx
  *  - earn-apy-disclaimer       EarnTokenPicker/index.tsx
  *  - earn-review               EarnReview/index.tsx
  *  - earn-review-confirm       EarnReview/index.tsx
@@ -591,51 +586,4 @@ test("Earn tile is hidden on a custom network with no allowlisted pool", async (
   // all — otherwise a blank row would satisfy the Earn assertion on its own.
   await expect(page.getByTestId("nav-link-send")).toBeVisible();
   await expect(page.getByTestId("nav-link-earn")).toBeHidden();
-});
-
-// ---------------------------------------------------------------------------
-// 8. Frozen pool
-// ---------------------------------------------------------------------------
-test("a frozen pool lists its tokens under the warning without offering them", async ({
-  page,
-  extensionId,
-  context,
-}) => {
-  test.slow();
-
-  await stubEarnDepositFlag(context);
-  await loginToTestAccount({
-    page,
-    extensionId,
-    context,
-    stubOverrides: () => stubBlendEarn(page, context, { isPoolFrozen: true }),
-  });
-  await switchToMainnet(page);
-  await openEarnFlow(page);
-
-  const picker = page.getByTestId("earn-token-picker");
-  await expect(page.getByTestId("earn-pool-frozen-banner")).toBeVisible();
-
-  // The pool's enabled reserves, from the pools catalog: earn-options has
-  // nothing for a frozen pool. AQUA is a disabled reserve, so it stays out.
-  await expect(picker.getByText("In your wallet")).toBeVisible();
-  await expect(page.getByTestId("earn-token-row-XLM")).toBeVisible();
-  await expect(page.getByTestId("earn-token-row-USDC")).toBeVisible();
-  await expect(page.getByTestId("earn-token-row-AQUA")).toBeHidden();
-  await expect(page.getByTestId("earn-apy-USDC")).toContainText("16.94%");
-  await expect(page.getByTestId("earn-apy-disclaimer")).toBeVisible();
-
-  // A held token's row opens nothing.
-  await page.getByTestId("earn-token-row-XLM").click();
-  await expect(page.getByTestId("earn-amount")).toBeHidden();
-
-  await page.getByTestId("earn-pool-frozen-banner").click();
-  const sheet = page.getByTestId("earn-pool-frozen-sheet");
-  await expect(sheet).toBeVisible();
-  await expect(sheet).toContainText(
-    "You can still withdraw your existing deposits",
-  );
-
-  await page.getByTestId("earn-pool-frozen-sheet-action").click();
-  await expectHomeReady(page);
 });

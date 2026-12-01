@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useContext } from "react";
+import React, { useEffect, useRef, useContext, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { Notification } from "@stellar/design-system";
@@ -51,6 +51,14 @@ import {
   EARN_SOURCE_KEY,
 } from "popup/constants/earn";
 import { trackPositionsEmptyCtaSelected } from "popup/metrics/positions";
+import {
+  POOL_FROZEN_INFO_SOURCE,
+  PoolFrozenInfoSource,
+  trackEarnPoolFrozenInfoOpened,
+} from "popup/metrics/earn";
+import { PoolFrozenSheet } from "popup/components/earn/PoolFrozen";
+import { isPoolFrozen } from "popup/components/earn/helpers/poolStatus";
+import { getBlendPoolId } from "@shared/constants/blend";
 
 import { useGetAccountData, RequestState } from "./hooks/useGetAccountData";
 import { useGetAccountHistoryData } from "./hooks/useGetAccountHistoryData";
@@ -79,6 +87,8 @@ export const Account = () => {
   const networkDetails = useSelector(settingsNetworkDetailsSelector);
   const { activeTab, setActiveTab } = useContext(AccountTabsContext);
   const canShowPositions = useSelector(canShowPositionsSelector);
+  const [isDepositUnavailableOpen, setIsDepositUnavailableOpen] =
+    useState(false);
 
   // The Positions button is hidden while its flag is off and where Earn is
   // unsupported. Switching networks while that tab is active, or a `?tab=`
@@ -318,6 +328,25 @@ export const Account = () => {
     networkDetails,
   });
 
+  // Earn's pool frozen: Home's entries into Earn say so here instead of
+  // opening Earn, which would have nothing to deposit into. Unset while the
+  // pool takes deposits, or its status isn't known yet.
+  const earnPool =
+    (resolvedData?.pools ?? []).find(
+      (pool) => pool.id === getBlendPoolId(networkDetails),
+    ) ?? null;
+  const onDepositUnavailable =
+    earnPool && isPoolFrozen(earnPool)
+      ? (source: PoolFrozenInfoSource) => {
+          setIsDepositUnavailableOpen(true);
+          trackEarnPoolFrozenInfoOpened({
+            poolId: earnPool.id,
+            poolStatus: earnPool.status,
+            source,
+          });
+        }
+      : undefined;
+
   const onDepositFromPosition = (
     row: PositionTokenRow,
     pool: BlendCatalogPool,
@@ -347,6 +376,11 @@ export const Account = () => {
           });
         }}
         roundedTotalBalanceUsd={roundedTotalBalanceUsd}
+        onEarnUnavailable={
+          onDepositUnavailable
+            ? () => onDepositUnavailable(POOL_FROZEN_INFO_SOURCE.HOME)
+            : undefined
+        }
       />
       <View.Content hasNoPadding>
         <div className="AccountView" data-testid="account-view">
@@ -458,6 +492,7 @@ export const Account = () => {
                     onStartEarning={trackPositionsEmptyCtaSelected}
                     pools={resolvedData?.pools ?? []}
                     onDeposit={onDepositFromPosition}
+                    onDepositUnavailable={onDepositUnavailable}
                   />
                 )}
               </div>,
@@ -474,6 +509,12 @@ export const Account = () => {
           />
         </div>
       </View.Content>
+
+      <PoolFrozenSheet
+        isOpen={isDepositUnavailableOpen}
+        onClose={() => setIsDepositUnavailableOpen(false)}
+        title={t("Deposit temporarily unavailable")}
+      />
     </>
   );
 };

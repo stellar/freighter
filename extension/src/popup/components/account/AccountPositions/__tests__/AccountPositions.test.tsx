@@ -1,4 +1,5 @@
 import React from "react";
+import { useLocation } from "react-router-dom";
 import {
   render,
   screen,
@@ -99,6 +100,11 @@ const defaultState = {
   },
 };
 
+/** The route a tap leaves the tab on: "/" unless something opened Earn. */
+const LocationProbe = () => (
+  <div data-testid="location-probe">{useLocation().pathname}</div>
+);
+
 const renderTab = (
   props: Partial<React.ComponentProps<typeof AccountPositions>> & {
     state?: Record<string, unknown>;
@@ -120,6 +126,7 @@ const renderTab = (
         onDeposit={() => {}}
         {...componentProps}
       />
+      <LocationProbe />
     </Wrapper>,
   );
 };
@@ -519,13 +526,48 @@ describe("AccountPositions", () => {
       ).not.toBeInTheDocument();
     });
 
+    it("says why from the Deposit button instead of opening Earn", () => {
+      const onDepositUnavailable = jest.fn();
+      renderTab({
+        positions: twoAssetPositions,
+        pools: [pool],
+        state: flagOn,
+        onDepositUnavailable,
+      });
+
+      fireEvent.click(screen.getByTestId("positions-deposit-btn"));
+
+      expect(onDepositUnavailable).toHaveBeenCalledWith("positions_pill");
+      expect(screen.getByTestId("location-probe")).toHaveTextContent(/^\/$/);
+    });
+
+    it("says why from Start Earning instead of opening Earn, still counting the tap", () => {
+      const onDepositUnavailable = jest.fn();
+      const onStartEarning = jest.fn();
+      renderTab({
+        positions: noPositions,
+        state: flagOn,
+        onStartEarning,
+        onDepositUnavailable,
+      });
+
+      fireEvent.click(screen.getByTestId("account-positions-start-earning"));
+
+      expect(onStartEarning).toHaveBeenCalledTimes(1);
+      expect(onDepositUnavailable).toHaveBeenCalledWith("positions_empty");
+      expect(screen.getByTestId("location-probe")).toHaveTextContent(/^\/$/);
+    });
+
     it("ends the list with a Deposit button into Earn", () => {
       renderTab({ positions: twoAssetPositions, pools: [pool], state: flagOn });
 
-      expect(screen.getByTestId("positions-deposit-btn")).toHaveAttribute(
+      const pill = screen.getByTestId("positions-deposit-btn");
+      expect(pill).toHaveAttribute(
         "href",
         expect.stringContaining("source=positions_pill"),
       );
+      fireEvent.click(pill);
+      expect(screen.getByTestId("location-probe")).toHaveTextContent("/earn");
     });
 
     it("offers neither Deposit with the flag off", async () => {

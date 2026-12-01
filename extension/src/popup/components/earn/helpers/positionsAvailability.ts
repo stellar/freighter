@@ -4,6 +4,7 @@ import { isEarnSupportedNetwork } from "@shared/constants/blend";
 import { NetworkDetails } from "@shared/constants/stellar";
 import { AppState } from "popup/App";
 import {
+  earnDepositSelector,
   positionsEnabledSelector,
   waitForRemoteConfig,
 } from "popup/ducks/remoteConfig";
@@ -19,7 +20,8 @@ export const canShowPositionsSelector = (state: AppState): boolean =>
 
 /**
  * The same rule for a read about to start on `networkDetails`, once the flags
- * have loaded. False means no positions, pools or earn-options request.
+ * have loaded. False means no positions or earn-options request, and no pools
+ * request unless Earn takes deposits (`waitForEarnDepositAvailable`).
  */
 export const waitForPositionsAvailable = async (
   store: Store<AppState>,
@@ -30,4 +32,20 @@ export const waitForPositionsAvailable = async (
   }
   await waitForRemoteConfig(store);
   return positionsEnabledSelector(store.getState());
+};
+
+/**
+ * Whether Earn takes deposits on `networkDetails` (the `earn_deposit` flag, on
+ * a network where Earn has a pool), once the flags have loaded: Home's Earn
+ * tile and the Positions tab's deposit entries show by the same rule.
+ */
+export const waitForEarnDepositAvailable = async (
+  store: Store<AppState>,
+  networkDetails: NetworkDetails,
+): Promise<boolean> => {
+  if (!isEarnSupportedNetwork(networkDetails)) {
+    return false;
+  }
+  await waitForRemoteConfig(store);
+  return earnDepositSelector(store.getState());
 };

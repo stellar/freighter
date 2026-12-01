@@ -11,6 +11,8 @@ interface InlineAddButtonProps {
   route: ROUTES;
   /** A query string for the route, e.g. "?source=positions_pill". */
   search?: string;
+  /** Runs on the tap; `preventDefault()` keeps it from following the route. */
+  onClick?: React.MouseEventHandler<HTMLAnchorElement>;
   "data-testid"?: string;
 }
 
@@ -22,11 +24,13 @@ export const InlineAddButton = ({
   label,
   route,
   search,
+  onClick,
   "data-testid": dataTestId,
 }: InlineAddButtonProps) => (
   <Link
     className="InlineAddButton"
     to={search ? { pathname: route, search } : route}
+    onClick={onClick}
     data-testid={dataTestId}
   >
     <Icon.Plus />

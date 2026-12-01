@@ -64,9 +64,9 @@ export const METRIC_NAMES = {
   // never for a tap on the tab already active — either would inflate the count
   // with no-ops and make "did anyone open Overview?" unanswerable.
   earnPoolDetailsTabSelected: "earn.pool_details_tab_selected",
-  // The "Why can't I deposit?" sheet was opened from a frozen pool's banner.
-  // `pool_status` is the backend status (ADMIN_FROZEN | FROZEN | SETUP);
-  // `source` is the screen the banner was on.
+  // A frozen pool's sheet opened: an entry into Earn turned away, or a
+  // position's notice tapped. `pool_status` is the backend status
+  // (ADMIN_FROZEN | FROZEN | SETUP); `source` is what opened it.
   earnPoolFrozenInfoOpened: "earn.pool_frozen_info_opened",
   // The Max tap on the amount screen, and only that tap — the 25/50/75
   // shortcuts emit nothing, matching Send, Swap and mobile (RFC #2883, D5).

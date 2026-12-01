@@ -18,8 +18,12 @@ import {
   DEFAULT_NETWORKS,
   MAINNET_NETWORK_DETAILS,
   FUTURENET_NETWORK_DETAILS,
+  NETWORKS,
 } from "@shared/constants/stellar";
 import { Balances } from "@shared/api/types/backend-api";
+import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
+import { emitMetric } from "helpers/metrics";
+import { METRIC_NAMES } from "popup/constants/metricsNames";
 import * as ApiInternal from "@shared/api/internal";
 import * as ExtensionMessaging from "@shared/api/helpers/extensionMessaging";
 import { defaultBlockaidScanAssetResult } from "@shared/helpers/stellar";
@@ -2394,6 +2398,107 @@ describe("Account view", () => {
     // otherwise leave useGetAccountData mocked for every later test in this
     // file, exactly as it briefly did before this line was added.
     accountDataSpy.mockRestore();
+  });
+
+  describe("Earn's pool frozen", () => {
+    // The route the tile's tap leaves the popup on.
+    const LocationProbe = () => (
+      <div data-testid="location-probe">
+        {ReactRouterDom.useLocation().pathname}
+      </div>
+    );
+
+    const renderHome = (status: string) => {
+      const accountDataSpy = jest
+        .spyOn(AccountDataHooks, "useGetAccountData")
+        .mockReturnValue({
+          state: {
+            state: RequestState.SUCCESS,
+            error: null,
+            data: {
+              type: AppDataType.RESOLVED,
+              publicKey: TEST_PUBLIC_KEY,
+              applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
+              networkDetails: TESTNET_NETWORK_DETAILS,
+              allowList: ApiInternal.DEFAULT_ALLOW_LIST,
+              isScanAppended: true,
+              collectibles: { collections: [] },
+              balances: { balances: [], isFunded: true, subentryCount: 0 },
+              tokenPrices: {},
+              pools: [
+                {
+                  id: BLEND_FIXED_POOL_IDS[NETWORKS.TESTNET],
+                  name: "Fixed v2.1",
+                  status,
+                  reserves: [],
+                },
+              ],
+            },
+          },
+          fetchData: jest.fn(),
+          refreshAppData: jest.fn(),
+        } as any);
+
+      render(
+        <Wrapper
+          routes={[ROUTES.account]}
+          state={{
+            auth: {
+              error: null,
+              applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
+              publicKey: TEST_PUBLIC_KEY,
+              allAccounts: mockAccounts,
+            },
+            settings: {
+              networkDetails: TESTNET_NETWORK_DETAILS,
+              networksList: DEFAULT_NETWORKS,
+            },
+            remoteConfig: { ...TEST_REMOTE_CONFIG, earn_deposit: true },
+          }}
+        >
+          <Account />
+          <LocationProbe />
+        </Wrapper>,
+      );
+      return accountDataSpy;
+    };
+
+    it("says why on Home instead of opening Earn from its tile", async () => {
+      const accountDataSpy = renderHome("FROZEN");
+
+      fireEvent.click(await screen.findByTestId("nav-link-earn"));
+
+      expect(screen.getByTestId("location-probe")).toHaveTextContent(
+        ROUTES.account,
+      );
+      const sheet = screen.getByTestId("earn-pool-frozen-sheet");
+      expect(sheet.closest(".SlideupModal")).toHaveClass("open");
+      expect(sheet).toHaveTextContent("Deposit temporarily unavailable");
+      expect(emitMetric).toHaveBeenCalledWith(
+        METRIC_NAMES.earnPoolFrozenInfoOpened,
+        expect.objectContaining({ pool_status: "FROZEN", source: "home" }),
+      );
+
+      fireEvent.click(screen.getByTestId("earn-pool-frozen-sheet-action"));
+      expect(sheet.closest(".SlideupModal")).toHaveClass("closed");
+
+      accountDataSpy.mockRestore();
+    });
+
+    it("leaves the tile opening Earn while the pool takes deposits", async () => {
+      const accountDataSpy = renderHome("ACTIVE");
+
+      fireEvent.click(await screen.findByTestId("nav-link-earn"));
+
+      expect(screen.getByTestId("location-probe")).toHaveTextContent(
+        ROUTES.earn,
+      );
+      expect(
+        screen.getByTestId("earn-pool-frozen-sheet").closest(".SlideupModal"),
+      ).toHaveClass("closed");
+
+      accountDataSpy.mockRestore();
+    });
   });
 
   it("handles abandoned onboarding in password created step", async () => {

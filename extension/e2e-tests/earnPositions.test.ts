@@ -16,6 +16,8 @@
  *  6. A frozen pool: the card's Frozen badge, the pool screen's notice, and
  *     the token screen's notice pinned above its disabled Deposit, each
  *     opening the "Why can't I deposit?" sheet, whose Got it only closes it.
+ *     The Deposit button under the cards and Home's Earn tile open "Deposit
+ *     temporarily unavailable" instead of Earn.
  *  7. The tab stays hidden while its `positions_enabled` flag is off.
  *
  * Paths: tab -> pool card -> pool screen -> a supplied token -> token screen.
@@ -57,8 +59,9 @@
  *  - account-positions-start-earning  AccountPositions/EmptyState.tsx
  *  - pool-card-<POOL_ID>              AccountPositions/PoolCard.tsx
  *  - pool-card-frozen-<POOL_ID>       AccountPositions/PoolCard.tsx
- *  - earn-pool-frozen-notice          earn/PoolFrozenBanner (both screens)
- *  - earn-pool-frozen-sheet-action    earn/PoolFrozenBanner (the sheet)
+ *  - earn-pool-frozen-notice          earn/PoolFrozen (both screens)
+ *  - earn-pool-frozen-sheet(-action)  earn/PoolFrozen (the sheet)
+ *  - nav-link-earn                    AccountHeader/index.tsx
  *  - token-position-footer            AccountPositions/TokenPositionScreen.tsx
  *  - positions-deposit-btn            AccountPositions/index.tsx
  *  - pool-position-screen             AccountPositions/PoolPositionScreen.tsx
@@ -359,9 +362,9 @@ test("Deposit from a token's position lands on the amount screen prefilled", asy
 });
 
 // ---------------------------------------------------------------------------
-// 6. A frozen pool: badge, notices and the sheet's Got it
+// 6. A frozen pool: badge, notices, and Home kept out of Earn
 // ---------------------------------------------------------------------------
-test("a frozen pool says so on its card and screens, Deposit disabled", async ({
+test("a frozen pool says so on its card and screens, and keeps Home out of Earn", async ({
   page,
   extensionId,
   context,
@@ -383,7 +386,10 @@ test("a frozen pool says so on its card and screens, Deposit disabled", async ({
       }),
   });
   await switchToMainnet(page);
-  // Both screens render their own copy of the sheet: act on the open one.
+  // Several copies of the sheet are mounted at once: act on the open one.
+  const openSheet = page.locator(
+    '.SlideupModal.open [data-testid="earn-pool-frozen-sheet"]',
+  );
   const openSheetAction = page.locator(
     '.SlideupModal.open [data-testid="earn-pool-frozen-sheet-action"]',
   );
@@ -396,6 +402,7 @@ test("a frozen pool says so on its card and screens, Deposit disabled", async ({
 
   const poolScreen = page.getByTestId("pool-position-screen");
   await poolScreen.getByTestId("earn-pool-frozen-notice").click();
+  await expect(openSheet).toContainText("Why can’t I deposit?");
   await expect(openSheetAction).toHaveText("Got it");
   await openSheetAction.click();
   await expect(page.locator(".SlideupModal.open")).toHaveCount(0);
@@ -415,6 +422,20 @@ test("a frozen pool says so on its card and screens, Deposit disabled", async ({
   await openSheetAction.click();
   await expect(page.locator(".SlideupModal.open")).toHaveCount(0);
   await expect(page.getByTestId("token-position-screen")).toBeVisible();
+
+  // Back on the tab, its Deposit button and Home's Earn tile say why on Home
+  // rather than opening Earn, which has nothing to deposit into.
+  await page.getByTestId("BackButton").last().click();
+  await page.getByTestId("BackButton").click();
+  await expect(poolScreen).toBeHidden();
+  for (const entry of ["positions-deposit-btn", "nav-link-earn"]) {
+    await page.getByTestId(entry).click();
+    await expect(openSheet).toContainText("Deposit temporarily unavailable");
+    await openSheetAction.click();
+    await expect(page.locator(".SlideupModal.open")).toHaveCount(0);
+    await expect(page).not.toHaveURL(/#\/earn/);
+    await expect(page.getByTestId(`pool-card-${POOL_ID}`)).toBeVisible();
+  }
 });
 
 // ---------------------------------------------------------------------------
