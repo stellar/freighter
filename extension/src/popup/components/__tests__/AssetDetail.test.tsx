@@ -255,7 +255,7 @@ describe("AssetDetail", () => {
     expect(onBalancesChanged).toHaveBeenCalledWith("hidden");
   });
 
-  it("hides Send and Swap but keeps Hide, Remove and Stellar.expert when opened from the swap picker", async () => {
+  it("hides Send, Swap and Remove but keeps Hide and stellar.expert when opened from the swap picker", async () => {
     jest
       .spyOn(ApiInternal, "getAccountBalances")
       .mockImplementation(() => Promise.resolve(mockBalances));
@@ -305,13 +305,12 @@ describe("AssetDetail", () => {
     expect(screen.queryByTestId("asset-detail-swap-button")).toBeNull();
     expect(screen.queryByTestId("asset-detail-swap-to-button")).toBeNull();
     await userEvent.click(screen.getByAltText("asset options"));
-    // Hide and Remove follow the held balance, not the entry point.
     expect(screen.getByTestId("AssetDetail__hide")).toBeInTheDocument();
-    expect(
-      screen.getByTestId("asset-detail-remove-button"),
-    ).toBeInTheDocument();
+    // Remove's trustline flow shares Swap's submission state, so it stays
+    // out of the picker.
+    expect(screen.queryByTestId("asset-detail-remove-button")).toBeNull();
     expect(screen.getByText("Copy address")).toBeInTheDocument();
-    expect(screen.getByText("Stellar.expert")).toBeInTheDocument();
+    expect(screen.getByText("View on stellar.expert")).toBeInTheDocument();
   });
 
   it("renders a Swap to footer for a held asset when the caller offers it", async () => {
@@ -2417,7 +2416,7 @@ describe("AssetDetail history loading state", () => {
       });
 
       fireEvent.click(await screen.findByAltText("asset options"));
-      await screen.findByText("Stellar.expert");
+      await screen.findByText("View on stellar.expert");
       expect(screen.queryByTestId("AssetDetail__hide")).not.toBeInTheDocument();
     });
 
@@ -2525,7 +2524,7 @@ describe("AssetDetail history loading state", () => {
       fireEvent.click(await screen.findByAltText("asset options"));
       // Stellar.expert is present for native on testnet, so this waits for the
       // menu to actually be open before asserting Remove is absent from it.
-      await screen.findByText("Stellar.expert");
+      await screen.findByText("View on stellar.expert");
       expect(
         screen.queryByTestId("asset-detail-remove-button"),
       ).not.toBeInTheDocument();
@@ -2560,7 +2559,7 @@ describe("AssetDetail history loading state", () => {
       });
 
       fireEvent.click(await screen.findByAltText("asset options"));
-      await screen.findByText("Stellar.expert");
+      await screen.findByText("View on stellar.expert");
       expect(
         screen.queryByTestId("asset-detail-remove-button"),
       ).not.toBeInTheDocument();

@@ -165,7 +165,7 @@ describe("NonHeldAssetDetail", () => {
 
     fireEvent.click(screen.getByAltText("asset options"));
     expect(await screen.findByText("Copy address")).toBeInTheDocument();
-    expect(screen.getByText("Stellar.expert")).toBeInTheDocument();
+    expect(screen.getByText("View on stellar.expert")).toBeInTheDocument();
     expect(screen.queryByTestId("AssetDetail__hide")).toBeNull();
     expect(screen.queryByTestId("asset-detail-remove-button")).toBeNull();
   });
@@ -267,7 +267,9 @@ describe("NonHeldAssetDetail", () => {
     await waitFor(() => screen.getByTestId("AssetDetail__price"));
     expect(screen.getByText("Token Name")).toBeInTheDocument();
     fireEvent.click(screen.getByAltText("asset options"));
-    const link = (await screen.findByText("Stellar.expert")).closest("a");
+    const link = (await screen.findByText("View on stellar.expert")).closest(
+      "a",
+    );
     expect(link).toHaveAttribute(
       "href",
       `https://stellar.expert/explorer/public/contract/${CONTRACT_ID}`,

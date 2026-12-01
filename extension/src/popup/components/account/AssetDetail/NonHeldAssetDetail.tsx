@@ -162,7 +162,7 @@ export const NonHeldAssetDetail = ({
                   >
                     <>
                       <div className="AssetDetail__options-actions__label">
-                        Stellar.expert
+                        {t("View on stellar.expert")}
                       </div>
                       <Icon.LinkExternal01 />
                     </>

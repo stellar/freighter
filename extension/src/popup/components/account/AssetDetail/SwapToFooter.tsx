@@ -24,8 +24,10 @@ interface SwapToFooterProps extends SwapToAction {
  * monochrome call to action in Varial; `primary` is brand blue.
  *
  * A flagged destination gets Cancel plus a "Swap to {code} anyway" text
- * action instead, as mobile and the review screen's Blockaid pane do. A
- * source needs no warning: the account holds it.
+ * action instead, the pair the review screen's Blockaid pane shows. Mobile
+ * routes the same choice through its security sheet first; here the body's
+ * flagged banner is the warning. A source needs no warning: the account
+ * holds it.
  */
 export const SwapToFooter = ({
   code,

@@ -450,6 +450,9 @@ export const AssetDetail = ({
   // tokens sheet doesn't list LP shares, so a hidden one could never be
   // unhidden. Same as mobile, where neither opens token details' Hide.
   const canOfferHide = isIssuedToken && !isHidden;
+  // The trustline flow behind Remove shares Swap's submission state: run from
+  // a swap picker, it would clear the swap in progress and submit its draft.
+  const canOfferRemove = isRemovable && source !== TokenChartSource.SwapPicker;
 
   return (
     <React.Fragment>
@@ -495,7 +498,7 @@ export const AssetDetail = ({
                     >
                       <>
                         <div className="AssetDetail__options-actions__label">
-                          Stellar.expert
+                          {t("View on stellar.expert")}
                         </div>
                         <Icon.LinkExternal01 />
                       </>
@@ -518,7 +521,7 @@ export const AssetDetail = ({
                     </button>
                   </div>
                 ) : null}
-                {isRemovable ? (
+                {canOfferRemove ? (
                   <div className="AssetDetail__options-actions__row AssetDetail__options-actions__row--destructive">
                     <button
                       type="button"
