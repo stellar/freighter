@@ -12,10 +12,10 @@ import {
   coerceThemePreference,
 } from "@shared/constants/theme";
 import { THEME_PREFERENCE_ID } from "constants/localStorageTypes";
+import { REDUCED_MOTION_QUERY } from "helpers/hooks/usePrefersReducedMotion";
 
 /** Same query the OS exposes to stylesheets; shared with tests. */
 export const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)";
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 export type ColorScheme = "dark" | "light";
 
