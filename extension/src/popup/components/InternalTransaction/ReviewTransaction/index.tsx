@@ -41,7 +41,13 @@ import { View } from "popup/basics/layout/View";
 import { SheetHeader, SheetHeaderLayout } from "popup/components/SheetHeader";
 import { SheetLayout } from "popup/components/SheetLayout";
 import { HardwareSign } from "popup/components/hardwareConnect/HardwareSign";
-import { hardwareWalletTypeSelector } from "popup/ducks/accountServices";
+import {
+  accountNameSelector,
+  hardwareWalletTypeSelector,
+  publicKeySelector,
+} from "popup/ducks/accountServices";
+import { IdenticonImg } from "popup/components/identicons/IdenticonImg";
+import { TransactionDetailsButton } from "popup/components/TransactionDetailsButton";
 import { useValidateTransactionMemo } from "popup/helpers/useValidateTransactionMemo";
 import {
   BlockaidWarning,
@@ -94,7 +100,7 @@ interface ReviewTxProps {
   destinationTokenDetails?: {
     tokenCode: string;
     requiresTrustline: boolean;
-    decimals: number;
+    decimals?: number;
     issuer?: string;
     // Blockaid verdict captured when the destination token was picked; folded
     // into the review security gate alongside the transaction scan.
@@ -140,6 +146,9 @@ export const ReviewTx = ({
   const dispatch = useDispatch();
   const submission = useSelector(transactionSubmissionSelector);
   const hardwareWalletType = useSelector(hardwareWalletTypeSelector);
+  // The account that signs: Send and Swap always spend from the active one.
+  const publicKey = useSelector(publicKeySelector);
+  const accountName = useSelector(accountNameSelector);
   const isHardwareWallet = !!hardwareWalletType;
 
   const {
@@ -189,7 +198,11 @@ export const ReviewTx = ({
   const [isOnDetailsPane, setIsOnDetailsPane] = useState(false);
 
   // Disable button while validating or if memo is missing
-  const isSubmitDisabled = isRequiredMemoMissing || isValidatingMemo;
+  // A review opened or returned to while a newer build is loading has no XDR.
+  const canConfirm =
+    simulationState.state === RequestState.SUCCESS && !!transactionXdr;
+  const isSubmitDisabled =
+    isRequiredMemoMissing || isValidatingMemo || !canConfirm;
 
   const asset = getAssetFromCanonical(srcAsset);
   const dest = dstAsset ? getAssetFromCanonical(dstAsset.canonical) : null;
@@ -233,10 +246,11 @@ export const ReviewTx = ({
   const isMalicious = securityLevel === SecurityLevel.MALICIOUS;
   const isSuspicious = securityLevel === SecurityLevel.SUSPICIOUS;
 
-  // Determine if a security warning should be shown (tx- or token-driven)
+  // Determine if a warning should be shown (tx risk, a revert, or a token).
   const shouldShowTxWarning =
     isMalicious ||
     isSuspicious ||
+    securityLevel === SecurityLevel.LIKELY_TO_FAIL ||
     securityLevel === SecurityLevel.UNABLE_TO_SCAN;
 
   // Banner copy for a flagged destination token (null when the token is clean
@@ -289,10 +303,9 @@ export const ReviewTx = ({
 
   // Which single Blockaid banner to render, by priority cascade:
   // tx-malicious > tx-suspicious > token-malicious > token-suspicious >
-  // any unable-to-scan. A flagged TOKEN outranks a tx that merely couldn't be
-  // scanned (common on mainnet), so a malicious-token warning is never
-  // downgraded to the soft "proceed with caution". Only the tx banner opens
-  // the expandable pane.
+  // tx likely-to-fail > any unable-to-scan. A flagged token outranks a revert
+  // and a tx that merely couldn't be scanned, so a malicious-token warning is
+  // never downgraded. Only the tx banner opens the expandable pane.
   const blockaidBannerKind: "tx" | "token" | null = (() => {
     if (
       txSecurityLevel === SecurityLevel.MALICIOUS ||
@@ -305,6 +318,9 @@ export const ReviewTx = ({
       tokenWarningLevel === SecurityLevel.SUSPICIOUS
     ) {
       return "token";
+    }
+    if (txSecurityLevel === SecurityLevel.LIKELY_TO_FAIL) {
+      return "tx";
     }
     if (txSecurityLevel && shouldShowTxWarning) {
       return "tx"; // tx unable-to-scan
@@ -416,6 +432,9 @@ export const ReviewTx = ({
   }
 
   const onConfirmTx = () => {
+    if (!canConfirm) {
+      return;
+    }
     if (isHardwareWallet) {
       dispatch(
         startHwSign({
@@ -458,7 +477,7 @@ export const ReviewTx = ({
             />
           </div>
           <div className="ReviewTx__Divider">
-            <Icon.ChevronDownDouble />
+            <Icon.ArrowDown />
           </div>
           <div
             className="ReviewTx__SendDestination"
@@ -507,6 +526,21 @@ export const ReviewTx = ({
         )}
       </div>
       <div className="ReviewTx__Details">
+        {/* The signing account, as on mobile's Send and Swap reviews. */}
+        <div className="ReviewTx__Details__Row" data-testid="review-tx-wallet">
+          <div className="ReviewTx__Details__Row__Title">
+            <Icon.Wallet01 />
+            {t("Wallet")}
+          </div>
+          <div className="ReviewTx__Details__Row__Value ReviewTx__Details__Row__Value--wallet">
+            <span className="ReviewTx__Wallet__Avatar">
+              <IdenticonImg publicKey={publicKey} />
+            </span>
+            <span className="ReviewTx__Wallet__Name">
+              {accountName || truncatedPublicKey(publicKey)}
+            </span>
+          </div>
+        </div>
         {/* Swaps don't carry a memo; hide the row entirely. For Send, hide it
             only when memo is disabled (e.g., for all M addresses). */}
         {!isSwap && !isMemoDisabled && (
@@ -560,15 +594,11 @@ export const ReviewTx = ({
             not duplicated as a row here. */}
       </div>
       {detailTx && (
-        <button
-          type="button"
+        <TransactionDetailsButton
           className="ReviewTx__TxDetailsBtn"
-          data-testid="review-tx-details-btn"
+          testId="review-tx-details-btn"
           onClick={() => setIsOnDetailsPane(true)}
-        >
-          <Icon.List />
-          <span>{t("Transaction details")}</span>
-        </button>
+        />
       )}
     </>
   );
@@ -628,7 +658,9 @@ export const ReviewTx = ({
     <FeesPane
       fee={fee}
       simulationState={simulationState}
-      isSoroban={isSorobanSend}
+      isSoroban={
+        isSorobanSend || (isSwap && !!simulationState.data?.resourceFee)
+      }
       onClose={() => setIsOnFeesPane(false)}
     />
   );
@@ -716,6 +748,7 @@ export const ReviewTx = ({
               onCancel={onCancel}
               onConfirmTx={onConfirmTx}
               isSubmitDisabled={isSubmitDisabled}
+              canConfirm={canConfirm}
             />
           </div>
         ) : undefined

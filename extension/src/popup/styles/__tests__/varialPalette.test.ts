@@ -84,24 +84,13 @@ const ALLOWED_RAW_COLORS: Record<string, string[]> = {
   "popup/styles/varialPalette.scss": ["*"],
   // Emulates the browser's native focus ring; deliberately not themed.
   "popup/styles/utils.scss": ["rgb(153, 200, 255)"],
-  // USDT0 banner: the campaign's brand green background, the dismiss-button
-  // hover drawn on that fixed green (correct in both themes), and the logo's
-  // drop shadow.
-  "popup/components/account/Usdt0LaunchBanner/styles.scss": [
-    "#002d19",
-    "#a0a0a0", // subtitle on the fixed campaign surface; must not theme-flip
-    "rgba(0, 0, 0, 0.25)",
-    "rgba(255, 255, 255, 0.1)",
-  ],
-  // USDT0 sheet hero: one composite dark artwork (gradient + arcs image +
-  // fade + overlay) whose layers stay fixed-dark together. Colors on the
-  // sheet body below it are tokenized.
-  "popup/components/account/Usdt0LaunchBanner/Usdt0LaunchSheet/styles.scss": [
-    "#002d19",
-    "#161616",
-    "#151616",
-    "rgba(22, 23, 23, 0)",
-    "rgba(21, 22, 22, 0.78)",
+  // Ethena launch banner (Figma 4414:42195): the campaign's fixed near-black
+  // surface and the colors drawn on it, which don't follow the theme.
+  "popup/components/account/EthenaLaunchBanner/styles.scss": [
+    "#070908",
+    "#c7c7c7", // subtitle
+    "#858585", // dismiss X
+    "rgba(255, 255, 255, 0.1)", // dismiss hover
   ],
   // Account avatar artwork; fixed so an avatar looks the same in both themes.
   "popup/components/identicons/IdenticonImg/colors.ts": ["*"],
@@ -122,6 +111,19 @@ const ALLOWED_RAW_COLORS: Record<string, string[]> = {
     "rgba(255, 255, 255, 0.86)",
     "rgba(33, 33, 33, 0.83)",
     "rgba(153, 153, 153, 0.15)",
+  ],
+  // Earn intro artwork (Varial 4464:110421 and 4478:117384): the glow is the
+  // same translucent green in both themes, and the sparkles around the Blend
+  // mark are illustration colours, a light and a dark set. No SDS token
+  // carries them.
+  "popup/components/earn/EarnGlow/styles.scss": ["rgba(106, 241, 127, 0.15)"],
+  "popup/components/earn/EarnIntro/styles.scss": [
+    "#a8c6ff",
+    "#d8f3f6",
+    "#5bb98c",
+    "#19478d",
+    "#07303b",
+    "#236e4a",
   ],
   // Home's empty card: Figma's Empty (1429:165964) fills the light card with
   // this raw hex rather than a token, as mobile's EmptyState does.

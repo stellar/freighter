@@ -3,6 +3,14 @@ import { combineReducers, configureStore } from "@reduxjs/toolkit";
 import { WalletType } from "@shared/constants/hardwareWallet";
 import * as ApiInternal from "@shared/api/internal";
 import {
+  ACCOUNT_FUNDING_RECORDS_ID,
+  FUNDED_ACCOUNTS_REFRESHED_AT_ID,
+  FUNDED_ACCOUNTS_REFRESH_LEASE_ID,
+  METRICS_DATA,
+  METRICS_USER_ID,
+} from "constants/localStorageTypes";
+
+import {
   reducer as authReducer,
   accountNameSelector,
   activeAccountSelector,
@@ -10,7 +18,14 @@ import {
   lockAccount,
   makeAccountActive,
   signOut,
+  resetWallet,
 } from "../accountServices";
+
+jest.mock("@shared/api/internal", () => ({
+  __esModule: true,
+  ...jest.requireActual("@shared/api/internal"),
+  resetWallet: jest.fn(),
+}));
 
 const makeStore = () =>
   configureStore({
@@ -111,6 +126,17 @@ describe("active account with a shared address", () => {
     expect(activeAccountSelector(state)?.id).toBe(hot.id);
   });
 
+  it("returns an empty name when the account list is missing", () => {
+    const state = makeSharedStore(hot.id).getState();
+    const withoutAccounts = {
+      ...state,
+      auth: { ...state.auth, allAccounts: undefined as any },
+    };
+
+    expect(activeAccountSelector(withoutAccounts)).toBeUndefined();
+    expect(accountNameSelector(withoutAccounts)).toBe("");
+  });
+
   it("sends the id on a switch and stores the id the background returns", async () => {
     const store = makeSharedStore(hot.id);
     const service = jest
@@ -192,5 +218,28 @@ describe("signOut", () => {
 
     expect(action.type).toBe(signOut.fulfilled.type);
     expect(store.getState().auth.publicKey).toBe("");
+  });
+});
+
+describe("accountServices resetWallet", () => {
+  it("clears the analytics state of the erased wallet from page storage", async () => {
+    (ApiInternal.resetWallet as jest.Mock).mockResolvedValue({});
+    [
+      METRICS_DATA,
+      METRICS_USER_ID,
+      ACCOUNT_FUNDING_RECORDS_ID,
+      FUNDED_ACCOUNTS_REFRESHED_AT_ID,
+      FUNDED_ACCOUNTS_REFRESH_LEASE_ID,
+    ].forEach((key) => localStorage.setItem(key, "1"));
+
+    await makeStore().dispatch(resetWallet() as any);
+
+    // A refresh time or a lease of the erased wallet must not delay the
+    // refresh of the next wallet.
+    expect(localStorage.getItem(METRICS_DATA)).toBeNull();
+    expect(localStorage.getItem(METRICS_USER_ID)).toBeNull();
+    expect(localStorage.getItem(ACCOUNT_FUNDING_RECORDS_ID)).toBeNull();
+    expect(localStorage.getItem(FUNDED_ACCOUNTS_REFRESHED_AT_ID)).toBeNull();
+    expect(localStorage.getItem(FUNDED_ACCOUNTS_REFRESH_LEASE_ID)).toBeNull();
   });
 });

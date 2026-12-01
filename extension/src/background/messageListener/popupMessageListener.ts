@@ -98,8 +98,9 @@ import { modifyAssetsList } from "./handlers/modifyAssetsList";
 import { getIsAccountMismatch } from "./handlers/getIsAccountMismatch";
 import { changeAssetVisibility } from "./handlers/changeAssetVisibility";
 import { getHiddenAssets } from "./handlers/getHiddenAssets";
-import { getUsdt0LaunchBannerDismissed } from "./handlers/getUsdt0LaunchBannerDismissed";
-import { dismissUsdt0LaunchBanner } from "./handlers/dismissUsdt0LaunchBanner";
+import { getEthenaLaunchBannerDismissed } from "./handlers/getEthenaLaunchBannerDismissed";
+import { dismissEthenaLaunchBanner } from "./handlers/dismissEthenaLaunchBanner";
+import { saveThemePreference } from "./handlers/saveThemePreference";
 import { loadBackendSettings } from "./handlers/loadBackendSettings";
 import { saveBlockaidOverrideState } from "./handlers/saveDebugOverride";
 import { getBlockaidOverrideState } from "./handlers/getDebugOverride";
@@ -112,7 +113,10 @@ import { addRecentProtocol } from "./handlers/addRecentProtocol";
 import { clearRecentProtocols } from "./handlers/clearRecentProtocols";
 import { getDiscoverWelcomeSeen } from "./handlers/getDiscoverWelcomeSeen";
 import { dismissDiscoverWelcome } from "./handlers/dismissDiscoverWelcome";
+import { getEarnIntroSeen } from "./handlers/getEarnIntroSeen";
+import { dismissEarnIntro } from "./handlers/dismissEarnIntro";
 import { claimRebrandAnnouncement } from "./handlers/claimRebrandAnnouncement";
+import { claimEthenaLaunchPromo } from "./handlers/claimEthenaLaunchPromo";
 import { callBackendV2 } from "background/helpers/callBackendV2";
 import { getCachedSwapTopTokens } from "./handlers/getCachedSwapTopTokens";
 import { cacheSwapTopTokens } from "./handlers/cacheSwapTopTokens";
@@ -726,15 +730,18 @@ export const popupMessageListener = (
         sessionStore,
       });
     }
-    case SERVICE_TYPES.GET_USDT0_LAUNCH_BANNER_DISMISSED: {
-      return getUsdt0LaunchBannerDismissed({
+    case SERVICE_TYPES.GET_ETHENA_LAUNCH_BANNER_DISMISSED: {
+      return getEthenaLaunchBannerDismissed({
         localStore,
       });
     }
-    case SERVICE_TYPES.DISMISS_USDT0_LAUNCH_BANNER: {
-      return dismissUsdt0LaunchBanner({
+    case SERVICE_TYPES.DISMISS_ETHENA_LAUNCH_BANNER: {
+      return dismissEthenaLaunchBanner({
         localStore,
       });
+    }
+    case SERVICE_TYPES.SAVE_THEME_PREFERENCE: {
+      return saveThemePreference({ request, localStore });
     }
     case SERVICE_TYPES.GET_BLOCKAID_DEBUG_OVERRIDE: {
       return getBlockaidOverrideState({
@@ -782,8 +789,17 @@ export const popupMessageListener = (
     case SERVICE_TYPES.DISMISS_DISCOVER_WELCOME: {
       return dismissDiscoverWelcome({ localStore });
     }
+    case SERVICE_TYPES.GET_EARN_INTRO_SEEN: {
+      return getEarnIntroSeen({ localStore });
+    }
+    case SERVICE_TYPES.DISMISS_EARN_INTRO: {
+      return dismissEarnIntro({ localStore });
+    }
     case SERVICE_TYPES.CLAIM_REBRAND_ANNOUNCEMENT: {
       return claimRebrandAnnouncement({ localStore });
+    }
+    case SERVICE_TYPES.CLAIM_ETHENA_LAUNCH_PROMO: {
+      return claimEthenaLaunchPromo({ localStore });
     }
     case SERVICE_TYPES.GET_CACHED_SWAP_TOP_TOKENS: {
       return getCachedSwapTopTokens({ request, localStore });

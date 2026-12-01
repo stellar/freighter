@@ -46,7 +46,9 @@ import {
   TEST_CANONICAL,
   TEST_PUBLIC_KEY,
   TEST_USDC_CANONICAL,
+  getTestStore,
 } from "../../__testHelpers__";
+import { fetchFeatureFlags } from "popup/ducks/remoteConfig";
 import { Account } from "../Account";
 import { ROUTES } from "popup/constants/routes";
 import { DEFAULT_ASSETS_LISTS } from "@shared/constants/soroban/asset-list";
@@ -55,6 +57,8 @@ import { AppDataType } from "helpers/hooks/useGetAppData";
 import * as AccountDataHooks from "../../views/Account/hooks/useGetAccountData";
 import { RequestState } from "helpers/hooks/fetchHookInterface";
 import { ActiveTabProvider } from "../Account/contexts/activeTabContext";
+import { onAccountValue } from "helpers/accountFunding";
+import { useFundedAccountsRefresh } from "popup/helpers/useFundedAccountsRefresh";
 
 const mockHistoryOperations = {
   operations: [
@@ -275,10 +279,20 @@ jest.spyOn(ApiInternal, "loadBackendSettings").mockImplementation(() =>
   }),
 );
 
+jest.mock("helpers/accountFunding", () => ({
+  onAccountValue: jest.fn(),
+  onListAccountValue: jest.fn(),
+}));
+
+// The app-open refresh fetches every account in the background. These tests
+// count balance requests, so keep it out of them.
+jest.mock("popup/helpers/useFundedAccountsRefresh", () => ({
+  useFundedAccountsRefresh: jest.fn(),
+}));
+
 jest.mock("helpers/metrics", () => ({
   storeAccountMetricsData: jest.fn(),
   registerHandler: jest.fn(),
-  storeBalanceMetricData: jest.fn(),
   emitMetric: jest.fn(),
   initAmplitude: jest.fn(),
   metricsMiddleware: jest.fn(),
@@ -444,7 +458,6 @@ describe("Account view", () => {
             },
             remoteConfig: {
               isInitialized: true,
-              use_token_prices_v2: true,
               use_balances_v2: true,
               use_token_price_history: true,
               maintenance_screen: { enabled: false, payload: undefined },
@@ -845,6 +858,61 @@ describe("Account view", () => {
     });
   });
 
+  it("does not fetch balances until the remote config flags have settled", async () => {
+    const balancesSpy = jest
+      .spyOn(ApiInternal, "getAccountBalances")
+      .mockImplementation(() => Promise.resolve(mockBalances));
+
+    render(
+      <Wrapper
+        routes={[ROUTES.account]}
+        state={{
+          auth: {
+            error: null,
+            applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
+            publicKey: "G1",
+            allAccounts: mockAccounts,
+          },
+          settings: {
+            networkDetails: TESTNET_NETWORK_DETAILS,
+            networksList: DEFAULT_NETWORKS,
+          },
+          remoteConfig: {
+            isInitialized: false,
+            use_balances_v2: false,
+            use_token_price_history: true,
+            maintenance_banner: { enabled: false, payload: undefined },
+            maintenance_screen: { enabled: false, payload: undefined },
+          },
+        }}
+      >
+        <Account />
+      </Wrapper>,
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(balancesSpy).not.toHaveBeenCalled();
+
+    await act(async () => {
+      getTestStore()?.dispatch({
+        type: fetchFeatureFlags.fulfilled.type,
+        payload: {
+          isInitialized: true,
+          use_balances_v2: true,
+          use_token_price_history: true,
+          maintenance_banner: { enabled: false, payload: undefined },
+          maintenance_screen: { enabled: false, payload: undefined },
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(balancesSpy).toHaveBeenCalled();
+    });
+  });
+
   it("goes to account details", async () => {
     render(
       <Wrapper
@@ -1134,6 +1202,78 @@ describe("Account view", () => {
       expect(assetNodes[1]).toHaveTextContent("LP");
       expect(assetNodes[1]).toHaveTextContent("0");
     });
+  });
+
+  it("passes the home-total balances and prices to the funding detection", async () => {
+    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+      Promise.resolve({
+        networkDetails: MAINNET_NETWORK_DETAILS,
+        networksList: DEFAULT_NETWORKS,
+        hiddenAssets: {},
+        allowList: ApiInternal.DEFAULT_ALLOW_LIST,
+        error: "",
+        isDataSharingAllowed: false,
+        isMemoValidationEnabled: false,
+        isHideDustEnabled: true,
+        isOpenSidebarByDefault: false,
+        settingsState: SettingsState.SUCCESS,
+        isSorobanPublicEnabled: false,
+        isRpcHealthy: true,
+        userNotification: {
+          enabled: false,
+          message: "",
+        },
+        isExperimentalModeEnabled: false,
+        isHashSigningEnabled: false,
+        isNonSSLEnabled: false,
+        experimentalFeaturesState: SettingsState.SUCCESS,
+        assetsLists: DEFAULT_ASSETS_LISTS,
+        autoLockTimeoutMinutes: DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES,
+      }),
+    );
+    jest
+      .spyOn(ApiInternal, "getAccountBalances")
+      .mockImplementation(() => Promise.resolve(mockBalances));
+    jest
+      .spyOn(ApiInternal, "getTokenPrices")
+      .mockImplementation(() => Promise.resolve(mockPrices));
+    (onAccountValue as jest.Mock).mockClear();
+
+    render(
+      <Wrapper
+        routes={[ROUTES.account]}
+        state={{
+          auth: {
+            error: null,
+            applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
+            publicKey: "G1",
+            allAccounts: mockAccounts,
+          },
+          settings: {
+            networkDetails: MAINNET_NETWORK_DETAILS,
+            networksList: DEFAULT_NETWORKS,
+          },
+        }}
+      >
+        <Account />
+      </Wrapper>,
+    );
+
+    await waitFor(() => {
+      expect(onAccountValue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          publicKey: expect.any(String),
+          networkDetails: MAINNET_NETWORK_DETAILS,
+          input: expect.objectContaining({
+            isFunded: true,
+            tokenPrices: mockPrices,
+            hasBalanceError: false,
+            balances: expect.any(Array),
+          }),
+        }),
+      );
+    });
+    expect(useFundedAccountsRefresh).toHaveBeenCalled();
   });
 
   it("shows prices and deltas", async () => {
@@ -1605,7 +1745,7 @@ describe("Account view", () => {
 
     // Fast-forward 30 seconds
     jest.advanceTimersByTime(30000);
-    expect(getAccountBalancesSpy).toHaveBeenCalledTimes(3);
+    await waitFor(() => expect(getAccountBalancesSpy).toHaveBeenCalledTimes(3));
   });
 
   // An unfunded account holds nothing, so zero is its real total even on a

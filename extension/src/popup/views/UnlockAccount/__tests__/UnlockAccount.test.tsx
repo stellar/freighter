@@ -5,6 +5,10 @@ import { Route, Routes } from "react-router-dom";
 
 import * as ApiInternal from "@shared/api/internal";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
+import {
+  MAINNET_NETWORK_DETAILS,
+  NetworkDetails,
+} from "@shared/constants/stellar";
 import { ROUTES } from "popup/constants/routes";
 import { TEST_PUBLIC_KEY, Wrapper, mockAccounts } from "popup/__testHelpers__";
 import { UnlockAccount } from "popup/views/UnlockAccount";
@@ -33,9 +37,13 @@ const renderLockScreen = (
         search?: string;
         state?: unknown;
       } = ROUTES.unlockAccount,
+  networkDetails: NetworkDetails = MAINNET_NETWORK_DETAILS,
 ) =>
   render(
-    <Wrapper routes={[entry]} state={{ auth: lockedAuth }}>
+    <Wrapper
+      routes={[entry]}
+      state={{ auth: lockedAuth, settings: { networkDetails } }}
+    >
       <Routes>
         <Route path={ROUTES.unlockAccount} element={<UnlockAccount />} />
         <Route
@@ -49,6 +57,10 @@ const renderLockScreen = (
         <Route
           path={ROUTES.rebrandAnnouncement}
           element={<div data-testid="rebrand-announcement-stub" />}
+        />
+        <Route
+          path={ROUTES.ethenaLaunch}
+          element={<div data-testid="ethena-launch-stub" />}
         />
       </Routes>
     </Wrapper>,
@@ -138,6 +150,22 @@ describe("UnlockAccount", () => {
       await screen.findByTestId("rebrand-announcement-stub"),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("account-view-stub")).toBeNull();
+  });
+
+  it("goes Home without the Ethena launch promo, even for a wallet that's owed it", async () => {
+    jest
+      .spyOn(ApiInternal, "confirmPassword")
+      .mockResolvedValue(unlockedResponse as any);
+    const claimPromo = jest
+      .spyOn(ApiInternal, "claimEthenaLaunchPromo")
+      .mockResolvedValue(true);
+    renderLockScreen();
+
+    await typePasswordAndUnlock("my password");
+
+    expect(await screen.findByTestId("account-view-stub")).toBeInTheDocument();
+    expect(screen.queryByTestId("ethena-launch-stub")).toBeNull();
+    expect(claimPromo).not.toHaveBeenCalled();
   });
 
   it("shows Incorrect Password and stays locked on a wrong password", async () => {

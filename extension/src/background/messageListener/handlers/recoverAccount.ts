@@ -5,6 +5,7 @@ import { RecoverAccountMessage } from "@shared/api/types/message-request";
 import { removePreviousAccount } from "../helpers/remove-previous-account";
 import { DataStorageAccess } from "background/helpers/dataStorageAccess";
 import { SessionTimer } from "background/helpers/session";
+import { KEY_DERIVATION_NUMBER_ID } from "constants/localStorageTypes";
 import { storeAccount } from "../helpers/store-account";
 import { KeyManager } from "@stellar/typescript-wallet-sdk-km";
 import { captureException } from "@sentry/browser";
@@ -62,6 +63,7 @@ export const recoverAccount = async ({
     };
 
     await clearWalletForRecovery({ localStore, sessionStore });
+    await localStore.setItem(KEY_DERIVATION_NUMBER_ID, "0");
 
     try {
       await storeAccount({

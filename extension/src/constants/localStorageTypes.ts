@@ -41,11 +41,22 @@ export const PENDING_ATTRIBUTION_ID = "pendingAttribution";
 export const LINK_STATUS_ID = "sourceLinkStatus";
 export const CANONICAL_USER_ID = "canonicalUserId";
 export const USDT0_LAUNCH_BANNER_DISMISSED = "usdt0LaunchBannerDismissed";
+export const TEMPORARY_STORE_EXTRA_ID = "temporaryStoreExtra";
+export const ETHENA_LAUNCH_BANNER_DISMISSED = "ethenaLaunchBannerDismissed";
 export const OVERRIDDEN_BLOCKAID_RESPONSE_ID = "overriddenBlockaidResponse";
 export const COLLECTIBLES_ID = "collectibles";
 export const IS_OPEN_SIDEBAR_BY_DEFAULT_ID = "isOpenSidebarByDefault";
 export const METRICS_USER_ID = "metrics_user_id";
 export const RECENT_PROTOCOLS = "recentProtocols";
 export const HAS_SEEN_DISCOVER_WELCOME = "hasSeenDiscoverWelcome";
+export const HAS_SEEN_EARN_INTRO = "hasSeenEarnIntro";
 export const REBRAND_ANNOUNCEMENT_STATUS_ID = "rebrandAnnouncementStatus";
+export const ETHENA_LAUNCH_PROMO_STATUS_ID = "ethenaLaunchPromoStatus";
 export const AUTO_LOCK_TIMEOUT_MINUTES_ID = "autoLockTimeoutMinutes";
+export const THEME_PREFERENCE_ID = "themePreference";
+// Funding records of the account.funded event and funded_account_count
+export const ACCOUNT_FUNDING_RECORDS_ID = "accountFundingRecords";
+// Time (ms) of the last successful app-open refresh of funded_account_count
+export const FUNDED_ACCOUNTS_REFRESHED_AT_ID = "fundedAccountsRefreshedAt";
+// Time (ms) until which a running app-open refresh holds the lease
+export const FUNDED_ACCOUNTS_REFRESH_LEASE_ID = "fundedAccountsRefreshLease";

@@ -12,7 +12,11 @@ import { AppDataType } from "helpers/hooks/useGetAppData";
 import { AppDispatch } from "popup/App";
 import { ROUTES } from "popup/constants/routes";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
-import { SheetHeader, SheetHeaderAction } from "popup/components/SheetHeader";
+import {
+  SheetHeader,
+  SheetHeaderAction,
+  SheetHeaderIconTone,
+} from "popup/components/SheetHeader";
 import { SheetLayout } from "popup/components/SheetLayout";
 import { SlideupModal } from "popup/components/SlideupModal";
 import { showToast } from "popup/basics/shadcn/Toast";
@@ -258,6 +262,8 @@ export const AccountSheet = ({
             </SheetHeaderAction>
           }
           onClose={onClose}
+          // The X in the settings gear's colour, across this sheet.
+          iconTone={SheetHeaderIconTone.Secondary}
           closeTestId="AccountSheet__close"
         />
       ),

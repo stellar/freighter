@@ -13,7 +13,12 @@ import { AUTH_KEYPAIR_VECTORS } from "@shared/api/helpers/authKeypairVectors";
 import { SecretSourceType } from "@shared/api/types";
 import { getMnemonics } from "background/helpers/session";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
-import { APPLICATION_ID } from "constants/localStorageTypes";
+import {
+  APPLICATION_ID,
+  ETHENA_LAUNCH_PROMO_STATUS_ID,
+  KEY_DERIVATION_NUMBER_ID,
+} from "constants/localStorageTypes";
+import { ETHENA_LAUNCH_PROMO_STATUS } from "constants/ethenaLaunchPromo";
 import {
   getPinnedSourceId,
   getSecretSources,
@@ -199,5 +204,21 @@ describe("Recover account message listener", () => {
         ([, init]) => init?.signal instanceof AbortSignal,
       ),
     ).toBe(true);
+  });
+  // Recovery is onboarding (also the "forgot password" path), so it isn't
+  // followed by the one-time launch promo either.
+  it("doesn't owe a recovered wallet the Ethena launch promo", async () => {
+    await mockDataStorage.setItem(
+      ETHENA_LAUNCH_PROMO_STATUS_ID,
+      ETHENA_LAUNCH_PROMO_STATUS.PENDING,
+    );
+    await mockDataStorage.setItem(KEY_DERIVATION_NUMBER_ID, "42");
+
+    await recover();
+
+    expect(await mockDataStorage.getItem(ETHENA_LAUNCH_PROMO_STATUS_ID)).toBe(
+      ETHENA_LAUNCH_PROMO_STATUS.SEEN,
+    );
+    expect(await mockDataStorage.getItem(KEY_DERIVATION_NUMBER_ID)).toBe("0");
   });
 });

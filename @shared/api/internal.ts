@@ -17,6 +17,7 @@ import {
   AutoLockTimeoutMinutes,
   DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES,
 } from "@shared/constants/autoLock";
+import { ThemePreference } from "@shared/constants/theme";
 import {
   AssetListResponse,
   AssetsListItem,
@@ -1007,115 +1008,72 @@ export const getAccountBalancesV2 = async ({
 export const getTokenPrices = async (
   tokens: string[],
   networkDetails: NetworkDetails,
-  // Required, not defaulted: callers must thread the `use_token_prices_v2`
-  // feature flag so Amplitude can roll back to the v1 endpoint without a
-  // release. A default silently opts new callers into v2 and defeats the
-  // kill switch.
-  useV2: boolean,
   // Cancels the request when the caller no longer needs the answer (e.g. the
-  // confirmation price snapshot's terminal-status deadline). A true network
-  // abort on the v1 path; the v2 request runs in the background service
-  // worker across a message boundary the signal cannot cross, so there it
-  // only skips a not-yet-sent request and rejects a no-longer-wanted result.
+  // confirmation price snapshot's terminal-status deadline). The request runs
+  // in the background service worker across a message boundary the signal
+  // cannot cross, so it only skips a not-yet-sent request and rejects a
+  // no-longer-wanted result.
   signal?: AbortSignal,
 ): Promise<ApiTokenPrices> => {
   // LP shares are never priceable (an LP id fails parsing at the batch
-  // endpoint), so they are stripped on both paths. Custom tokens are only
-  // stripped for the old Node backend; the Go backend prices SEP-41 tokens.
+  // endpoint), so they are stripped. The Go backend prices SEP-41 tokens, so
+  // custom tokens are sent.
   const nonLpTokens = tokens.filter((tokenId) => !tokenId.includes(":lp"));
 
-  // The v2 token-prices endpoint is a freighter-backend-v2 call, so it goes
+  // The token-prices endpoint is a freighter-backend-v2 call, so it goes
   // through the background chokepoint (callBackendV2), which attaches the
   // per-request JWT (#2879). token-prices is only ever fetched from an unlocked
   // wallet (a locked wallet shows the login screen), so this request always
-  // carries the JWT. The v1 path below is the legacy indexer, a direct fetch.
-  if (useV2) {
-    // The v2 token-prices endpoint only supports pubnet and testnet. Derive the
-    // price network from the passphrase rather than networkDetails.network so
-    // that custom networks sharing the pubnet/testnet passphrase (stored as
-    // STANDALONE) still resolve to the correct supported network. Anything else
-    // (Futurenet, custom passphrases) is skipped to avoid a guaranteed error and
-    // Sentry noise.
-    const priceNetwork =
-      PASSPHRASE_TO_PRICE_NETWORK[networkDetails.networkPassphrase];
-    if (!priceNetwork) {
-      return {};
-    }
-    // Nothing priceable left after filtering, so skip the request rather than
-    // POST an empty tokens array and risk a 4xx that surfaces as an error.
-    if (!nonLpTokens.length) {
-      return {};
-    }
-
-    if (signal?.aborted) {
-      throw new DOMException("token-prices request aborted", "AbortError");
-    }
-
-    // Query lives in the path so callBackendV2 signs the JWT's methodAndPath
-    // over the server's full request-target (path + query) — see #2879.
-    const { status, body } = await fetchBackendV2({
-      method: "POST",
-      path: `/token-prices?network=${priceNetwork}`,
-      body: JSON.stringify({ tokens: nonLpTokens }),
-    });
-
-    // The background request cannot be cancelled mid-flight (see `signal`
-    // param doc); reject a result nobody wants instead of returning it.
-    if (signal?.aborted) {
-      throw new DOMException("token-prices request aborted", "AbortError");
-    }
-
-    // Mirror getDiscoverData: a 200 without a `data` payload is still a
-    // failure — returning undefined would violate the Promise<ApiTokenPrices>
-    // contract (the caller's try/catch only handles throws, not bad returns).
-    const parsed = body as { data?: ApiTokenPrices };
-    if (status !== 200 || !parsed?.data) {
-      const _err = JSON.stringify(body);
-      captureException(
-        `Failed to fetch token prices - ${status}: ${redactErrorBody(body)}`,
-      );
-      throw new Error(_err);
-    }
-
-    return parsed.data;
-  }
-
-  // v1 (legacy) path — direct fetch to the v1 indexer, not a backend-v2 call.
-  // NOTE: the old Node backend does not accept custom tokens, so the
-  // custom-token half of the split predicate applies here only. Not
-  // `getAssetFromCanonical`: it throws on a bare contract id, which would
-  // fail the whole batch.
-  const legacyTokens = nonLpTokens.filter((tokenId) => {
-    const { issuer } = splitCanonical(tokenId);
-    return !isContractId(issuer || tokenId);
-  });
-  // Same empty-batch guard as the v2 path: `{ tokens: [] }` is a 400 here too.
-  if (!legacyTokens.length) {
+  // carries the JWT.
+  //
+  // The token-prices endpoint only supports pubnet and testnet. Derive the
+  // price network from the passphrase rather than networkDetails.network so
+  // that custom networks sharing the pubnet/testnet passphrase (stored as
+  // STANDALONE) still resolve to the correct supported network. Anything else
+  // (Futurenet, custom passphrases) is skipped to avoid a guaranteed error and
+  // Sentry noise.
+  const priceNetwork =
+    PASSPHRASE_TO_PRICE_NETWORK[networkDetails.networkPassphrase];
+  if (!priceNetwork) {
     return {};
   }
-  const url = new URL(`${INDEXER_URL}/token-prices`);
-  const options = {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    // The legacy backend rejects custom tokens, so this path sends the
-    // custom-filtered list; the v2 path above sends `nonLpTokens`.
-    body: JSON.stringify({ tokens: legacyTokens }),
-    signal,
-  };
-  const response = await fetch(url.href, options);
-  const parsedResponse = (await response.json()) as { data: ApiTokenPrices };
+  // Nothing priceable left after filtering, so skip the request rather than
+  // POST an empty tokens array and risk a 4xx that surfaces as an error.
+  if (!nonLpTokens.length) {
+    return {};
+  }
 
-  if (!response.ok) {
-    const _err = JSON.stringify(parsedResponse);
+  if (signal?.aborted) {
+    throw new DOMException("token-prices request aborted", "AbortError");
+  }
+
+  // Query lives in the path so callBackendV2 signs the JWT's methodAndPath
+  // over the server's full request-target (path + query) — see #2879.
+  const { status, body } = await fetchBackendV2({
+    method: "POST",
+    path: `/token-prices?network=${priceNetwork}`,
+    body: JSON.stringify({ tokens: nonLpTokens }),
+  });
+
+  // The background request cannot be cancelled mid-flight (see `signal`
+  // param doc); reject a result nobody wants instead of returning it.
+  if (signal?.aborted) {
+    throw new DOMException("token-prices request aborted", "AbortError");
+  }
+
+  // Mirror getDiscoverData: a 200 without a `data` payload is still a
+  // failure — returning undefined would violate the Promise<ApiTokenPrices>
+  // contract (the caller's try/catch only handles throws, not bad returns).
+  const parsed = body as { data?: ApiTokenPrices };
+  if (status !== 200 || !parsed?.data) {
+    const _err = JSON.stringify(body);
     captureException(
-      `Failed to fetch token prices - ${response.status}: ${response.statusText}`,
+      `Failed to fetch token prices - ${status}: ${redactErrorBody(body)}`,
     );
     throw new Error(_err);
   }
 
-  return parsedResponse.data;
+  return parsed.data;
 };
 
 /**
@@ -1800,12 +1758,15 @@ export const getTokenDetails = async ({
   networkDetails,
   shouldFetchBalance,
   signal,
+  throwOnFailure = false,
 }: {
   contractId: string;
   publicKey: string;
   networkDetails: NetworkDetails;
   shouldFetchBalance?: boolean;
   signal?: AbortSignal;
+  /** Rethrow a failed request, so it can be told apart from "not a token". */
+  throwOnFailure?: boolean;
 }): Promise<{
   name: string;
   decimals: number;
@@ -1863,6 +1824,11 @@ export const getTokenDetails = async ({
       }${shouldFetchBalance ? "&should_fetch_balance=true" : ""}`,
       { signal },
     );
+    // Not a token contract: an answer, not a failure. Checked before the
+    // body is parsed, since a 400 can be plain text.
+    if (response.status === 400) {
+      return null;
+    }
     const data = await response.json();
     if (!response.ok) {
       throw new Error(data);
@@ -1879,6 +1845,9 @@ export const getTokenDetails = async ({
         error,
       )} - ${contractId} - ${networkDetails.network}`,
     );
+    if (throwOnFailure) {
+      throw error;
+    }
     return null;
   }
 };
@@ -2946,10 +2915,10 @@ export const getTokenIds = async ({
   return tokenIdList;
 };
 
-export const getUsdt0LaunchBannerDismissed = async (): Promise<boolean> => {
+export const getEthenaLaunchBannerDismissed = async (): Promise<boolean> => {
   const { isDismissed, error } = await sendMessageToBackground({
     activePublicKey: null,
-    type: SERVICE_TYPES.GET_USDT0_LAUNCH_BANNER_DISMISSED,
+    type: SERVICE_TYPES.GET_ETHENA_LAUNCH_BANNER_DISMISSED,
   });
 
   if (error) {
@@ -2959,12 +2928,12 @@ export const getUsdt0LaunchBannerDismissed = async (): Promise<boolean> => {
   return !!isDismissed;
 };
 
-export const dismissUsdt0LaunchBanner = async (): Promise<{
+export const dismissEthenaLaunchBanner = async (): Promise<{
   isDismissed: boolean;
 }> => {
   const { isDismissed, error } = await sendMessageToBackground({
     activePublicKey: null,
-    type: SERVICE_TYPES.DISMISS_USDT0_LAUNCH_BANNER,
+    type: SERVICE_TYPES.DISMISS_ETHENA_LAUNCH_BANNER,
   });
 
   if (error) {
@@ -2972,6 +2941,22 @@ export const dismissUsdt0LaunchBanner = async (): Promise<{
   }
 
   return { isDismissed: !!isDismissed };
+};
+
+export const saveThemePreference = async (
+  themePreference: ThemePreference,
+): Promise<ThemePreference> => {
+  const { themePreference: saved, error } = await sendMessageToBackground({
+    activePublicKey: null,
+    type: SERVICE_TYPES.SAVE_THEME_PREFERENCE,
+    themePreference,
+  });
+
+  if (error) {
+    throw new Error(error);
+  }
+
+  return saved;
 };
 
 export const removeTokenId = async ({
@@ -3223,10 +3208,18 @@ export const simulateTransaction = async (args: {
     }),
   };
   const res = await fetch(`${INDEXER_URL}/simulate-tx`, options);
-  const response = await res.json();
+  // The backend answers a rejected simulation with a 400 whose body is plain
+  // text (its error message, then the stack), so a failure is returned as
+  // that text: parsing it as JSON would throw, and the reason would be lost.
+  if (!res.ok) {
+    return {
+      ok: false,
+      response: await res.text(),
+    };
+  }
   return {
-    ok: res.ok,
-    response,
+    ok: true,
+    response: await res.json(),
   };
 };
 
@@ -3529,6 +3522,32 @@ export const dismissDiscoverWelcome = async (): Promise<boolean> => {
   return !!hasSeenDiscoverWelcome;
 };
 
+export const getHasSeenEarnIntro = async (): Promise<boolean> => {
+  const { hasSeenEarnIntro, error } = await sendMessageToBackground({
+    activePublicKey: null,
+    type: SERVICE_TYPES.GET_EARN_INTRO_SEEN,
+  });
+
+  if (error) {
+    throw new Error(error);
+  }
+
+  return !!hasSeenEarnIntro;
+};
+
+export const dismissEarnIntro = async (): Promise<boolean> => {
+  const { hasSeenEarnIntro, error } = await sendMessageToBackground({
+    activePublicKey: null,
+    type: SERVICE_TYPES.DISMISS_EARN_INTRO,
+  });
+
+  if (error) {
+    throw new Error(error);
+  }
+
+  return !!hasSeenEarnIntro;
+};
+
 // True once per eligible wallet: the background flips pending to seen as it
 // answers, so only the first surface to ask shows the announcement.
 export const claimRebrandAnnouncement = async (): Promise<boolean> => {
@@ -3543,6 +3562,21 @@ export const claimRebrandAnnouncement = async (): Promise<boolean> => {
   }
 
   return Boolean(shouldShowRebrandAnnouncement);
+};
+
+// True once per eligible wallet, like the rebrand announcement above: the
+// background flips pending to seen as it answers.
+export const claimEthenaLaunchPromo = async (): Promise<boolean> => {
+  const { shouldShowEthenaLaunchPromo, error } = await sendMessageToBackground({
+    activePublicKey: null,
+    type: SERVICE_TYPES.CLAIM_ETHENA_LAUNCH_PROMO,
+  });
+
+  if (error) {
+    throw new Error(error);
+  }
+
+  return Boolean(shouldShowEthenaLaunchPromo);
 };
 
 export const getCachedSwapTopTokens = async (

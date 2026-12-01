@@ -19,9 +19,11 @@ import { SecretSourceType } from "@shared/api/types";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import {
   APPLICATION_ID,
+  ETHENA_LAUNCH_PROMO_STATUS_ID,
   KEY_ID,
   KEY_ID_LIST,
 } from "constants/localStorageTypes";
+import { ETHENA_LAUNCH_PROMO_STATUS } from "constants/ethenaLaunchPromo";
 import {
   addSecretSource,
   getSecretKeySourceId,
@@ -176,6 +178,20 @@ describe("Recover account from secret key message listener", () => {
     );
   });
 
+  it("marks the launch promo seen when recovering from a secret key", async () => {
+    await mockDataStorage.setItem(
+      ETHENA_LAUNCH_PROMO_STATUS_ID,
+      ETHENA_LAUNCH_PROMO_STATUS.PENDING,
+    );
+
+    const res = await recoverFromSecretKey(SECRET);
+
+    expect(res.error).toBe("");
+    expect(await mockDataStorage.getItem(ETHENA_LAUNCH_PROMO_STATUS_ID)).toBe(
+      ETHENA_LAUNCH_PROMO_STATUS.SEEN,
+    );
+  });
+
   it.each([
     APPLICATION_STATE.PASSWORD_CREATED,
     APPLICATION_STATE.MNEMONIC_PHRASE_FAILED,
@@ -198,6 +214,10 @@ describe("Recover account from secret key message listener", () => {
 
   it("rejects an invalid key without touching storage", async () => {
     await recoverFromPhrase();
+    await mockDataStorage.setItem(
+      ETHENA_LAUNCH_PROMO_STATUS_ID,
+      ETHENA_LAUNCH_PROMO_STATUS.PENDING,
+    );
     const before = await snapshotWallet();
     expect(before.keyIdList).toHaveLength(1);
 
@@ -206,6 +226,9 @@ describe("Recover account from secret key message listener", () => {
 
       expect(res.error).toBe("Invalid secret key");
       expect(await snapshotWallet()).toEqual(before);
+      expect(await mockDataStorage.getItem(ETHENA_LAUNCH_PROMO_STATUS_ID)).toBe(
+        ETHENA_LAUNCH_PROMO_STATUS.PENDING,
+      );
     }
   });
 

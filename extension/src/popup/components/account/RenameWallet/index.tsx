@@ -47,15 +47,17 @@ export const RenameWallet = ({
   };
 
   return (
-    <AccountNameForm
-      title={t("Rename wallet")}
-      initialName={accountName}
-      publicKey={publicKey}
-      submitLabel={t("Set name")}
-      showCancel
-      onSubmit={handleSubmit}
-      onClose={onClose}
-      testIdPrefix="rename-wallet"
-    />
+    <div className="SheetHeader--icons-secondary">
+      <AccountNameForm
+        title={t("Rename wallet")}
+        initialName={accountName}
+        publicKey={publicKey}
+        submitLabel={t("Set name")}
+        showCancel
+        onSubmit={handleSubmit}
+        onClose={onClose}
+        testIdPrefix="rename-wallet"
+      />
+    </div>
   );
 };
