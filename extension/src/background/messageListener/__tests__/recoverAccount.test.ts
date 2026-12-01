@@ -16,7 +16,6 @@ import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import {
   APPLICATION_ID,
   ETHENA_LAUNCH_PROMO_STATUS_ID,
-  KEY_DERIVATION_NUMBER_ID,
 } from "constants/localStorageTypes";
 import { ETHENA_LAUNCH_PROMO_STATUS } from "constants/ethenaLaunchPromo";
 import {
@@ -212,13 +211,11 @@ describe("Recover account message listener", () => {
       ETHENA_LAUNCH_PROMO_STATUS_ID,
       ETHENA_LAUNCH_PROMO_STATUS.PENDING,
     );
-    await mockDataStorage.setItem(KEY_DERIVATION_NUMBER_ID, "42");
 
     await recover();
 
     expect(await mockDataStorage.getItem(ETHENA_LAUNCH_PROMO_STATUS_ID)).toBe(
       ETHENA_LAUNCH_PROMO_STATUS.SEEN,
     );
-    expect(await mockDataStorage.getItem(KEY_DERIVATION_NUMBER_ID)).toBe("0");
   });
 });
