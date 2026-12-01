@@ -268,11 +268,30 @@
   // Figma Varial 5131:158212: a frozen pool's notice pinned above Deposit, in
   // the footer that never scrolls.
   &__footer {
+    position: relative;
+    z-index: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: pxToRem(12);
     width: 100%;
+
+    // As above a token's details actions (AssetDetail__actions-container):
+    // what scrolls under the pinned buttons fades out instead of being cut.
+    &::before {
+      content: "";
+      position: absolute;
+      bottom: 100%;
+      left: 0;
+      right: 0;
+      height: pxToRem(40);
+      background: linear-gradient(
+        to bottom,
+        transparent,
+        var(--sds-clr-base-00)
+      );
+      pointer-events: none;
+    }
 
     // Space between the scrolled content's edge and the notice, which
     // otherwise sits flush against whatever row the footer cuts.

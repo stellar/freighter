@@ -110,10 +110,13 @@ export const TokenPositionScreen = ({
 
   return (
     <View>
+      {/* Floating, so what scrolls up under it fades out, as it fades out
+          above the pinned Deposit. */}
       <SubviewHeader
         title={t("{{tokenCode}} position", { tokenCode: row.code })}
         customBackIcon={<Icon.X />}
         customBackAction={onClose}
+        isFloating
       />
       <View.Content
         hasNoTopPadding
