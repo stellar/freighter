@@ -1,6 +1,9 @@
 import { captureException } from "@sentry/browser";
 
-import { isEarnSupportedPool } from "@shared/constants/blend";
+import {
+  EARN_REQUEST_TIMEOUT_MS,
+  isEarnSupportedPool,
+} from "@shared/constants/blend";
 import { NetworkDetails } from "@shared/constants/stellar";
 import { fetchBackendV2 } from "./fetchBackendV2";
 import { redactErrorBody } from "./redactErrorBody";
@@ -50,6 +53,9 @@ import {
  * the callers' return contracts, and their try/catch only handles throws. The
  * Sentry message carries the body through `redactErrorBody`, as the other v2
  * clients' messages do; the thrown error keeps the body as it is.
+ *
+ * A request still unanswered after `EARN_REQUEST_TIMEOUT_MS` is aborted and
+ * throws, as a failed one does, so its screen leaves its loading state.
  */
 const fetchBlendData = async <T>({
   label,
@@ -58,7 +64,10 @@ const fetchBlendData = async <T>({
   /** What failed, for the Sentry message ("Blend pools"). */
   label: string;
 }): Promise<T> => {
-  const { status, body } = await fetchBackendV2(request);
+  const { status, body } = await fetchBackendV2({
+    timeoutMs: EARN_REQUEST_TIMEOUT_MS,
+    ...request,
+  });
 
   const parsed = body as { data?: T };
   if (status !== 200 || !parsed?.data) {

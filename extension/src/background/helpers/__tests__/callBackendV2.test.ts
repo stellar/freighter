@@ -180,6 +180,110 @@ describe("callBackendV2", () => {
     );
   });
 
+  describe("timeoutMs", () => {
+    /** A fetch that never answers, and rejects as fetch does once aborted. */
+    const hangingFetch = () =>
+      jest.fn(
+        (_url: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(new DOMException("aborted", "AbortError")),
+            );
+          }),
+      );
+
+    it("aborts a request that outlasts it, and rejects saying so", async () => {
+      jest.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue("");
+      const fetchImpl = hangingFetch();
+
+      await expect(
+        callBackendV2({
+          method: "post",
+          path: "/accounts/positions?network=PUBLIC",
+          body: "{}",
+          sessionStore,
+          localStore,
+          fetchImpl,
+          timeoutMs: 20,
+        }),
+      ).rejects.toThrow("POST /api/v1/accounts/positions timed out after 20ms");
+      expect((fetchImpl.mock.calls[0][1] as RequestInit).signal?.aborted).toBe(
+        true,
+      );
+    });
+
+    it("aborts the authed request too", async () => {
+      jest
+        .spyOn(sessionMod, "getEncryptedTemporaryData")
+        .mockResolvedValue(VECTOR_MNEMONIC);
+      jest.spyOn(deriveMod, "deriveAuthKeypair").mockResolvedValue({
+        userId: xdr.encodeBytes(KP.rawPublicKey(), "hex"),
+        keypair: KP,
+      });
+      const fetchImpl = hangingFetch();
+
+      await expect(
+        callBackendV2({
+          method: "GET",
+          path: "/protocols/blend/pools?network=PUBLIC",
+          sessionStore,
+          localStore,
+          fetchImpl,
+          timeoutMs: 20,
+        }),
+      ).rejects.toThrow("timed out after 20ms");
+      const init = fetchImpl.mock.calls[0][1] as RequestInit;
+      expect(
+        (init.headers as Record<string, string>).Authorization,
+      ).toBeDefined();
+      expect(init.signal?.aborted).toBe(true);
+    });
+
+    it("leaves a request that answers in time alone", async () => {
+      jest.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue("");
+      const fetchImpl = jest.fn().mockResolvedValue(okResponse({ data: 1 }));
+
+      const result = await callBackendV2({
+        method: "GET",
+        path: "/protocols",
+        sessionStore,
+        localStore,
+        fetchImpl,
+        timeoutMs: 20,
+      });
+      // Past the limit: the timer was cleared, so nothing aborts afterwards.
+      await new Promise((resolve) => setTimeout(resolve, 40));
+
+      expect(result).toEqual({ status: 200, body: { data: 1 } });
+      expect((fetchImpl.mock.calls[0][1] as RequestInit).signal?.aborted).toBe(
+        false,
+      );
+    });
+
+    it.each([undefined, 0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+      "sets no limit for a timeout of %p",
+      async (timeoutMs) => {
+        jest
+          .spyOn(sessionMod, "getEncryptedTemporaryData")
+          .mockResolvedValue("");
+        const fetchImpl = jest.fn().mockResolvedValue(okResponse({ data: 1 }));
+
+        await callBackendV2({
+          method: "GET",
+          path: "/protocols",
+          sessionStore,
+          localStore,
+          fetchImpl,
+          timeoutMs,
+        });
+
+        expect(
+          (fetchImpl.mock.calls[0][1] as RequestInit).signal,
+        ).toBeUndefined();
+      },
+    );
+  });
+
   it("returns { status, body: null } on a non-2xx response", async () => {
     jest.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue("");
     const fetchImpl = jest

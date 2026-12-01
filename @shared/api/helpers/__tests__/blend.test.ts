@@ -8,7 +8,10 @@ import { captureException } from "@sentry/browser";
 
 import { sendMessageToBackground } from "../extensionMessaging";
 import { SERVICE_TYPES } from "@shared/constants/services";
-import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
+import {
+  BLEND_FIXED_POOL_IDS,
+  EARN_REQUEST_TIMEOUT_MS,
+} from "@shared/constants/blend";
 import { PUBLIC_SACS } from "@shared/api/__tests__/fixtures/sac";
 import { NETWORKS } from "@shared/constants/stellar";
 
@@ -47,6 +50,7 @@ describe("getBlendEarnOptions", () => {
       activePublicKey: null,
       method: "GET",
       path: "/protocols/blend/earn-options?network=PUBLIC",
+      timeoutMs: EARN_REQUEST_TIMEOUT_MS,
     });
   });
 
@@ -230,6 +234,7 @@ describe("getBlendPools", () => {
       activePublicKey: null,
       method: "GET",
       path: "/protocols/blend/pools?network=PUBLIC",
+      timeoutMs: EARN_REQUEST_TIMEOUT_MS,
     });
   });
 
@@ -396,6 +401,7 @@ describe("getBlendSuppliedTokens", () => {
       method: "POST",
       path: "/accounts/positions?network=PUBLIC",
       body: JSON.stringify({ addresses: [PUBLIC_KEY] }),
+      timeoutMs: EARN_REQUEST_TIMEOUT_MS,
     });
   });
 
@@ -502,6 +508,7 @@ describe("getBlendPositions", () => {
       method: "POST",
       path: "/accounts/positions?network=PUBLIC",
       body: JSON.stringify({ addresses: [PUBLIC_KEY] }),
+      timeoutMs: EARN_REQUEST_TIMEOUT_MS,
     });
   });
 

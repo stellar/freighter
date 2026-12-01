@@ -29,6 +29,14 @@ export const getBlendPoolId = (networkDetails: NetworkDetails) =>
 export const isEarnSupportedNetwork = (networkDetails: NetworkDetails) =>
   Boolean(getBlendPoolId(networkDetails));
 
+/**
+ * How long Earn waits on any one of its reads (the Blend backend routes,
+ * Horizon, a simulation, a Blockaid scan) before treating it as failed, so a
+ * request that never answers can't leave a screen loading forever. Mobile's
+ * backend client gives up after the same 15 seconds.
+ */
+export const EARN_REQUEST_TIMEOUT_MS = 15_000;
+
 /** Whether a pool is one Freighter supports on this network: the allowlist above. */
 export const isEarnSupportedPool = (
   poolId: string,
