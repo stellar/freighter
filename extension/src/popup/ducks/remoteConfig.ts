@@ -296,6 +296,7 @@ export const tokenPriceHistoryEnabledSelector = killSwitchSelector(
 export const earnDepositSelector = killSwitchSelector("earn_deposit");
 
 const NO_PROMO_BANNERS: PromoBanner[] = [];
+const NO_REJECTED_PROMO_BANNERS: RejectedPromoBanner[] = [];
 
 /**
  * Whether Home shows the Positions tab and fetches what backs it: off in every
@@ -318,7 +319,7 @@ export const allPromoBannersSelector = createSelector(
 /** Banner flags that are switched on and were rejected. */
 export const rejectedPromoBannersSelector = createSelector(
   remoteConfigSelector,
-  (rc) => rc.rejectedPromoBanners,
+  (rc) => rc.rejectedPromoBanners ?? NO_REJECTED_PROMO_BANNERS,
 );
 
 /**

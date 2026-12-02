@@ -6,6 +6,7 @@ import {
   fetchFeatureFlags,
   isRemoteConfigInitializedSelector,
 } from "popup/ducks/remoteConfig";
+import { useReportRejectedBanners } from "popup/helpers/promoBanner/reportRejectedBanners";
 import { useSyncBannerTranslations } from "popup/helpers/promoBanner/useSyncBannerTranslations";
 
 /**
@@ -27,4 +28,6 @@ export const useRemoteConfig = (): void => {
 
   // Remote banners bring their own translations, which follow the flags.
   useSyncBannerTranslations();
+  // A banner that failed validation is hidden, so it is reported.
+  useReportRejectedBanners();
 };
