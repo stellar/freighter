@@ -6,6 +6,7 @@ import {
   fetchFeatureFlags,
   isRemoteConfigInitializedSelector,
 } from "popup/ducks/remoteConfig";
+import { useSyncBannerTranslations } from "popup/helpers/promoBanner/useSyncBannerTranslations";
 
 /**
  * Fetches Amplitude Experiment flags once when the popup opens.
@@ -23,4 +24,7 @@ export const useRemoteConfig = (): void => {
       dispatch(fetchFeatureFlags());
     }
   }, [dispatch, isInitialized]);
+
+  // Remote banners bring their own translations, which follow the flags.
+  useSyncBannerTranslations();
 };
