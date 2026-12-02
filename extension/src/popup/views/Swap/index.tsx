@@ -7,6 +7,7 @@ import { InputType } from "helpers/transaction";
 import { TransactionConfirm } from "popup/components/InternalTransaction/SubmitTransaction";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
 import { SwapAsset } from "popup/components/swap/SwapAsset";
+import { hiddenAssetSwapActions } from "popup/views/Swap/hiddenAsset";
 import { SwapAmount } from "popup/components/swap/SwapAmount";
 import { useSwapSubmitScreenViews } from "popup/components/swap/hooks/useSwapSubmitScreenViews";
 import { SWAP_SCREEN_BY_STEP, swapSourceProps } from "popup/metrics/swap";
@@ -37,6 +38,10 @@ import {
   DEFAULT_SWAP_DEST_CANONICAL,
   NETWORKS,
 } from "@shared/constants/stellar";
+import {
+  metricAssetCode,
+  metricAssetCodeFromCanonical,
+} from "popup/helpers/token";
 
 export const Swap = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -186,6 +191,7 @@ export const Swap = () => {
             selectionType="destination"
             hiddenAssets={[transactionData.asset]}
             goBack={() => setActiveStep(STEPS.AMOUNT)}
+            onAssetHiddenOrRemoved={clearHiddenSelection}
             onClickAsset={(canonical, _isContract, details) => {
               dispatch(saveDestinationAsset(canonical));
               // isToken describes the source (the review reads it against
@@ -203,7 +209,10 @@ export const Swap = () => {
                 dispatch(saveAmountUsd("0.00"));
               }
               emitMetric(METRIC_NAMES.swapDestinationSelected, {
-                asset_code: details?.tokenCode,
+                asset_code: metricAssetCode(
+                  details?.tokenCode,
+                  details?.issuer,
+                ),
                 asset_issuer: details?.issuer,
                 requires_trustline: details?.requiresTrustline,
                 list: details?.source,
@@ -249,7 +258,8 @@ export const Swap = () => {
             selectionType="source"
             hiddenAssets={[transactionData.destinationAsset]}
             goBack={() => setActiveStep(STEPS.AMOUNT)}
-            onClickAsset={(canonical: string, isContract: boolean) => {
+            onAssetHiddenOrRemoved={clearHiddenSelection}
+            onClickAsset={(canonical: string, isContract: boolean, details) => {
               dispatch(saveAsset(canonical));
               dispatch(saveIsToken(isContract));
               dispatch(saveAmount("0"));
@@ -264,9 +274,9 @@ export const Swap = () => {
                 dispatch(saveDestinationTokenDetails(null));
               }
               emitMetric(METRIC_NAMES.swapSourceSelected, {
-                asset_code: getAssetFromCanonical(canonical).code,
+                asset_code: metricAssetCodeFromCanonical(canonical),
                 asset_issuer: getAssetFromCanonical(canonical).issuer,
-                list: "balances",
+                list: details?.source ?? "balances",
                 ...swapSourceProps(swapSource),
               });
               setActiveStep(STEPS.AMOUNT);
@@ -275,6 +285,12 @@ export const Swap = () => {
         );
       }
     }
+  };
+
+  // A token hidden or removed from a picker's details sheet can no longer be
+  // swapped; drop it from whichever side holds it.
+  const clearHiddenSelection = (canonical: string) => {
+    hiddenAssetSwapActions(canonical, transactionData).forEach(dispatch);
   };
 
   if (!areDefaultsApplied) {

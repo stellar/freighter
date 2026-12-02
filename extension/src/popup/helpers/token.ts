@@ -6,6 +6,7 @@ import {
   isNativeContract,
 } from "@shared/helpers/assetIdentity";
 import { splitCanonical } from "@shared/helpers/stellar";
+import { getAssetFromCanonical, truncateString } from "helpers/stellar";
 
 // §N refs: wallet-eng-monorepo/design-docs/token-price-graphs/token-price-graphs-design.md
 
@@ -38,6 +39,25 @@ export const getTokenType = (
 };
 
 /**
+ * The asset_code analytics reports. A contract token listed without a code is
+ * shown by its shortened contract id; analytics names it by the full id, as
+ * mobile does, so every flow on both apps reports the same code.
+ */
+export const metricAssetCode = (
+  code: string | undefined,
+  issuer: string | undefined,
+): string | undefined =>
+  issuer && isContractId(issuer) && (!code || code === truncateString(issuer))
+    ? issuer
+    : code;
+
+/** metricAssetCode for a canonical id. */
+export const metricAssetCodeFromCanonical = (canonical: string) => {
+  const { code, issuer } = getAssetFromCanonical(canonical);
+  return metricAssetCode(code, issuer);
+};
+
+/**
  * Shared with mobile byte-for-byte. `asset_issuer` is the asset's issuer, not
  * the viewer's key. Absent halves are omitted rather than sent empty.
  */
@@ -56,7 +76,7 @@ export const getChartAssetIdentity = (
   if (token.includes(":")) {
     const { code, issuer } = splitCanonical(token);
     return {
-      ...(code ? { asset_code: code } : {}),
+      ...(code ? { asset_code: metricAssetCode(code, issuer) } : {}),
       ...(issuer ? { asset_issuer: issuer } : {}),
       token_type,
     };

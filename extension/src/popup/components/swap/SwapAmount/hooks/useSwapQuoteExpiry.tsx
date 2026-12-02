@@ -3,11 +3,11 @@ import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { Notification } from "@stellar/design-system";
 
-import { getAssetFromCanonical } from "@shared/helpers/stellar";
 import { emitMetric } from "helpers/metrics";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
 import { SwapSource } from "popup/constants/swap";
 import { swapSourceProps } from "popup/metrics/swap";
+import { metricAssetCodeFromCanonical } from "popup/helpers/token";
 
 interface UseSwapQuoteExpiryParams {
   /** In-screen expiry flagged by the simulate hook (op_under_dest_min / op_too_few_offers). */
@@ -64,8 +64,8 @@ export const useSwapQuoteExpiry = ({
     // Amounts intentionally dropped (parity with swap.completed/failed). Bare
     // asset codes so from/to_asset_code match mobile rather than canonical ids.
     emitMetric(METRIC_NAMES.swapQuoteExpired, {
-      from_asset_code: getAssetFromCanonical(asset).code,
-      to_asset_code: getAssetFromCanonical(destinationAsset).code,
+      from_asset_code: metricAssetCodeFromCanonical(asset),
+      to_asset_code: metricAssetCodeFromCanonical(destinationAsset),
       ...swapSourceProps(swapSource),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
