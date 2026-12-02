@@ -11,6 +11,7 @@ import {
   ASSETS_LISTS_ID,
   AUTO_LOCK_TIMEOUT_MINUTES_ID,
   DATA_SHARING_ID,
+  DISMISSED_PROMO_BANNER_IDS,
   IS_EXPERIMENTAL_MODE_ID,
   IS_HASH_SIGNING_ENABLED_ID,
   IS_HIDE_DUST_ENABLED_ID,
@@ -49,6 +50,9 @@ export const RESET_WALLET_KEEP_LIST: readonly string[] = [
   IS_HASH_SIGNING_ENABLED_ID,
   IS_NON_SSL_ENABLED_ID,
   OVERRIDDEN_BLOCKAID_RESPONSE_ID,
+  // Dismissal is per install: a banner the user closed stays closed for the
+  // next wallet too.
+  DISMISSED_PROMO_BANNER_IDS,
 ];
 
 /*
