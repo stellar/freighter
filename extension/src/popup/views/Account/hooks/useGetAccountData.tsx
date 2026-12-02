@@ -101,6 +101,21 @@ type AccountData = NeedsReRoute | ResolvedAccountData;
 const accountKey = (network: string, publicKey: string) =>
   `${network}:${publicKey}`;
 
+/**
+ * The data on screen, while it is still this account's. A write that lands
+ * late (a refresh, or collectibles after the load) goes onto it rather than
+ * onto the copy it started from, so it doesn't undo what landed meanwhile.
+ */
+const sameAccountData = (
+  latest: AccountData | null,
+  data: { publicKey: string; networkDetails: NetworkDetails },
+) =>
+  latest?.type === AppDataType.RESOLVED &&
+  accountKey(latest.networkDetails.network, latest.publicKey) ===
+    accountKey(data.networkDetails.network, data.publicKey)
+    ? latest
+    : null;
+
 function useGetAccountData(options: {
   showHidden: boolean;
   includeIcons: boolean;
@@ -120,8 +135,10 @@ function useGetAccountData(options: {
   const { fetchData: fetchPositions } = useGetPositions({ useCache: true });
   const store = useStore<AppState>();
   const awaitedDeposit = useSelector(awaitedDepositSelector);
-  // The effect below outlives several renders; it reads the data it merges
-  // into from here, so its own dependencies need not include it.
+  // Writes that outlive the render they started in (the deposit follow-up,
+  // the refreshes, collectibles landing late) read the data they merge into
+  // from here. `dispatchData` also sets it, so two writes landing before the
+  // next render don't undo each other.
   const latestDataRef = useRef(state.data);
   latestDataRef.current = state.data;
 
@@ -167,13 +184,12 @@ function useGetAccountData(options: {
       payload.type === AppDataType.RESOLVED &&
       newest?.account ===
         accountKey(payload.networkDetails.network, payload.publicKey);
-    dispatch({
-      type: "FETCH_DATA_SUCCESS",
-      payload:
-        isSameAccount && payload.hasLoadedPositions && newest
-          ? { ...payload, positions: newest.positions }
-          : payload,
-    });
+    const data =
+      isSameAccount && payload.hasLoadedPositions && newest
+        ? { ...payload, positions: newest.positions }
+        : payload;
+    latestDataRef.current = data;
+    dispatch({ type: "FETCH_DATA_SUCCESS", payload: data });
   }, []);
 
   const fetchData = async ({
@@ -342,8 +358,17 @@ function useGetAccountData(options: {
           // so mutating it changes what a later render reads but schedules no
           // render of its own. Without this the Collectibles tab kept waiting
           // on a result that had already arrived until some unrelated dispatch
-          // happened to land.
-          dispatchData({ ...payload });
+          // happened to land. Onto the data on screen, not the load's copy:
+          // this can be the load's last write, after a refresh.
+          const latest = sameAccountData(latestDataRef.current, payload);
+          if (latest) {
+            dispatchData({
+              ...latest,
+              collectibles,
+              hasLoadedCollectibles: true,
+              hasCollectiblesError: !!collectiblesError,
+            });
+          }
         },
       );
 
@@ -486,11 +511,16 @@ function useGetAccountData(options: {
         throw new Error(balancesResult.message);
       }
 
-      dispatchData({
-        ...resolvedData,
-        balances: balancesResult,
-        isScanAppended: true,
-      } as ResolvedAccountData);
+      // Onto the data on screen, not the copy taken before the read: that
+      // copy would undo whatever landed meanwhile, such as collectibles.
+      const latest = sameAccountData(latestDataRef.current, resolvedData);
+      if (latest) {
+        dispatchData({
+          ...latest,
+          balances: balancesResult,
+          isScanAppended: true,
+        } as ResolvedAccountData);
+      }
     } catch (error) {
       // Deliberately not FETCH_DATA_ERROR: a background refresh that fails has
       // to leave the good data on screen rather than swap it for the error
@@ -590,11 +620,14 @@ function useGetAccountData(options: {
           networkDetails: resolvedData.networkDetails,
           useCache: false,
         });
-        const payload = {
-          ...state.data,
-          tokenPrices: fetchedTokenPrices.tokenPrices,
-        } as AccountData;
-        dispatchData(payload);
+        // Onto the data on screen, as in `refreshBalances`.
+        const latest = sameAccountData(latestDataRef.current, resolvedData);
+        if (latest) {
+          dispatchData({
+            ...latest,
+            tokenPrices: fetchedTokenPrices.tokenPrices,
+          });
+        }
       } catch (error) {
         captureException(`Error refreshing token prices on Account - ${error}`);
       }
@@ -637,8 +670,13 @@ function useGetAccountData(options: {
           captureException(`Error refreshing positions on Account - ${error}`);
         }
 
+        // Onto the data on screen, as in `refreshBalances`.
+        const latest = sameAccountData(latestDataRef.current, resolvedData);
+        if (!latest) {
+          return;
+        }
         const payload = {
-          ...state.data,
+          ...latest,
           balances: balancesResult,
           isScanAppended: true,
           positions: refreshedPositions,

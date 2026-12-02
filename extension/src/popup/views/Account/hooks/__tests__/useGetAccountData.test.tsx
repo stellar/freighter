@@ -49,6 +49,14 @@ const SCANNED_BALANCES = {
   icons: { scanned: "marker" },
 } as AccountBalances;
 
+// A later refresh's read, told apart from both the same way.
+const REFRESHED_BALANCES = {
+  balances: [],
+  isFunded: true,
+  subentryCount: 1,
+  icons: { refreshed: "marker" },
+} as AccountBalances;
+
 const ZERO_POSITIONS: AccountPositions = {
   address: TEST_PUBLIC_KEY,
   totalValueUsd: null,
@@ -105,10 +113,13 @@ jest.spyOn(GetPositionsHooks, "useGetPositions").mockReturnValue({
   fetchData: mockFetchPositions,
 } as any);
 
+const fetchNoPrices = () => Promise.resolve({ tokenPrices: {} }) as any;
+const mockFetchTokenPrices = jest.fn(fetchNoPrices);
 jest.spyOn(GetTokenPricesHooks, "useGetTokenPrices").mockReturnValue({
   state: {} as any,
-  fetchData: () => Promise.resolve({ tokenPrices: {} }) as any,
+  fetchData: mockFetchTokenPrices,
 } as any);
+const REFRESHED_PRICES = { refreshed: "marker" } as any;
 
 const getPoolsSpy = jest
   .spyOn(BlendHelpers, "getBlendPools")
@@ -236,6 +247,8 @@ describe("useGetAccountData", () => {
     mockFetchBalances.mockImplementation(fetchBalancesByScan);
     mockFetchCollectibles.mockReset();
     mockFetchCollectibles.mockImplementation(fetchNoCollectibles);
+    mockFetchTokenPrices.mockReset();
+    mockFetchTokenPrices.mockImplementation(fetchNoPrices);
   });
 
   describe("after a deposit", () => {
@@ -416,6 +429,142 @@ describe("useGetAccountData", () => {
     expect(data().hasLoadedPositions).toBe(true);
     expect(data().earnOptions).toEqual([]);
     expect(data().balances).toEqual(SCANNED_BALANCES);
+  });
+
+  // A refresh writes onto the data on screen when its read lands, not onto the
+  // copy it started from, so collectibles landing in between stay shown.
+  it("keeps collectibles that land while a balances refresh is in flight", async () => {
+    let finishCollectibles: () => void = () => undefined;
+    mockFetchCollectibles.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishCollectibles = () => resolve({ collections: [] });
+        }),
+    );
+    const { result } = renderHook(
+      () => useGetAccountData({ showHidden: false, includeIcons: false }),
+      { wrapper },
+    );
+    const data = () => result.current.state.data as any;
+    await act(async () => {
+      await result.current.fetchData({ useAppDataCache: false });
+    });
+
+    let finishRefresh: () => void = () => undefined;
+    mockFetchBalances.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRefresh = () => resolve(REFRESHED_BALANCES);
+        }),
+    );
+    let refresh: Promise<void> = Promise.resolve();
+    act(() => {
+      refresh = result.current.refreshBalances();
+    });
+
+    await act(async () => {
+      finishCollectibles();
+    });
+    await waitFor(() => expect(data().hasLoadedCollectibles).toBe(true));
+
+    await act(async () => {
+      finishRefresh();
+      await refresh;
+    });
+
+    expect(data().balances).toEqual(REFRESHED_BALANCES);
+    expect(data().hasLoadedCollectibles).toBe(true);
+  });
+
+  // Collectibles landing after the load write onto the data on screen, not
+  // onto the load's copy, so they keep balances a refresh has read since.
+  it("keeps a refresh's balances when collectibles land after it", async () => {
+    let finishCollectibles: () => void = () => undefined;
+    mockFetchCollectibles.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishCollectibles = () => resolve({ collections: [] });
+        }),
+    );
+    const { result } = renderHook(
+      () => useGetAccountData({ showHidden: false, includeIcons: false }),
+      { wrapper },
+    );
+    const data = () => result.current.state.data as any;
+    await act(async () => {
+      await result.current.fetchData({ useAppDataCache: false });
+    });
+
+    mockFetchBalances.mockImplementationOnce(() =>
+      Promise.resolve(REFRESHED_BALANCES),
+    );
+    await act(async () => {
+      await result.current.refreshBalances();
+    });
+    expect(data().balances).toEqual(REFRESHED_BALANCES);
+
+    await act(async () => {
+      finishCollectibles();
+    });
+
+    await waitFor(() => expect(data().hasLoadedCollectibles).toBe(true));
+    expect(data().balances).toEqual(REFRESHED_BALANCES);
+  });
+
+  // The 30s refreshes write onto the data on screen when their reads land too.
+  it("keeps collectibles that land while the 30s refreshes are in flight", async () => {
+    jest.useFakeTimers();
+    let finishCollectibles: () => void = () => undefined;
+    mockFetchCollectibles.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishCollectibles = () => resolve({ collections: [] });
+        }),
+    );
+    const { result } = renderHook(
+      () => useGetAccountData({ showHidden: false, includeIcons: false }),
+      { wrapper },
+    );
+    const data = () => result.current.state.data as any;
+    await act(async () => {
+      await result.current.fetchData({ useAppDataCache: false });
+    });
+
+    let finishPrices: () => void = () => undefined;
+    mockFetchTokenPrices.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishPrices = () => resolve({ tokenPrices: REFRESHED_PRICES });
+        }),
+    );
+    let finishBalances: () => void = () => undefined;
+    mockFetchBalances.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishBalances = () => resolve(REFRESHED_BALANCES);
+        }),
+    );
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(30_000);
+    });
+
+    await act(async () => {
+      finishCollectibles();
+    });
+    await waitFor(() => expect(data().hasLoadedCollectibles).toBe(true));
+
+    await act(async () => {
+      finishPrices();
+    });
+    await waitFor(() => expect(data().tokenPrices).toEqual(REFRESHED_PRICES));
+    expect(data().hasLoadedCollectibles).toBe(true);
+
+    await act(async () => {
+      finishBalances();
+    });
+    await waitFor(() => expect(data().balances).toEqual(REFRESHED_BALANCES));
+    expect(data().hasLoadedCollectibles).toBe(true);
+    expect(data().tokenPrices).toEqual(REFRESHED_PRICES);
   });
 
   it("fetches the Positions tab's pool catalog and earn options", async () => {
