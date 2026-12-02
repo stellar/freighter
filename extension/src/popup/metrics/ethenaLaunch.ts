@@ -27,7 +27,3 @@ export const emitEthenaLaunchReceiveTapped = (token: string): void => {
 export const emitEthenaLaunchLearnMoreTapped = (): void => {
   emitMetric(METRIC_NAMES.ethenaLaunchLearnMoreTapped);
 };
-
-export const emitEthenaLaunchBannerDismissed = (): void => {
-  emitMetric(METRIC_NAMES.ethenaLaunchBannerDismissed);
-};

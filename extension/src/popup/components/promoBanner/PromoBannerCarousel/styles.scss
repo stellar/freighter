@@ -1,0 +1,62 @@
+@use "../../../styles/utils.scss" as *;
+
+.PromoBannerCarousel {
+  display: flex;
+  flex-direction: column;
+  gap: pxToRem(8px);
+  width: 100%;
+  // The popup has no viewport: Chrome sizes the window to its content, so a
+  // row of cards would widen the popup itself. Containment keeps the row out
+  // of the document's min-content width, as on the account header and the
+  // Discover carousel.
+  contain: inline-size;
+
+  &__track {
+    display: flex;
+    gap: pxToRem(8px);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    border-radius: pxToRem(16px);
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  // Every card is as wide as the row and as tall as the tallest card.
+  &__slide {
+    display: flex;
+    flex: 0 0 100%;
+    min-width: 0;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+
+  &__dots {
+    display: flex;
+    justify-content: center;
+    gap: pxToRem(6px);
+  }
+
+  &__dot {
+    width: pxToRem(6px);
+    height: pxToRem(6px);
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: var(--sds-clr-gray-06);
+    cursor: pointer;
+
+    &--active {
+      background: var(--sds-clr-gray-12);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &__track {
+      scroll-behavior: smooth;
+    }
+  }
+}
