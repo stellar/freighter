@@ -25,6 +25,17 @@ const SwapSourceProbe = () => {
   return <div data-testid="swap-source-probe">{swapSource ?? "none"}</div>;
 };
 
+const SwapPromoBannerProbe = () => {
+  const { swapPromoBanner } = useSelector(transactionDataSelector);
+  return (
+    <div data-testid="swap-promo-banner-probe">
+      {swapPromoBanner
+        ? `${swapPromoBanner.bannerId}/${swapPromoBanner.ctaId}`
+        : "none"}
+    </div>
+  );
+};
+
 const renderSwap = (
   search: string,
   preloadedSource: SwapSource | null = null,
@@ -55,6 +66,7 @@ const renderSwap = (
     >
       <Swap />
       <SwapSourceProbe />
+      <SwapPromoBannerProbe />
     </Wrapper>,
   );
 
@@ -83,6 +95,43 @@ describe("Swap — ?source= to swapSource", () => {
       expect(screen.getByTestId("swap-source-probe")).toHaveTextContent(
         SwapSource.Home,
       ),
+    );
+  });
+
+  it("records the banner and button a promo banner swap came from", async () => {
+    renderSwap("?source=promo_banner&banner_id=ethena&cta_id=swap_usde");
+    await waitFor(() =>
+      expect(screen.getByTestId("swap-source-probe")).toHaveTextContent(
+        SwapSource.PromoBanner,
+      ),
+    );
+    expect(screen.getByTestId("swap-promo-banner-probe")).toHaveTextContent(
+      "ethena/swap_usde",
+    );
+  });
+
+  it("drops banner ids that are not ids, or that come with another source", async () => {
+    const { unmount } = renderSwap(
+      "?source=promo_banner&banner_id=Not%20An%20Id&cta_id=swap_usde",
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("swap-source-probe")).toHaveTextContent(
+        SwapSource.PromoBanner,
+      ),
+    );
+    expect(screen.getByTestId("swap-promo-banner-probe")).toHaveTextContent(
+      "none",
+    );
+    unmount();
+
+    renderSwap("?banner_id=ethena&cta_id=swap_usde");
+    await waitFor(() =>
+      expect(screen.getByTestId("swap-source-probe")).toHaveTextContent(
+        SwapSource.Home,
+      ),
+    );
+    expect(screen.getByTestId("swap-promo-banner-probe")).toHaveTextContent(
+      "none",
     );
   });
 });

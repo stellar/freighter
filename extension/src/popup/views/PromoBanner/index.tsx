@@ -61,8 +61,9 @@ export const PromoBanner = () => {
     scrollTop: number,
   ) => {
     if (action.type === "screen") {
-      // A wallet screen closes by going back to this history entry, so note
-      // in it where the page is.
+      // A wallet screen that closes by going back, as Receive does, lands
+      // on this history entry, so note in it where the page is. Swap and
+      // Send close to Home.
       navigate(`${location.pathname}${location.search}`, {
         replace: true,
         state: { ...locationState, scrollTop },

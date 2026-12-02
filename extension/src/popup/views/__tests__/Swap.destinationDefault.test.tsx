@@ -17,6 +17,8 @@ import * as UseGetSwapAmountData from "popup/components/swap/SwapAmount/hooks/us
 import * as UseSimulateSwapData from "popup/components/swap/SwapAmount/hooks/useSimulateSwapData";
 import * as UseNetworkFees from "popup/helpers/useNetworkFees";
 import * as XlmReserve from "popup/helpers/xlmReserve";
+import * as Blockaid from "popup/helpers/blockaid";
+import { SecurityLevel } from "popup/constants/blockaid";
 
 jest.mock("helpers/metrics", () => ({
   ...jest.requireActual("helpers/metrics"),
@@ -87,6 +89,10 @@ const renderSwap = ({
 const getDestinationAsset = () =>
   (getTestStore()!.getState() as any).transactionSubmission.transactionData
     .destinationAsset;
+
+const getDestinationTokenDetails = () =>
+  (getTestStore()!.getState() as any).transactionSubmission.transactionData
+    .destinationTokenDetails;
 
 describe("Swap destination default (USDC)", () => {
   beforeEach(() => {
@@ -181,6 +187,60 @@ describe("Swap destination default (USDC)", () => {
     await waitFor(() => {
       expect(getDestinationAsset()).toBe(explicit);
     });
+  });
+
+  it("scans a destination that comes from the URL", async () => {
+    const issuer = "GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA";
+    const scanAssetBulk = jest
+      .spyOn(Blockaid, "scanAssetBulk")
+      .mockResolvedValue({
+        results: { [`AQUA-${issuer}`]: { result_type: "Malicious" } },
+      } as any);
+    renderSwap({
+      networkDetails: MAINNET_NETWORK_DETAILS,
+      routes: [
+        `/swap?destination_asset=${encodeURIComponent(`AQUA:${issuer}`)}`,
+      ],
+    });
+
+    // The URL names the token and the scan adds its verdict, which the
+    // review reads before it lets the swap through.
+    await waitFor(() => {
+      expect(getDestinationTokenDetails()).toEqual({
+        tokenCode: "AQUA",
+        issuer,
+        requiresTrustline: false,
+        securityLevel: SecurityLevel.MALICIOUS,
+      });
+    });
+    expect(scanAssetBulk).toHaveBeenCalledWith(
+      [`AQUA-${issuer}`],
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
+  it("keeps no token details for a native or rejected URL destination", async () => {
+    const { unmount } = renderSwap({
+      networkDetails: MAINNET_NETWORK_DETAILS,
+      routes: [
+        "/swap?source_asset=USDC%3AGA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN&destination_asset=native",
+      ],
+    });
+    await waitFor(() => {
+      expect(getDestinationAsset()).toBe("native");
+    });
+    expect(getDestinationTokenDetails()).toBeNull();
+    unmount();
+
+    renderSwap({
+      networkDetails: MAINNET_NETWORK_DETAILS,
+      routes: ["/swap?destination_asset=USDC%3ANOTANISSUER"],
+    });
+    await waitFor(() => {
+      expect(getDestinationAsset()).toBe(MAINNET_USDC);
+    });
+    expect(getDestinationTokenDetails()).toBeNull();
   });
 
   it("applies no default on networks without a configured USDC", async () => {
