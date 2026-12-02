@@ -1,0 +1,105 @@
+@use "../../../styles/utils.scss" as *;
+
+// One layout for every theme. The card carries an SDS theme class of its
+// own, so the text tokens below resolve to the light or dark set the theme's
+// `text` picked, whatever the wallet's own theme is. Colors from the payload
+// arrive only through BannerThemeLayers.
+.PromoBannerCard {
+  position: relative;
+  // Its own stacking context: the theme layers sit behind the copy at
+  // z-index -1, and the dismiss button's z-index stays inside the card.
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  border-radius: pxToRem(16px);
+  // The default dark card, used when the payload has no theme.
+  background: var(--sds-clr-gray-03);
+  color: var(--sds-clr-gray-12);
+  transition: opacity 0.2s ease;
+
+  &:hover {
+    opacity: 0.9;
+  }
+
+  // What the browser draws itself, like the focus ring, follows the text
+  // tone and not the wallet's theme.
+  &--text-light,
+  &:not(&--themed) {
+    color-scheme: dark;
+  }
+
+  &--text-dark {
+    color-scheme: light;
+  }
+
+  // A real <button>, so the card is reachable by keyboard. It carries the
+  // card's padding, which makes the whole card the click target. The right
+  // padding keeps the copy clear of the dismiss button.
+  &__content {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    padding: pxToRem(12px) pxToRem(40px) pxToRem(12px) pxToRem(16px);
+    background: none;
+    border: none;
+    border-radius: inherit;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    // The card clips anything drawn outside it, so the focus ring goes
+    // inside.
+    &:focus-visible {
+      outline-offset: pxToRem(-3px);
+    }
+  }
+
+  &__title {
+    font-size: pxToRem(14px);
+    line-height: pxToRem(20px);
+    font-weight: var(--sds-fw-semi-bold);
+  }
+
+  &__subtitle {
+    font-size: pxToRem(12px);
+    line-height: pxToRem(18px);
+    font-weight: var(--sds-fw-regular);
+    color: var(--sds-clr-gray-11);
+  }
+
+  // The X sits 12px in from the top and right, inside its 4px hover padding.
+  &__dismiss {
+    position: absolute;
+    top: pxToRem(8px);
+    right: pxToRem(8px);
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: pxToRem(4px);
+    background: none;
+    border: none;
+    border-radius: pxToRem(16px);
+    cursor: pointer;
+    color: var(--sds-clr-gray-09);
+
+    &:hover {
+      color: var(--sds-clr-gray-12);
+    }
+
+    svg {
+      width: pxToRem(16px);
+      height: pxToRem(16px);
+      @include icon-stroke(16, 1);
+    }
+  }
+}
+
+// On a dark page a dark card needs an outline to stand out. An inset outline
+// takes no space, so nothing on the card moves.
+.sds-theme-dark .PromoBannerCard:not(.PromoBannerCard--text-dark) {
+  outline: pxToRem(1px) solid var(--sds-clr-gray-04);
+  outline-offset: pxToRem(-1px);
+}
