@@ -140,3 +140,18 @@ export const translateBannerText = (
   lookUp(instance, bannerNamespace(bannerId), english, language) ||
   lookUp(instance, WALLET_NAMESPACE, english, language) ||
   english;
+
+// For each language in a banner's block, the English strings that have no
+// translation there. The preview panel lists them.
+export const missingBannerTranslations = (
+  banner: BannerTranslationSource,
+  englishTexts: string[],
+): Record<string, string[]> =>
+  Object.fromEntries(
+    Object.entries(banner.translations).map(([language, block]) => [
+      language,
+      englishTexts.filter(
+        (english) => typeof block[english] !== "string" || !block[english],
+      ),
+    ]),
+  );
