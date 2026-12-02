@@ -3,7 +3,7 @@ import { ScreenByStep } from "popup/helpers/useStepScreenViews";
 
 /**
  * Where the swap was opened from, as every swap event carries it: `source` is
- * "home", "token_details" or "earn". Both hosts always set one (the Swap route
+ * "home", "token_details", "earn" or "promo_banner". Both hosts always set one (the Swap route
  * defaults to "home"), so the property is left off only for a swap event that
  * no host started.
  */

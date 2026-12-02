@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { Formik, Form, Field, FieldProps } from "formik";
 import debounce from "lodash/debounce";
@@ -32,14 +32,16 @@ import { SearchInput, SearchResults } from "../AssetResults";
 import { useAssetLookup } from "./hooks/useAssetLookup";
 import { useGetSearchData } from "./hooks/useSearchData";
 
+import {
+  MAX_INITIAL_QUERY_LENGTH,
+  SEARCH_ASSET_QUERY_PARAM,
+} from "./constants";
+
 import "./styles.scss";
 
 interface FormValues {
   asset: string;
 }
-const initialValues: FormValues = {
-  asset: "",
-};
 
 const ResultsHeader = () => {
   const { t } = useTranslation();
@@ -79,6 +81,21 @@ export const SearchAsset = () => {
   });
 
   const { state: tokenState, fetchData: fetchTokenData } = useAssetLookup();
+
+  const initialQuery = useMemo(
+    () =>
+      (new URLSearchParams(location.search).get(SEARCH_ASSET_QUERY_PARAM) ?? "")
+        .trim()
+        .slice(0, MAX_INITIAL_QUERY_LENGTH),
+    [location.search],
+  );
+  // The form unmounts while the account data reloads. It comes back with
+  // what the user last typed, so the opening search is not written over it.
+  const typedQuery = useRef<string | null>(null);
+  const initialValues: FormValues = {
+    asset: typedQuery.current ?? initialQuery,
+  };
+  const hasRunInitialSearch = useRef(false);
 
   const { isAssetHidden, setAssetVisibility, refreshHiddenAssets } =
     useHiddenAssets();
@@ -158,6 +175,29 @@ export const SearchAsset = () => {
     refreshHiddenAssets();
   }, [cachedBalances]);
 
+  // Runs the search the screen was opened with, once the account data it
+  // needs has loaded. The result shows with its usual safety scan.
+  useEffect(() => {
+    // The resolved data is told apart by not being a reroute: its payload
+    // is built without a `type`.
+    if (
+      !initialQuery ||
+      hasRunInitialSearch.current ||
+      state.state !== RequestState.SUCCESS ||
+      state.data.type === AppDataType.REROUTE
+    ) {
+      return;
+    }
+    hasRunInitialSearch.current = true;
+    fetchTokenData({
+      publicKey: state.data.publicKey,
+      isAllowListVerificationEnabled: state.data.isAllowListVerificationEnabled,
+      asset: initialQuery,
+      isBlockaidEnabled: isBlockaidEnabledForNetwork(state.data.networkDetails),
+      networkDetails: state.data.networkDetails,
+    });
+  }, [initialQuery, state.state]);
+
   if (
     state.state === RequestState.IDLE ||
     state.state === RequestState.LOADING
@@ -220,7 +260,7 @@ export const SearchAsset = () => {
 
       <View.Content hasTopInput>
         <Formik initialValues={initialValues} onSubmit={() => {}}>
-          {({ dirty }) => (
+          {({ values }) => (
             <Form>
               <FormRows>
                 <div className="SearchAsset__search-input">
@@ -233,6 +273,7 @@ export const SearchAsset = () => {
                         placeholder={t("Search for asset name")}
                         onChange={(e) => {
                           field.onChange(e);
+                          typedQuery.current = e.target.value;
                           handleSearch(
                             e,
                             data.publicKey,
@@ -243,12 +284,12 @@ export const SearchAsset = () => {
                       />
                     )}
                   </Field>
-                  {/* Only before the user starts searching: once there is a
+                  {/* Only while the search is empty: once there is a
                       query, a hidden token that matches shows Unhide on its
                       own row instead. The sheet is a SlideupModal rather than
                       a Radix dialog, so there is no Trigger to inherit these
                       from; mirror what one would emit. */}
-                  {!dirty ? (
+                  {!values.asset ? (
                     <button
                       type="button"
                       className="SearchAsset__show-hidden"
@@ -288,7 +329,7 @@ export const SearchAsset = () => {
                     />
                   ) : null}
                 </SearchResults>
-                {dirty && hasNoResults ? (
+                {values.asset && hasNoResults ? (
                   <div className="SearchAsset__copy">
                     {`${t("Unable to find your asset.")} ${t("Please check the asset code or address.")}`}
                   </div>

@@ -53,6 +53,16 @@ const HomeStub = () => {
   );
 };
 
+// The address screen, closed the way the real one is: back in history.
+const ViewPublicKeyStub = () => {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate(-1)}>
+      view-public-key
+    </button>
+  );
+};
+
 const renderPage = ({
   banners = [makeBanner("ethena")],
   networkDetails = MAINNET_NETWORK_DETAILS,
@@ -80,6 +90,7 @@ const renderPage = ({
       <Routes>
         <Route path={ROUTES.promoBanner} element={<PromoBanner />} />
         <Route path={ROUTES.account} element={<HomeStub />} />
+        <Route path={ROUTES.viewPublicKey} element={<ViewPublicKeyStub />} />
       </Routes>
     </Wrapper>,
   );
@@ -330,5 +341,32 @@ describe("PromoBanner page", () => {
     renderPage({ banners: [], isInitialized: false });
     expect(screen.queryByText("home")).toBeNull();
     expect(screen.queryByTestId("promo-banner-page")).toBeNull();
+  });
+
+  it("comes back from a button's screen where it was, without the entrance", async () => {
+    renderPage();
+    const receiveButton = samplePage.items[0].buttons.find(
+      (button) =>
+        button.action.type === "screen" && button.action.screen === "receive",
+    );
+    if (!receiveButton) {
+      throw new Error("the sample has no receive button");
+    }
+    const page = screen.getByTestId("promo-banner-page");
+    expect(page).not.toHaveClass("ShowcasePage--returning");
+    page.scrollTop = 420;
+    fireEvent.scroll(page);
+
+    await userEvent.click(
+      screen.getByTestId(`promo-banner-button-${receiveButton.id}`),
+    );
+    await userEvent.click(screen.getByText("view-public-key"));
+
+    const restored = screen.getByTestId("promo-banner-page");
+    expect(restored.scrollTop).toBe(420);
+    expect(restored).toHaveClass("ShowcasePage--returning");
+    expect(screen.getByTestId("promo-banner-page-header")).toHaveClass(
+      "ShowcasePage__header--scrolled",
+    );
   });
 });
