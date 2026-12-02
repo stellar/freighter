@@ -122,6 +122,7 @@ const useAssetLookup = () => {
             isMalicious: blockaidScanChunkResults[assetId]
               ? isAssetMalicious(blockaidScanChunkResults[assetId])
               : row.isMalicious,
+            blockaidData: blockaidScanChunkResults[assetId] ?? row.blockaidData,
           };
         });
 
@@ -218,6 +219,7 @@ const useAssetLookup = () => {
             name: tokenDetailsResponse.name,
             isSuspicious: isAssetSuspicious(scannedAsset),
             isMalicious: isAssetMalicious(scannedAsset),
+            blockaidData: scannedAsset ?? undefined,
           },
         ];
       }

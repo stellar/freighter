@@ -433,6 +433,12 @@ export const BlockaidByLine = ({
 interface BlockAidAssetScanExpandedProps {
   scanResult: BlockAidScanAssetResult | null | undefined;
   onClose?: () => void;
+  /**
+   * A verdict the caller already showed (a flagged banner). The pane then
+   * keeps that verdict and takes only the reasons from `scanResult`, so the
+   * two never disagree.
+   */
+  severity?: "malicious" | "suspicious";
 }
 
 interface BlockaidAssetDetailPaneProps {
@@ -461,6 +467,7 @@ const BlockaidAssetDetailPane = ({
 export const BlockAidAssetScanExpanded = ({
   scanResult,
   onClose,
+  severity,
 }: BlockAidAssetScanExpandedProps) => {
   const { t } = useTranslation();
   const shouldTreatAssetAsUnableToScan = useShouldTreatAssetAsUnableToScan();
@@ -508,7 +515,7 @@ export const BlockAidAssetScanExpanded = ({
   }
 
   // No active override — use real scan result
-  if (shouldTreatAssetAsUnableToScan(scanResult)) {
+  if (!severity && shouldTreatAssetAsUnableToScan(scanResult)) {
     return (
       <BlockaidAssetDetailPane
         title={t("Proceed with caution")}
@@ -525,8 +532,12 @@ export const BlockAidAssetScanExpanded = ({
   }
 
   const resultType = scanResult?.result_type;
-  const isMalicious = resultType === "Malicious" || resultType === "Spam";
-  const isSuspicious = resultType === "Warning" || resultType === "Spam";
+  const isMalicious = severity
+    ? severity === "malicious"
+    : resultType === "Malicious" || resultType === "Spam";
+  const isSuspicious = severity
+    ? severity === "suspicious"
+    : resultType === "Warning" || resultType === "Spam";
 
   if (!isMalicious && !isSuspicious) {
     return null;

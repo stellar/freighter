@@ -21,6 +21,8 @@ import { METRIC_NAMES } from "popup/constants/metricsNames";
 import { getAssetFromCanonical } from "helpers/stellar";
 import { TransactionConfirm } from "popup/components/InternalTransaction/SubmitTransaction";
 import { SwapAsset } from "popup/components/swap/SwapAsset";
+import { hiddenAssetSwapActions } from "popup/views/Swap/hiddenAsset";
+import { metricAssetCodeFromCanonical } from "popup/helpers/token";
 import { SwapAmount } from "popup/components/swap/SwapAmount";
 import { useSwapSubmitQuoteExpiry } from "popup/components/swap/hooks/useSwapSubmitQuoteExpiry";
 import { useSwapSubmitScreenViews } from "popup/components/swap/hooks/useSwapSubmitScreenViews";
@@ -181,15 +183,21 @@ export const EarnSwap = ({
             // X the standalone Swap route uses — the sheet owns the X.
             backIcon={<Icon.ArrowLeft />}
             goBack={() => setActiveStep(STEPS.AMOUNT)}
-            onClickAsset={(canonical: string, isContract: boolean) => {
+            // Hide from a row's details sheet: the token can't stay the source.
+            onAssetHiddenOrRemoved={(canonical) =>
+              hiddenAssetSwapActions(canonical, transactionData).forEach(
+                dispatch,
+              )
+            }
+            onClickAsset={(canonical: string, isContract: boolean, details) => {
               dispatch(saveAsset(canonical));
               dispatch(saveIsToken(isContract));
               dispatch(saveAmount("0"));
               dispatch(saveAmountUsd("0.00"));
               emitMetric(METRIC_NAMES.swapSourceSelected, {
-                asset_code: getAssetFromCanonical(canonical).code,
+                asset_code: metricAssetCodeFromCanonical(canonical),
                 asset_issuer: getAssetFromCanonical(canonical).issuer,
-                list: "balances",
+                list: details?.source ?? "balances",
                 ...swapSourceProps(SwapSource.Earn),
               });
               setActiveStep(STEPS.AMOUNT);
