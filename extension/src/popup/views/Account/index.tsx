@@ -129,6 +129,9 @@ export const Account = () => {
 
   const previousAccountBalancesRef = useRef<AccountBalances | null>(null);
   const sorobanErrorShownRef = useRef(false);
+  // Home renders again when the feature flags settle, which can land before
+  // the redirect below does: onboarding goes to one tab, not one per render.
+  const hasHandedOffRef = useRef(false);
 
   useEffect(() => {
     const getData = async () => {
@@ -248,7 +251,8 @@ export const Account = () => {
   const hasError = accountData.state === RequestState.ERROR;
 
   if (accountData.data?.type === AppDataType.REROUTE) {
-    if (accountData.data.shouldOpenTab) {
+    if (accountData.data.shouldOpenTab && !hasHandedOffRef.current) {
+      hasHandedOffRef.current = true;
       openTab(newTabHref(accountData.data.routeTarget));
       closeWindow();
     }
