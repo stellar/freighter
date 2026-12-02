@@ -542,7 +542,7 @@ describe("consent hydration (startup)", () => {
     );
   });
 
-  it("sends preferred_theme once consent hydrates to allowed", async () => {
+  it("sends preferred_extension_theme once consent hydrates to allowed", async () => {
     let mod: typeof import("helpers/metrics");
     let store: { subscribe: jest.Mock };
     let settingsMod: { settingsDataSharingSelector: jest.Mock };
@@ -559,14 +559,17 @@ describe("consent hydration (startup)", () => {
     settingsMod!.settingsDataSharingSelector.mockReturnValue(false);
     store!.subscribe.mockClear();
     await mod!.initAmplitude();
-    expect(set).not.toHaveBeenCalledWith("preferred_theme", expect.anything());
+    expect(set).not.toHaveBeenCalledWith(
+      "preferred_extension_theme",
+      expect.anything(),
+    );
 
     settingsMod!.settingsDataSharingSelector.mockReturnValue(true);
     const subCb =
       store!.subscribe.mock.calls[store!.subscribe.mock.calls.length - 1][0];
     subCb();
 
-    expect(set).toHaveBeenCalledWith("preferred_theme", "system");
+    expect(set).toHaveBeenCalledWith("preferred_extension_theme", "system");
   });
 
   it("does not send or cache Identify while data-sharing is disallowed, then sends once allowed", async () => {
@@ -776,7 +779,7 @@ describe("syncPreferredThemeTrait", () => {
     return { mod: mod!, settingsMod: settingsMod!, sdk: sdk! };
   };
 
-  it("sets preferred_theme once per change", async () => {
+  it("sets preferred_extension_theme once per change", async () => {
     const { mod, settingsMod, sdk } = load();
     settingsMod.settingsDataSharingSelector.mockReturnValue(true);
     await mod.initAmplitude();
@@ -787,7 +790,7 @@ describe("syncPreferredThemeTrait", () => {
     mod.syncPreferredThemeTrait("dark");
     mod.syncPreferredThemeTrait("dark");
     expect(sdk.identify).toHaveBeenCalledTimes(1);
-    expect(set).toHaveBeenCalledWith("preferred_theme", "dark");
+    expect(set).toHaveBeenCalledWith("preferred_extension_theme", "dark");
 
     mod.syncPreferredThemeTrait("system");
     expect(sdk.identify).toHaveBeenCalledTimes(2);
@@ -809,7 +812,7 @@ describe("syncPreferredThemeTrait", () => {
     // ...while a forced one restores the profile.
     mod.syncPreferredThemeTrait("system", { force: true });
     expect(sdk.identify).toHaveBeenCalledTimes(1);
-    expect(set).toHaveBeenCalledWith("preferred_theme", "system");
+    expect(set).toHaveBeenCalledWith("preferred_extension_theme", "system");
   });
 
   it("still respects consent when forced", async () => {
