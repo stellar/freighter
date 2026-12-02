@@ -236,6 +236,57 @@ describe("Swap selectionType wiring", () => {
     expect(sourceCall![1]).toMatchObject({ source: "home" });
   });
 
+  it("emits swapSourceSelected with source search for a pick made during a search", async () => {
+    const usdcBalance = {
+      token: {
+        code: "USDC",
+        issuer: {
+          key: "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM",
+        },
+      },
+      total: new BigNumber("100"),
+      available: new BigNumber("100"),
+    };
+    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+      state: {
+        ...resolvedFromState,
+        data: {
+          ...resolvedFromState.data,
+          balances: { balances: [usdcBalance], icons: {} },
+          filteredBalances: [usdcBalance],
+        },
+      },
+      fetchData: jest.fn().mockResolvedValue(undefined),
+      filterBalances: jest.fn(),
+    } as any);
+
+    renderSwap();
+
+    const selectors = await screen.findAllByTestId(
+      "send-amount-edit-dest-asset",
+    );
+    await act(async () => {
+      fireEvent.click(selectors[0]);
+    });
+    await act(async () => {
+      fireEvent.change(await screen.findByTestId("swap-from-search"), {
+        target: { value: "US" },
+      });
+    });
+    const usdcRow = await screen.findByTestId("SwapTokenRow-USDC");
+    await act(async () => {
+      fireEvent.click(usdcRow);
+    });
+
+    const sourceCall = emitMetricMock.mock.calls.find(
+      (c) => c[0] === "swap.source_selected",
+    );
+    expect(sourceCall![1]).toMatchObject({
+      asset_code: "USDC",
+      list: "search",
+    });
+  });
+
   it("resets the source to (+) Select when the destination picker picks the current source token", async () => {
     const issuer = "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
     const canonical = `USDC:${issuer}`;
