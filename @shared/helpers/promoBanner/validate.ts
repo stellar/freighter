@@ -19,6 +19,7 @@ import {
 import {
   DEFAULT_BANNER_NETWORKS,
   payload as payloadShape,
+  SCHEMA_VERSIONS,
 } from "./schema/payload";
 import { ID_PATTERN, LANGUAGE_PATTERN } from "./spec";
 import {
@@ -41,7 +42,7 @@ export const BANNER_ID_ERROR: BannerValidationError = {
   message:
     "must be promo_banner_ followed by 1 to 48 lowercase letters, digits or underscores",
 };
-export const SUPPORTED_SCHEMA_VERSIONS: readonly number[] = [1];
+export const SUPPORTED_SCHEMA_VERSIONS: readonly number[] = SCHEMA_VERSIONS;
 
 // Runs last, once every piece of English text has been collected.
 const checkTranslations = (ctx: CheckContext, translations: unknown) => {
@@ -115,7 +116,15 @@ export const validateBannerPayload = (
       : { status: "unsupported_version" };
   }
 
-  const ctx = createContext(options);
+  // A payload with no usable version is reported for that alone, and its
+  // fields are checked as the newest version's.
+  const newest = Math.max(...SUPPORTED_SCHEMA_VERSIONS);
+  const ctx = createContext(
+    options,
+    SUPPORTED_SCHEMA_VERSIONS.includes(version as number)
+      ? (version as number)
+      : newest,
+  );
   checkNode(ctx, payloadShape, payload, "");
 
   if (payload.page === undefined && payload.action === undefined) {

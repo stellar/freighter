@@ -4,6 +4,7 @@ import { useLocation } from "react-router-dom";
 import { StrKey } from "stellar-sdk";
 
 import {
+  saveAmount,
   saveAsset,
   saveCollectibleData,
   saveDestination,
@@ -18,6 +19,7 @@ import { getAssetFromCanonical, isContractDestination } from "helpers/stellar";
 import { publicKeySelector } from "popup/ducks/accountServices";
 import { settingsNetworkDetailsSelector } from "popup/ducks/settings";
 import { Collection } from "@shared/api/types";
+import { AMOUNT_PATTERN } from "@shared/helpers/promoBanner/spec";
 
 const findCollectibleData = ({
   collectionAddress,
@@ -67,6 +69,7 @@ export function useSendQueryParams() {
     const params = new URLSearchParams(location.search);
     const destinationParam = params.get("destination");
     const assetParam = params.get("asset");
+    const amountParam = params.get("amount");
     const collectionAddressParam = params.get("collection_address");
     const collectibleTokenIdParam = params.get("collectible_token_id");
 
@@ -108,12 +111,21 @@ export function useSendQueryParams() {
     if (destinationParam) {
       const isValidDestination =
         StrKey.isValidEd25519PublicKey(destinationParam) ||
+        // A muxed account, which the destination field also accepts.
+        StrKey.isValidMed25519PublicKey(destinationParam) ||
         isContractDestination(destinationParam);
 
       if (isValidDestination) {
         dispatch(saveDestination(destinationParam));
         dispatch(saveFederationAddress("")); // Reset federation address
       }
+    }
+
+    // Pre-populate the amount if provided and well formed: a decimal above
+    // zero with up to seven places. It only fills the amount field, which
+    // still checks it against the balance before the user can continue.
+    if (amountParam && AMOUNT_PATTERN.test(amountParam)) {
+      dispatch(saveAmount(amountParam));
     }
 
     // Pre-populate asset if provided and valid, otherwise default to native

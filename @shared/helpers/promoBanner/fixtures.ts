@@ -170,6 +170,15 @@ const swapButton = (id: string) => ({
   action: { type: "screen", screen: "swap" },
 });
 
+const PUBLIC_KEY = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
+const CONTRACT_ADDRESS =
+  "CCNOV6XVI2O5BSTA3232GIRUQULDEBV7IWGKM6QKI6II5OIIQTU24JJN";
+const prefilledSend = {
+  type: "screen",
+  screen: "send",
+  params: { asset: "native", amount: "10.5", recipient: PUBLIC_KEY },
+};
+
 const CARD_THEME: Step[] = ["card", "theme"];
 const PAGE_THEME: Step[] = ["page", "theme"];
 const FIRST_BUTTON: Step[] = ["page", "items", 0, "buttons", 0];
@@ -177,6 +186,17 @@ const SECOND_BUTTON: Step[] = ["page", "items", 0, "buttons", 1];
 const SEND_BUTTON: Step[] = ["page", "items", 1, "buttons", 1];
 const FOOTER: Step[] = ["page", "footer_link"];
 const PT: Step[] = ["translations", "pt"];
+
+// The path the validator reports for a field under a button.
+const at = (base: Step[], rest: string) =>
+  `${base
+    .map((step, index) => {
+      if (typeof step === "number") {
+        return `[${step}]`;
+      }
+      return index === 0 ? step : `.${step}`;
+    })
+    .join("")}.${rest}`;
 
 export const fixtureCases: BannerFixtureCase[] = [
   change("the full sample", [], "valid"),
@@ -224,7 +244,7 @@ export const fixtureCases: BannerFixtureCase[] = [
   // schema_version
   change(
     "a newer schema_version",
-    [[["schema_version"], 2]],
+    [[["schema_version"], 3]],
     "unsupported_version",
   ),
   change(
@@ -238,6 +258,81 @@ export const fixtureCases: BannerFixtureCase[] = [
     ["schema_version"],
   ),
   change("schema_version 0", [[["schema_version"], 0]], ["schema_version"]),
+  // Version 2: an amount and a recipient for the Send screen
+  change(
+    "version 2 with no version 2 field",
+    [[["schema_version"], 2]],
+    "valid",
+  ),
+  change(
+    "version 2 Send with an amount and a recipient",
+    [
+      [["schema_version"], 2],
+      [[...SEND_BUTTON, "action"], prefilledSend],
+    ],
+    "valid",
+  ),
+  change(
+    "version 2 Send with a contract recipient and a whole amount",
+    [
+      [["schema_version"], 2],
+      [
+        [...SEND_BUTTON, "action"],
+        {
+          type: "screen",
+          screen: "send",
+          params: { amount: "25", recipient: CONTRACT_ADDRESS },
+        },
+      ],
+    ],
+    "valid",
+  ),
+  change(
+    "a version 2 field in a version 1 payload",
+    [[[...SEND_BUTTON, "action"], prefilledSend]],
+    [
+      at(SEND_BUTTON, "action.params.amount"),
+      at(SEND_BUTTON, "action.params.recipient"),
+    ],
+  ),
+  ...["0", "0.0", "-1", "1.", ".5", "1.12345678", "1e3", "01", 10].map(
+    (amount) =>
+      change(
+        `version 2 Send with the amount ${JSON.stringify(amount)}`,
+        [
+          [["schema_version"], 2],
+          [
+            [...SEND_BUTTON, "action"],
+            { type: "screen", screen: "send", params: { amount } },
+          ],
+        ],
+        [at(SEND_BUTTON, "action.params.amount")],
+      ),
+  ),
+  ...["GABC", "native", `g${PUBLIC_KEY.slice(1)}`, 7].map((recipient) =>
+    change(
+      `version 2 Send with the recipient ${JSON.stringify(recipient)}`,
+      [
+        [["schema_version"], 2],
+        [
+          [...SEND_BUTTON, "action"],
+          { type: "screen", screen: "send", params: { recipient } },
+        ],
+      ],
+      [at(SEND_BUTTON, "action.params.recipient")],
+    ),
+  ),
+  change(
+    "version 2 Swap with an amount, which only Send takes",
+    [
+      [["schema_version"], 2],
+      [
+        [...FIRST_BUTTON, "action"],
+        { type: "screen", screen: "swap", params: { amount: "1" } },
+      ],
+    ],
+    [at(FIRST_BUTTON, "action.params.amount")],
+  ),
 
   // payload shape
   raw("a payload that is a string", "{}", [""]),
