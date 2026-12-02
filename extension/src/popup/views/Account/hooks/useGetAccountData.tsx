@@ -213,18 +213,18 @@ function useGetAccountData(options: {
       const allowList = appData.settings.allowList;
       const isMainnetNetwork = isMainnet(networkDetails);
 
-      // Started here rather than after the first dispatch, and deliberately not
-      // awaited yet: until it resolves the Collectibles tab cannot say where its
-      // Add action belongs, so running it alongside the balances fetch keeps that
-      // gap short. It needs only the key and network, both already known.
+      // Started here rather than after the first dispatch, and never awaited (it
+      // lands on its own below): until it resolves the Collectibles tab cannot
+      // say where its Add action belongs, so running it alongside the balances
+      // fetch keeps that gap short. It needs only the key and network, both
+      // already known.
       const collectiblesRequest: Promise<FetchCollectiblesResult> =
         isCustomNetwork(networkDetails)
           ? Promise.resolve({ collections: [] })
           : fetchCollectibles({ publicKey, networkDetails });
 
-      // Same treatment as collectibles: started before the balances await and
-      // deliberately not awaited yet, so the Positions tab's spinner is as short
-      // as it can be. It needs only the key and network, both already known.
+      // Also started before the balances await, and not awaited yet, so the
+      // Positions tab's spinner is as short as it can be. It needs only the key and network, both already known.
       // `useCache` mirrors the balances call just below: an account/network
       // switch (`shouldForceBalancesRefresh`) must not serve the previous
       // account's cached positions.
@@ -329,22 +329,30 @@ function useGetAccountData(options: {
         },
       );
 
-      const { error: collectiblesError, ...collectibles } =
-        await collectiblesRequest;
-      payload.collectibles = collectibles;
-      payload.hasLoadedCollectibles = true;
-      payload.hasCollectiblesError = !!collectiblesError;
-      // Dispatched, not just assigned: the reducer holds this very object, so
-      // mutating it changes what a later render reads but schedules no render of
-      // its own. Without this the Collectibles tab kept waiting on a result that
-      // had already arrived until some unrelated dispatch happened to land.
-      dispatchData({ ...payload });
+      // Collectibles land as soon as they arrive too, and nothing below waits
+      // for them: their request has no time limit, so one that never answers
+      // would otherwise keep the Positions tab loading and hold up the
+      // Blockaid rescan.
+      collectiblesRequest.then(
+        ({ error: collectiblesError, ...collectibles }) => {
+          payload.collectibles = collectibles;
+          payload.hasLoadedCollectibles = true;
+          payload.hasCollectiblesError = !!collectiblesError;
+          // Dispatched, not just assigned: the reducer holds this very object,
+          // so mutating it changes what a later render reads but schedules no
+          // render of its own. Without this the Collectibles tab kept waiting
+          // on a result that had already arrived until some unrelated dispatch
+          // happened to land.
+          dispatchData({ ...payload });
+        },
+      );
 
       try {
         payload.positions = await positionsRequest;
       } catch (error) {
-        // Non-fatal for the rest of Home: balances and collectibles are already
-        // on screen. Only the Positions tab changes what it renders.
+        // Non-fatal for the rest of Home: balances are already on screen, and
+        // collectibles land on their own. Only the Positions tab changes what
+        // it renders.
         payload.hasPositionsError = true;
         captureException(`Error fetching positions on Account - ${error}`);
       }

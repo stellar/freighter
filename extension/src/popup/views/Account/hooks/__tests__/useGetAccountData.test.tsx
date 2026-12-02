@@ -89,9 +89,11 @@ jest.spyOn(GetBalancesHooks, "useGetBalances").mockReturnValue({
   fetchData: mockFetchBalances,
 } as any);
 
+const fetchNoCollectibles = () => Promise.resolve({ collections: [] });
+const mockFetchCollectibles = jest.fn(fetchNoCollectibles);
 jest.spyOn(GetCollectiblesHooks, "useGetCollectibles").mockReturnValue({
   state: {} as any,
-  fetchData: () => Promise.resolve({ collections: [] }),
+  fetchData: mockFetchCollectibles,
 } as any);
 
 // Zero positions (not an error) is the exact population the regression
@@ -232,6 +234,8 @@ describe("useGetAccountData", () => {
     );
     mockFetchBalances.mockReset();
     mockFetchBalances.mockImplementation(fetchBalancesByScan);
+    mockFetchCollectibles.mockReset();
+    mockFetchCollectibles.mockImplementation(fetchNoCollectibles);
   });
 
   describe("after a deposit", () => {
@@ -373,6 +377,45 @@ describe("useGetAccountData", () => {
 
     expect(resolved.isScanAppended).toBe(true);
     expect(resolved.balances).toEqual(SCANNED_BALANCES);
+  });
+
+  // The collectibles request has no time limit, so one that never answers
+  // must not keep the Positions tab loading.
+  it("lands Positions without waiting for collectibles", async () => {
+    let finishCollectibles: () => void = () => undefined;
+    mockFetchCollectibles.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishCollectibles = () => resolve({ collections: [] });
+        }),
+    );
+    const { result } = renderHook(
+      () => useGetAccountData({ showHidden: false, includeIcons: false }),
+      { wrapper },
+    );
+    const data = () => result.current.state.data as any;
+
+    let load: Promise<unknown> = Promise.resolve();
+    act(() => {
+      load = result.current.fetchData({ useAppDataCache: false });
+    });
+
+    await waitFor(() => expect(data()?.hasLoadedPositions).toBe(true));
+    // The empty state's card, which waits on positions alone.
+    await waitFor(() => expect(data().earnOptions).toEqual([]));
+    await waitFor(() => expect(data().isScanAppended).toBe(true));
+    expect(data().hasLoadedCollectibles).toBe(false);
+
+    await act(async () => {
+      finishCollectibles();
+      await load;
+    });
+
+    // Collectibles landing last keep what landed before them.
+    expect(data().hasLoadedCollectibles).toBe(true);
+    expect(data().hasLoadedPositions).toBe(true);
+    expect(data().earnOptions).toEqual([]);
+    expect(data().balances).toEqual(SCANNED_BALANCES);
   });
 
   it("fetches the Positions tab's pool catalog and earn options", async () => {
