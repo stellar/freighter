@@ -196,6 +196,26 @@ describe("getPositionSummary", () => {
       expect(result.currentBalanceUsd).toBe(30);
     });
 
+    it("reads a token of unknown scale as unknown, not as 0, when out of range", () => {
+      // A Soroban-only token the payload gives no decimals for: its amounts
+      // read "--" everywhere, this placeholder included.
+      const result = summary("CSOROBANONLY", [
+        {
+          ...usdcSupply,
+          assetId: "CSOROBANONLY",
+          name: "Foo Token",
+          symbol: "FOO",
+          decimals: null,
+          totalTokens: "300000000",
+          interestEarned: "500000000",
+        },
+      ]);
+
+      expect(result.deposits[0].decimals).toBeNull();
+      expect(result.deposits[0].tokens).toBeNull();
+      expect(result.deposits[0].usd).toBeNull();
+    });
+
     it("treats an exact match as a real zero principal, not an out-of-range guard", () => {
       // Off-by-one guard: interestEarned === totalTokens is a genuinely (not
       // negatively) exhausted principal -- the comparison is strictly

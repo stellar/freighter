@@ -15,14 +15,18 @@ export const AWAITED_DEPOSIT_POLL_MS = 3_000;
 /**
  * Whether these positions already include the awaited deposit: the deposited
  * reserve holds at least the amount the deposit should have brought it to.
- * A token whose scale is unknown can't be measured, so the wait carries on
- * until it times out; every read along the way still updates Positions.
+ * A deposit with no bar (the balance before it is unknown) or a token whose
+ * scale is unknown can't be measured, so the wait carries on until it times
+ * out; every read along the way still updates Positions.
  */
 export const hasDepositLanded = (
   positions: AccountPositions,
   awaited: AwaitedDeposit,
   networkDetails: NetworkDetails,
 ): boolean => {
+  if (awaited.minTokens === null) {
+    return false;
+  }
   const row = positions.positions
     .find((position) => position.id === awaited.poolId)
     ?.blend?.supply.find((supply) => supply.assetId === awaited.assetId);

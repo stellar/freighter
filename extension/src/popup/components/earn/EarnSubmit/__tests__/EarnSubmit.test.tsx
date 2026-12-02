@@ -113,6 +113,7 @@ const makeState = ({
   lastSubmitFailed = false,
   source = earnInitialState.source,
   reviewedAmount = null,
+  currentPositionTokens = "100",
 }: {
   xdr: string;
   hardwareWalletType?: WalletType;
@@ -120,6 +121,7 @@ const makeState = ({
   lastSubmitFailed?: boolean;
   source?: EarnSource;
   reviewedAmount?: string | null;
+  currentPositionTokens?: string | null;
 }) => ({
   auth: {
     allAccounts: [{ publicKey: TEST_PUBLIC_KEY, hardwareWalletType }],
@@ -148,7 +150,7 @@ const makeState = ({
     ...earnInitialState,
     pool: { id: POOL_ID },
     selectedAssetId: "CUSDC",
-    currentPositionTokens: "100",
+    currentPositionTokens,
     lastSubmitFailed,
     source,
     reviewedAmount,
@@ -396,7 +398,10 @@ describe("useSubmitEarnTxData", () => {
     global.fetch = originalFetch;
   });
 
-  const renderSubmitHook = (xdr: string) =>
+  const renderSubmitHook = (
+    xdr: string,
+    stateOverrides: Partial<Parameters<typeof makeState>[0]> = {},
+  ) =>
     renderHook(
       () =>
         useSubmitEarnTxData({
@@ -413,7 +418,7 @@ describe("useSubmitEarnTxData", () => {
         }),
       {
         wrapper: ({ children }: { children: React.ReactNode }) => (
-          <Wrapper routes={["/"]} state={makeState({ xdr })}>
+          <Wrapper routes={["/"]} state={makeState({ xdr, ...stateOverrides })}>
             {children}
           </Wrapper>
         ),
@@ -472,6 +477,27 @@ describe("useSubmitEarnTxData", () => {
       expiresAt: expect.any(Number),
     });
     expect(mockFetchBalances).toHaveBeenCalled();
+  });
+
+  it("sets no bar for Home when the balance before the deposit is unknown", async () => {
+    // Its read failed. A bar from 0 would pass on the old balance at Home's
+    // first read, so Home re-reads until the wait runs out instead.
+    const saveAwaitedDeposit = jest.spyOn(EarnDuck, "saveAwaitedDeposit");
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ status: "PENDING", hash: "abc123" }),
+    });
+    const { result } = renderSubmitHook("AAAA-unsigned", {
+      currentPositionTokens: null,
+    });
+
+    await act(async () => {
+      await result.current.fetchData();
+    });
+
+    expect(saveAwaitedDeposit).toHaveBeenCalledWith(
+      expect.objectContaining({ assetId: "CUSDC", minTokens: null }),
+    );
   });
 
   it("leaves Home nothing to wait for when the network rejects the deposit", async () => {

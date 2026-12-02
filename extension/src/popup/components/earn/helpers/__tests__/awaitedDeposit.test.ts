@@ -123,6 +123,18 @@ describe("hasDepositLanded", () => {
     ).toBe(true);
   });
 
+  it("keeps waiting when the balance before the deposit is unknown", () => {
+    // A bar from 0 would pass on the old balance alone; without one, the wait
+    // runs to its timeout, each read still updating Positions.
+    expect(
+      hasDepositLanded(
+        positions("1500000000"),
+        { ...AWAITED, minTokens: null },
+        MAINNET_NETWORK_DETAILS,
+      ),
+    ).toBe(false);
+  });
+
   it("keeps waiting for a Soroban-only token of unknown scale", () => {
     // Unmeasurable, so the wait runs to its timeout; each read still lands.
     expect(

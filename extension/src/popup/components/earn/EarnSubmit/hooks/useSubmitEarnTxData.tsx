@@ -261,9 +261,13 @@ export function useSubmitEarnTxData({
           network: networkDetails.network,
           poolId,
           assetId: selectedAssetId,
-          minTokens: new BigNumber(currentPositionTokens)
-            .plus(new BigNumber(amount).dividedBy(2))
-            .toString(),
+          // Unknown before-balance, unknown bar: see AwaitedDeposit.
+          minTokens:
+            currentPositionTokens === null
+              ? null
+              : new BigNumber(currentPositionTokens)
+                  .plus(new BigNumber(amount).dividedBy(2))
+                  .toString(),
           expiresAt: Date.now() + AWAITED_DEPOSIT_MS,
         }),
       );

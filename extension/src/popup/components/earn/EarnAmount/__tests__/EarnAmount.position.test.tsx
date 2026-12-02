@@ -23,6 +23,7 @@ import {
   TEST_PUBLIC_KEY,
   TEST_USDC_CANONICAL,
   Wrapper,
+  getTestStore,
 } from "popup/__testHelpers__";
 
 jest.mock("@shared/api/helpers/blend", () => ({
@@ -216,5 +217,7 @@ describe("EarnAmount position lookup", () => {
     expect(
       screen.queryByTestId("earn-amount-fail-banner"),
     ).not.toBeInTheDocument();
+    // Kept as unknown, not as a real 0, so the deposit wait doesn't trust it.
+    expect(getTestStore()!.getState().earn.currentPositionTokens).toBeNull();
   });
 });

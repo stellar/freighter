@@ -60,7 +60,13 @@ export const PoolPositionScreen = ({
 
   return (
     <View>
-      <SubviewHeader title={t("Position details")} customBackAction={onBack} />
+      {/* Floating, as on a token's position and details screens: what
+          scrolls up under it fades out. */}
+      <SubviewHeader
+        title={t("Position details")}
+        customBackAction={onBack}
+        isFloating
+      />
       <View.Content hasNoTopPadding>
         <div className="PositionScreen" data-testid="pool-position-screen">
           <div className="PositionScreen__identity">

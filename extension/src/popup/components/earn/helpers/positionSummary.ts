@@ -55,7 +55,8 @@ const toDepositRow = (
   // makes this subtraction negative -- a real payload state, not a bug: the
   // principal assumption this row depends on simply does not hold for it, so
   // report "no principal reading" (0 tokens, null usd) rather than a
-  // negative balance no other figure on the card would agree with.
+  // negative balance no other figure on the card would agree with. A token
+  // whose scale is unknown reads "--" there too, as its amounts do elsewhere.
   const isOutOfRange =
     interestEarned.isGreaterThan(totalTokens) || usdOutOfRange;
 
@@ -65,7 +66,9 @@ const toDepositRow = (
     issuer,
     decimals,
     tokens: isOutOfRange
-      ? "0"
+      ? decimals === null
+        ? null
+        : "0"
       : toDisplayTokens(totalTokens.minus(interestEarned).toFixed(0), decimals),
     usd:
       isOutOfRange || row.usdValue === null || row.interestEarnedUsd === null

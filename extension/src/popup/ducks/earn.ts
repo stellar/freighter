@@ -20,8 +20,12 @@ export interface AwaitedDeposit {
    * The least the reserve must hold once the deposit shows, in display units:
    * the position before it plus half the deposit. Half, because interest only
    * adds to the amount, while a full-amount bar could miss by a rounding unit.
+   *
+   * Null when the position before it is unknown (its read failed): a bar set
+   * from 0 would pass on the old balance alone, so Home re-reads until
+   * `expiresAt` instead.
    */
-  minTokens: string;
+  minTokens: string | null;
   /** Epoch ms after which Home stops waiting and leaves it to the 30s poll. */
   expiresAt: number;
 }
@@ -56,9 +60,10 @@ export interface EarnState {
   /**
    * The account's existing balance in the pool for the chosen asset, in raw
    * token units — the "before" side of Review's `0.00 -> 500.00`. Defaults to
-   * "0", which is also what a fetch failure falls back to.
+   * "0"; null when the read failed, which Review shows as 0 but the deposit
+   * wait (`AwaitedDeposit.minTokens`) can't measure from.
    */
-  currentPositionTokens: string;
+  currentPositionTokens: string | null;
   /** null until the background flag has been read; avoids flashing the intro. */
   hasSeenIntro: boolean | null;
   /**
@@ -132,7 +137,7 @@ const earnSlice = createSlice({
     saveSelectedAssetId: (state, action: { payload: string }) => {
       state.selectedAssetId = action.payload;
     },
-    saveCurrentPositionTokens: (state, action: { payload: string }) => {
+    saveCurrentPositionTokens: (state, action: { payload: string | null }) => {
       state.currentPositionTokens = action.payload;
     },
     setEarnIntroSeen: (state, action: { payload: boolean }) => {
