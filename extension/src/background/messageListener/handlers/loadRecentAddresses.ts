@@ -1,12 +1,14 @@
 import { DataStorageAccess } from "background/helpers/dataStorageAccess";
 import { RECENT_ADDRESSES } from "constants/localStorageTypes";
 
+// Stored oldest-first; the popup renders only the head of what this returns,
+// so hand it back newest-first.
 export const loadRecentAddresses = async ({
   localStore,
 }: {
   localStore: DataStorageAccess;
 }) => {
-  const storedData = (await localStore.getItem(RECENT_ADDRESSES)) || [];
-  const recentAddresses = storedData;
-  return { recentAddresses };
+  const storedData: string[] =
+    (await localStore.getItem(RECENT_ADDRESSES)) || [];
+  return { recentAddresses: [...storedData].reverse() };
 };
