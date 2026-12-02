@@ -1,10 +1,15 @@
 // See types.ts for where this folder is mirrored.
-import { imageUrl, list, object, optional, text } from "../../spec";
+import { imageUrl, list, object, oneOf, optional, text } from "../../spec";
 import { button, footerLink } from "../link";
 import { theme } from "../themes";
 
 export const MAX_SHOWCASE_ITEMS = 6;
 export const MAX_ITEM_BUTTONS = 3;
+// How the hero arrives. `rise` is the default: the backdrop slides in from
+// the side and the image rises while both fade in, then the text, then the
+// scroll cue. `fade` does the same without movement, and `none` shows
+// everything at once. Durations and distances belong to the wallet.
+export const HERO_ENTRANCES = ["rise", "fade", "none"] as const;
 
 export const showcaseItem = object({
   title: text(),
@@ -22,7 +27,11 @@ export const showcasePage = object({
   hero: object({
     title: text(),
     subtitle: optional(text()),
+    // Wide art behind the hero, which may run past the page's side edges.
+    backdrop_url: optional(imageUrl()),
+    // The art in front, centered above the title.
     image_url: optional(imageUrl()),
+    entrance: optional(oneOf(HERO_ENTRANCES)),
     scroll_cue: optional(text()),
   }),
   items: list(showcaseItem, { max: MAX_SHOWCASE_ITEMS }),
