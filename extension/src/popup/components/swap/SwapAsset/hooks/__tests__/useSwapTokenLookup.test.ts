@@ -268,7 +268,7 @@ describe("buildSwapSections — off mainnet", () => {
     decimals: 7,
   } as any;
 
-  it("keeps contract tokens off mainnet; the picker host filters them", () => {
+  it("keeps contract tokens on testnet", () => {
     const search = buildSwapSections({
       searchTerm: "wrap",
       balances: [heldWrap],

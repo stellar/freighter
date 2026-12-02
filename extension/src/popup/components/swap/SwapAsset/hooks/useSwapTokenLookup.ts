@@ -220,8 +220,8 @@ const currencyToRecord = (
  * Search (searchTerm):   yourTokens + verified + unverified (mutually exclusive, deduped)
  * Fallback:              yourTokens only (held-in-memory filter), popular/verified/unverified empty
  *
- * Contract tokens are returned off mainnet because each consumer filters what
- * it cannot use: the swap picker host drops them, Add token lists them.
+ * Contract tokens are listed on every network: whether one can be swapped is
+ * the quote's answer, so a route the backend adds needs no client change.
  */
 export const buildSwapSections = ({
   searchTerm,

@@ -1257,7 +1257,7 @@ describe("SwapAsset source: View details", () => {
   });
 });
 
-describe("SwapAsset destination: contract tokens off mainnet", () => {
+describe("SwapAsset destination: contract tokens", () => {
   const CONTRACT = "CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV";
   const wrap = {
     code: "WRAP",
@@ -1316,16 +1316,15 @@ describe("SwapAsset destination: contract tokens off mainnet", () => {
     );
   };
 
-  it("hides a non-held contract token from Popular on testnet", () => {
-    renderPicker(TESTNET_NETWORK_DETAILS);
-
-    expect(screen.queryByTestId("SwapTokenRow-WRAP")).toBeNull();
-    expect(screen.getByTestId("SwapTokenRow-USDC")).toBeInTheDocument();
-  });
-
-  it("lists the same contract token on mainnet", () => {
-    renderPicker(MAINNET_NETWORK_DETAILS);
+  // Whether a contract token can be swapped is the quote's answer, so the
+  // picker lists it on every network.
+  it.each([
+    ["testnet", TESTNET_NETWORK_DETAILS],
+    ["mainnet", MAINNET_NETWORK_DETAILS],
+  ])("lists a non-held contract token in Popular on %s", (_name, network) => {
+    renderPicker(network);
 
     expect(screen.getByTestId("SwapTokenRow-WRAP")).toBeInTheDocument();
+    expect(screen.getByTestId("SwapTokenRow-USDC")).toBeInTheDocument();
   });
 });
