@@ -381,9 +381,16 @@
                   "type": "string",
                   "pattern": "\\S"
                 },
+                "backdrop_url": {
+                  "type": "string",
+                  "pattern": "^https:\\/\\/([a-zA-Z0-9.-]+)(?::\\d{1,5})?(?:[/?#]\\S*)?$"
+                },
                 "image_url": {
                   "type": "string",
                   "pattern": "^https:\\/\\/([a-zA-Z0-9.-]+)(?::\\d{1,5})?(?:[/?#]\\S*)?$"
+                },
+                "entrance": {
+                  "enum": ["rise", "fade", "none"]
                 },
                 "scroll_cue": {
                   "type": "string",

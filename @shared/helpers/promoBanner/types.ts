@@ -44,6 +44,7 @@ export type BannerFooterLink = Infer<typeof footerLink>;
 export type BannerPage = Infer<typeof page>;
 export type ShowcasePage = Extract<BannerPage, { type: "showcase" }>;
 export type ShowcaseItem = Infer<typeof showcaseItem>;
+export type BannerHeroEntrance = NonNullable<ShowcasePage["hero"]["entrance"]>;
 
 // A validated banner: the payload plus its id, with the top-level defaults
 // filled in.

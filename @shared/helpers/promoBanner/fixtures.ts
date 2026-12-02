@@ -29,7 +29,9 @@ export const validPayload: PromoBannerPayload = {
     type: "showcase",
     theme: { type: "color", background_color: "#000000", text: "light" },
     hero: {
-      image_url: "https://banners.example.org/ethena/hero.png",
+      backdrop_url: "https://banners.example.org/ethena/wave.png",
+      image_url: "https://banners.example.org/ethena/coins.png",
+      entrance: "rise",
       title: "Meet Ethena on Stellar",
       subtitle: "Discover USDe and sUSDe, now available on Stellar.",
       scroll_cue: "Scroll to discover tokens",
@@ -168,7 +170,7 @@ const swapButton = (id: string) => ({
   action: { type: "screen", screen: "swap" },
 });
 
-const THEME: Step[] = ["card", "theme"];
+const CARD_THEME: Step[] = ["card", "theme"];
 const PAGE_THEME: Step[] = ["page", "theme"];
 const FIRST_BUTTON: Step[] = ["page", "items", 0, "buttons", 0];
 const SECOND_BUTTON: Step[] = ["page", "items", 0, "buttons", 1];
@@ -188,10 +190,10 @@ export const fixtureCases: BannerFixtureCase[] = [
     [[["action"], linkAction]],
     "valid",
   ),
-  change("an image card theme", [[THEME, imageTheme]], "valid"),
+  change("an image card theme", [[CARD_THEME, imageTheme]], "valid"),
   change(
     "a color card theme with a gradient",
-    [[[...THEME, "gradient"], { to: "#1A1A40", angle: 120 }]],
+    [[[...CARD_THEME, "gradient"], { to: "#1A1A40", angle: 120 }]],
     "valid",
   ),
   change(
@@ -296,29 +298,29 @@ export const fixtureCases: BannerFixtureCase[] = [
   // card theme
   change(
     "an unknown theme type",
-    [[[...THEME, "type"], "custom"]],
+    [[[...CARD_THEME, "type"], "custom"]],
     ["card.theme.type"],
   ),
   change(
     "a theme color that is not #RRGGBB",
-    [[[...THEME, "background_color"], "#fff"]],
+    [[[...CARD_THEME, "background_color"], "#fff"]],
     ["card.theme.background_color"],
   ),
   change(
     "a color theme with no background_color",
-    [[[...THEME, "background_color"], undefined]],
+    [[[...CARD_THEME, "background_color"], undefined]],
     ["card.theme.background_color"],
   ),
   change(
     "a color theme with an image_url",
-    [[[...THEME, "image_url"], imageTheme.image_url]],
+    [[[...CARD_THEME, "image_url"], imageTheme.image_url]],
     ["card.theme.image_url"],
   ),
   change(
     "an image theme with a glow",
     [
       [
-        THEME,
+        CARD_THEME,
         {
           ...imageTheme,
           glow: { color: "#013CB9", opacity: 0.5, position: "top_left" },
@@ -329,37 +331,37 @@ export const fixtureCases: BannerFixtureCase[] = [
   ),
   change(
     "an image theme with no image_url",
-    [[THEME, { type: "image", background_color: "#070908" }]],
+    [[CARD_THEME, { type: "image", background_color: "#070908" }]],
     ["card.theme.image_url"],
   ),
   change(
     "a gradient angle over 360",
-    [[[...THEME, "gradient"], { to: "#1A1A40", angle: 361 }]],
+    [[[...CARD_THEME, "gradient"], { to: "#1A1A40", angle: 361 }]],
     ["card.theme.gradient.angle"],
   ),
   change(
     "a gradient with no end color",
-    [[[...THEME, "gradient"], { angle: 90 }]],
+    [[[...CARD_THEME, "gradient"], { angle: 90 }]],
     ["card.theme.gradient.to"],
   ),
   change(
     "a glow opacity over 1",
-    [[[...THEME, "glow", "opacity"], 1.5]],
+    [[[...CARD_THEME, "glow", "opacity"], 1.5]],
     ["card.theme.glow.opacity"],
   ),
   change(
     "an unknown glow position",
-    [[[...THEME, "glow", "position"], "center"]],
+    [[[...CARD_THEME, "glow", "position"], "center"]],
     ["card.theme.glow.position"],
   ),
   change(
     "a glow with a CSS field",
-    [[[...THEME, "glow", "blur"], "30px"]],
+    [[[...CARD_THEME, "glow", "blur"], "30px"]],
     ["card.theme.glow.blur"],
   ),
   change(
     "an unknown text tone",
-    [[[...THEME, "text"], "white"]],
+    [[[...CARD_THEME, "text"], "white"]],
     ["card.theme.text"],
   ),
 
@@ -417,6 +419,35 @@ export const fixtureCases: BannerFixtureCase[] = [
     "a hero with no title",
     [[["page", "hero", "title"], undefined]],
     ["page.hero.title"],
+  ),
+  change(
+    "a hero with no art and no entrance",
+    [
+      [["page", "hero", "backdrop_url"], undefined],
+      [["page", "hero", "image_url"], undefined],
+      [["page", "hero", "entrance"], "none"],
+    ],
+    "valid",
+  ),
+  change(
+    "a hero that fades in",
+    [[["page", "hero", "entrance"], "fade"]],
+    "valid",
+  ),
+  change(
+    "an unknown hero entrance",
+    [[["page", "hero", "entrance"], "bounce"]],
+    ["page.hero.entrance"],
+  ),
+  change(
+    "an http hero backdrop",
+    [[["page", "hero", "backdrop_url"], "http://banners.example.org/wave.png"]],
+    ["page.hero.backdrop_url"],
+  ),
+  validatorOnly(
+    "a hero backdrop on a host that is not allowed",
+    [[["page", "hero", "backdrop_url"], "https://evil.example.com/wave.png"]],
+    ["page.hero.backdrop_url"],
   ),
   change(
     "a hero with an effect field",
