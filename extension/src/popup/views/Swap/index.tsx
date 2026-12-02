@@ -38,6 +38,10 @@ import {
   DEFAULT_SWAP_DEST_CANONICAL,
   NETWORKS,
 } from "@shared/constants/stellar";
+import {
+  metricAssetCode,
+  metricAssetCodeFromCanonical,
+} from "popup/helpers/token";
 
 export const Swap = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -205,7 +209,10 @@ export const Swap = () => {
                 dispatch(saveAmountUsd("0.00"));
               }
               emitMetric(METRIC_NAMES.swapDestinationSelected, {
-                asset_code: details?.tokenCode,
+                asset_code: metricAssetCode(
+                  details?.tokenCode,
+                  details?.issuer,
+                ),
                 asset_issuer: details?.issuer,
                 requires_trustline: details?.requiresTrustline,
                 list: details?.source,
@@ -267,7 +274,7 @@ export const Swap = () => {
                 dispatch(saveDestinationTokenDetails(null));
               }
               emitMetric(METRIC_NAMES.swapSourceSelected, {
-                asset_code: getAssetFromCanonical(canonical).code,
+                asset_code: metricAssetCodeFromCanonical(canonical),
                 asset_issuer: getAssetFromCanonical(canonical).issuer,
                 list: details?.source ?? "balances",
                 ...swapSourceProps(swapSource),

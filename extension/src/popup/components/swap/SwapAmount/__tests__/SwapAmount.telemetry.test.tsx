@@ -157,6 +157,25 @@ describe("SwapAmount telemetry + quote-expired surfacing", () => {
     expect(expiredCall![1]).not.toHaveProperty("allowedSlippage");
   });
 
+  it("names a code-less contract destination by its full contract id in swapQuoteExpired", async () => {
+    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+      state: { state: RequestState.ERROR, data: null, error: "No path found" },
+      isQuoteExpired: true,
+      fetchData: jest.fn().mockResolvedValue(undefined),
+    } as any);
+    const codeless = "CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV";
+
+    renderSwapAmount({ destinationAsset: `CBI7…IHRV:${codeless}` });
+
+    await waitFor(() => {
+      expect(toastCustomMock).toHaveBeenCalled();
+    });
+    const expiredCall = emitMetricMock.mock.calls.find(
+      (c) => c[0] === "swap.quote_expired",
+    );
+    expect(expiredCall![1]).toMatchObject({ to_asset_code: codeless });
+  });
+
   it("does NOT show the quote-expired notice when not flagged", async () => {
     jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: {

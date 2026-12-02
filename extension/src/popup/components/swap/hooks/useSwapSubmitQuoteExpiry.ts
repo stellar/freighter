@@ -6,7 +6,7 @@ import { AppDispatch } from "popup/App";
 import { emitMetric } from "helpers/metrics";
 import { swapSourceProps } from "popup/metrics/swap";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
-import { getAssetFromCanonical } from "helpers/stellar";
+import { metricAssetCodeFromCanonical } from "popup/helpers/token";
 import { getQuoteExpiredOperationCodes } from "popup/helpers/quoteExpiry";
 import {
   resetSubmitStatus,
@@ -48,9 +48,10 @@ export const useSwapSubmitQuoteExpiry = ({
     // carry no amounts). Assets are bare codes (getAssetFromCanonical) so
     // from_asset_code/to_asset_code match mobile rather than being canonical ids.
     emitMetric(METRIC_NAMES.swapQuoteExpired, {
-      from_asset_code: getAssetFromCanonical(transactionData.asset).code,
-      to_asset_code: getAssetFromCanonical(transactionData.destinationAsset)
-        .code,
+      from_asset_code: metricAssetCodeFromCanonical(transactionData.asset),
+      to_asset_code: metricAssetCodeFromCanonical(
+        transactionData.destinationAsset,
+      ),
       result_code: getQuoteExpiredOperationCodes(submission.error).join(", "),
       ...swapSourceProps(transactionData.swapSource),
     });

@@ -53,6 +53,7 @@ import {
   findPathPaymentStrictSendIndex,
   getSettledPathPaymentStrictSendAmount,
 } from "helpers/transactionResult";
+import { metricAssetCodeFromCanonical } from "popup/helpers/token";
 
 interface SubmitTxData {
   status: "success" | "error";
@@ -230,8 +231,8 @@ function useSubmitTxData({
             });
           } else if (isSwap) {
             emitMetric(METRIC_NAMES.swapFailed, {
-              from_asset_code: getAssetFromCanonical(asset).code,
-              to_asset_code: getAssetFromCanonical(destinationAsset).code,
+              from_asset_code: metricAssetCodeFromCanonical(asset),
+              to_asset_code: metricAssetCodeFromCanonical(destinationAsset),
               reason_code: PRE_SUBMISSION_REASON_CODE,
               ...swapSourceProps(swapSource),
             });
@@ -380,8 +381,8 @@ function useSubmitTxData({
             // Post-confirmation swap telemetry: the swap actually settled. A
             // routed/path payment settles here too — its outcome is a swap.
             emitMetric(METRIC_NAMES.swapCompleted, {
-              from_asset_code: sourceAsset.code,
-              to_asset_code: getAssetFromCanonical(destinationAsset).code,
+              from_asset_code: metricAssetCodeFromCanonical(asset),
+              to_asset_code: metricAssetCodeFromCanonical(destinationAsset),
               ...(sourceIdentity.issuer
                 ? { from_asset_issuer: sourceIdentity.issuer }
                 : {}),
@@ -552,8 +553,8 @@ function useSubmitTxData({
             // for every other rejection, so no special case is needed here or
             // in the Swap view's separate swap.quote_expired recovery flow.
             emitMetric(METRIC_NAMES.swapFailed, {
-              from_asset_code: getAssetFromCanonical(asset).code,
-              to_asset_code: getAssetFromCanonical(destinationAsset).code,
+              from_asset_code: metricAssetCodeFromCanonical(asset),
+              to_asset_code: metricAssetCodeFromCanonical(destinationAsset),
               ...(sourceIdentity.issuer
                 ? { from_asset_issuer: sourceIdentity.issuer }
                 : {}),
