@@ -31,14 +31,34 @@ jest.mock("popup/components/swap/SwapAsset", () => ({
   // A row for XLM, the token the user picks.
   SwapAsset: ({
     onClickAsset,
+    onAssetHiddenOrRemoved,
   }: {
-    onClickAsset: (canonical: string, isContract: boolean) => void;
+    onClickAsset: (
+      canonical: string,
+      isContract: boolean,
+      details?: { source?: string },
+    ) => void;
+    onAssetHiddenOrRemoved?: (canonical: string) => void;
   }) => (
-    <button
-      type="button"
-      data-testid="stub-asset"
-      onClick={() => onClickAsset("native", false)}
-    />
+    <>
+      <button
+        type="button"
+        data-testid="stub-asset"
+        onClick={() => onClickAsset("native", false)}
+      />
+      {/* The same row, matched by a search. */}
+      <button
+        type="button"
+        data-testid="stub-asset-search"
+        onClick={() => onClickAsset("native", false, { source: "search" })}
+      />
+      {/* Hide from the row's details sheet. */}
+      <button
+        type="button"
+        data-testid="stub-hide"
+        onClick={() => onAssetHiddenOrRemoved?.("native")}
+      />
+    </>
   ),
 }));
 
@@ -130,6 +150,29 @@ describe("EarnSwap telemetry", () => {
       list: "balances",
       source: "earn",
     });
+  });
+
+  it("reports a pick matched by a search as from the search list", async () => {
+    renderSheet();
+
+    await userEvent.click(screen.getByTestId("stub-amount"));
+    await userEvent.click(screen.getByTestId("stub-asset-search"));
+
+    expect(emitMetric).toHaveBeenCalledWith(
+      "swap.source_selected",
+      expect.objectContaining({ list: "search", source: "earn" }),
+    );
+  });
+
+  it("drops a source hidden from the picker's details sheet", async () => {
+    renderSheet();
+
+    await userEvent.click(screen.getByTestId("stub-amount"));
+    await userEvent.click(screen.getByTestId("stub-hide"));
+
+    expect(
+      getTestStore()!.getState().transactionSubmission.transactionData.asset,
+    ).toBe("");
   });
 
   it("reports processing, then success, once each", () => {
