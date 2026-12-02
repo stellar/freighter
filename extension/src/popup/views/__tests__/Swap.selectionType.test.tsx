@@ -230,8 +230,10 @@ describe("Swap selectionType wiring", () => {
     expect(sourceCall).toBeDefined();
     expect(sourceCall![1]).toMatchObject({
       asset_code: "USDC",
-      source: "balances",
+      list: "balances",
     });
+    // Opened from Home's Swap tile.
+    expect(sourceCall![1]).toMatchObject({ source: "home" });
   });
 
   it("emits swapSourceSelected with source search for a pick made during a search", async () => {
@@ -281,7 +283,7 @@ describe("Swap selectionType wiring", () => {
     );
     expect(sourceCall![1]).toMatchObject({
       asset_code: "USDC",
-      source: "search",
+      list: "search",
     });
   });
 

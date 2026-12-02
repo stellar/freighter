@@ -56,7 +56,7 @@ describe("themePreference", () => {
     expect(document.body.classList.contains("sds-theme-dark")).toBe(true);
   });
 
-  it("updates preferred_theme only when the stored value is applied", async () => {
+  it("updates preferred_extension_theme only when the stored value is applied", async () => {
     mockedStorageGet.mockResolvedValue({ themePreference: "dark" });
     await syncThemePreferenceFromStorage();
     expect(mockedMetrics.syncPreferredThemeTrait).toHaveBeenCalledWith("dark");

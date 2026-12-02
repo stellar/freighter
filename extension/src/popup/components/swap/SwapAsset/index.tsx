@@ -66,6 +66,12 @@ interface SwapAssetProps {
    * pickable; the caller drops it from whichever swap side holds it.
    */
   onAssetHiddenOrRemoved?: (canonical: string) => void;
+  /**
+   * Defaults to an X, which is what dismissing the picker means on the Swap
+   * route. A flow that reaches the picker from a screen the user should land
+   * back on — the Earn swap sheet — passes an arrow instead.
+   */
+  backIcon?: React.ReactNode;
 }
 
 const EMPTY_BALANCES: AccountBalances = {
@@ -95,6 +101,7 @@ export const SwapAsset = ({
   onClickAsset,
   goBack,
   onAssetHiddenOrRemoved,
+  backIcon = <Icon.X />,
 }: SwapAssetProps) => {
   const { t } = useTranslation();
   const networkDetails = useSelector(settingsNetworkDetailsSelector);
@@ -429,7 +436,7 @@ export const SwapAsset = ({
         title={<span>{title}</span>}
         hasBackButton
         customBackAction={goBack}
-        customBackIcon={<Icon.X />}
+        customBackIcon={backIcon}
       />
       <View.Content hasTopInput>
         <FormRows>
