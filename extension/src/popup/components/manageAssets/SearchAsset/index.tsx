@@ -180,7 +180,6 @@ export const SearchAsset = () => {
     });
     // lookupFetchData is recreated each render; state.data changes when the
     // account data (re)resolves, which is the trigger wanted.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.data]);
 
   if (
