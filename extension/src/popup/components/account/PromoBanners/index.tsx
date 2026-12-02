@@ -11,6 +11,11 @@ import {
 } from "popup/helpers/promoBanner/constants";
 import { runBannerAction } from "popup/helpers/promoBanner/runBannerAction";
 import { usePromoBanners } from "popup/helpers/promoBanner/usePromoBanners";
+import {
+  emitPromoBannerCtaTapped,
+  emitPromoBannerDismissed,
+  emitPromoBannerViewed,
+} from "popup/metrics/promoBanner";
 
 // Home's banner slot. Home shows one banner: of the live banners for the
 // active network that the user has not closed, the one with the highest
@@ -27,6 +32,11 @@ export const PromoBanners = () => {
       return;
     }
     if (banner.action) {
+      emitPromoBannerCtaTapped({
+        bannerId: banner.id,
+        ctaId: CARD_CTA_ID,
+        action: banner.action,
+      });
       runBannerAction(banner.action, {
         navigate,
         bannerId: banner.id,
@@ -35,8 +45,17 @@ export const PromoBanners = () => {
     }
   };
 
-  const handleDismiss = (banner: PromoBanner) => {
-    dismiss(banner.id);
+  const handleDismiss = async (banner: PromoBanner) => {
+    // Only once the background has recorded it.
+    if (await dismiss(banner.id)) {
+      emitPromoBannerDismissed(banner.id);
+    }
+  };
+
+  // `position` and `bannerCount` describe the cards in the slot. Home draws
+  // one, so it is the first of one.
+  const handleVisible = (seen: PromoBanner) => {
+    emitPromoBannerViewed({ bannerId: seen.id, position: 0, bannerCount: 1 });
   };
 
   if (!banner) {
@@ -48,6 +67,7 @@ export const PromoBanners = () => {
       banner={banner}
       onOpen={handleOpen}
       onDismiss={handleDismiss}
+      onVisible={handleVisible}
     />
   );
 };

@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useNavigate } from "react-router-dom";
 
@@ -13,6 +13,7 @@ import {
 } from "@shared/helpers/promoBanner/fixtures";
 import { PromoBannerPayload } from "@shared/helpers/promoBanner/types";
 import { validateBannerPayload } from "@shared/helpers/promoBanner/validate";
+import { emitMetric } from "helpers/metrics";
 import { ROUTES } from "popup/constants/routes";
 import { Wrapper } from "popup/__testHelpers__";
 import { PromoBanner } from "popup/views/PromoBanner";
@@ -21,6 +22,17 @@ jest.mock("popup/helpers/navigate", () => ({
   ...jest.requireActual("popup/helpers/navigate"),
   openTab: jest.fn(),
 }));
+
+jest.mock("helpers/metrics", () => ({
+  ...jest.requireActual("helpers/metrics"),
+  emitMetric: jest.fn(),
+}));
+
+const mockEmitMetric = emitMetric as jest.Mock;
+
+// The calls that reported the named event, each as [name, properties].
+const eventsNamed = (name: string) =>
+  mockEmitMetric.mock.calls.filter(([eventName]) => eventName === name);
 
 const { openTab } = jest.requireMock<typeof import("popup/helpers/navigate")>(
   "popup/helpers/navigate",
@@ -112,6 +124,9 @@ const renderPage = ({
 
 describe("PromoBanner page", () => {
   afterEach(() => {
+    // Unmounting the page ends its visit, which sends an event. It has to
+    // land before the mocks are cleared, not in the next test.
+    cleanup();
     jest.clearAllMocks();
   });
 
@@ -274,6 +289,17 @@ describe("PromoBanner page", () => {
 
     expect(openTab).toHaveBeenCalledWith(linkButton.action.url);
     expect(screen.getByTestId("promo-banner-page")).toBeInTheDocument();
+    expect(eventsNamed("promo_banner.cta_tapped")).toEqual([
+      [
+        "promo_banner.cta_tapped",
+        {
+          banner_id: "ethena",
+          cta_id: linkButton.id,
+          action_type: "url",
+          destination: new URL(linkButton.action.url).hostname,
+        },
+      ],
+    ]);
   });
 
   it("restores the scroll position and skips the entrance on the way back", () => {
@@ -455,9 +481,163 @@ describe("PromoBanner page", () => {
 
     const restored = screen.getByTestId("promo-banner-page");
     expect(restored.scrollTop).toBe(420);
+    // Leaving for the screen ended one visit, and coming back began another.
+    expect(eventsNamed("promo_banner.opened")).toHaveLength(2);
+    expect(eventsNamed("promo_banner.page_closed")).toHaveLength(1);
+    expect(eventsNamed("promo_banner.cta_tapped")).toEqual([
+      [
+        "promo_banner.cta_tapped",
+        {
+          banner_id: "ethena",
+          cta_id: receiveButton.id,
+          action_type: "screen",
+          destination: "receive",
+        },
+      ],
+    ]);
     expect(restored).toHaveClass("ShowcasePage--returning");
     expect(screen.getByTestId("promo-banner-page-header")).toHaveClass(
       "ShowcasePage__header--scrolled",
     );
+  });
+
+  it("reports the page opening, and how far and how long it was read on close", async () => {
+    const now = jest.spyOn(Date, "now").mockReturnValue(1_000);
+    renderPage({ route: ROUTES.account });
+    await userEvent.click(screen.getByText("home"));
+
+    expect(eventsNamed("promo_banner.opened")).toEqual([
+      ["promo_banner.opened", { banner_id: "ethena" }],
+    ]);
+
+    // jsdom lays nothing out, so the scroller's sizes are given here.
+    const page = screen.getByTestId("promo-banner-page");
+    Object.defineProperty(page, "clientHeight", { value: 600 });
+    Object.defineProperty(page, "scrollHeight", { value: 2400 });
+    page.scrollTop = 1200;
+    fireEvent.scroll(page);
+    // Scrolling back up does not lower the furthest point reached.
+    page.scrollTop = 0;
+    fireEvent.scroll(page);
+
+    now.mockReturnValue(9_500);
+    await userEvent.click(screen.getByTestId("promo-banner-page-close"));
+
+    expect(eventsNamed("promo_banner.page_closed")).toEqual([
+      [
+        "promo_banner.page_closed",
+        { banner_id: "ethena", max_scroll_pct: 75, duration_ms: 8_500 },
+      ],
+    ]);
+    now.mockRestore();
+  });
+
+  it("ends the visit whichever way the page is left, once", async () => {
+    // Esc.
+    renderPage({ route: ROUTES.account });
+    await userEvent.click(screen.getByText("home"));
+    await userEvent.keyboard("{Escape}");
+    expect(eventsNamed("promo_banner.page_closed")).toHaveLength(1);
+    cleanup();
+    expect(eventsNamed("promo_banner.page_closed")).toHaveLength(1);
+    jest.clearAllMocks();
+
+    // A wallet screen opened from a button, which the page does not come
+    // back from unless the user goes back.
+    renderPage();
+    await userEvent.click(
+      screen.getByTestId("promo-banner-button-receive_usde"),
+    );
+    expect(screen.getByText("view-public-key")).toBeInTheDocument();
+    expect(eventsNamed("promo_banner.page_closed")).toHaveLength(1);
+    cleanup();
+    expect(eventsNamed("promo_banner.page_closed")).toHaveLength(1);
+    jest.clearAllMocks();
+
+    // The popup closing, which unloads the page without unmounting it.
+    renderPage();
+    fireEvent(window, new Event("pagehide"));
+    expect(eventsNamed("promo_banner.page_closed")).toHaveLength(1);
+    cleanup();
+    expect(eventsNamed("promo_banner.page_closed")).toHaveLength(1);
+  });
+
+  it("counts time on the page only, not on a button's screen", async () => {
+    const now = jest.spyOn(Date, "now").mockReturnValue(1_000);
+    // Opened from Home, as the card does, so the X has Home to go back to.
+    renderPage({ route: ROUTES.account });
+    await userEvent.click(screen.getByText("home"));
+
+    now.mockReturnValue(6_000);
+    await userEvent.click(
+      screen.getByTestId("promo-banner-button-receive_usde"),
+    );
+    // A minute on Receive.
+    now.mockReturnValue(66_000);
+    await userEvent.click(screen.getByText("view-public-key"));
+    now.mockReturnValue(68_000);
+    await userEvent.click(screen.getByTestId("promo-banner-page-close"));
+
+    expect(
+      eventsNamed("promo_banner.page_closed").map(
+        ([, props]) => (props as { duration_ms: number }).duration_ms,
+      ),
+    ).toEqual([5_000, 2_000]);
+    now.mockRestore();
+  });
+
+  it("measures how far the page was read against its final height", async () => {
+    renderPage();
+    const page = screen.getByTestId("promo-banner-page");
+    // Before its images load the page fits the window.
+    Object.defineProperty(page, "clientHeight", {
+      value: 600,
+      configurable: true,
+    });
+    Object.defineProperty(page, "scrollHeight", {
+      value: 600,
+      configurable: true,
+    });
+    fireEvent.scroll(page);
+    // Then it grows to four windows tall, and nothing more is scrolled.
+    Object.defineProperty(page, "scrollHeight", {
+      value: 2400,
+      configurable: true,
+    });
+    fireEvent.scroll(page);
+
+    cleanup();
+
+    expect(eventsNamed("promo_banner.page_closed")).toEqual([
+      [
+        "promo_banner.page_closed",
+        expect.objectContaining({ max_scroll_pct: 25 }),
+      ],
+    ]);
+  });
+
+  it("reports a tap on the footer link, and none on a disabled button", async () => {
+    renderPage({ accountBalances: { balances: {}, isFunded: false } });
+
+    await userEvent.click(screen.getByTestId("promo-banner-button-swap_usde"));
+    expect(eventsNamed("promo_banner.cta_tapped")).toEqual([]);
+
+    await userEvent.click(screen.getByTestId("promo-banner-button-learn_more"));
+    expect(eventsNamed("promo_banner.cta_tapped")).toEqual([
+      [
+        "promo_banner.cta_tapped",
+        {
+          banner_id: "ethena",
+          cta_id: "learn_more",
+          action_type: "url",
+          destination: "docs.ethena.fi",
+        },
+      ],
+    ]);
+  });
+
+  it("reports nothing for a banner that cannot be drawn", () => {
+    renderPage({ banners: [] });
+    expect(eventsNamed("promo_banner.opened")).toEqual([]);
   });
 });

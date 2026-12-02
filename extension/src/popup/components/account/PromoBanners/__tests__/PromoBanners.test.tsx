@@ -15,7 +15,9 @@ import {
 } from "@shared/helpers/promoBanner/fixtures";
 import { PromoBannerPayload } from "@shared/helpers/promoBanner/types";
 import { validateBannerPayload } from "@shared/helpers/promoBanner/validate";
+import { emitMetric } from "helpers/metrics";
 import { ROUTES } from "popup/constants/routes";
+import { resetPromoBannerViews } from "popup/metrics/promoBanner";
 import { Wrapper } from "popup/__testHelpers__";
 import * as Navigate from "popup/helpers/navigate";
 import { PromoBanners } from "popup/components/account/PromoBanners";
@@ -24,6 +26,56 @@ jest.mock("@sentry/browser", () => ({
   ...jest.requireActual("@sentry/browser"),
   captureException: jest.fn(),
 }));
+
+jest.mock("helpers/metrics", () => ({
+  ...jest.requireActual("helpers/metrics"),
+  emitMetric: jest.fn(),
+}));
+
+const mockEmitMetric = emitMetric as jest.Mock;
+
+// The calls that reported the named event, each as [name, properties].
+const eventsNamed = (name: string) =>
+  mockEmitMetric.mock.calls.filter(([eventName]) => eventName === name);
+
+// jsdom has no IntersectionObserver. This one records what is observed and
+// lets a test say which cards came into view.
+let observerCallback: IntersectionObserverCallback | undefined;
+let observedSlides: Element[] = [];
+
+class MockIntersectionObserver {
+  constructor(callback: IntersectionObserverCallback) {
+    observerCallback = callback;
+    observedSlides = [];
+  }
+
+  observe = (element: Element) => {
+    observedSlides.push(element);
+  };
+
+  disconnect = () => {};
+
+  unobserve = () => {};
+}
+
+const showSlide = (bannerId: string, intersectionRatio: number) => {
+  const target = observedSlides.find(
+    (slide) => (slide as HTMLElement).dataset.bannerId === bannerId,
+  );
+  if (!target || !observerCallback) {
+    throw new Error(`no observed slide for ${bannerId}`);
+  }
+  observerCallback(
+    [
+      {
+        target,
+        isIntersecting: intersectionRatio > 0,
+        intersectionRatio,
+      } as IntersectionObserverEntry,
+    ],
+    {} as IntersectionObserver,
+  );
+};
 
 const makeBanner = (id: string, changes: Partial<PromoBannerPayload> = {}) => {
   const result = validateBannerPayload(
@@ -64,6 +116,12 @@ const renderBanners = (
 describe("PromoBanners", () => {
   beforeEach(() => {
     jest.spyOn(ApiInternal, "getDismissedPromoBannerIds").mockResolvedValue([]);
+    resetPromoBannerViews();
+    observerCallback = undefined;
+    observedSlides = [];
+    (
+      global as unknown as { IntersectionObserver: unknown }
+    ).IntersectionObserver = MockIntersectionObserver;
   });
 
   afterEach(() => {
@@ -143,6 +201,9 @@ describe("PromoBanners", () => {
     ).toBeInTheDocument();
     expect(dismiss).toHaveBeenCalledWith("high");
     expect(screen.queryByTestId("promo-banner-card-high")).toBeNull();
+    expect(eventsNamed("promo_banner.dismissed")).toEqual([
+      ["promo_banner.dismissed", { banner_id: "high" }],
+    ]);
   });
 
   it("leaves the slot empty once the only banner is dismissed", async () => {
@@ -170,6 +231,7 @@ describe("PromoBanners", () => {
 
     await waitFor(() => expect(captureException).toHaveBeenCalled());
     expect(screen.getByTestId("promo-banner-card-ethena")).toBeInTheDocument();
+    expect(eventsNamed("promo_banner.dismissed")).toEqual([]);
   });
 
   it("shows no dismiss button when the banner is not dismissible", async () => {
@@ -196,6 +258,8 @@ describe("PromoBanners", () => {
     expect(screen.getByTestId("promo-banner-page-stub")).toHaveTextContent(
       "?id=ethena",
     );
+    // Opening the page is not a button tap.
+    expect(eventsNamed("promo_banner.cta_tapped")).toEqual([]);
   });
 
   it("runs the banner's action when it has no page", async () => {
@@ -212,6 +276,17 @@ describe("PromoBanners", () => {
 
     await userEvent.click(await screen.findByTestId("promo-banner-open-link"));
     expect(openTab).toHaveBeenCalledWith("https://stellar.org/learn");
+    expect(eventsNamed("promo_banner.cta_tapped")).toEqual([
+      [
+        "promo_banner.cta_tapped",
+        {
+          banner_id: "link",
+          cta_id: "card",
+          action_type: "url",
+          destination: "stellar.org",
+        },
+      ],
+    ]);
     expect(screen.queryByTestId("promo-banner-page-stub")).toBeNull();
   });
 
@@ -241,5 +316,66 @@ describe("PromoBanners", () => {
     expect(plain).not.toHaveClass("PromoBannerCard--themed");
     expect(plain).toHaveClass("sds-theme-dark");
     expect(plain.querySelector(".BannerThemeLayers")).toBeNull();
+  });
+
+  it("reports the card as viewed once it is half visible, once per open", async () => {
+    renderBanners([
+      makeBanner("low", { priority: 1 }),
+      makeBanner("high", { priority: 9 }),
+    ]);
+    await screen.findByTestId("promo-banner-card-high");
+
+    // Less than half on screen is not a view.
+    showSlide("high", 0.3);
+    expect(eventsNamed("promo_banner.viewed")).toEqual([]);
+
+    showSlide("high", 0.6);
+    showSlide("high", 1);
+
+    // Only the card that is drawn is reported, as the first of one.
+    expect(eventsNamed("promo_banner.viewed")).toEqual([
+      [
+        "promo_banner.viewed",
+        { banner_id: "high", position: 0, banner_count: 1 },
+      ],
+    ]);
+  });
+
+  it("reports the next banner as viewed once it takes the slot", async () => {
+    jest.spyOn(ApiInternal, "dismissPromoBanner").mockResolvedValue(["high"]);
+    renderBanners([
+      makeBanner("low", { priority: 1 }),
+      makeBanner("high", { priority: 9 }),
+    ]);
+    await screen.findByTestId("promo-banner-card-high");
+    showSlide("high", 1);
+
+    await userEvent.click(screen.getByTestId("promo-banner-dismiss-high"));
+    await screen.findByTestId("promo-banner-card-low");
+    showSlide("low", 1);
+
+    expect(
+      eventsNamed("promo_banner.viewed").map(([, props]) => props.banner_id),
+    ).toEqual(["high", "low"]);
+  });
+
+  it("reports a card once per open, however often Home is drawn", async () => {
+    const banners = [makeBanner("only")];
+    const first = renderBanners(banners);
+    await screen.findByTestId("promo-banner-card-only");
+    showSlide("only", 1);
+    first.unmount();
+
+    // Home again in the same open, as after a visit to another screen.
+    renderBanners(banners);
+    await screen.findByTestId("promo-banner-card-only");
+    showSlide("only", 1);
+
+    expect(eventsNamed("promo_banner.viewed")).toEqual([
+      [
+        "promo_banner.viewed",
+        { banner_id: "only", position: 0, banner_count: 1 },
+      ],
+    ]);
   });
 });

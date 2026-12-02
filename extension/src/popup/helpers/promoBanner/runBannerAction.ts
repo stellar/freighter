@@ -68,6 +68,19 @@ const screenQuery = (
   return search ? `?${search}` : "";
 };
 
+// Where an action leads, for metrics: the link's host or the screen's name.
+export const bannerActionDestination = (action: BannerAction): string => {
+  if (action.type === "screen") {
+    return action.screen;
+  }
+  try {
+    // No port, as on mobile.
+    return new URL(action.url).hostname;
+  } catch {
+    return "";
+  }
+};
+
 // Runs a validated action, from the card or from the page. Actions only
 // navigate: a link opens in a new tab, and a screen opens in the wallet.
 export const runBannerAction = (
