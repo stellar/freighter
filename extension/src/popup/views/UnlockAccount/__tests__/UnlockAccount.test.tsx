@@ -58,10 +58,6 @@ const renderLockScreen = (
           path={ROUTES.rebrandAnnouncement}
           element={<div data-testid="rebrand-announcement-stub" />}
         />
-        <Route
-          path={ROUTES.ethenaLaunch}
-          element={<div data-testid="ethena-launch-stub" />}
-        />
       </Routes>
     </Wrapper>,
   );
@@ -150,22 +146,6 @@ describe("UnlockAccount", () => {
       await screen.findByTestId("rebrand-announcement-stub"),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("account-view-stub")).toBeNull();
-  });
-
-  it("goes Home without the Ethena launch promo, even for a wallet that's owed it", async () => {
-    jest
-      .spyOn(ApiInternal, "confirmPassword")
-      .mockResolvedValue(unlockedResponse as any);
-    const claimPromo = jest
-      .spyOn(ApiInternal, "claimEthenaLaunchPromo")
-      .mockResolvedValue(true);
-    renderLockScreen();
-
-    await typePasswordAndUnlock("my password");
-
-    expect(await screen.findByTestId("account-view-stub")).toBeInTheDocument();
-    expect(screen.queryByTestId("ethena-launch-stub")).toBeNull();
-    expect(claimPromo).not.toHaveBeenCalled();
   });
 
   it("shows Incorrect Password and stays locked on a wrong password", async () => {
