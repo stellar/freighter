@@ -3252,21 +3252,6 @@ export const claimRebrandAnnouncement = async (): Promise<boolean> => {
   return Boolean(shouldShowRebrandAnnouncement);
 };
 
-// True once per eligible wallet, like the rebrand announcement above: the
-// background flips pending to seen as it answers.
-export const claimEthenaLaunchPromo = async (): Promise<boolean> => {
-  const { shouldShowEthenaLaunchPromo, error } = await sendMessageToBackground({
-    activePublicKey: null,
-    type: SERVICE_TYPES.CLAIM_ETHENA_LAUNCH_PROMO,
-  });
-
-  if (error) {
-    throw new Error(error);
-  }
-
-  return Boolean(shouldShowEthenaLaunchPromo);
-};
-
 export const getCachedSwapTopTokens = async (
   network: string,
 ): Promise<{ tokens: TrendingAsset[]; updatedAt: number } | null> => {
