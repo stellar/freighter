@@ -1,6 +1,9 @@
 import { BannerAction } from "@shared/helpers/promoBanner/types";
 import { ROUTES } from "popup/constants/routes";
-import { runBannerAction } from "popup/helpers/promoBanner/runBannerAction";
+import {
+  bannerActionDestination,
+  runBannerAction,
+} from "popup/helpers/promoBanner/runBannerAction";
 
 jest.mock("popup/helpers/navigate", () => ({
   ...jest.requireActual("popup/helpers/navigate"),
@@ -95,6 +98,20 @@ describe("runBannerAction", () => {
     ).toEqual({ path: ROUTES.searchAsset, params: { query: "USDe & co" } });
     expect(target(run({ type: "screen", screen: "add_token" })).params).toEqual(
       {},
+    );
+  });
+});
+
+describe("bannerActionDestination", () => {
+  it("is the host of a link and the name of a screen", () => {
+    expect(
+      bannerActionDestination({
+        type: "url",
+        url: "https://www.sushi.com/stellar/swap?token0=a",
+      }),
+    ).toBe("www.sushi.com");
+    expect(bannerActionDestination({ type: "screen", screen: "swap" })).toBe(
+      "swap",
     );
   });
 });

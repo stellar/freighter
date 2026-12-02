@@ -85,7 +85,11 @@ jest.spyOn(global, "fetch").mockResolvedValue({
 const USDC_CANONICAL =
   "USDC:GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
 
-const renderSwapSubmit = (swapSource: string | null, destinationAmount = "") =>
+const renderSwapSubmit = (
+  swapSource: string | null,
+  destinationAmount = "",
+  swapPromoBanner: { bannerId: string; ctaId: string } | null = null,
+) =>
   render(
     <Wrapper
       // The swap route makes useIsSwap() true for the submit hook.
@@ -109,6 +113,7 @@ const renderSwapSubmit = (swapSource: string | null, destinationAmount = "") =>
             destinationAsset: USDC_CANONICAL,
             destinationAmount,
             swapSource,
+            swapPromoBanner,
           },
         },
       }}
@@ -227,5 +232,41 @@ describe("swap receive amount on the submit screen", () => {
     expect(await findByText("Swap complete")).toBeInTheDocument();
     expect(getByText("1.374627 USDC")).toBeInTheDocument();
     expect(queryByText("1.3746270 USDC")).toBeNull();
+  });
+
+  it("carries the banner and button of a swap started from a remote banner", async () => {
+    mockedEmitMetric.mockReset();
+    renderSwapSubmit("promo_banner", "", {
+      bannerId: "ethena",
+      ctaId: "swap_usde",
+    });
+
+    await waitFor(() =>
+      expect(mockedEmitMetric).toHaveBeenCalledWith(
+        "swap.completed",
+        expect.objectContaining({
+          source: "promo_banner",
+          banner_id: "ethena",
+          cta_id: "swap_usde",
+        }),
+      ),
+    );
+  });
+
+  it("carries no banner properties on any other swap", async () => {
+    mockedEmitMetric.mockReset();
+    renderSwapSubmit("token_details");
+
+    await waitFor(() =>
+      expect(mockedEmitMetric).toHaveBeenCalledWith(
+        "swap.completed",
+        expect.anything(),
+      ),
+    );
+    const [, props] = mockedEmitMetric.mock.calls.find(
+      ([name]) => name === "swap.completed",
+    ) as [string, Record<string, unknown>];
+    expect(props).not.toHaveProperty("banner_id");
+    expect(props).not.toHaveProperty("cta_id");
   });
 });
