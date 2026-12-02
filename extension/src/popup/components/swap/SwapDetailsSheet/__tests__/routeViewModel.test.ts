@@ -15,6 +15,9 @@ import {
   RouteTokenContext,
 } from "../routeViewModel";
 
+const SWAP_VENUE_ICONS_URL =
+  "https://freighter-protocol-icons.stellar.org/protocol-icons";
+
 const USDC_ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const USDC = `USDC:${USDC_ISSUER}`;
 const EURC_ISSUER = "GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2";
@@ -277,7 +280,7 @@ describe("buildRouteView", () => {
     expect(view.paths[0].poolCount).toBe(1);
   });
 
-  it("gives a venue /protocols doesn't list no icon", () => {
+  it("has no icon for an unlisted venue whose hop carries none", () => {
     const view = buildRouteView({
       route: {
         ...classicRoute,
@@ -297,6 +300,66 @@ describe("buildRouteView", () => {
     });
   });
 
+  it("keeps a listed venue's catalog icon and name over the hop's icon", () => {
+    expect(
+      resolveVenue("aquarius", PROTOCOLS, "https://icons.test/hop/aqua.png"),
+    ).toEqual({ name: "Aquarius", icon: "https://icons.test/aquarius.png" });
+  });
+
+  it("keeps the catalog icon when it differs from the hop's", () => {
+    // prd lists xBull Swap as xbull.png: the icon Discover already shows.
+    const xbull = protocol("xBull Swap", `${SWAP_VENUE_ICONS_URL}/xbull.png`);
+    expect(
+      resolveVenue(
+        "xBull Swap",
+        [xbull],
+        `${SWAP_VENUE_ICONS_URL}/xbull-swap.png`,
+      ),
+    ).toEqual({
+      name: "xBull Swap",
+      icon: `${SWAP_VENUE_ICONS_URL}/xbull.png`,
+    });
+  });
+
+  it("carries a hop's icon through to its venue and the Providers row", () => {
+    const view = buildRouteView({
+      route: {
+        ...classicRoute,
+        paths: [
+          {
+            share: "1",
+            hops: [
+              {
+                venue: "Curve",
+                from: "XLM",
+                to: USDC,
+                icon: "https://icons.test/hop/curve.png",
+              },
+            ],
+          },
+        ],
+      },
+      tokenContext: emptyContext,
+      protocols: PROTOCOLS,
+    })!;
+    expect(view.paths[0].venues[0].icon).toBe(
+      "https://icons.test/hop/curve.png",
+    );
+    expect(view.providers[0].icon).toBe("https://icons.test/hop/curve.png");
+  });
+
+  it("uses the hop's own icon for a venue /protocols doesn't list", () => {
+    expect(
+      resolveVenue("Curve", PROTOCOLS, "https://icons.test/hop/curve.png"),
+    ).toEqual({ name: "Curve", icon: "https://icons.test/hop/curve.png" });
+  });
+
+  it("keeps the Stellar logo for stellar-dex even when the hop carries an icon", () => {
+    expect(
+      resolveVenue("stellar-dex", PROTOCOLS, "https://icons.test/hop/dex.png"),
+    ).toEqual({ name: "Stellar DEX", icon: StellarLogo });
+  });
+
   it("matches a /protocols venue whatever its casing or surrounding spaces", () => {
     expect(resolveVenue(" soroswap ", PROTOCOLS)).toEqual({
       name: "Soroswap",
@@ -304,7 +367,7 @@ describe("buildRouteView", () => {
     });
   });
 
-  it("gives a blacklisted protocol's venue no branding, as mobile does", () => {
+  it("ignores a blacklisted protocol's /protocols entry, as mobile does", () => {
     const blacklisted = {
       ...protocol("Shady Swap", "https://icons.test/shady.png"),
       isBlacklisted: true,
@@ -313,6 +376,15 @@ describe("buildRouteView", () => {
       name: "shady swap",
       icon: null,
     });
+    // The blacklist hides a Discover entry; the route still passed through
+    // the venue, and the backend's own icon for it is not the catalog's.
+    expect(
+      resolveVenue(
+        "shady swap",
+        [blacklisted],
+        "https://icons.test/hop/shady.png",
+      ),
+    ).toEqual({ name: "shady swap", icon: "https://icons.test/hop/shady.png" });
   });
 
   it("names stellar-dex in any casing Stellar DEX, as mobile does", () => {

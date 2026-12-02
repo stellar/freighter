@@ -162,6 +162,8 @@ export interface SwapHop {
   pool?: string;
   /** Estimated output of this hop, in `to`'s display units (not base units). Set on every hop of a LI.FI route or on none. */
   toAmount?: string;
+  /** The venue's icon URL from the backend's venue icons file; absent when it has none. Classic routes carry none. */
+  icon?: string;
 }
 
 export interface SwapPath {

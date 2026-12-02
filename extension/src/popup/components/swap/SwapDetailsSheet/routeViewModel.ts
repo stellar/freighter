@@ -24,7 +24,7 @@ export interface RouteToken {
 
 export interface RouteVenue {
   name: string;
-  /** null when /protocols doesn't list the venue: render the generic icon. */
+  /** null when neither the catalog nor the hop has one: render the generic icon. */
   icon: string | null;
 }
 
@@ -144,19 +144,23 @@ const venueKey = (name: string) => name.trim().toLowerCase();
 export const resolveVenue = (
   venue: string,
   protocols: ProtocolEntry[],
+  icon?: string,
 ): RouteVenue => {
   const key = venueKey(venue);
   // Not in /protocols: it would show up in Discover.
   if (key === "stellar-dex") {
     return { name: "Stellar DEX", icon: StellarLogo };
   }
-  // Discover hides blacklisted protocols; the route doesn't brand them either.
+  // Discover hides blacklisted protocols; the route takes neither their
+  // catalog name nor their catalog icon (the hop's icon still applies).
   const match = protocols.find(
     (p) => !p.isBlacklisted && venueKey(p.name) === key,
   );
-  return match
-    ? { name: match.name, icon: match.iconUrl || null }
-    : { name: venue, icon: null };
+  // Catalog icon first: it is the one Discover already shows for this venue.
+  return {
+    name: match ? match.name : venue,
+    icon: match?.iconUrl || icon || null,
+  };
 };
 
 /** null when the route has nothing to show. */
@@ -178,7 +182,7 @@ export const buildRouteView = ({
 
   const pathViews = paths.map((path) => {
     const venues = path.hops.map((hop) => {
-      const resolved = resolveVenue(hop.venue, protocols);
+      const resolved = resolveVenue(hop.venue, protocols, hop.icon);
       const key = venueKey(resolved.name);
       if (!providers.has(key)) {
         providers.set(key, resolved);

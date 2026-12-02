@@ -46,7 +46,15 @@ const lifiRoute: SwapRoute = {
     },
     {
       share: "0.3",
-      hops: [{ venue: "SushiSwap", from: "XLM", to: USDC, pool: "p2" }],
+      hops: [
+        {
+          venue: "SushiSwap",
+          from: "XLM",
+          to: USDC,
+          pool: "p2",
+          icon: "https://icons.test/hop/sushiswap.png",
+        },
+      ],
     },
   ],
 };
@@ -126,11 +134,15 @@ describe("SwapDetailsSheet", () => {
         screen.getByTestId("SwapRoute__providers").querySelector("img"),
       ).toHaveAttribute("src", "https://icons.test/aquarius.png"),
     );
+    // SushiSwap isn't in /protocols: its icon is the one on the hop.
     expect(
-      screen
-        .getByTestId("SwapRoute__providers")
-        .querySelectorAll("[data-testid='SwapDetails__venue-icon-generic']"),
-    ).toHaveLength(1);
+      [
+        ...screen.getByTestId("SwapRoute__providers").querySelectorAll("img"),
+      ].map((img) => img.getAttribute("src")),
+    ).toEqual([
+      "https://icons.test/aquarius.png",
+      "https://icons.test/hop/sushiswap.png",
+    ]);
 
     fireEvent.click(screen.getByTestId("SwapRoute__path-1"));
     expect(screen.getByTestId("SwapRoute__hops-1")).toHaveTextContent(
