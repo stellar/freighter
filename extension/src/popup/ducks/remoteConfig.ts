@@ -291,6 +291,8 @@ export const tokenPriceHistoryEnabledSelector = killSwitchSelector(
  */
 export const earnDepositSelector = killSwitchSelector("earn_deposit");
 
+const NO_PROMO_BANNERS: PromoBanner[] = [];
+
 /**
  * Every valid remote banner, whatever its networks. Read banners through
  * `promoBannersSelector` in `popup/helpers/promoBanner/selectors`, which
@@ -298,7 +300,8 @@ export const earnDepositSelector = killSwitchSelector("earn_deposit");
  */
 export const allPromoBannersSelector = createSelector(
   remoteConfigSelector,
-  (rc) => rc.promoBanners,
+  // Falls back for a store that was preloaded without the banner fields.
+  (rc) => rc.promoBanners ?? NO_PROMO_BANNERS,
 );
 
 /** Banner flags that are switched on and were rejected. */
