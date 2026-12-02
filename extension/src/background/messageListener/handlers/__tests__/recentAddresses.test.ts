@@ -62,13 +62,13 @@ describe("recent addresses", () => {
     expect(localStore.read()[RECENT_ADDRESSES]).toEqual(["A", "B", "C"]);
   });
 
-  it("treats a re-used address as the newest instead of duplicating it", async () => {
+  it("keeps a re-used address in place instead of duplicating it", async () => {
     const localStore = makeLocalStore(["A", "B", "C"]);
 
     await addRecentAddress({ request: request("A"), localStore });
     const result = await loadRecentAddresses({ localStore });
 
-    expect(result).toEqual({ recentAddresses: ["A", "C", "B"] });
-    expect(localStore.read()[RECENT_ADDRESSES]).toEqual(["B", "C", "A"]);
+    expect(result).toEqual({ recentAddresses: ["C", "B", "A"] });
+    expect(localStore.read()[RECENT_ADDRESSES]).toEqual(["A", "B", "C"]);
   });
 });

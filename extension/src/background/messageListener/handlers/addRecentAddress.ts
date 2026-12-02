@@ -11,12 +11,11 @@ export const addRecentAddress = async ({
   localStore: DataStorageAccess;
 }) => {
   const { address } = request;
-  const storedData: string[] =
+  const recentAddresses: string[] =
     (await localStore.getItem(RECENT_ADDRESSES)) || [];
-  const recentAddresses = [
-    ...storedData.filter((stored) => stored !== address),
-    address,
-  ];
+  if (recentAddresses.indexOf(address) === -1) {
+    recentAddresses.push(address);
+  }
   await localStore.setItem(RECENT_ADDRESSES, recentAddresses);
 
   return { recentAddresses: [...recentAddresses].reverse() };
