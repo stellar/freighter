@@ -52,6 +52,17 @@ jest.mock("popup/components/swap/SwapAsset", () => ({
         data-testid="stub-asset-search"
         onClick={() => onClickAsset("native", false, { source: "search" })}
       />
+      {/* A held contract token with no code. */}
+      <button
+        type="button"
+        data-testid="stub-asset-codeless"
+        onClick={() =>
+          onClickAsset(
+            "CBI7…IHRV:CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV",
+            true,
+          )
+        }
+      />
       {/* Hide from the row's details sheet. */}
       <button
         type="button"
@@ -161,6 +172,20 @@ describe("EarnSwap telemetry", () => {
     expect(emitMetric).toHaveBeenCalledWith(
       "swap.source_selected",
       expect.objectContaining({ list: "search", source: "earn" }),
+    );
+  });
+
+  it("names a code-less contract token by its full contract id", async () => {
+    renderSheet();
+
+    await userEvent.click(screen.getByTestId("stub-amount"));
+    await userEvent.click(screen.getByTestId("stub-asset-codeless"));
+
+    expect(emitMetric).toHaveBeenCalledWith(
+      "swap.source_selected",
+      expect.objectContaining({
+        asset_code: "CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV",
+      }),
     );
   });
 

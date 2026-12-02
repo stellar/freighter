@@ -22,6 +22,7 @@ import { getAssetFromCanonical } from "helpers/stellar";
 import { TransactionConfirm } from "popup/components/InternalTransaction/SubmitTransaction";
 import { SwapAsset } from "popup/components/swap/SwapAsset";
 import { hiddenAssetSwapActions } from "popup/views/Swap/hiddenAsset";
+import { metricAssetCodeFromCanonical } from "popup/helpers/token";
 import { SwapAmount } from "popup/components/swap/SwapAmount";
 import { useSwapSubmitQuoteExpiry } from "popup/components/swap/hooks/useSwapSubmitQuoteExpiry";
 import { useSwapSubmitScreenViews } from "popup/components/swap/hooks/useSwapSubmitScreenViews";
@@ -194,7 +195,7 @@ export const EarnSwap = ({
               dispatch(saveAmount("0"));
               dispatch(saveAmountUsd("0.00"));
               emitMetric(METRIC_NAMES.swapSourceSelected, {
-                asset_code: getAssetFromCanonical(canonical).code,
+                asset_code: metricAssetCodeFromCanonical(canonical),
                 asset_issuer: getAssetFromCanonical(canonical).issuer,
                 list: details?.source ?? "balances",
                 ...swapSourceProps(SwapSource.Earn),
