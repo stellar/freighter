@@ -41,12 +41,18 @@ interface EarnDepositDetailsSheetProps {
   transactionHash: string;
   /**
    * The envelope, decoded for "Transaction details". The deposit flow passes
-   * the one it just submitted; without it the sheet takes Horizon's, from the
-   * same request that brings the date and fee.
+   * the one it just submitted, and Activity History's copy; without it the
+   * sheet takes Horizon's, from the same request that brings the date and fee.
    */
   xdr?: string;
   /** When the event happened, if known: shown until Horizon's date lands. */
   occurredAt?: string;
+  /**
+   * The fee charged, in stroops, if the caller knows it, as Activity does from
+   * History. With it, the envelope and the date in hand, nothing is read from
+   * Horizon.
+   */
+  feeCharged?: string | null;
   networkDetails: NetworkDetails;
   onClose: () => void;
   /**
@@ -72,8 +78,11 @@ export type EarnDetailsAction = "transaction_details" | "explorer";
  * theirs.
  *
  * The date and the fee actually charged come from Horizon by hash: the submit
- * response carries neither. The fee reads "--" until that lands, or if it
- * fails, and so does the date unless the caller knows it. The status is always
+ * response carries neither. Activity already has both, from History's copy of
+ * the transaction, so it passes them and the sheet reads nothing; a row whose
+ * copy has no readable fee is read as the deposit flow's is. The fee reads "--"
+ * until Horizon's lands, or if it fails, and so does the date unless the
+ * caller knows it. The status is always
  * Success, since only a settled transaction opens this. Without an envelope in
  * hand, Transaction details' place is held until Horizon answers, so the sheet
  * opens at its full height.
@@ -88,6 +97,7 @@ export const EarnDepositDetailsSheet = ({
   transactionHash,
   xdr,
   occurredAt,
+  feeCharged,
   networkDetails,
   onClose,
   onAction,
@@ -107,8 +117,13 @@ export const EarnDepositDetailsSheet = ({
   // Whether Horizon has answered, with or without a usable record.
   const [isReadDone, setIsReadDone] = useState(false);
   const [isOnDetailsPane, setIsOnDetailsPane] = useState(false);
+  // Everything Horizon's record would bring is already here.
+  const hasRecord = Boolean(xdr && feeCharged && occurredAt);
 
   useEffect(() => {
+    if (hasRecord) {
+      return undefined;
+    }
     let isCurrent = true;
     // Capped, so a Horizon that never answers settles the sheet as a failed
     // read does: the date and fee stay as they are, and Transaction details'
@@ -147,7 +162,7 @@ export const EarnDepositDetailsSheet = ({
     return () => {
       isCurrent = false;
     };
-  }, [transactionHash, networkDetails]);
+  }, [transactionHash, networkDetails, hasRecord]);
 
   const envelope = xdr ?? onChain?.envelopeXdr;
   const transaction = useMemo(() => {
@@ -165,6 +180,7 @@ export const EarnDepositDetailsSheet = ({
     }
   }, [envelope, networkDetails.networkPassphrase]);
   const date = onChain?.createdAt ?? occurredAt;
+  const fee = feeCharged ?? onChain?.feeCharged;
 
   // Pinned under the details, like history's transaction sheet.
   const explorerButton = !isCustomNetwork(networkDetails) ? (
@@ -255,11 +271,7 @@ export const EarnDepositDetailsSheet = ({
           <StatRow
             label={t("Fee")}
             testId={`${testIdPrefix}-details-fee`}
-            value={
-              onChain
-                ? `${stroopToXlm(onChain.feeCharged).toFixed()} XLM`
-                : NO_FIAT_VALUE
-            }
+            value={fee ? `${stroopToXlm(fee).toFixed()} XLM` : NO_FIAT_VALUE}
           />
         </div>
 

@@ -208,7 +208,7 @@ export const PositionActivity = ({
       >
         {selected && selectedType ? (
           <EarnDepositDetailsSheet
-            // A fresh sheet per event: its Horizon read is keyed on the hash.
+            // A fresh sheet per event: its state belongs to one transaction.
             key={selected.id}
             type={selectedType}
             amount={toTokens(selected) ?? NO_FIAT_VALUE}
@@ -217,6 +217,10 @@ export const PositionActivity = ({
             assetIcons={assetIcons}
             poolName={poolName}
             transactionHash={selected.txHash}
+            // History's copy of the transaction: with its fee, the sheet needs
+            // nothing from Horizon.
+            xdr={selected.envelopeXdr}
+            feeCharged={selected.feeCharged}
             occurredAt={selected.occurredAt}
             networkDetails={networkDetails}
             onClose={() => setSelected(null)}

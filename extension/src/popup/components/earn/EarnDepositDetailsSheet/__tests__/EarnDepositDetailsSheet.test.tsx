@@ -85,7 +85,10 @@ const renderSheet = (props = {}) =>
   );
 
 describe("EarnDepositDetailsSheet", () => {
-  beforeEach(() => mockHorizon(null));
+  beforeEach(() => {
+    (stellarSdkServer as jest.Mock).mockClear();
+    mockHorizon(null);
+  });
 
   // The title says which way the money moved, so the amount carries no sign.
   it("reads a deposit with an unsigned amount", () => {
@@ -122,8 +125,8 @@ describe("EarnDepositDetailsSheet", () => {
     ).not.toHaveTextContent("--");
   });
 
-  // From Activity there is no envelope in hand: Horizon's, from the same read
-  // as the date and fee, backs "Transaction details".
+  // Without an envelope in hand, Horizon's, from the same read as the date and
+  // fee, backs "Transaction details".
   it("takes the envelope from Horizon when none is passed", async () => {
     mockHorizon({
       created_at: "2026-08-28T14:33:00Z",
@@ -203,6 +206,42 @@ describe("EarnDepositDetailsSheet", () => {
 
     expect(screen.getByTestId("earn-deposit-details-btn")).toBeInTheDocument();
     expect(screen.queryByTestId("earn-deposit-details-btn-pending")).toBeNull();
+  });
+
+  // Activity passes History's copy of the transaction: its envelope, fee and
+  // date are all the record needs.
+  it("reads nothing from Horizon when History's copy is in hand", () => {
+    renderSheet({
+      xdr: ENVELOPE,
+      feeCharged: "44663",
+      occurredAt: "2026-08-28T14:33:00Z",
+    });
+
+    expect(stellarSdkServer).not.toHaveBeenCalled();
+    expect(screen.getByTestId("earn-deposit-details-fee")).toHaveTextContent(
+      "0.0044663 XLM",
+    );
+    expect(
+      screen.getByTestId("earn-deposit-details-date"),
+    ).not.toHaveTextContent("--");
+    expect(screen.getByTestId("earn-deposit-details-btn")).toBeInTheDocument();
+  });
+
+  // A copy with no readable fee is read as the deposit flow's sheet is.
+  it("asks Horizon for the fee when History's is unreadable", async () => {
+    mockHorizon({
+      created_at: "2026-08-28T14:33:00Z",
+      fee_charged: "51234",
+      envelope_xdr: ENVELOPE,
+    });
+    renderSheet({
+      xdr: ENVELOPE,
+      feeCharged: null,
+      occurredAt: "2026-08-28T14:33:00Z",
+    });
+
+    expect(stellarSdkServer).toHaveBeenCalled();
+    expect(await screen.findByText("0.0051234 XLM")).toBeInTheDocument();
   });
 
   it("tells the caller which action was tapped", () => {

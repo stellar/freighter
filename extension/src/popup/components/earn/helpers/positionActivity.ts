@@ -55,6 +55,16 @@ export interface PositionActivityItem {
   /** ISO 8601. */
   occurredAt: string;
   txHash: string;
+  /**
+   * The transaction's envelope, from History's copy of it, for the record's
+   * Transaction details.
+   */
+  envelopeXdr: string;
+  /**
+   * The fee the transaction was charged, in stroops, from History's copy, so
+   * its record needn't ask Horizon. Null when that copy has no readable one.
+   */
+  feeCharged: string | null;
   /** USD value at the time of the event. The Horizon source has none. */
   usdValueAtEvent: number | null;
 }
@@ -81,14 +91,9 @@ interface BlendRequest {
 
 /** The contract call an operation made, read from its transaction envelope. */
 const getInvocation = (
-  operation: HorizonOperation,
+  envelopeXdr: string,
   networkDetails: NetworkDetails,
 ): ContractInvocation | null => {
-  const envelopeXdr = operation.transaction_attr?.envelope_xdr;
-  if (!envelopeXdr) {
-    return null;
-  }
-
   try {
     // For a fee bump, `operations` reads through to the inner transaction.
     const transaction = TransactionBuilder.fromXdr(
@@ -103,6 +108,12 @@ const getInvocation = (
     // One undecodable envelope must not cost the rest of the list.
     return null;
   }
+};
+
+/** History's fee charged, in stroops, if it reads as one; null otherwise. */
+const readFeeCharged = (fee: string | number | undefined): string | null => {
+  const value = fee === undefined ? "" : String(fee);
+  return /^\d+$/.test(value) ? value : null;
 };
 
 /** The SAC address of the classic asset a balance change moved. */
@@ -187,7 +198,12 @@ export const getBlendActivityFromHistory = ({
       return;
     }
 
-    const invocation = getInvocation(operation, networkDetails);
+    const envelopeXdr = operation.transaction_attr?.envelope_xdr;
+    if (!envelopeXdr) {
+      return;
+    }
+
+    const invocation = getInvocation(envelopeXdr, networkDetails);
     if (
       !invocation ||
       invocation.contractId !== poolId ||
@@ -236,6 +252,8 @@ export const getBlendActivityFromHistory = ({
         amount,
         occurredAt: operation.created_at,
         txHash: operation.transaction_hash,
+        envelopeXdr,
+        feeCharged: readFeeCharged(operation.transaction_attr?.fee_charged),
         usdValueAtEvent: null,
       });
     });

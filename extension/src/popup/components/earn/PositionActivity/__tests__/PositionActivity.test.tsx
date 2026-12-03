@@ -1,5 +1,13 @@
 import React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  Account,
+  Asset,
+  Keypair,
+  Networks,
+  Operation,
+  TransactionBuilder,
+} from "stellar-sdk";
 
 import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
@@ -31,6 +39,22 @@ jest.mock("popup/helpers/navigate", () => ({
   openTab: jest.fn(),
 }));
 
+/** History's copy of a transaction's envelope. */
+const ENVELOPE = new TransactionBuilder(
+  new Account(Keypair.random().publicKey(), "1"),
+  { fee: "100", networkPassphrase: Networks.TESTNET },
+)
+  .addOperation(
+    Operation.payment({
+      destination: Keypair.random().publicKey(),
+      asset: Asset.native(),
+      amount: "1",
+    }),
+  )
+  .setTimeout(0)
+  .build()
+  .toXDR();
+
 const item = (over: Partial<PositionActivityItem>): PositionActivityItem => ({
   id: "1:0",
   protocol: "blend",
@@ -40,6 +64,8 @@ const item = (over: Partial<PositionActivityItem>): PositionActivityItem => ({
   amount: "6200000000",
   occurredAt: "2026-08-28T14:33:00Z",
   txHash: "deposit-hash",
+  envelopeXdr: ENVELOPE,
+  feeCharged: "44663",
   usdValueAtEvent: null,
   ...over,
 });
@@ -132,6 +158,21 @@ describe("PositionActivity", () => {
     expect(screen.getByTestId("earn-deposit-details-amount")).toHaveTextContent(
       /^620\.00 USDC$/,
     );
+  });
+
+  // The row hands over History's copy of the transaction, so the record is
+  // whole without asking Horizon.
+  it("opens a record from History's copy, with no Horizon read", () => {
+    renderList();
+    (stellarSdkServer as jest.Mock).mockClear();
+
+    fireEvent.click(screen.getAllByTestId("position-activity-row")[1]);
+
+    expect(screen.getByTestId("earn-deposit-details-fee")).toHaveTextContent(
+      "0.0044663 XLM",
+    );
+    expect(screen.getByTestId("earn-deposit-details-btn")).toBeInTheDocument();
+    expect(stellarSdkServer).not.toHaveBeenCalled();
   });
 
   it("leaves a row without a details sheet untappable", () => {

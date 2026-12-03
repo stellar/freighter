@@ -68,12 +68,15 @@ const operation = ({
   successful = true,
   balanceChanges = [],
   createdAt = "2026-08-28T14:33:00Z",
+  feeCharged = "44663",
 }: {
   id?: string;
   envelope: string;
   successful?: boolean;
   balanceChanges?: HorizonOperation["asset_balance_changes"];
   createdAt?: string;
+  /** Null leaves the fee out of History's copy. */
+  feeCharged?: string | number | null;
 }) =>
   ({
     id,
@@ -81,7 +84,10 @@ const operation = ({
     transaction_successful: successful,
     created_at: createdAt,
     transaction_hash: `hash-${id}`,
-    transaction_attr: { envelope_xdr: envelope },
+    transaction_attr: {
+      envelope_xdr: envelope,
+      ...(feeCharged === null ? {} : { fee_charged: feeCharged }),
+    },
     asset_balance_changes: balanceChanges,
   }) as unknown as HorizonOperation;
 
@@ -95,13 +101,10 @@ const decode = (operations: HorizonOperation[]) =>
 
 describe("getBlendActivityFromHistory", () => {
   it("reads a deposit's token, amount, date and transaction", () => {
-    const items = decode([
-      operation({
-        envelope: submitEnvelope([
-          request(USDC_SAC, "5000000000", BlendRequestType.SupplyCollateral),
-        ]),
-      }),
+    const envelope = submitEnvelope([
+      request(USDC_SAC, "5000000000", BlendRequestType.SupplyCollateral),
     ]);
+    const items = decode([operation({ envelope })]);
 
     expect(items).toEqual([
       {
@@ -113,9 +116,31 @@ describe("getBlendActivityFromHistory", () => {
         amount: "5000000000",
         occurredAt: "2026-08-28T14:33:00Z",
         txHash: "hash-1",
+        // History's copy of the transaction, so its record reads no Horizon.
+        envelopeXdr: envelope,
+        feeCharged: "44663",
         usdValueAtEvent: null,
       },
     ]);
+  });
+
+  // An unreadable fee leaves the record to ask Horizon, as the deposit flow's
+  // does, rather than show a wrong one.
+  it.each([
+    ["a number", 100, "100"],
+    ["missing", null, null],
+    ["not a whole number of stroops", "12.5", null],
+    ["not a number", "n/a", null],
+  ])("reads History's fee when it is %s", (_, fee, expected) => {
+    const [item] = decode([
+      operation({
+        envelope: submitEnvelope([
+          request(USDC_SAC, "100", BlendRequestType.SupplyCollateral),
+        ]),
+        feeCharged: fee,
+      }),
+    ]);
+    expect(item.feeCharged).toBe(expected);
   });
 
   it("counts a plain supply as a deposit, as Blend's own app can send it", () => {
