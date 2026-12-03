@@ -66,7 +66,7 @@ export const PoolCard = ({
           <span
             className={`PositionPoolCard__gain${getGainModifier(
               "PositionPoolCard__gain",
-              summary.gainPercent,
+              gain,
             )}`}
             data-testid={`pool-card-gain-${position.id}`}
           >

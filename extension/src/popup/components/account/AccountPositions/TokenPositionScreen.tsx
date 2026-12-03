@@ -105,6 +105,7 @@ export const TokenPositionScreen = ({
     interestUsd,
     getGainPercent(summary.currentBalanceUsd, interestUsd),
   );
+  const earningGain = formatPositionGain(interestUsd, null);
   const poolName = formatPoolName(position.name, t);
 
   const tokenIcon = (
@@ -159,7 +160,6 @@ export const TokenPositionScreen = ({
             mark={tokenIcon}
             totalUsd={summary.currentBalanceUsd}
             gain={gain}
-            gainValue={interestUsd}
             testIdPrefix="token-position"
           />
 
@@ -202,12 +202,10 @@ export const TokenPositionScreen = ({
                     subtitle={t("{{rate}} Deposit APY", {
                       rate: formatRate(summary.apy),
                     })}
-                    value={
-                      formatPositionGain(interestUsd, null) ?? NO_FIAT_VALUE
-                    }
+                    value={earningGain ?? NO_FIAT_VALUE}
                     valueClassName={`PositionScreen__positive${getGainModifier(
                       "PositionScreen__positive",
-                      interestUsd,
+                      earningGain,
                     )}`}
                     valueTestId={`earn-position-earnings-usd-${row.code}`}
                     amount={formatPositionTokens(

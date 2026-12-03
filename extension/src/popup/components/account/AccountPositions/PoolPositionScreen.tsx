@@ -83,7 +83,6 @@ export const PoolPositionScreen = ({
           <PositionFigures
             totalUsd={summary.totalUsd}
             gain={gain}
-            gainValue={summary.interestUsd}
             testIdPrefix="pool-position"
           />
 

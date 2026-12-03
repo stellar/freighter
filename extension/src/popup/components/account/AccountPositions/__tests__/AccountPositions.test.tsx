@@ -322,6 +322,34 @@ describe("AccountPositions", () => {
     expect(earnings).toHaveClass("PositionScreen__positive--loss");
   });
 
+  // Blend's rounding can leave a fresh deposit a unit or two short. No figure
+  // reads "-$0.00" or turns grey for it; the exact token amount stays.
+  it("reads a loss too small to show as none, keeping its exact tokens", async () => {
+    renderTab({
+      positions: withSupply([
+        supply({ interestEarned: "-2", interestEarnedUsd: -0.0000002 }),
+      ]),
+      pools: [pool],
+    });
+
+    const badge = await screen.findByTestId(`pool-card-gain-${POOL_ID}`);
+    expect(badge).toHaveTextContent("+0.00%");
+    expect(badge).not.toHaveClass("PositionPoolCard__gain--loss");
+    fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+    const poolGain = await screen.findByTestId("pool-position-gain");
+    expect(poolGain).toHaveTextContent("+$0.00 (0.00%)");
+    expect(poolGain).not.toHaveClass("PositionScreen__gain--loss");
+    fireEvent.click(await screen.findByTestId("position-row-USDC"));
+
+    const gain = await screen.findByTestId("token-position-gain");
+    expect(gain).toHaveTextContent("+$0.00 (0.00%)");
+    expect(gain).not.toHaveClass("PositionScreen__gain--loss");
+    const earnings = screen.getByTestId("earn-position-earnings-usd-USDC");
+    expect(earnings).toHaveTextContent("+$0.00");
+    expect(earnings).not.toHaveClass("PositionScreen__positive--loss");
+    expect(screen.getByText("-0.0000002 USDC")).toBeInTheDocument();
+  });
+
   it("switches to Overview, with the pool's links", async () => {
     renderTab({ positions: twoAssetPositions, pools: [pool] });
 

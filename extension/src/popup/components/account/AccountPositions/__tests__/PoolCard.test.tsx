@@ -78,12 +78,23 @@ describe("PoolCard", () => {
   // A loss is grey, never the gain's green.
   it("greys a negative gain", () => {
     renderCard({
+      position: position({ blend: { supply: [supply(-15)], borrow: [] } }),
+    });
+
+    const badge = screen.getByTestId("pool-card-gain-CAJJ");
+    expect(badge).toHaveTextContent("-1.15%");
+    expect(badge).toHaveClass("PositionPoolCard__gain--loss");
+  });
+
+  // -$0.02 of $1,284.32 is -0.0016%, which shows as 0.00%: no minus, no grey.
+  it("reads a loss too small to show as none", () => {
+    renderCard({
       position: position({ blend: { supply: [supply(-0.02)], borrow: [] } }),
     });
 
     const badge = screen.getByTestId("pool-card-gain-CAJJ");
-    expect(badge).toHaveTextContent(/^-/);
-    expect(badge).toHaveClass("PositionPoolCard__gain--loss");
+    expect(badge).toHaveTextContent("+0.00%");
+    expect(badge).not.toHaveClass("PositionPoolCard__gain--loss");
   });
 
   it("keeps a positive gain green", () => {

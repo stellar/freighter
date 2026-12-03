@@ -40,16 +40,16 @@ export const PositionFigures = ({
   mark,
   totalUsd,
   gain,
-  gainValue,
   testIdPrefix,
 }: {
   /** Shown above the total, as the token screen's token icon. */
   mark?: React.ReactNode;
   totalUsd: number | null;
-  /** The formatted gain line; null reads as unknown. */
+  /**
+   * The formatted gain line, whose sign its colour follows; null reads as
+   * unknown.
+   */
   gain: string | null;
-  /** The figure the gain's colour follows. */
-  gainValue: number | null;
   /** Prefixes the total's and gain's test ids, e.g. "token-position". */
   testIdPrefix: string;
 }) => (
@@ -64,7 +64,7 @@ export const PositionFigures = ({
     <div
       className={`PositionScreen__gain${getGainModifier(
         "PositionScreen__gain",
-        gainValue,
+        gain,
       )}`}
       data-testid={`${testIdPrefix}-gain`}
     >
