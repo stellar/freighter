@@ -104,9 +104,8 @@ jest.spyOn(GetCollectiblesHooks, "useGetCollectibles").mockReturnValue({
   fetchData: mockFetchCollectibles,
 } as any);
 
-// Zero positions (not an error) by default: it is what makes
-// `earnOptionsRequest` non-null, which lands a dispatch after the mainnet
-// rescan block (see the scanned-balances test below).
+// Zero positions (not an error) by default: it is what makes Home fetch the
+// earn options, for the empty state's "Earn up to" (see the tests below).
 const mockFetchPositions = jest.fn(() => Promise.resolve(ZERO_POSITIONS));
 jest.spyOn(GetPositionsHooks, "useGetPositions").mockReturnValue({
   state: {} as any,
@@ -367,14 +366,20 @@ describe("useGetAccountData", () => {
     });
   });
 
-  // Guards against the earnOptions dispatch undoing the scan: it lands after
-  // the mainnet scanned-balances block and spreads `payload`, and the reducer
+  // Guards against the earnOptions dispatch undoing the scan: landing after
+  // the mainnet scanned-balances block, it spreads `payload`, and the reducer
   // fully replaces state per dispatch (helpers/request.ts), so a scan written
   // anywhere but `payload` would have `balances`/`isScanAppended` revert
   // right after it lands. Affects every mainnet account with zero Blend
-  // positions (no error, empty list) -- the only population for which
-  // `earnOptionsRequest` is non-null.
-  it("keeps the Blockaid-scanned balances after the earnOptions dispatch that follows it", async () => {
+  // positions (no error, empty list), the accounts Home fetches them for.
+  it("keeps the Blockaid-scanned balances when the earn options land after them", async () => {
+    let finishEarnOptions: () => void = () => undefined;
+    getEarnOptionsSpy.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishEarnOptions = () => resolve([]);
+        }),
+    );
     const { result } = renderHook(
       () => useGetAccountData({ showHidden: false, includeIcons: false }),
       { wrapper },
@@ -383,11 +388,57 @@ describe("useGetAccountData", () => {
     await act(async () => {
       await result.current.fetchData({ useAppDataCache: false });
     });
+    await act(async () => {
+      finishEarnOptions();
+    });
 
     const resolved = result.current.state.data as any;
 
+    expect(resolved.earnOptions).toEqual([]);
     expect(resolved.isScanAppended).toBe(true);
     expect(resolved.balances).toEqual(SCANNED_BALANCES);
+  });
+
+  // The rescan checks every token the account holds, so it takes seconds for
+  // an account with tokens; the empty state's "Earn up to" must not wait on
+  // it.
+  it("lands the earn options without waiting for the Blockaid rescan", async () => {
+    let finishScan: () => void = () => undefined;
+    mockFetchBalances.mockImplementation(
+      (
+        _publicKey: string,
+        _isMainnetNetwork: boolean,
+        _networkDetails: unknown,
+        _useCache?: boolean,
+        shouldSkipScan?: boolean,
+      ) =>
+        shouldSkipScan
+          ? Promise.resolve(UNSCANNED_BALANCES)
+          : new Promise((resolve) => {
+              finishScan = () => resolve(SCANNED_BALANCES);
+            }),
+    );
+    const { result } = renderHook(
+      () => useGetAccountData({ showHidden: false, includeIcons: false }),
+      { wrapper },
+    );
+    const data = () => result.current.state.data as any;
+
+    let load: Promise<unknown> = Promise.resolve();
+    act(() => {
+      load = result.current.fetchData({ useAppDataCache: false });
+    });
+
+    await waitFor(() => expect(data()?.earnOptions).toEqual([]));
+    expect(data().isScanAppended).toBe(false);
+
+    await act(async () => {
+      finishScan();
+      await load;
+    });
+
+    expect(data().earnOptions).toEqual([]);
+    expect(data().balances).toEqual(SCANNED_BALANCES);
   });
 
   // The collectibles request has no time limit, so one that never answers

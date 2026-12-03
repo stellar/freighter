@@ -385,20 +385,29 @@ function useGetAccountData(options: {
       // collectibles dispatch above: the reducer holds this very object.
       dispatchData({ ...payload });
 
-      // Only ever STARTED once we know it applies, so it never sits in front of
-      // the Blockaid rescan below.
-      let earnOptionsRequest: Promise<BlendEarnAssetOption[]> | null = null;
-      if (await isPositionsEnabledRequest) {
-        // Only the empty state needs the earn options, and only to price its
-        // projection. Skipped entirely for an account that already has
-        // positions.
-        if (
-          !payload.hasPositionsError &&
-          !payload.positions?.positions.length
-        ) {
-          earnOptionsRequest = getBlendEarnOptions({ networkDetails });
-          earnOptionsRequest.catch(() => {});
-        }
+      // Only the empty state needs the earn options, and only to price its
+      // "Earn up to". Skipped entirely for an account that already has
+      // positions. They land as soon as they arrive, as the pool catalog does,
+      // not after the Blockaid rescan below, which takes seconds for an account
+      // holding tokens.
+      if (
+        (await isPositionsEnabledRequest) &&
+        !payload.hasPositionsError &&
+        !payload.positions?.positions.length
+      ) {
+        getBlendEarnOptions({ networkDetails }).then(
+          (earnOptions) => {
+            payload.earnOptions = earnOptions;
+            dispatchData({ ...payload });
+          },
+          (error) => {
+            // The empty state drops its "Earn up to" row; nothing else
+            // depends on this.
+            captureException(
+              `Error fetching earn options on Account - ${error}`,
+            );
+          },
+        );
       }
 
       if (isMainnetNetwork) {
@@ -415,7 +424,7 @@ function useGetAccountData(options: {
           // Set on `payload` itself, as the sections above do. The reducer
           // fully replaces state per dispatch (helpers/request.ts:
           // `data: action.payload`), and later writes spread `payload` (the
-          // earn options below, or the pool catalog landing late), so a
+          // earn options or the pool catalog, landing after the scan), so a
           // separate copy here would have them revert these two fields right
           // after the scan lands.
           payload.balances = balancesResult as AccountBalances;
@@ -423,17 +432,6 @@ function useGetAccountData(options: {
           dispatchData({ ...payload });
         } catch (e) {
           captureException(`Error fetching scanned balances on Account - ${e}`);
-        }
-      }
-
-      if (earnOptionsRequest) {
-        try {
-          payload.earnOptions = await earnOptionsRequest;
-          dispatchData({ ...payload });
-        } catch (error) {
-          // The empty state drops its "Earn up to" row; nothing else depends
-          // on this.
-          captureException(`Error fetching earn options on Account - ${error}`);
         }
       }
 
