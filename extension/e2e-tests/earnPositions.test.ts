@@ -14,7 +14,7 @@
  *  5. Deposit from a token's position lands on the amount screen prefilled
  *     with that token.
  *  6. A frozen pool: the card's Frozen badge, the pool screen's notice, and
- *     the token screen's notice pinned above its disabled Deposit, each
+ *     the token screen's notice pinned above its disabled Deposit, the notices
  *     opening the "Why can't I deposit?" sheet, whose Got it only closes it.
  *     The Deposit button under the cards and Home's Earn tile open "Deposits
  *     temporarily limited" instead of Earn.
@@ -24,33 +24,34 @@
  * Both screens are sheets over Home, so closing them needs no navigation.
  *
  * Stub URL shapes, all on the CONTEXT (see stubBlendEarn's own comment in
- * stubs.ts for the full rationale — these are backend-v2 endpoints the
- * background service worker fetches, not the popup):
+ * stubs.ts for the full rationale — the Blend ones are backend-v2 endpoints
+ * the background service worker fetches, not the popup):
  *  - positions:    "**\/accounts/positions**" — registered by stubBlendEarn
  *    with real figures below. A baseline, position-less version of this same
  *    route is registered for every suite by stubAllExternalApis (via
- *    stubAccountPositions), since Home requests positions on every load;
- *    stubBlendEarn registers the route again, later, so it wins the match
- *    wherever a test opts in through loginToTestAccount's stubOverrides.
+ *    stubAccountPositions), since Home requests positions on every load while
+ *    `positions_enabled` is on; stubBlendEarn registers the route again,
+ *    later, so it wins the match wherever a test opts in through
+ *    loginToTestAccount's stubOverrides.
  *  - earn options: "**\/protocols/blend/earn-options**" — prices the empty
  *    state's "Earn up to" projection.
  *  - pool catalog: "**\/protocols/blend/pools**" — the token screen's Deposit
- *    prefills the flow from it.
+ *    prefills the flow from it, and its status marks the pool frozen.
  *  - history:      "/account-history/" — stubAccountHistoryWith, with
  *    blendActivityHistory's Blend `submit` envelopes for the Activity list.
  *
  * Asset ids in positionsFixture are the REAL mainnet SACs, same discipline
- * stubBlendEarn documents: getCatalogAssetIdentity resolves a row's displayed
- * code by deriving its SAC, so a placeholder id would leave it blank.
+ * stubBlendEarn documents: the client recognises XLM only by its SAC, and
+ * matches a withdrawal's transfer to its token by the SAC it derives.
  *
  * Login lands on Testnet, but every test that opens the tab switches to
  * Mainnet, the network the fixture's ids belong to: the Blend clients keep
  * only the current network's supported pool (@shared/constants/blend), so on
  * Testnet the fixture's pool is dropped. The Activity test also needs it for
- * the withdrawal amount Horizon reports, matched by the token's SAC on the
+ * the withdrawal amount History reports, matched by the token's SAC on the
  * current network. The tab needs the `positions_enabled` flag and its deposit
- * entry points the `earn_deposit` flag; stubAmplitudeFlags pins them on before
- * login.
+ * entry points the `earn_deposit` flag; stubAmplitudeFlags pins each test's
+ * values before login.
  *
  * testid index:
  *  - account-tab-positions            AccountTabs/index.tsx
@@ -77,9 +78,7 @@
  *  - BackButton                       basics/buttons/BackButton (both screens)
  *  - earn-pool-card                   EarnAmount/PoolCard.tsx
  *  - send-amount-edit-dest-asset      amount/AmountCard/index.tsx (shared with
- *    Send/Swap — earn-token-code does not exist on the amount screen; this is
- *    the established id those other specs already use to assert the selected
- *    token)
+ *    Send/Swap, whose specs read the selected token from it too)
  *  - earn                             views/Earn/index.tsx (root)
  *
  * Execution: `yarn test:e2e earnPositions.test.ts` from repo root.
@@ -252,14 +251,15 @@ test("a supplied token shows its position, activity and pool links", async ({
         ],
       });
       await stubAccountHistoryWith(page, context, history);
-      // A row's details sheet reads its transaction from Horizon by hash.
+      // A row's details sheet asks Horizon by hash only when History's copy
+      // has no readable fee; answer that with the same transaction too.
       await stubHorizonTransactionsFor(page, history);
       // Last, as it reloads the popup once every route is in place.
       await stubBlendEarn(page, context, { positions: positionsFixture() });
     },
   });
   // On the network the fixture's ids belong to: a withdrawal's amount is the
-  // transfer Horizon reports, matched by its token's SAC on this network.
+  // transfer History reports, matched by its token's SAC on this network.
   await switchToMainnet(page);
 
   await page.getByTestId("account-tab-positions").click();
@@ -296,7 +296,7 @@ test("a supplied token shows its position, activity and pool links", async ({
   await expect(page.getByTestId("earn-withdraw-details-fee")).toHaveText(
     "0.00001 XLM",
   );
-  // Its full breakdown comes from the envelope Horizon returned.
+  // Its full breakdown comes from the envelope in History's copy.
   await page.getByTestId("earn-withdraw-details-btn").click();
   await expect(page.getByTestId("earn-withdraw-details-pane")).toBeVisible();
   await page.getByTestId("earn-withdraw-details-close").click();
@@ -466,7 +466,7 @@ test("the Positions tab stays hidden while positions_enabled is off", async ({
         positionsRequests += 1;
         return route.fallback();
       });
-      // Home loaded before this route existed; load it again through it.
+      // The popup loaded before this route existed; load it again through it.
       await page.reload();
     },
   });

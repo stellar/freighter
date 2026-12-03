@@ -38,7 +38,7 @@ interface EmptyStateProps {
  * figure known the row is left out.
  *
  * The CTA follows the same flag and network gate as every entry into Earn.
- * With it off the card stays: it is informational, not an offer (R11).
+ * With it off the card stays: it is informational, not an offer.
  */
 export const EmptyState = ({
   projectedUsd,

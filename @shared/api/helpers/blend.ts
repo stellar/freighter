@@ -200,8 +200,8 @@ const mapPoolPosition = (position: ApiPoolPosition): PoolPosition => ({
  * left is dropped, so the Choose Token screen and the Positions empty state's
  * "Earn up to" only count rates Freighter can deposit at.
  *
- * Powers the Choose Token screen; `supply_apy + emissions_supply_apr` is the
- * badge figure.
+ * The Choose Token screen's badge shows `supply_apy` alone, without BLND
+ * emissions.
  */
 export const getBlendEarnOptions = async ({
   networkDetails,
@@ -227,8 +227,8 @@ export const getBlendEarnOptions = async ({
 
 /**
  * The pool catalog, narrowed to the supported pool. Used for the pool details
- * sheet's Lending Interest / Current Net APY / Supplied / Borrowed / Backstop
- * rows.
+ * sheet's Supplied / Borrowed / Backstop rows, and for the pool's status,
+ * which says whether it takes deposits.
  */
 export const getBlendPools = async ({
   networkDetails,

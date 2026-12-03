@@ -12,7 +12,10 @@ export interface PoolPositionSummary {
   interestUsd: number | null;
   /** Interest as a fraction of principal (0.0254 = 2.54%). Null when underivable. */
   gainPercent: number | null;
-  /** The account's supplied-USD-weighted rate in this pool. */
+  /**
+   * The account's net rate in this pool: supply earnings minus borrow
+   * interest, over its supplied USD.
+   */
   apy: number | null;
 }
 
@@ -44,7 +47,7 @@ export const getGainPercent = (
  * is what lets each own its totals explicitly instead of sharing a mode flag.
  *
  * The gain is measured against PRINCIPAL, not the current total: an account
- * that put in 1252.57 and now holds 1284.32 has gained 2.54% of what it
+ * that put in 1252.57 and now holds 1284.32 has gained 2.53% of what it
  * committed, not 2.47% of what it now has. Same convention the token screen
  * uses for deposits.
  *

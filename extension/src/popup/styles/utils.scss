@@ -85,8 +85,6 @@ $text-weights: (
   min-width: pxToRem($size);
 }
 
-// The designs' 1px ring around a token icon, drawn over the artwork so the
-// icon keeps its box. Include inside the `.AccountAssets__asset--logo` rule.
 // A disc pinned to a bottom corner of an icon, as a badge on a token. The
 // host sets `position: relative` and the disc's colour.
 @mixin corner-badge($size, $side: right, $offset: 0) {
@@ -101,6 +99,8 @@ $text-weights: (
   border-radius: 50%;
 }
 
+// The designs' 1px ring around a token icon, drawn over the artwork so the
+// icon keeps its box. Include inside the `.AccountAssets__asset--logo` rule.
 @mixin asset-logo-ring {
   &::after {
     content: "";

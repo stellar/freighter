@@ -297,9 +297,12 @@ export interface PoolPosition {
 
 export interface AccountPositions {
   address: string;
-  /** Sum of every pool's netUsd — null if ANY pool is null. */
+  /**
+   * Sum of every pool's netUsd, including pools left out of `positions` —
+   * null if ANY pool is null.
+   */
   totalValueUsd: number | null;
-  /** Supplied-USD-weighted mean across pools. */
+  /** Supplied-USD-weighted mean across every pool, as above. */
   netApy: number | null;
   positions: PoolPosition[];
   backstop: BlendBackstopRow[];

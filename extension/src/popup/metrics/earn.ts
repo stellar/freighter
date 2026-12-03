@@ -140,7 +140,8 @@ export const trackEarnFundingActionSelected = ({
 };
 
 /**
- * The pool details sheet opened, and which entry point opened it.
+ * A pool's details opened, and from where: the deposit screen's pool details
+ * sheet, or a supplied token's screen, which holds the pool's Overview.
  */
 export const trackEarnPoolDetailsOpened = ({
   poolId,
@@ -291,7 +292,7 @@ export const trackEarnDepositCompleted = ({
   apy: number | null;
   /** The deposited balance was created by the swap branch in this same flow. */
   viaSwap: boolean;
-  /** Where the flow began — Home's Earn button or a Positions row/empty CTA. */
+  /** Where the flow began — Home's Earn button or a Positions tab entry. */
   source: EarnSource;
   volume?: EarnDepositVolume;
 }) => {
@@ -323,7 +324,7 @@ export const trackEarnDepositFailed = ({
   assetCode: string;
   poolId: string;
   reasonCode: string;
-  /** Where the flow began — Home's Earn button or a Positions row/empty CTA. */
+  /** Where the flow began — Home's Earn button or a Positions tab entry. */
   source: EarnSource;
   volume?: EarnDepositVolume & { failureCategory: FailureCategory };
 }) => {

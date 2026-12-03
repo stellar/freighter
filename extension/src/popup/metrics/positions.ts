@@ -7,8 +7,9 @@ import { METRIC_NAMES } from "popup/constants/metricsNames";
  * The top of the positions-to-deposit funnel: a pool card opens the pool's
  * position (`positions.pool_selected`), and a supplied token there opens the
  * token's position screen (`positions.row_selected`). That screen's Deposit
- * leads into Earn, and everything downstream of it is an `earn.*` event
- * carrying `source: "position_row"`, which is what joins the two halves.
+ * leads into Earn, whose deposit outcomes (`earn.deposit_completed`,
+ * `earn.deposit_failed`) carry `source: "position_row"`, which is what joins
+ * the two halves.
  *
  * The funnel is genuinely shorter on this path than from Home: a prefilled
  * entry skips CHOOSE_TOKEN, so `earn.token_selected` and

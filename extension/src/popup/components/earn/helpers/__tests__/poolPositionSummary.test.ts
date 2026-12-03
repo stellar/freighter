@@ -47,9 +47,8 @@ describe("getPoolPositionSummary", () => {
   });
 
   it("measures the gain against principal, not the current total", () => {
-    // R8: measured against principal, not the total.
-    // 1284.32 - 31.75 = 1252.57 principal; 31.75 / 1252.57 = 2.535% -> the
-    // 2.54% both frames show. Dividing by the total would give 2.47%.
+    // 1284.32 - 31.75 = 1252.57 principal; 31.75 / 1252.57 = 2.5348%.
+    // Dividing by the total would give 2.47%.
     const result = getPoolPositionSummary(
       position([supply({ interestEarnedUsd: 31.75 })]),
     );
@@ -70,7 +69,7 @@ describe("getPoolPositionSummary", () => {
   });
 
   it("keeps an unpriced pool total from producing a gain", () => {
-    // totalUsd now comes from suppliedUsd (falling back to netUsd), so both
+    // totalUsd comes from suppliedUsd (falling back to netUsd), so both
     // must be null to exercise the unpriced-total path.
     const result = getPoolPositionSummary(
       position([supply()], { suppliedUsd: null, netUsd: null }),

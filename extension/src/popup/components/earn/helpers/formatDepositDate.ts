@@ -13,9 +13,10 @@ export const formatEarnDay = (date: Date, language: string, withYear = true) =>
     .replace(/,/g, "");
 
 /**
- * When a deposit landed, in the app's language, the way mobile formats the
- * same receipt: "Aug 28 2026 · 2:33pm" in English, "28 de ago. de 2026 ·
- * 14:33" in Portuguese. No comma before the year, as History's details write it.
+ * When a deposit or withdrawal landed, in the app's language:
+ * "Aug 28 2026 · 2:33pm" in English, "28 de ago. de 2026 · 14:33" in
+ * Portuguese. Mobile's receipt format, without the comma before the year
+ * (`formatEarnDay`).
  */
 export const formatDepositDate = (createdAt: string, language: string) => {
   const date = new Date(createdAt);

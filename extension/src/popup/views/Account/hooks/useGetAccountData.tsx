@@ -146,9 +146,9 @@ function useGetAccountData(options: {
   // 30s poll and the deposit follow-up below. Each writes a whole copy of the
   // data, so a slow writer could put back older positions than a faster one
   // already showed; the load's Blockaid-scanned balances take seconds, and
-  // their write carried the positions the load read from the cache before
-  // the deposit. So every positions read is numbered when it starts, and
-  // every write carries the positions of the read that started last.
+  // their write would carry the positions the load read from the cache
+  // before the deposit. So every positions read is numbered when it starts,
+  // and every write carries the positions of the read that started last.
   const positionsReadCountRef = useRef(0);
   const newestPositionsRef = useRef<{
     account: string;
@@ -240,10 +240,9 @@ function useGetAccountData(options: {
           : fetchCollectibles({ publicKey, networkDetails });
 
       // Also started before the balances await, and not awaited yet, so the
-      // Positions tab's spinner is as short as it can be. It needs only the key and network, both already known.
-      // `useCache` mirrors the balances call just below: an account/network
-      // switch (`shouldForceBalancesRefresh`) must not serve the previous
-      // account's cached positions.
+      // Positions tab's spinner is as short as it can be.
+      // `useCache` mirrors the balances call below: an account switch
+      // (`shouldForceBalancesRefresh`) reads both fresh, not from the cache.
       const positionsRequest = readPositions({
         publicKey,
         networkDetails,
@@ -331,8 +330,8 @@ function useGetAccountData(options: {
 
       // The catalog lands as soon as it arrives rather than after the slower
       // reads below: until it does, Home can't tell whether Earn's pool is
-      // frozen, and its entries into Earn open Earn regardless. Every later
-      // write spreads `payload`, so they all carry it.
+      // frozen, and its entries into Earn open Earn regardless. It goes onto
+      // `payload` too, so the load's later writes keep it.
       poolsRequest.then(
         (pools) => {
           if (pools) {
@@ -390,8 +389,9 @@ function useGetAccountData(options: {
       // the Blockaid rescan below.
       let earnOptionsRequest: Promise<BlendEarnAssetOption[]> | null = null;
       if (await isPositionsEnabledRequest) {
-        // Only the empty state needs the catalog, and only to price its
-        // projection. Skipped entirely for an account that already has positions.
+        // Only the empty state needs the earn options, and only to price its
+        // projection. Skipped entirely for an account that already has
+        // positions.
         if (
           !payload.hasPositionsError &&
           !payload.positions?.positions.length
@@ -412,14 +412,12 @@ function useGetAccountData(options: {
             false, // don't skip the Blockaid scan,
           );
 
-          // Mutated onto `payload` itself -- the same pattern every other
-          // section above uses -- rather than a throwaway `scannedPayload`
-          // local. The reducer fully replaces state per dispatch
-          // (helpers/request.ts: `data: action.payload`), so a throwaway local
-          // here is only safe as long as nothing dispatches from `payload`
-          // again afterward. The earnOptions landing below can now run after
-          // this block, and a `{ ...payload }` there would otherwise silently
-          // revert these two fields right after the scan lands.
+          // Set on `payload` itself, as the sections above do. The reducer
+          // fully replaces state per dispatch (helpers/request.ts:
+          // `data: action.payload`), and later writes spread `payload` (the
+          // earn options below, or the pool catalog landing late), so a
+          // separate copy here would have them revert these two fields right
+          // after the scan lands.
           payload.balances = balancesResult as AccountBalances;
           payload.isScanAppended = true;
           dispatchData({ ...payload });
@@ -433,7 +431,8 @@ function useGetAccountData(options: {
           payload.earnOptions = await earnOptionsRequest;
           dispatchData({ ...payload });
         } catch (error) {
-          // The card degrades to hidden; nothing else depends on this.
+          // The empty state drops its "Earn up to" row; nothing else depends
+          // on this.
           captureException(`Error fetching earn options on Account - ${error}`);
         }
       }

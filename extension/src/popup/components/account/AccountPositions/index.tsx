@@ -82,9 +82,8 @@ interface AccountPositionsProps {
  * The Home screen's Positions tab (Figma Varial 4464:110302, 4470:111628).
  *
  * Structured like AccountCollectibles, with one addition: a real error state.
- * Collectibles swallow their failures because an unreachable collectible is
- * indistinguishable from an unowned one; a position is money, so "we could not
- * load this" must never render as "you have none".
+ * Collectibles that fail to load only skip their empty state; a position is
+ * money, so a failure says so and never renders as "you have none".
  *
  * One card per pool. A card opens the pool's screen, and a supplied token there
  * opens the token's screen over it. Both are full-height sheets rendered in

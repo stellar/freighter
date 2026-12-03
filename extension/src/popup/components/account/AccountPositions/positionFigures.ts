@@ -13,7 +13,7 @@ export const formatPositionTokens = (tokens: string | null, code: string) =>
   tokens === null ? NO_FIAT_VALUE : `${formatEarnAmount(tokens)} ${code}`;
 
 /**
- * A position's gain: "+$31.75 (2.54%)", the interest in dollars, truncated to
+ * A position's gain: "+$31.75 (2.53%)", the interest in dollars, truncated to
  * cents like every account figure, and its share of principal. The Figma
  * frames drop the "$"; the screens keep it.
  *
@@ -52,7 +52,7 @@ export const getGainModifier = (
   return value < 0 ? ` ${block}--loss` : "";
 };
 
-/** The pool card's gain badge: "+2.54%". Null when the share is unknown. */
+/** The pool card's gain badge: "+2.53%". Null when the share is unknown. */
 export const formatGainBadge = (gainPercent: number | null): string | null =>
   gainPercent === null
     ? null

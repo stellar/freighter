@@ -135,7 +135,7 @@ describe("projectAnnualEarnings", () => {
   });
 
   // A contract token's balance reports raw units, and it is priced under
-  // "CODE:CONTRACT", the key its catalog identity now lands on.
+  // "CODE:CONTRACT", the key its catalog identity lands on.
   it("values a held contract token in whole tokens", () => {
     const FOO_CONTRACT = StrKey.encodeContract(Buffer.alloc(32, 7));
     const result = projectAnnualEarnings({

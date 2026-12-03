@@ -2,10 +2,10 @@
  * Marks an Earn entry that arrives with the deposit already configured — from a
  * Positions row, where the pool and token are both known.
  *
- * It has to travel in the URL rather than in Redux: `views/Earn` runs
- * `resetSubmission()` on mount, and that returns the whole slice to
- * `initialState`, so a prefill dispatched before navigating would be wiped
- * before the first render.
+ * The caller sets up the deposit before navigating. Seeing this flag,
+ * `views/Earn` opens on the amount screen and skips the `resetSubmission()`
+ * it otherwise runs on mount, which would discard the asset and destination
+ * just set. In the URL, it marks this entry alone.
  */
 export const EARN_PREFILL_KEY = "prefill";
 

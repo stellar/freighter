@@ -3548,7 +3548,7 @@ export const stubAllExternalApis = async (
   // Collectibles
   await stubCollectibles(page, context);
 
-  // Blend positions — Home requests this on every load (see stubAccountPositions)
+  // Blend positions, which Home requests while `positions_enabled` is on
   await stubAccountPositions(context);
 
   // Discover protocols
@@ -3846,9 +3846,10 @@ export const TEST_ACCOUNT_PUBLIC_KEY =
 /**
  * Baseline positions response: a known account holding nothing.
  *
- * Home now requests positions on every load (`getBlendPositions`, called from
- * `useGetAccountData`), so every suite that reaches Home needs this route
- * stubbed or the request falls through to a real call against INDEXER_V2_URL.
+ * Home requests positions on every load while `positions_enabled` is on
+ * (`getBlendPositions`, through `useGetAccountData`), so every suite that
+ * reaches Home needs this route stubbed or the request falls through to a real
+ * call against INDEXER_V2_URL.
  * Registered from `stubAllExternalApis` for exactly that reason.
  *
  * Suites that need real positions call `stubBlendEarn` below, which registers
@@ -4000,17 +4001,13 @@ export const stubEarnDepositFlag = (context: BrowserContext) =>
  * positions POST.
  *
  * Callers reach this through `loginToTestAccount`'s `stubOverrides`, which runs
- * AFTER `page.goto` has already navigated to the popup — so `useRemoteConfig`'s
- * one-shot `fetchFeatureFlags` (dispatched from `App.tsx` on mount) has, in
- * practice, already fired and rejected (no real Amplitude deployment in test)
- * before the `earn_deposit` vardata route below is even registered, leaving the
- * flag at its default. A route registered after the fact never intercepts a
- * request that was already sent. This mirrors exactly the timing
- * `stubExperimentVariants` documents above for the maintenance-screen flags,
- * and takes the same fix: reload once every route is in place so the popup
- * remounts and refetches with the stub live. `loginToTestAccount` hasn't
- * touched the DOM yet at this point (still the pre-"I already have a wallet"
- * screen) so the reload is a no-op for wallet state.
+ * after `page.goto` has opened the popup: `useRemoteConfig`'s one flags request
+ * (`fetchFeatureFlags`, on mount) has already gone to the real endpoint and
+ * failed, leaving the flags at their defaults, and a route registered later
+ * never sees it. So, as the maintenance-flag stubs above do, this reloads once
+ * every route is in place, and the popup fetches again through them. The popup
+ * is still on its welcome screen, before "Import wallet", so the reload loses
+ * no wallet state.
  */
 export const stubBlendEarn = async (
   page: Page,
@@ -4028,7 +4025,7 @@ export const stubBlendEarn = async (
     isPoolFrozen?: boolean;
   } = {},
 ) => {
-  // `earn_deposit` defaults off in every build, so turn it on for Earn specs.
+  // Turns `earn_deposit` on for Earn specs, whatever the build's default.
   // Registered after `stubExperimentDefaults`, so this context route wins.
   await context.route(AMPLITUDE_EXPERIMENT_VARDATA_ROUTE, async (route) => {
     await route.fulfill({
@@ -4175,9 +4172,6 @@ export const stubBlendEarn = async (
   });
 
   // Every route above is context-scoped and therefore survives the reload.
-  // Force a fresh popup mount so `useRemoteConfig` re-dispatches
-  // `fetchFeatureFlags` and this time hits the `earn_deposit` stub instead of
-  // the real (unreachable) Amplitude endpoint it raced on the first load.
   await page.reload({ waitUntil: "domcontentloaded" });
 };
 
@@ -4190,19 +4184,20 @@ export const stubBlendEarn = async (
  * second. Both assets share the same figures — nothing today's suite checks
  * needs them to differ, and the specific numbers (`total_tokens: "5001223000"`,
  * `usd_value: 500.12`, `apy: 0.1694`, `interest_earned: "1234000"`,
- * `interest_earned_usd: 0.12`) are what let `earn-position-balance` assert a
+ * `interest_earned_usd: 0.12`) are what let `pool-position-total` assert a
  * real "$500.12" instead of "--".
  *
  * Asset ids are the real mainnet SACs, the same discipline `stubBlendEarn`
- * itself documents above: `getCatalogAssetIdentity` (and, on the deposit path,
- * `getBalanceByKey`) resolve an asset by deriving its SAC, so a placeholder id
- * would leave the row's code blank instead of "USDC"/"XLM". USDC's `name`
- * matches `stubBlendEarn`'s own pools-catalog reserve so both endpoints agree
- * on the same issuer; native XLM carries a null symbol AND a null name, again
- * matching the live catalog and `stubBlendEarn`'s earn-options entry for it.
+ * itself documents above: `getCatalogAssetIdentity` recognises native XLM only
+ * by its SAC, and Activity matches a withdrawal's transfer to its token by the
+ * SAC it derives. USDC's `name` matches `stubBlendEarn`'s own pools-catalog
+ * reserve so both endpoints agree on the same issuer; native XLM carries a null
+ * symbol AND a null name, again matching the live catalog and `stubBlendEarn`'s
+ * earn-options entry for it.
  *
  * `collateral_tokens` (not `supplied_tokens`) carries the balance: deposits use
- * SupplyCollateral, per the comment on `getBlendSuppliedTokens` above.
+ * SupplyCollateral, per the comment on `getBlendSuppliedTokens`
+ * (`@shared/api/helpers/blend`).
  */
 export const positionsFixture = ({
   address = TEST_ACCOUNT_PUBLIC_KEY,
@@ -4368,9 +4363,11 @@ export const blendActivityHistory = ({
 
 /**
  * Answers Horizon's by-hash transaction reads for the given History records
- * (as `blendActivityHistory` builds them), so an Activity row's details sheet
- * gets the date, fee and envelope of the very transaction it lists. The sheet
- * reads from the popup page, so a page route sees it. Other hashes fall through.
+ * (as `blendActivityHistory` builds them). An Activity row's details sheet
+ * takes its date, fee and envelope from History's copy, and asks Horizon only
+ * when that copy has no readable fee; this answers with the very transaction
+ * the row lists. The sheet reads from the popup page, so a page route sees it.
+ * Other hashes fall through.
  */
 export const stubHorizonTransactionsFor = async (
   page: Page,

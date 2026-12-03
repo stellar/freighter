@@ -34,8 +34,7 @@ export interface PositionSummary {
  * that same interest — counting it in both would show the user their $0.12
  * twice and break the frame's own arithmetic, where Current Balance equals
  * deposits plus earnings. The payload has no principal field, so it is derived.
- * See design doc Q2; this is the one line to change if the team decides
- * otherwise.
+ * This is the one place to change if the team decides otherwise.
  */
 const toDepositRow = (
   row: BlendSupplyRow,
@@ -133,8 +132,7 @@ export const getPositionSummary = ({
 
   // Projected on the whole balance, not the principal the deposits card shows:
   // Blend accrues interest into the supplied balance itself, so interest
-  // already earned earns too. Projecting on principal would understate the
-  // estimate by exactly the gain shown above it.
+  // already earned earns too.
   const { monthly, yearly } = projectEarnings({
     depositUsd:
       currentBalanceUsd === null

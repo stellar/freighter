@@ -48,8 +48,9 @@ interface ViewAppHeaderProps {
   /** Forwarded to the back button itself, not this header's own container. */
   backButtonTestId?: string;
   /** Floats over the scrolling content on the Home-style fade, instead of
-   * sitting above it in the flow. For the tab screens that scroll inside
-   * their inset (History, Discover); Home pins its own with `isAccountHeader`. */
+   * sitting above it in the flow. For the screens that scroll inside their
+   * inset (History, Discover, a token's details and positions); Home pins its
+   * own with `isAccountHeader`. */
   isFloating?: boolean;
   /** Drops the fade for a solid page color, e.g. under an opaque banner. */
   isSolid?: boolean;

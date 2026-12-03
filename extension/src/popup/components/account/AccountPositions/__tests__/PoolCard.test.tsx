@@ -52,17 +52,15 @@ describe("PoolCard", () => {
     expect(screen.getByTestId("pool-card-value-CAJJ")).toHaveTextContent(
       "$1,284.32",
     );
-    // 31.75 / (1284.32 - 31.75) works out to 0.025347..., which formatRate's
-    // half-up rounding renders as "2.53%" -- verified independently with
-    // BigNumber, and against getPoolPositionSummary's actual output rather
-    // than hand-rounded expectations.
+    // 31.75 / (1284.32 - 31.75) works out to 0.025347..., which
+    // formatGainBadge's half-up rounding renders as "2.53%".
     expect(screen.getByTestId("pool-card-gain-CAJJ")).toHaveTextContent(
       "2.53%",
     );
     // react-i18next's t() is mocked in this test env to echo its key
     // untouched (config/jest/setupTests.tsx) rather than interpolate.
-    // formatRate's own tests cover the actual "10.23%" formatting; this proves
-    // the available-rate branch is taken.
+    // formatRate's own tests cover the actual "10.23%" formatting; this only
+    // checks the rate's label renders.
     expect(screen.getByTestId("pool-card-apy-CAJJ")).toHaveTextContent(
       "{{rate}} Net APY",
     );

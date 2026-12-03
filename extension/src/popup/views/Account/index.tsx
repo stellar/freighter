@@ -487,7 +487,7 @@ export const Account = () => {
                     // alone would never see it -- and AccountPositions would
                     // fall through to its empty state, telling the account it
                     // holds nothing when the truth is "unknown". A position is
-                    // money; see that component's own file comment.
+                    // money; see that component's doc comment.
                     hasError={hasError || !!resolvedData?.hasPositionsError}
                     assetIcons={resolvedIcons}
                     networkDetails={networkDetails}

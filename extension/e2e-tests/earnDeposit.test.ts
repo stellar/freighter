@@ -22,13 +22,10 @@
  *  - positions:     "** /accounts/positions**"
  *  These three are backend-v2 endpoints, which the background service worker
  *  fetches rather than the popup, so page.route never sees them — hence
- *  context.route for those three inside stubBlendEarn. The fourth route it
- *  registers, the `earn_deposit` Amplitude vardata stub, is PAGE-scoped in
- *  effect too: stubBlendEarn takes `page` and reloads once every route is in
- *  place, because loginToTestAccount's stubOverrides runs after page.goto has
- *  already navigated — by then the popup's one-shot flag fetch has typically
- *  already fired and failed against the real (unreachable) endpoint, so
- *  registering the route alone is too late without the reload.
+ *  context.route for those three inside stubBlendEarn. It also routes the
+ *  `earn_deposit` flag on, then reloads the popup once every route is in
+ *  place: stubOverrides runs after page.goto, when the popup's one flags
+ *  request has already gone out (see stubBlendEarn).
  *
  *  The deposit's build and broadcast go through "** /simulate-tx**" and
  *  "** /submit-tx**" instead. Those stay PAGE-scoped: they are backend-v1
@@ -57,7 +54,6 @@
  *  - earn-pool-card            EarnAmount/PoolCard.tsx
  *  - earn-pool-details-sheet   PoolDetailsSheet/index.tsx
  *  - earn-pool-backstop        PoolDetailsSheet/index.tsx
- *  - earn-apy-disclaimer       EarnTokenPicker/index.tsx
  *  - earn-review               EarnReview/index.tsx
  *  - earn-review-confirm       EarnReview/index.tsx
  *  - earn-submit               EarnSubmit/index.tsx

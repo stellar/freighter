@@ -58,9 +58,9 @@ export interface EarnState {
    */
   selectedAssetApy: number | null;
   /**
-   * The account's existing balance in the pool for the chosen asset, in raw
-   * token units — the "before" side of Review's `0.00 -> 500.00`. Defaults to
-   * "0"; null when the read failed, which Review shows as 0 but the deposit
+   * The account's existing balance in the pool for the chosen asset, in
+   * display units — the "before" side of Review's `0.00 -> 500.00`. Defaults
+   * to "0"; null when the read failed, which Review shows as 0 but the deposit
    * wait (`AwaitedDeposit.minTokens`) can't measure from.
    */
   currentPositionTokens: string | null;
@@ -83,16 +83,17 @@ export interface EarnState {
    */
   didSwapInFlow: boolean;
   /**
-   * Where this deposit flow began — Home's Earn button or a Positions row/empty
-   * CTA. The `source` dimension on `earn.deposit_completed` / `earn.deposit_failed`.
+   * Where this deposit flow began — Home's Earn button or an entry on the
+   * Positions tab. The `source` dimension on `earn.deposit_completed` /
+   * `earn.deposit_failed`.
    *
    * Lives here for the same reason `didSwapInFlow` does: those outcomes are
-   * emitted from the submit hook and from the Earn view's submit-status effect,
-   * both several screens and one `resetSubmission()` away from wherever the flow
-   * actually started. `views/Earn` sets it once at mount from the URL (see
-   * `getEarnSourceFromSearch`) rather than a caller dispatching it before
-   * navigating, because that view rewrites its own search string when the swap
-   * branch opens and closes, which would carry away a flag set any other way.
+   * emitted from the submit hook, several screens and one `resetSubmission()`
+   * away from wherever the flow actually started. `views/Earn` sets it at
+   * mount from the URL (see `getEarnSourceFromSearch`) rather than a caller
+   * dispatching it before navigating, so every entry sets its own: Home's,
+   * which passes no param, can't inherit a Positions source from a visit left
+   * without `resetEarn()`.
    */
   source: EarnSource;
   /**

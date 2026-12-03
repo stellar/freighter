@@ -771,7 +771,7 @@ export const EarnAmount = ({
           amount={amountToShow}
           amountUsd={getUsdValue(amountToShow)}
           apy={selectedAssetApy}
-          // An unread before-balance shows as 0, as it always has.
+          // A before-balance that failed to load (null) shows as 0.
           currentPosition={currentPositionTokens ?? "0"}
           currentPositionUsd={
             assetPrice

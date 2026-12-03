@@ -79,7 +79,7 @@ describe("getPositionSummary", () => {
 
   it("reports deposits as principal, so balance equals deposits plus earnings", () => {
     // total_tokens carries accrued interest; counting it in BOTH cards would
-    // double-count the same $0.12. See design doc Q2.
+    // double-count the same $0.12.
     const result = summary(USDC_SAC);
 
     expect(result.deposits[0].usd).toBeCloseTo(500.0);
@@ -178,8 +178,8 @@ describe("getPositionSummary", () => {
     });
 
     it("reports no principal reading for an over-withdrawn row, rather than a negative figure", () => {
-      // The review's concrete failure: supply 1,000 USDC, accrue 50, withdraw
-      // 1,020 -> total_tokens = 30, interest_earned = 50.
+      // Supply 1,000 USDC, accrue 50, withdraw 1,020 -> total_tokens = 30,
+      // interest_earned = 50.
       const result = summary(USDC_SAC, [
         {
           ...usdcSupply,

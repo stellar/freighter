@@ -110,8 +110,8 @@ export function useSubmitEarnTxData({
   const { transactionSimulation } = useSelector(transactionSubmissionSelector);
   const allBalancesCache = useSelector(balancesSelector);
   const allTokenPricesCache = useSelector(tokenPricesSelector);
-  // Read directly rather than added as a prop, so EarnSubmit itself needs no
-  // change to hand it through.
+  // From the earn slice, where the flow keeps them, rather than props that
+  // EarnSubmit would only pass through.
   const { source, selectedAssetId, currentPositionTokens } =
     useSelector(earnSelector);
   const [state, dispatch] = useReducer(

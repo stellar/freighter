@@ -58,11 +58,13 @@ export const METRIC_NAMES = {
   earnFundingActionSelected: "earn.funding_action_selected",
   // The swap inside Earn reports the regular swap events, tagged
   // `source: "earn"` (popup/metrics/swap.ts).
-  // The pool details sheet was opened, and which entry point opened it.
+  // A pool's details were opened (the deposit screen's pool details sheet, or
+  // a supplied token's screen), and from where.
   earnPoolDetailsOpened: "earn.pool_details_opened",
-  // A tap that CHANGED the sheet's tab. Never emitted for the default tab, and
-  // never for a tap on the tab already active — either would inflate the count
-  // with no-ops and make "did anyone open Overview?" unanswerable.
+  // A tap that CHANGED a token position screen's tab. Never emitted for the
+  // default tab, and never for a tap on the tab already active — either would
+  // inflate the count with no-ops and make "did anyone open Overview?"
+  // unanswerable.
   earnPoolDetailsTabSelected: "earn.pool_details_tab_selected",
   // A frozen pool's sheet opened: an entry into Earn turned away, or a
   // position's notice tapped. `pool_status` is the backend status
@@ -89,8 +91,8 @@ export const METRIC_NAMES = {
   // what happens after one of these leads into the deposit flow; the `source`
   // dimension on the deposit outcomes is what joins the two.
   // A pool card on the Positions tab was tapped, opening that pool's position.
-  // Distinct from `positions.row_selected`, which is now one level deeper — the
-  // supplied-asset row inside it.
+  // Distinct from `positions.row_selected`: the supplied-asset row inside it,
+  // one level deeper.
   positionPoolSelected: "positions.pool_selected",
   positionRowSelected: "positions.row_selected",
   positionsEmptyCtaSelected: "positions.empty_cta_selected",

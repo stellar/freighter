@@ -82,10 +82,9 @@ export type EarnDetailsAction = "transaction_details" | "explorer";
  * the transaction, so it passes them and the sheet reads nothing; a row whose
  * copy has no readable fee is read as the deposit flow's is. The fee reads "--"
  * until Horizon's lands, or if it fails, and so does the date unless the
- * caller knows it. The status is always
- * Success, since only a settled transaction opens this. Without an envelope in
- * hand, Transaction details' place is held until Horizon answers, so the sheet
- * opens at its full height.
+ * caller knows it. The status is always Success, since only a settled
+ * transaction opens this. Without an envelope in hand, Transaction details'
+ * place is held until Horizon answers, so the sheet opens at its full height.
  */
 export const EarnDepositDetailsSheet = ({
   type = "deposit",
@@ -287,7 +286,7 @@ export const EarnDepositDetailsSheet = ({
           // Holds the button's place, unseen, while Horizon's envelope is on
           // its way. The sheet sizes itself to its content as it slides up,
           // so a button landing after the slide (a cold connection's first
-          // read) made it stop, then grow again.
+          // read) would make it stop, then grow again.
           !xdr &&
           !isReadDone && (
             <TransactionDetailsButton

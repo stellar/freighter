@@ -104,9 +104,9 @@ jest.spyOn(GetCollectiblesHooks, "useGetCollectibles").mockReturnValue({
   fetchData: mockFetchCollectibles,
 } as any);
 
-// Zero positions (not an error) is the exact population the regression
-// affects: it is what makes `earnOptionsRequest` non-null, which is what
-// lands a dispatch after the mainnet rescan block.
+// Zero positions (not an error) by default: it is what makes
+// `earnOptionsRequest` non-null, which lands a dispatch after the mainnet
+// rescan block (see the scanned-balances test below).
 const mockFetchPositions = jest.fn(() => Promise.resolve(ZERO_POSITIONS));
 jest.spyOn(GetPositionsHooks, "useGetPositions").mockReturnValue({
   state: {} as any,
@@ -238,7 +238,7 @@ describe("useGetAccountData", () => {
   afterEach(() => {
     jest.clearAllMocks();
     jest.useRealTimers();
-    // Back to zero positions: an override would leak into later tests.
+    // Back to the default mocks: an override would leak into later tests.
     mockFetchPositions.mockReset();
     mockFetchPositions.mockImplementation(() =>
       Promise.resolve(ZERO_POSITIONS),
@@ -367,15 +367,13 @@ describe("useGetAccountData", () => {
     });
   });
 
-  // Regression: I3 moved the earnOptions landing to after the mainnet
-  // scanned-balances block so it would stop sitting in front of that scan.
-  // But the scan dispatches a throwaway `scannedPayload` local rather than
-  // updating `payload` itself, so the earnOptions dispatch that follows
-  // spreads the still-unscanned `payload` -- and the reducer fully replaces
-  // state per dispatch (helpers/request.ts), so that silently reverts
-  // `balances`/`isScanAppended` right after the scan lands. Affects every
-  // mainnet account with zero Blend positions (no error, empty list) -- the
-  // only population for which `earnOptionsRequest` is non-null.
+  // Guards against the earnOptions dispatch undoing the scan: it lands after
+  // the mainnet scanned-balances block and spreads `payload`, and the reducer
+  // fully replaces state per dispatch (helpers/request.ts), so a scan written
+  // anywhere but `payload` would have `balances`/`isScanAppended` revert
+  // right after it lands. Affects every mainnet account with zero Blend
+  // positions (no error, empty list) -- the only population for which
+  // `earnOptionsRequest` is non-null.
   it("keeps the Blockaid-scanned balances after the earnOptions dispatch that follows it", async () => {
     const { result } = renderHook(
       () => useGetAccountData({ showHidden: false, includeIcons: false }),
@@ -414,7 +412,7 @@ describe("useGetAccountData", () => {
     });
 
     await waitFor(() => expect(data()?.hasLoadedPositions).toBe(true));
-    // The empty state's card, which waits on positions alone.
+    // The empty state's earn options, which wait on positions alone.
     await waitFor(() => expect(data().earnOptions).toEqual([]));
     await waitFor(() => expect(data().isScanAppended).toBe(true));
     expect(data().hasLoadedCollectibles).toBe(false);

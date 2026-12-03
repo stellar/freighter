@@ -50,7 +50,10 @@ interface TokenPositionScreenProps {
   row: PositionTokenRow;
   assetIcons: AssetIcons;
   networkDetails: NetworkDetails;
-  /** Deposit is offered (flag and network); otherwise the footer is empty. */
+  /**
+   * Deposit is offered (flag, network, and Earn's own pool in the catalog);
+   * otherwise there is no footer.
+   */
   canDeposit: boolean;
   /**
    * The pool is frozen: Deposit stays in view but disabled, under a notice
@@ -71,9 +74,9 @@ interface TokenPositionScreenProps {
  * what it is worth and has earned, then a "Your position" tab with deposits,
  * earnings and activity, and an "Overview" tab about the pool.
  *
- * Deposits are principal and earnings are interest, so the two always add up
- * to the balance at the top (Q2). Withdraw is not offered yet. A frozen
- * pool's notice sits above Deposit (Figma Varial 5131:158212).
+ * Deposits are principal and earnings are interest, so the two add up to the
+ * balance at the top. Withdraw is not offered yet. A frozen pool's notice sits
+ * above Deposit (Figma Varial 5131:158212).
  */
 export const TokenPositionScreen = ({
   position,

@@ -21,9 +21,9 @@ export interface FetchPositionsParams {
    * Per-call override for the hook-level `useCache` option, falling back to it
    * when omitted. Same initial-load-vs-refresh split `useGetBalances` covers
    * with its positional `useCache` argument: a cached initial load wants the 3
-   * minute window, but the 30s refresh interval and an account/network switch
-   * need a guaranteed network hit, and both share this one hook instance (and
-   * so its one hook-level default) with the initial load.
+   * minute window, but the 30s refresh interval and an account switch need a
+   * guaranteed network hit, and both share this one hook instance (and so its
+   * one hook-level default) with the initial load.
    */
   useCache?: boolean;
 }
@@ -44,8 +44,6 @@ function useGetPositions({ useCache = true }: { useCache?: boolean } = {}) {
     }: FetchPositionsParams): Promise<AccountPositions> => {
       dispatch({ type: "FETCH_DATA_START" });
 
-      // The per-call value wins when the caller passes one; otherwise fall
-      // back to the hook-level default from construction.
       const shouldUseCache = useCacheOverride ?? useCache;
 
       // Earn only exists where we have an allowlisted pool, and the backend

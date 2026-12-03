@@ -1873,13 +1873,6 @@ describe("Account view", () => {
     // real browser instead; a unit assertion could not fail.
   });
 
-  // AccountPositions' own file comment states the invariant: "a position is
-  // money, so 'we could not load this' must never render as 'you have
-  // none'." A failed account fetch discards `resolvedData` entirely (see
-  // helpers/request.ts), so `resolvedData?.hasPositionsError` alone can never
-  // see the failure -- the view-level `hasError` has to reach
-  // AccountPositions too, or the Positions tab falls through to its empty
-  // state instead.
   // Off until the production backend serves positions.
   it("hides the Positions tab while positions_enabled is off", async () => {
     jest.spyOn(AccountDataHooks, "useGetAccountData").mockReturnValue({
@@ -1929,6 +1922,12 @@ describe("Account view", () => {
     expect(screen.queryByTestId("account-positions")).toBeNull();
   });
 
+  // AccountPositions' doc comment states the invariant: a position is money,
+  // so "we could not load this" never renders as "you have none". A failed
+  // account fetch discards `resolvedData` entirely (see helpers/request.ts),
+  // so `resolvedData?.hasPositionsError` alone can never see the failure --
+  // the view-level `hasError` has to reach AccountPositions too, or the
+  // Positions tab falls through to its empty state instead.
   it("shows the positions error state rather than 'no positions' when the account fetch fails", async () => {
     const accountDataSpy = jest
       .spyOn(AccountDataHooks, "useGetAccountData")
@@ -2332,15 +2331,13 @@ describe("Account view", () => {
     });
   });
 
-  // Spec D14: switching to a network where Earn is unsupported while the
-  // Positions tab is active must not strand the user there -- the very
-  // button that tab needs to leave from is what just disappeared.
-  // `isEarnSupportedNetwork` is true only for PUBLIC and TESTNET, so
-  // Futurenet is what triggers this. Supplies `AccountTabsContext` directly,
-  // rather than `ActiveTabProvider` (which always starts on Tokens), so the
-  // guard's precondition -- already on Positions -- holds from the first
-  // render; the effect runs identically whether that became true on mount or
-  // from a later network switch, so this exercises the same branch either way.
+  // Switching to a network where Earn is unsupported while the Positions tab
+  // is active must not strand the user there -- the very button that tab
+  // needs to leave from is what just disappeared. Supplies
+  // `AccountTabsContext` directly, rather than `ActiveTabProvider` (which
+  // always starts on Tokens), so the guard's precondition -- already on
+  // Positions -- holds from the first render; the effect runs identically
+  // whether that became true on mount or from a later network switch.
   it("resets from Positions to Tokens on an earn-unsupported network", async () => {
     const accountDataSpy = jest
       .spyOn(AccountDataHooks, "useGetAccountData")
@@ -2394,9 +2391,8 @@ describe("Account view", () => {
       expect(setActiveTab).toHaveBeenCalledWith(TabsList.TOKENS);
     });
 
-    // Restored before the next test: a failure after this point would
-    // otherwise leave useGetAccountData mocked for every later test in this
-    // file, exactly as it briefly did before this line was added.
+    // Restored so the later tests in this file get the real
+    // useGetAccountData.
     accountDataSpy.mockRestore();
   });
 

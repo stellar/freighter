@@ -234,8 +234,8 @@ describe("AccountPositions", () => {
   });
 
   it("renders one card per pool, not per supplied token", () => {
-    // twoAssetPositions holds ONE pool with TWO supplied assets. The old tab
-    // showed two rows; the pool-shaped tab shows one card.
+    // twoAssetPositions holds ONE pool with TWO supplied assets: one card,
+    // not a row per token.
     //
     // PoolCard also carries `pool-card-value-*`, `pool-card-gain-*` and
     // `pool-card-apy-*` child testids, all of which start with "pool-card-"

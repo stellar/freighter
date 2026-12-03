@@ -181,9 +181,9 @@ describe("useGetPositions", () => {
   });
 
   it("bypasses a fresh cache entry when the call overrides useCache to false", async () => {
-    // The lever the 30s refresh interval and an account/network switch rely
-    // on: even with a hook-level `useCache: true` and a fresh entry, a
-    // per-call `useCache: false` must still reach the network.
+    // The lever the 30s refresh interval and an account switch rely on: even
+    // with a hook-level `useCache: true` and a fresh entry, a per-call
+    // `useCache: false` must still reach the network.
     mockedGet.mockResolvedValue(positions);
     const cachedEntry = { ...positions, updatedAt: Date.now() };
     const { result } = renderHook(() => useGetPositions({ useCache: true }), {
