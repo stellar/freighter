@@ -1,3 +1,4 @@
+import { SwapRoute } from "@shared/api/types/backend-api";
 import { STEPS, SwapSource } from "popup/constants/swap";
 import { ScreenByStep } from "popup/helpers/useStepScreenViews";
 
@@ -10,6 +11,30 @@ import { ScreenByStep } from "popup/helpers/useStepScreenViews";
 export const swapSourceProps = (
   swapSource: SwapSource | null | undefined,
 ): { source?: SwapSource } => (swapSource ? { source: swapSource } : {});
+
+/**
+ * Which provider quoted the swap: `quote_source` because `source` above is the
+ * entry point, and `venues` as the backend names them, not as displayed.
+ * Quote-time attribution: the venues of the route the user reviewed, which a
+ * LI.FI build may re-route before it executes.
+ */
+export const swapQuoteProps = (
+  route: SwapRoute | null | undefined,
+): { quote_source?: string; venues?: string[] } => {
+  if (!route) {
+    return {};
+  }
+  const venues: string[] = [];
+  // A nil Go slice arrives as null, not [].
+  (route.paths ?? []).forEach((path) =>
+    (path.hops ?? []).forEach((hop) => {
+      if (!venues.includes(hop.venue)) {
+        venues.push(hop.venue);
+      }
+    }),
+  );
+  return { quote_source: route.source, venues };
+};
 
 /**
  * The swap's screen view per step, on the Swap route and in Earn's swap
