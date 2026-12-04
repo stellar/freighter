@@ -73,6 +73,7 @@ import {
   EARN_SIMULATED_RESOURCE_FEE_STROOPS,
   positionsFixture,
   TEST_ACCOUNT_PUBLIC_KEY,
+  stubAmplitudeFlags,
   stubBlendEarn,
   stubEarnDepositFlag,
   stubEarnSimulateTx,
@@ -369,7 +370,11 @@ const depositAndOpenPositions = async ({
   let isDeposited = false;
   let readsSinceDeposit = 0;
 
-  await stubEarnDepositFlag(context);
+  // The Positions tab has its own flag, off by default like `earn_deposit`.
+  await stubAmplitudeFlags(context, {
+    earn_deposit: true,
+    positions_enabled: true,
+  });
   await loginToTestAccount({
     page,
     extensionId,
