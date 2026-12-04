@@ -47,6 +47,26 @@ describe("authedFetch", () => {
     expect(authHeaderOf(fetchImpl.mock.calls[1])).toMatch(/^Bearer .+/);
   });
 
+  it("passes the abort signal to the request and to its 401 retry", async () => {
+    const fetchImpl = jest
+      .fn()
+      .mockResolvedValueOnce(resp(401))
+      .mockResolvedValueOnce(resp(200));
+    const { signal } = new AbortController();
+
+    await authedFetch({
+      keypair: KP,
+      baseUrl: "http://x",
+      method: "GET",
+      path: "/p",
+      fetchImpl,
+      signal,
+    });
+
+    expect((fetchImpl.mock.calls[0][1] as RequestInit).signal).toBe(signal);
+    expect((fetchImpl.mock.calls[1][1] as RequestInit).signal).toBe(signal);
+  });
+
   it("retries at most once on persistent 401", async () => {
     const fetchImpl = jest.fn().mockResolvedValue(resp(401));
     const r = await authedFetch({
