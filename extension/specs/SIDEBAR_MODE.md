@@ -73,7 +73,8 @@ When a dApp triggers a signing request:
 
 1. Checks `getSidebarWindowId()` — if not null, sidebar is active
 2. **Sidebar path:** Sends `{ type: SIDEBAR_NAVIGATE, route: hashRoute }` over the port, then calls `chrome.sidePanel.open()` to focus it. Returns `null` (no popup created).
-3. **Popup fallback:** If no sidebar, creates a standalone popup window via `browser.windows.create()`
+3. **Sidebar hand-off (Chrome only):** If no sidebar is open and "Open in sidebar by default" is on, tries to open the sidebar from the dApp tab's recent click. See "Opening the Sidebar for dApp Requests" below. If the sidebar opens and connects in time, the request takes the sidebar path above.
+4. **Popup fallback:** Otherwise, creates a standalone popup window via `browser.windows.create()`
 
 ### 4. Sidebar handles navigation
 
@@ -121,9 +122,33 @@ Firefox has no equivalent API. `browser.sidebarAction` can open/close the sideba
 1. `sidebarAction.open()` requires a synchronous user gesture (it cannot be called from a background script in response to an action click)
 2. There is no `setPanelBehavior` equivalent to redirect action clicks to the sidebar
 
+The same setting also makes dApp requests open the sidebar on Chrome; see "Opening the Sidebar for dApp Requests".
+
 The setting is persisted in `localStorage` under `IS_OPEN_SIDEBAR_BY_DEFAULT_ID` (`"isOpenSidebarByDefault"`). On Chrome, `initSidebarBehavior()` reads this on startup and applies it via `setPanelBehavior`. On Firefox, the function is a no-op — the comment at line 228 documents this explicitly.
 
 Firefox users can still open sidebar mode manually via the "Sidebar mode" row in Settings → General, or via the browser's native sidebar toggle.
+
+## Opening the Sidebar for dApp Requests — Chrome Only
+
+**Files:** `src/background/helpers/sidebarHandoff.ts`, `src/contentScript/helpers/listenForSidebarHandoff.ts`
+
+When "Open in sidebar by default" is on and no sidebar is open, a dApp request (connect, sign transaction, sign message, sign auth entry, add token) tries to open the sidebar before it falls back to the popup window.
+
+Chrome only allows `chrome.sidePanel.open()` in response to a user gesture. The background loses the gesture while it awaits other work, so the open call goes through the dApp tab:
+
+1. `openSigningWindow()` calls `requestSidebarHandoff()`. It makes a one-time nonce for the dApp's tab and frame, and sends `SIDEBAR_HANDOFF_TYPES.REQUEST_OPEN_SIDEBAR` to that tab's content script.
+2. The content script checks `navigator.userActivation.isActive` (true for about 5 seconds after a click on the page). It replies at once with `{ userActivation }`. If the page had a click, it also sends `SIDEBAR_HANDOFF_TYPES.CONTENT_OPEN_SIDEBAR` with the nonce.
+3. `handleSidebarHandoffMessage()`, registered first in `public/background.ts` as its own listener, checks that the sender is Freighter's content script in the same tab and frame, and that the nonce is known, unused and not expired. Then it calls `chrome.sidePanel.open()` **with no `await` before it**. A check that fails does not use up the nonce.
+4. If the sidebar opened, `openSigningWindow()` waits up to `SIDEBAR_CONNECT_TIMEOUT_MS` (2 s) for the sidebar to connect (`setSidebarWindowId()` calls `notifySidebarConnected()`). If it connects, the request takes the normal sidebar path: `SIDEBAR_NAVIGATE` plus `sidebarQueueUuids`.
+5. Otherwise the popup window opens. A sidebar that connects after the timeout does not get the request, so a request never shows in both places.
+
+Notes:
+
+- The async `initExtensionMessageListener` ignores hand-off messages, so it does not answer them before the hand-off listener does.
+- The hand-off listener cannot await storage, so the background keeps an in-memory copy of the setting (`setIsOpenSidebarByDefaultCache()`, set by `initSidebarBehavior()` and `saveSettings`). After a service worker restart, the first request may use the popup window until storage has been read.
+- Without the nonce, tab and sender checks, any web page could open the sidebar after a click.
+- Verified manually on Chrome (Dec 2026): a request sent at once or 2 s after a click opens the sidebar; a request 6 s after a click, or on page load, does not.
+- Firefox is unchanged: `sidebarAction.open()` needs a synchronous user input handler, and background messages do not count.
 
 ## E2E Testing Limitations
 
@@ -151,3 +176,5 @@ To properly E2E test sidebar signing flow, Playwright would need to support Chro
 | `src/background/helpers/sidebarPort.ts`                         | Global sidebar port state                                                        |
 | `src/background/helpers/queueCleanup.ts`                        | `sidebarQueueUuids` set                                                          |
 | `src/background/messageListener/freighterApiMessageListener.ts` | `openSigningWindow()` — routes to sidebar or popup                               |
+| `src/background/helpers/sidebarHandoff.ts`                      | Opens the sidebar for dApp requests from the tab's recent click (Chrome)         |
+| `src/contentScript/helpers/listenForSidebarHandoff.ts`          | Content-script side of the sidebar hand-off                                      |

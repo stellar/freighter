@@ -540,7 +540,7 @@
   "Open": "Abrir",
   "Open in sidebar by default": "Abrir na barra lateral por padrão",
   "Open status page": "Abrir página de status",
-  "Open Varial in the sidebar when clicking the extension icon.": "Abrir o Varial na barra lateral ao clicar no ícone da extensão.",
+  "Open Varial in the sidebar when you click the extension icon or a website sends a request.": "Abrir o Varial na barra lateral ao clicar no ícone da extensão ou quando um site envia uma solicitação.",
   "Operation": "Operação",
   "Operations": "Operações",
   "Optional": "Opcional",

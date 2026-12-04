@@ -3,7 +3,9 @@ import {
   SIDEBAR_HANDOFF_NONCE_TTL_MS,
   clearPendingSidebarHandoffs,
   handleSidebarHandoffMessage,
+  notifySidebarConnected,
   requestSidebarHandoff,
+  waitForSidebarConnection,
   setIsOpenSidebarByDefaultCache,
   shouldTrySidebarHandoff,
 } from "background/helpers/sidebarHandoff";
@@ -230,6 +232,33 @@ describe("sidebarHandoff", () => {
         handleSidebarHandoffMessage(openMessage(nonce), contentScriptSender()),
       ).resolves.toEqual({ opened: false, error: "Unknown or used nonce" });
       expect(mockOpen).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("waitForSidebarConnection", () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it("resolves with the window ID when a sidebar connects", async () => {
+      const connected = waitForSidebarConnection(2000);
+      notifySidebarConnected(WINDOW_ID);
+      await expect(connected).resolves.toBe(WINDOW_ID);
+    });
+
+    it("resolves with null when no sidebar connects in time", async () => {
+      const connected = waitForSidebarConnection(2000);
+      jest.advanceTimersByTime(2000);
+      await expect(connected).resolves.toBeNull();
+    });
+
+    it("does not give a late connection to a request that timed out", async () => {
+      const timedOut = waitForSidebarConnection(2000);
+      jest.advanceTimersByTime(2000);
+      await expect(timedOut).resolves.toBeNull();
+
+      const next = waitForSidebarConnection(2000);
+      notifySidebarConnected(WINDOW_ID);
+      await expect(next).resolves.toBe(WINDOW_ID);
     });
   });
 });

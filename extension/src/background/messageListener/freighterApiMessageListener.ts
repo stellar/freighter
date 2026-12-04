@@ -82,6 +82,7 @@ import { getSidebarPort } from "background/helpers/sidebarPort";
 import {
   requestSidebarHandoff,
   shouldTrySidebarHandoff,
+  waitForSidebarConnection,
 } from "background/helpers/sidebarHandoff";
 import { DataStorageAccess } from "background/helpers/dataStorageAccess";
 
@@ -103,9 +104,10 @@ const openSigningWindow = async (
 ) => {
   // The user prefers the sidebar and none is open: try to open it from the
   // dApp tab's recent click (Chrome only, see helpers/sidebarHandoff.ts).
-  // TODO(#3030): this first step only checks that Chrome allows the open
-  // call. Sending the request to the new sidebar, instead of the popup
-  // window below, comes next.
+  // If it opens and connects in time, the request goes to the sidebar below.
+  // Otherwise the popup window opens, as before. A sidebar that connects
+  // after the timeout does not get this request, so the request never shows
+  // in both places.
   if (
     getSidebarWindowId() === null &&
     typeof sender.tab?.id === "number" &&
@@ -115,10 +117,14 @@ const openSigningWindow = async (
       tabId: sender.tab.id,
       frameId: sender.frameId,
     });
+    let connected = getSidebarWindowId() !== null;
+    if (result.status === "opened" && !connected) {
+      connected = (await waitForSidebarConnection()) !== null;
+    }
     // Logged in all builds while #3030 is in progress, so the result can be
     // checked in production-type preview builds. Only visible in the
     // extension's own service worker console.
-    console.info("[sidebar-handoff]", result);
+    console.info("[sidebar-handoff]", result, { connected });
   }
 
   const sidebarWindowId = getSidebarWindowId();

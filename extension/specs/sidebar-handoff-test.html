@@ -29,8 +29,9 @@
     <h1>Sidebar hand-off test (#3030)</h1>
     <p>
       Before you start: in Freighter, turn on <b>Preferences → Open in sidebar by default</b>, and
-      close the Freighter sidebar. Each button sends a <code>signMessage</code> request. In this
-      first step the popup window still opens as well; reject it after each run.
+      close the Freighter sidebar. Each button sends a <code>signMessage</code> request. After a
+      click, the sidebar should open and show the request, with no popup window. Without a
+      click, only the popup window should open. Reject the request after each run.
     </p>
 
     <button id="now" data-case="click, send at once">1. Click → send at once</button>

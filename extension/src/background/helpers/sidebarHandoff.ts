@@ -199,8 +199,39 @@ export const handleSidebarHandoffMessage = (
   );
 };
 
+// How long to wait for a newly opened sidebar to load and connect before
+// using the popup window instead.
+export const SIDEBAR_CONNECT_TIMEOUT_MS = 2000;
+
+const connectionWaiters = new Set<(windowId: number | null) => void>();
+
+/** Called when a sidebar connects and sends its window ID. */
+export const notifySidebarConnected = (windowId: number) => {
+  connectionWaiters.forEach((resolve) => resolve(windowId));
+  connectionWaiters.clear();
+};
+
+/**
+ * Resolves with the window ID of the next sidebar that connects, or null if
+ * none connects in time. Call it in the same tick as the check that no
+ * sidebar is connected, so a connection cannot happen in between.
+ */
+export const waitForSidebarConnection = (
+  timeoutMs: number = SIDEBAR_CONNECT_TIMEOUT_MS,
+): Promise<number | null> =>
+  new Promise((resolve) => {
+    const waiter = (windowId: number | null) => {
+      clearTimeout(timeoutId);
+      connectionWaiters.delete(waiter);
+      resolve(windowId);
+    };
+    const timeoutId = setTimeout(() => waiter(null), timeoutMs);
+    connectionWaiters.add(waiter);
+  });
+
 /** For tests. */
 export const clearPendingSidebarHandoffs = () => {
+  connectionWaiters.clear();
   pendingHandoffs.forEach(({ timeoutId }) => clearTimeout(timeoutId));
   pendingHandoffs.clear();
 };
