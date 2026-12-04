@@ -4,10 +4,10 @@ import userEvent from "@testing-library/user-event";
 
 import {
   FIXTURE_IMAGE_HOSTS,
+  validPage,
   validPayload,
 } from "@shared/helpers/promoBanner/fixtures";
 import { ID_PATTERN } from "@shared/helpers/promoBanner/spec";
-import { PromoBannerPayload } from "@shared/helpers/promoBanner/types";
 import { ROUTES } from "popup/constants/routes";
 import { Wrapper } from "popup/__testHelpers__";
 import {
@@ -33,7 +33,7 @@ jest.mock("react-i18next", () => ({
   }),
 }));
 
-const samplePage = validPayload.page as NonNullable<PromoBannerPayload["page"]>;
+const samplePage = validPage;
 
 const renderPreview = () =>
   render(
@@ -134,7 +134,7 @@ describe("PromoBannerPreview", () => {
 
   it("says when a newer schema version would be skipped", () => {
     renderPreview();
-    paste("ethena", { ...validPayload, schema_version: 3 });
+    paste("ethena", { ...validPayload, schema_version: 4 });
     expect(
       screen.getByTestId("promo-banner-preview-unsupported"),
     ).toBeInTheDocument();

@@ -1,0 +1,30 @@
+@use "../../../styles/utils.scss" as *;
+
+// The spotlight page's buttons, pinned under the hero. The hero, the frame
+// and the theme layers are the showcase page's.
+.SpotlightPage__buttons {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: pxToRem(8px);
+  padding: pxToRem(16px) pxToRem(24px) pxToRem(24px);
+  // Re-resolves inherited text against this subtree's theme class.
+  color: var(--sds-clr-gray-12);
+}
+
+// The SDS theme class a themed page carries paints a background of its own,
+// which would cover the theme's layers. Two classes, so this wins over it.
+.SpotlightPage__buttons.SpotlightPage__buttons--themed {
+  background: transparent;
+}
+
+// The showcase hero's spacing is sized for a hero that has the whole window.
+// Here the buttons take the bottom of it, so the hero is tighter and fits
+// above them in the popup without scrolling. In a taller window it sits
+// centred in the room it has. It still scrolls in a window too short for it.
+.ShowcasePage--spotlight .ShowcasePage__hero {
+  padding-top: pxToRem(80px);
+  gap: pxToRem(32px);
+  justify-content: center;
+}

@@ -32,6 +32,7 @@ import {
 
 export { MAX_ADD_TOKEN_QUERY_LENGTH } from "./schema/action";
 export { MAX_ITEM_BUTTONS, MAX_SHOWCASE_ITEMS } from "./schema/pages/showcase";
+export { MAX_SPOTLIGHT_BUTTONS } from "./schema/pages/spotlight";
 export { BANNER_NETWORKS, DEFAULT_BANNER_NETWORKS } from "./schema/payload";
 
 export const PROMO_BANNER_FLAG_PREFIX = "promo_banner_";
@@ -129,6 +130,9 @@ export const validateBannerPayload = (
 
   if (payload.page === undefined && payload.action === undefined) {
     fail(ctx, "", "needs a page or an action");
+  }
+  if (isObject(payload.action) && payload.action.type === "close") {
+    fail(ctx, "action.type", "close only works on a page's buttons");
   }
   if (payload.translations !== undefined) {
     checkTranslations(ctx, payload.translations);

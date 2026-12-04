@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 
 import { PromoBanner } from "@shared/helpers/promoBanner/types";
 import { ROUTES } from "popup/constants/routes";
+import { useBannerRequirementGate } from "popup/components/promoBanner/BannerRequirementSheet";
 import { PromoBannerCarousel } from "popup/components/promoBanner/PromoBannerCarousel";
 import { navigateTo } from "popup/helpers/navigate";
 import {
@@ -21,6 +22,7 @@ import {
 export const PromoBanners = () => {
   const navigate = useNavigate();
   const { banners, dismiss } = usePromoBanners();
+  const { runWhenMet, sheet: requirementSheet } = useBannerRequirementGate();
 
   const handleOpen = (banner: PromoBanner) => {
     if (banner.page) {
@@ -28,15 +30,20 @@ export const PromoBanners = () => {
       return;
     }
     if (banner.action) {
-      emitPromoBannerCtaTapped({
-        bannerId: banner.id,
-        ctaId: CARD_CTA_ID,
-        action: banner.action,
-      });
-      runBannerAction(banner.action, {
-        navigate,
-        bannerId: banner.id,
-        ctaId: CARD_CTA_ID,
+      const { action } = banner;
+      // Counted when the action runs, so a press that stops at a
+      // requirement the user then leaves is not a tap.
+      runWhenMet(action, banner, () => {
+        emitPromoBannerCtaTapped({
+          bannerId: banner.id,
+          ctaId: CARD_CTA_ID,
+          action,
+        });
+        runBannerAction(action, {
+          navigate,
+          bannerId: banner.id,
+          ctaId: CARD_CTA_ID,
+        });
       });
     }
   };
@@ -68,11 +75,14 @@ export const PromoBanners = () => {
   };
 
   return (
-    <PromoBannerCarousel
-      banners={banners}
-      onOpen={handleOpen}
-      onDismiss={handleDismiss}
-      onCardVisible={handleCardVisible}
-    />
+    <>
+      <PromoBannerCarousel
+        banners={banners}
+        onOpen={handleOpen}
+        onDismiss={handleDismiss}
+        onCardVisible={handleCardVisible}
+      />
+      {requirementSheet}
+    </>
   );
 };

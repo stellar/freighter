@@ -10,6 +10,7 @@ import { button, footerLink } from "./schema/link";
 import { page } from "./schema/pages";
 import { showcaseItem } from "./schema/pages/showcase";
 import { card, payload } from "./schema/payload";
+import { requirement } from "./schema/requirement";
 import { theme } from "./schema/themes";
 import { Infer } from "./spec";
 
@@ -35,6 +36,7 @@ export type BannerGlowPosition = NonNullable<ColorTheme["glow"]>["position"];
 
 export type BannerAction = Infer<typeof action>;
 export type BannerScreen = Infer<typeof screenAction>["screen"];
+export type BannerRequirement = Infer<typeof requirement>;
 
 export type BannerButton = Infer<typeof button>;
 export type BannerButtonStyle = BannerButton["style"];
@@ -43,7 +45,10 @@ export type BannerFooterLink = Infer<typeof footerLink>;
 export type BannerPage = Infer<typeof page>;
 export type ShowcasePage = Extract<BannerPage, { type: "showcase" }>;
 export type ShowcaseItem = Infer<typeof showcaseItem>;
-export type BannerHeroEntrance = NonNullable<ShowcasePage["hero"]["entrance"]>;
+export type SpotlightPage = Extract<BannerPage, { type: "spotlight" }>;
+// The part of a hero every layout has.
+export type BannerHero = SpotlightPage["hero"];
+export type BannerHeroEntrance = NonNullable<BannerHero["entrance"]>;
 
 // A validated banner: the payload plus its id, with the top-level defaults
 // filled in.
