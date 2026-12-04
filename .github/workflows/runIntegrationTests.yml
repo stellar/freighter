@@ -10,6 +10,10 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: true
+# This workflow does not use the Actions cache. Block all cache access to
+# prevent cache poisoning.
+cache-mode: none
+
 jobs:
   test-ci:
     name: test
