@@ -1,6 +1,10 @@
 import { NavigateFunction } from "react-router-dom";
 
-import { BannerAction, BannerScreen } from "@shared/helpers/promoBanner/types";
+import {
+  BannerAction,
+  BannerRequirement,
+  BannerScreen,
+} from "@shared/helpers/promoBanner/types";
 import { SEARCH_ASSET_QUERY_PARAM } from "popup/components/manageAssets/SearchAsset/constants";
 import { ROUTES } from "popup/constants/routes";
 import {
@@ -78,10 +82,14 @@ const screenQuery = (
   return search ? `?${search}` : "";
 };
 
-// Where an action leads, for metrics: the link's host or the screen's name.
+// Where an action leads, for metrics: the link's host, the screen's name,
+// or `close` for a button that closes the page.
 export const bannerActionDestination = (action: BannerAction): string => {
   if (action.type === "screen") {
     return action.screen;
+  }
+  if (action.type === "close") {
+    return "close";
   }
   try {
     // No port, as on mobile.
@@ -101,9 +109,35 @@ export const runBannerAction = (
     openTab(action.url);
     return;
   }
+  // Closing the page is the page's own business.
+  if (action.type === "close") {
+    return;
+  }
   navigateTo(
     BANNER_SCREEN_ROUTES[action.screen],
     context.navigate,
     screenQuery(action, context),
   );
+};
+
+// The requirement an action declares that the account does not meet, or
+// null when it can run as it is. A trustline is met once the account holds
+// the asset, with any balance. `heldAssets` are the canonical ids of the
+// account's balances. Without them (the balances have not loaded) nothing
+// is held back, since asking for a trustline the account may already have
+// would be wrong.
+export const unmetBannerRequirement = (
+  action: BannerAction,
+  heldAssets: string[] | undefined,
+): BannerRequirement | null => {
+  if (
+    action.type !== "screen" ||
+    action.requires === undefined ||
+    heldAssets === undefined
+  ) {
+    return null;
+  }
+  return heldAssets.includes(action.requires.trustline)
+    ? null
+    : action.requires;
 };

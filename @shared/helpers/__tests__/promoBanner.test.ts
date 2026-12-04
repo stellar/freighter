@@ -1,3 +1,6 @@
+import { Keypair, StrKey } from "stellar-sdk";
+
+import { isAccountId } from "../promoBanner/accountId";
 import {
   fixtureCases,
   FIXTURE_IMAGE_HOSTS,
@@ -10,6 +13,36 @@ import {
 } from "../promoBanner/validate";
 
 const options = { allowedImageHosts: FIXTURE_IMAGE_HOSTS };
+
+describe("isAccountId", () => {
+  it("agrees with the SDK on generated keys", () => {
+    for (let i = 0; i < 25; i += 1) {
+      expect(isAccountId(Keypair.random().publicKey())).toBe(true);
+    }
+  });
+
+  it("refuses a key with one character changed", () => {
+    const key = Keypair.random().publicKey();
+    const last = key[key.length - 1] === "A" ? "B" : "A";
+    const changed = `${key.slice(0, -1)}${last}`;
+
+    expect(StrKey.isValidEd25519PublicKey(changed)).toBe(false);
+    expect(isAccountId(changed)).toBe(false);
+  });
+
+  it.each([
+    ["a secret key", Keypair.random().secret()],
+    [
+      "a contract address",
+      "CA6PUJLBYKZKUEKLZJMKBZLEKP2OTHANDEOWSFF44FTSYLKQPIICCJBE",
+    ],
+    ["a short key", "GABC"],
+    ["lowercase", Keypair.random().publicKey().toLowerCase()],
+    ["nothing", ""],
+  ])("refuses %s", (_name, value) => {
+    expect(isAccountId(value)).toBe(false);
+  });
+});
 
 describe("validateBannerPayload", () => {
   it.each(fixtureCases)("$name", ({ payload, expected }) => {

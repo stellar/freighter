@@ -1,4 +1,4 @@
-import { BannerAction } from "@shared/helpers/promoBanner/types";
+import { BannerAction, BannerScreen } from "@shared/helpers/promoBanner/types";
 
 // How a banner button is offered. A `disabled` button is drawn greyed out,
 // and a `hidden` one is left off the page.
@@ -13,18 +13,11 @@ export interface BannerActionAvailabilityState {
   hasFunds?: boolean;
 }
 
-// Swap and Send need something to spend, and Home hides Add token until
-// the account is funded, because a trustline needs XLM. Their screens open
-// on such an account but stop the user without saying why. A link, Receive
-// and Discover are always offered.
-export const getBannerActionAvailability = (
-  action: BannerAction,
+const getScreenAvailability = (
+  screen: BannerScreen,
   { isFunded, hasFunds }: BannerActionAvailabilityState,
 ): BannerActionAvailability => {
-  if (action.type !== "screen") {
-    return "available";
-  }
-  switch (action.screen) {
+  switch (screen) {
     case "swap":
     case "send":
       return hasFunds === false ? "disabled" : "available";
@@ -33,4 +26,27 @@ export const getBannerActionAvailability = (
     default:
       return "available";
   }
+};
+
+// Swap and Send need something to spend, and Home hides Add token until
+// the account is funded, because a trustline needs XLM. Their screens open
+// on such an account but stop the user without saying why. A link, Receive
+// and Discover are always offered.
+//
+// An action that requires a trustline is disabled on an account that is
+// not funded, whatever its screen: the trustline cannot be added, and the
+// action only runs after it.
+export const getBannerActionAvailability = (
+  action: BannerAction,
+  state: BannerActionAvailabilityState,
+): BannerActionAvailability => {
+  if (action.type !== "screen") {
+    return "available";
+  }
+  const availability = getScreenAvailability(action.screen, state);
+  return availability === "available" &&
+    action.requires !== undefined &&
+    state.isFunded === false
+    ? "disabled"
+    : availability;
 };

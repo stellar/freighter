@@ -4,6 +4,7 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { BannerAction } from "@shared/helpers/promoBanner/types";
 import { BannerPage } from "popup/components/promoBanner/BannerPage";
+import { useBannerRequirementGate } from "popup/components/promoBanner/BannerRequirementSheet";
 import { ROUTES } from "popup/constants/routes";
 import { isRemoteConfigInitializedSelector } from "popup/ducks/remoteConfig";
 import { useEscapeToClose } from "popup/helpers/hooks/useEscapeToClose";
@@ -103,8 +104,18 @@ export const PromoBanner = () => {
 
   const getActionAvailability = useBannerActionAvailability();
 
-  // Esc closes the page like the X does, and not the popup.
-  useEscapeToClose(handleClose);
+  const {
+    runWhenMet,
+    sheet: requirementSheet,
+    isSheetOpen: isRequirementSheetOpen,
+  } = useBannerRequirementGate();
+  // Esc closes the page like the X does, and not the popup. With the
+  // requirement sheet open, Esc is the sheet's, and the page stays.
+  useEscapeToClose(() => {
+    if (!isRequirementSheetOpen) {
+      handleClose();
+    }
+  });
 
   // Flags load once per popup open, so a reload of this route waits for them.
   if (!isInitialized) {
@@ -120,7 +131,25 @@ export const PromoBanner = () => {
     ctaId: string,
     scrollTop: number,
   ) => {
-    emitPromoBannerCtaTapped({ bannerId: banner.id, ctaId, action });
+    if (action.type === "close") {
+      emitPromoBannerCtaTapped({ bannerId: banner.id, ctaId, action });
+      handleClose();
+      return;
+    }
+    // A tap counts when its action runs, as on mobile. A press that stops
+    // at a requirement counts once the requirement is met, and not at all
+    // when the user leaves the sheet.
+    runWhenMet(action, banner, () => {
+      emitPromoBannerCtaTapped({ bannerId: banner.id, ctaId, action });
+      runAction(action, ctaId, scrollTop);
+    });
+  };
+
+  const runAction = (
+    action: BannerAction,
+    ctaId: string,
+    scrollTop: number,
+  ) => {
     if (action.type === "screen") {
       // A wallet screen that closes by going back, as Receive does, lands
       // on this history entry, so note in it where the page is. Swap and
@@ -134,13 +163,16 @@ export const PromoBanner = () => {
   };
 
   return (
-    <BannerPage
-      banner={banner}
-      onClose={handleClose}
-      onAction={handleAction}
-      returnScrollTop={locationState.scrollTop}
-      getActionAvailability={getActionAvailability}
-      onScroll={trackScroll}
-    />
+    <>
+      <BannerPage
+        banner={banner}
+        onClose={handleClose}
+        onAction={handleAction}
+        returnScrollTop={locationState.scrollTop}
+        getActionAvailability={getActionAvailability}
+        onScroll={trackScroll}
+      />
+      {requirementSheet}
+    </>
   );
 };

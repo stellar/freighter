@@ -47,6 +47,46 @@ describe("getBannerActionAvailability", () => {
     ).toBe("hidden");
   });
 
+  describe("an action that requires a trustline", () => {
+    const requiring = (screen: string) =>
+      ({
+        type: "screen",
+        screen,
+        requires: {
+          trustline:
+            "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+          prompt: { title: "Add USDC", body: "It is needed.", button: "Add" },
+        },
+      }) as BannerAction;
+
+    it("is disabled on an account that is not funded", () => {
+      const unfunded = { isFunded: false, hasFunds: false };
+
+      expect(getBannerActionAvailability(requiring("receive"), unfunded)).toBe(
+        "disabled",
+      );
+      expect(getBannerActionAvailability(requiring("discover"), unfunded)).toBe(
+        "disabled",
+      );
+      // Still hidden, as Add token is without a requirement.
+      expect(
+        getBannerActionAvailability(requiring("add_token"), unfunded),
+      ).toBe("hidden");
+    });
+
+    it("is offered on a funded account, and while the balances load", () => {
+      expect(
+        getBannerActionAvailability(requiring("receive"), {
+          isFunded: true,
+          hasFunds: false,
+        }),
+      ).toBe("available");
+      expect(getBannerActionAvailability(requiring("receive"), {})).toBe(
+        "available",
+      );
+    });
+  });
+
   it("always offers a link, Receive and Discover", () => {
     const empty = { isFunded: false, hasFunds: false };
 
