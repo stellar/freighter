@@ -1,9 +1,10 @@
 // See types.ts for where this folder is mirrored.
 //
 // The building blocks every payload shape in `schema/` is written with. A
-// shape is plain data: check.ts walks it to validate a payload, `Infer`
-// turns it into a TypeScript type, and the extension's jsonSchema.ts turns
-// it into a JSON Schema. A field is declared once and all three follow.
+// shape is plain data: check.ts walks it to validate a payload, and `Infer`
+// turns it into a TypeScript type. A field is declared once and both
+// follow. Because a shape is data, a tool outside the wallet can read it
+// too, for example to generate a JSON Schema for checking payloads.
 
 // Banner ids, button ids and the footer link id all end up as metric
 // property values, so they share one character set.
@@ -19,7 +20,8 @@ export const HTTPS_URL_PATTERN =
 export const NOT_BLANK_PATTERN = /\S/;
 
 interface Base {
-  // Shown in the JSON Schema. The wallet never reads it.
+  // A note for people and for tools that read the shapes. The wallet never
+  // reads it.
   description?: string;
 }
 
