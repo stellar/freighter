@@ -25,6 +25,7 @@ import {
   IS_OPEN_SIDEBAR_BY_DEFAULT_ID,
   IS_VALIDATING_MEMO_ID,
 } from "constants/localStorageTypes";
+import { setIsOpenSidebarByDefaultCache } from "background/helpers/sidebarHandoff";
 
 export const saveSettings = async ({
   request,
@@ -81,6 +82,8 @@ export const saveSettings = async ({
   if (isUnlocked) {
     await sessionTimer.resetSession();
   }
+
+  setIsOpenSidebarByDefaultCache(!!isOpenSidebarByDefault);
 
   // Apply sidebar behavior immediately on Chrome
   if (chrome.sidePanel?.setPanelBehavior) {

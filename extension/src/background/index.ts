@@ -3,6 +3,7 @@ import { ROUTES } from "popup/constants/routes";
 import {
   EXTERNAL_SERVICE_TYPES,
   SERVICE_TYPES,
+  SIDEBAR_HANDOFF_TYPES,
 } from "@shared/constants/services";
 import { ExternalRequest, Response } from "@shared/api/types";
 import { buildStore } from "background/store";
@@ -24,6 +25,10 @@ import {
 } from "./helpers/sidebarPort";
 import { freighterApiMessageListener } from "./messageListener/freighterApiMessageListener";
 import { SIDEBAR_PORT_NAME } from "popup/components/SidebarSigningListener";
+import {
+  handleSidebarHandoffMessage,
+  setIsOpenSidebarByDefaultCache,
+} from "./helpers/sidebarHandoff";
 import {
   sidebarQueueUuids,
   SIDEBAR_DISCONNECT_DEBOUNCE_MS,
@@ -146,49 +151,79 @@ export const initSidebarConnectionListener = () => {
   });
 };
 
+/*
+  Opens the sidebar for a dApp request (Chrome only). This listener must stay
+  synchronous up to chrome.sidePanel.open(); see helpers/sidebarHandoff.ts.
+*/
+export const initSidebarHandoffListener = () => {
+  browser?.runtime?.onMessage?.addListener(
+    (request: unknown, sender: browser.Runtime.MessageSender) =>
+      handleSidebarHandoffMessage(request, sender),
+  );
+};
+
+const isSidebarHandoffMessage = (request: unknown) =>
+  typeof request === "object" &&
+  request !== null &&
+  Object.values(SIDEBAR_HANDOFF_TYPES).includes(
+    (request as { type?: unknown }).type as SIDEBAR_HANDOFF_TYPES,
+  );
+
 export const initExtensionMessageListener = () => {
   browser?.runtime?.onMessage?.addListener(
-    async (request: unknown, sender: browser.Runtime.MessageSender) => {
-      const sessionStore = await buildStore();
-      const localStore = dataStorageAccess(browserLocalStorage);
-      const localKeyStore = new BrowserStorageKeyStore();
-      localKeyStore.configure({
-        storage: browserLocalStorage as BrowserStorageConfigParams["storage"],
-      });
-      const keyManager = new KeyManager({
-        keyStore: localKeyStore,
-      });
-      keyManager.registerEncrypter(ScryptEncrypter);
-      // todo this is kinda ugly
-      const req = request as ExternalRequest | Response;
-      let res;
-
-      if (Object.values(SERVICE_TYPES).includes(req.type as SERVICE_TYPES)) {
-        res = await popupMessageListener(
-          req as ServiceMessageRequest,
-          sessionStore,
-          localStore,
-          keyManager,
-          sessionTimer,
-          sender,
-        );
+    (request: unknown, sender: browser.Runtime.MessageSender) => {
+      // initSidebarHandoffListener answers these. Return undefined (not a
+      // promise) so this listener does not send its own empty response first.
+      if (isSidebarHandoffMessage(request)) {
+        return undefined;
       }
-      if (
-        Object.values(EXTERNAL_SERVICE_TYPES).includes(
-          req.type as EXTERNAL_SERVICE_TYPES,
-        )
-      ) {
-        res = await freighterApiMessageListener(
-          req as ExternalRequest,
-          sender,
-          sessionStore,
-          localStore,
-        );
-      }
-
-      return res;
+      return handleExtensionMessage(request, sender);
     },
   );
+};
+
+const handleExtensionMessage = async (
+  request: unknown,
+  sender: browser.Runtime.MessageSender,
+) => {
+  const sessionStore = await buildStore();
+  const localStore = dataStorageAccess(browserLocalStorage);
+  const localKeyStore = new BrowserStorageKeyStore();
+  localKeyStore.configure({
+    storage: browserLocalStorage as BrowserStorageConfigParams["storage"],
+  });
+  const keyManager = new KeyManager({
+    keyStore: localKeyStore,
+  });
+  keyManager.registerEncrypter(ScryptEncrypter);
+  // todo this is kinda ugly
+  const req = request as ExternalRequest | Response;
+  let res;
+
+  if (Object.values(SERVICE_TYPES).includes(req.type as SERVICE_TYPES)) {
+    res = await popupMessageListener(
+      req as ServiceMessageRequest,
+      sessionStore,
+      localStore,
+      keyManager,
+      sessionTimer,
+      sender,
+    );
+  }
+  if (
+    Object.values(EXTERNAL_SERVICE_TYPES).includes(
+      req.type as EXTERNAL_SERVICE_TYPES,
+    )
+  ) {
+    res = await freighterApiMessageListener(
+      req as ExternalRequest,
+      sender,
+      sessionStore,
+      localStore,
+    );
+  }
+
+  return res;
 };
 
 export const initInstalledListener = () => {
@@ -220,6 +255,8 @@ export const initSidebarBehavior = async () => {
   const val =
     ((await localStore.getItem(IS_OPEN_SIDEBAR_BY_DEFAULT_ID)) as boolean) ??
     false;
+  // The sidebar hand-off listener cannot await storage, so keep a copy.
+  setIsOpenSidebarByDefaultCache(val);
   if (chrome.sidePanel?.setPanelBehavior) {
     // Chrome: delegate action-click to the side panel when enabled
     chrome.sidePanel

@@ -26,6 +26,7 @@ import {
   FreighterApiLockedError,
 } from "@shared/api/helpers/extensionMessaging";
 import {
+  DEV_EXTENSION,
   EXTERNAL_SERVICE_TYPES,
   SIDEBAR_NAVIGATE,
 } from "@shared/constants/services";
@@ -79,6 +80,10 @@ import {
 } from "background/helpers/queueCleanup";
 
 import { getSidebarPort } from "background/helpers/sidebarPort";
+import {
+  requestSidebarHandoff,
+  shouldTrySidebarHandoff,
+} from "background/helpers/sidebarHandoff";
 import { DataStorageAccess } from "background/helpers/dataStorageAccess";
 
 /** Create a resolve wrapper that silently ignores duplicate calls. */
@@ -94,8 +99,28 @@ const makeSafeResolve = (resolve: (value: unknown) => void) => {
 const openSigningWindow = async (
   hashRoute: string,
   uuid: string,
+  sender: browser.Runtime.MessageSender,
   width?: number,
 ) => {
+  // The user prefers the sidebar and none is open: try to open it from the
+  // dApp tab's recent click (Chrome only, see helpers/sidebarHandoff.ts).
+  // TODO(#3030): this first step only checks that Chrome allows the open
+  // call. Sending the request to the new sidebar, instead of the popup
+  // window below, comes next.
+  if (
+    getSidebarWindowId() === null &&
+    typeof sender.tab?.id === "number" &&
+    shouldTrySidebarHandoff()
+  ) {
+    const result = await requestSidebarHandoff({
+      tabId: sender.tab.id,
+      frameId: sender.frameId,
+    });
+    if (DEV_EXTENSION) {
+      console.info("[sidebar-handoff]", result);
+    }
+  }
+
   const sidebarWindowId = getSidebarWindowId();
   if (sidebarWindowId !== null) {
     // Track this UUID as sidebar-routed at routing time so it gets
@@ -190,6 +215,7 @@ export const freighterApiMessageListener = (
     const popup = await openSigningWindow(
       `/grant-access?${encodeOrigin}`,
       uuid,
+      sender,
     );
 
     return new Promise((resolve) => {
@@ -301,6 +327,7 @@ export const freighterApiMessageListener = (
       const popup = await openSigningWindow(
         `/add-token?${encodedTokenInfo}`,
         uuid,
+        sender,
       );
 
       return new Promise((resolve) => {
@@ -464,6 +491,7 @@ export const freighterApiMessageListener = (
       const popup = await openSigningWindow(
         `/sign-transaction?${encodedBlob}`,
         uuid,
+        sender,
       );
 
       return new Promise((resolve) => {
@@ -545,6 +573,7 @@ export const freighterApiMessageListener = (
       const popup = await openSigningWindow(
         `/sign-message?${encodedBlob}`,
         uuid,
+        sender,
       );
 
       return new Promise((resolve) => {
@@ -642,6 +671,7 @@ export const freighterApiMessageListener = (
       const popup = await openSigningWindow(
         `/sign-auth-entry?${encodedAuthEntry}`,
         uuid,
+        sender,
       );
 
       return new Promise((resolve) => {
@@ -784,6 +814,7 @@ export const freighterApiMessageListener = (
     const popup = await openSigningWindow(
       `/grant-access?${encodeOrigin}`,
       uuid,
+      sender,
       400,
     );
 

@@ -1,0 +1,127 @@
+<!doctype html>
+<!--
+  TEMPORARY test page for stellar/freighter#3030 (open the sidebar for dApp
+  requests). Delete before the feature PR is merged.
+
+  Needs a dev build (yarn build:extension), because only dev builds report the
+  hand-off outcome to the page. Serve this folder over http, for example:
+    cd extension/specs && python3 -m http.server 8080
+  then open http://localhost:8080/sidebar-handoff-test.html
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sidebar hand-off test</title>
+    <style>
+      body { font: 14px/1.4 system-ui, sans-serif; margin: 24px; max-width: 900px; }
+      button { font: inherit; padding: 8px 12px; margin: 0 8px 8px 0; cursor: pointer; }
+      table { border-collapse: collapse; width: 100%; margin-top: 16px; }
+      th, td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; vertical-align: top; }
+      .ok { color: #0a7a2f; font-weight: 600; }
+      .bad { color: #b00020; font-weight: 600; }
+      code { background: #f2f2f2; padding: 1px 4px; }
+    </style>
+  </head>
+  <body>
+    <h1>Sidebar hand-off test (#3030)</h1>
+    <p>
+      Before you start: in Freighter, turn on <b>Preferences → Open in sidebar by default</b>, and
+      close the Freighter sidebar. Each button sends a <code>signMessage</code> request. In this
+      first step the popup window still opens as well; reject it after each run.
+    </p>
+
+    <button id="now" data-case="click, send at once">1. Click → send at once</button>
+    <button id="wait2" data-case="click, wait 2 s, send" data-delay="2000">2. Click → wait 2 s → send</button>
+    <button id="wait6" data-case="click, wait 6 s, send (expect no click)" data-delay="6000">
+      3. Click → wait 6 s → send
+    </button>
+    <a href="?onload=1">4. Reload and send on page load (expect no click)</a>
+
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Case</th>
+          <th>Page had click when sent</th>
+          <th>Content script saw click</th>
+          <th>Sidebar opened</th>
+        </tr>
+      </thead>
+      <tbody id="results"></tbody>
+    </table>
+    <p id="summary"></p>
+
+    <script>
+      const EXTERNAL_MSG_REQUEST = "FREIGHTER_EXTERNAL_MSG_REQUEST";
+      const DEBUG_SOURCE = "FREIGHTER_SIDEBAR_HANDOFF_DEBUG";
+      const results = document.getElementById("results");
+      let current = null;
+      let count = 0;
+
+      const cell = (row, i, text, cls) => {
+        row.cells[i].textContent = text;
+        row.cells[i].className = cls || "";
+      };
+
+      const send = (label) => {
+        const row = results.insertRow();
+        for (let i = 0; i < 5; i++) row.insertCell();
+        const pageClick = navigator.userActivation.isActive;
+        cell(row, 0, String(++count));
+        cell(row, 1, label);
+        cell(row, 2, pageClick ? "yes" : "no");
+        cell(row, 3, "waiting…");
+        cell(row, 4, "waiting…");
+        current = row;
+        window.postMessage(
+          {
+            source: EXTERNAL_MSG_REQUEST,
+            messageId: Date.now() + Math.random(),
+            type: "SUBMIT_BLOB",
+            blob: `sidebar hand-off test ${count}`,
+            apiVersion: "6.0.0",
+          },
+          window.location.origin,
+        );
+        // If no hand-off messages arrive, the extension did not try it.
+        setTimeout(() => {
+          if (row.cells[3].textContent === "waiting…") {
+            cell(row, 3, "no report (dev build? setting on? sidebar closed?)", "bad");
+            cell(row, 4, "-");
+          }
+        }, 8000);
+      };
+
+      window.addEventListener("message", (event) => {
+        if (event.source !== window || event.data?.source !== DEBUG_SOURCE || !current) return;
+        const { stage, userActivation, result } = event.data;
+        if (stage === "content_script") {
+          cell(current, 3, userActivation ? "yes" : "no", userActivation ? "ok" : "bad");
+          if (!userActivation) cell(current, 4, "not tried (no click)");
+        } else if (stage === "background_open") {
+          cell(
+            current,
+            4,
+            result?.opened ? "yes" : `no: ${result?.error ?? "unknown error"}`,
+            result?.opened ? "ok" : "bad",
+          );
+        }
+      });
+
+      for (const id of ["now", "wait2", "wait6"]) {
+        const btn = document.getElementById(id);
+        btn.addEventListener("click", () => {
+          const delay = Number(btn.dataset.delay || 0);
+          if (delay) setTimeout(() => send(btn.dataset.case), delay);
+          else send(btn.dataset.case);
+        });
+      }
+
+      if (new URLSearchParams(location.search).get("onload") === "1") {
+        // Give the content script a moment to load.
+        setTimeout(() => send("on page load, no click (expect no click)"), 500);
+      }
+    </script>
+  </body>
+</html>
