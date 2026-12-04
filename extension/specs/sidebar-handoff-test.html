@@ -3,8 +3,10 @@
   TEMPORARY test page for stellar/freighter#3030 (open the sidebar for dApp
   requests). Delete before the feature PR is merged.
 
-  Needs a dev build (yarn build:extension), because only dev builds report the
-  hand-off outcome to the page. Serve this folder over http, for example:
+  With a dev build (yarn build:extension), the results table fills in.
+  With a production or PR preview build, the page gets no report: check if the
+  sidebar opened, and read the "[sidebar-handoff]" lines in the service worker
+  console (chrome://extensions > the extension > "service worker"). Serve this folder over http, for example:
     cd extension/specs && python3 -m http.server 8080
   then open http://localhost:8080/sidebar-handoff-test.html
 -->
@@ -87,8 +89,9 @@
         // If no hand-off messages arrive, the extension did not try it.
         setTimeout(() => {
           if (row.cells[3].textContent === "waiting…") {
-            cell(row, 3, "no report (dev build? setting on? sidebar closed?)", "bad");
-            cell(row, 4, "-");
+            // Production and preview builds do not report to the page.
+            cell(row, 3, "no report (production build, or setting off, or sidebar was open)");
+            cell(row, 4, "check if the sidebar opened, and the service worker console");
           }
         }, 8000);
       };

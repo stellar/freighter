@@ -26,7 +26,6 @@ import {
   FreighterApiLockedError,
 } from "@shared/api/helpers/extensionMessaging";
 import {
-  DEV_EXTENSION,
   EXTERNAL_SERVICE_TYPES,
   SIDEBAR_NAVIGATE,
 } from "@shared/constants/services";
@@ -116,9 +115,10 @@ const openSigningWindow = async (
       tabId: sender.tab.id,
       frameId: sender.frameId,
     });
-    if (DEV_EXTENSION) {
-      console.info("[sidebar-handoff]", result);
-    }
+    // Logged in all builds while #3030 is in progress, so the result can be
+    // checked in production-type preview builds. Only visible in the
+    // extension's own service worker console.
+    console.info("[sidebar-handoff]", result);
   }
 
   const sidebarWindowId = getSidebarWindowId();
