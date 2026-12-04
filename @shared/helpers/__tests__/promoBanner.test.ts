@@ -4,6 +4,7 @@ import {
   validPayload,
 } from "../promoBanner/fixtures";
 import {
+  BANNER_ID_ERROR,
   parseBannerFlagKey,
   validateBannerPayload,
 } from "../promoBanner/validate";
@@ -27,6 +28,35 @@ describe("validateBannerPayload", () => {
     expect(result).toEqual({
       status: "valid",
       banner: { ...validPayload, id: "ethena" },
+    });
+  });
+
+  it("refuses an id that is not a banner id", () => {
+    expect(validateBannerPayload("Bad Id", validPayload, options)).toEqual({
+      status: "invalid",
+      errors: [BANNER_ID_ERROR],
+    });
+  });
+
+  it("reports a bad id beside the payload's own mistakes", () => {
+    const result = validateBannerPayload("Bad Id", {}, options);
+
+    expect(result.status).toBe("invalid");
+    if (result.status === "invalid") {
+      expect(result.errors[0]).toEqual(BANNER_ID_ERROR);
+      expect(result.errors.length).toBeGreaterThan(1);
+    }
+  });
+
+  it("judges the id even when the schema_version is newer", () => {
+    const newer = { ...validPayload, schema_version: 99 };
+
+    expect(validateBannerPayload("Bad Id", newer, options)).toEqual({
+      status: "invalid",
+      errors: [BANNER_ID_ERROR],
+    });
+    expect(validateBannerPayload("ethena", newer, options)).toEqual({
+      status: "unsupported_version",
     });
   });
 
