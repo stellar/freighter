@@ -14,9 +14,10 @@ export const LANGUAGE_PATTERN = /^[a-z]{2}$/;
 // Shape only, no checksum: the screen the token is sent to validates it.
 export const TOKEN_PATTERN = /^(?:native|[a-zA-Z0-9]{1,12}:[GC][A-Z2-7]{55})$/;
 // Group 1 is the host. A user name before the host (`https://a@b/`) is
-// refused, since it makes the real host easy to misread.
-export const HTTPS_URL_PATTERN =
-  /^https:\/\/([a-zA-Z0-9.-]+)(?::\d{1,5})?(?:[/?#]\S*)?$/;
+// refused, since it makes the real host easy to misread. A port is refused
+// too: no banner needs one, and the image host check compares the host
+// alone.
+export const HTTPS_URL_PATTERN = /^https:\/\/([a-zA-Z0-9.-]+)(?:[/?#]\S*)?$/;
 export const NOT_BLANK_PATTERN = /\S/;
 
 interface Base {

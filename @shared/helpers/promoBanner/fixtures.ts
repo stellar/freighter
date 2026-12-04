@@ -533,6 +533,16 @@ export const fixtureCases: BannerFixtureCase[] = [
     ["page.footer_link.action.url"],
   ),
   change(
+    "a link with a port",
+    [[[...FOOTER, "action", "url"], "https://a.org:8443/"]],
+    ["page.footer_link.action.url"],
+  ),
+  change(
+    "a link with a port no address can have",
+    [[[...FOOTER, "action", "url"], "https://a.org:99999/"]],
+    ["page.footer_link.action.url"],
+  ),
+  change(
     "an unknown action type",
     [[[...FOOTER, "action"], { type: "deeplink", url: "https://a.org/" }]],
     ["page.footer_link.action.type"],
@@ -597,6 +607,16 @@ export const fixtureCases: BannerFixtureCase[] = [
   change(
     "an http image",
     [[["page", "hero", "image_url"], "http://banners.example.org/hero.png"]],
+    ["page.hero.image_url"],
+  ),
+  change(
+    "an image on an allowed host with a port",
+    [
+      [
+        ["page", "hero", "image_url"],
+        "https://banners.example.org:8443/hero.png",
+      ],
+    ],
     ["page.hero.image_url"],
   ),
 
