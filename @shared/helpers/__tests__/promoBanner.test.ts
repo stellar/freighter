@@ -1,13 +1,8 @@
-import fs from "fs";
-import { Schema, Validator } from "jsonschema";
-import path from "path";
-
 import {
   fixtureCases,
   FIXTURE_IMAGE_HOSTS,
   validPayload,
 } from "../promoBanner/fixtures";
-import { payloadJsonSchema } from "../promoBanner/jsonSchema";
 import {
   parseBannerFlagKey,
   validateBannerPayload,
@@ -102,32 +97,5 @@ describe("parseBannerFlagKey", () => {
     ["an id over 48 characters", `promo_banner_${"a".repeat(49)}`],
   ])("reports a banner flag with %s", (_, key) => {
     expect(parseBannerFlagKey(key)).toEqual({ kind: "invalid_name" });
-  });
-});
-
-// The JSON Schema is for checking a payload outside the wallet. It can
-// express every rule except the ones that compare parts of the payload with
-// each other or with the allowed image hosts.
-describe("promoBannerPayload.v1.schema.json", () => {
-  const file = path.join(
-    __dirname,
-    "../promoBanner/promoBannerPayload.v1.schema.json",
-  );
-  const generated = payloadJsonSchema();
-
-  // See jsonSchema.ts for how to regenerate the file.
-  it("is what jsonSchema.ts generates", () => {
-    if (process.env.UPDATE_BANNER_SCHEMA) {
-      fs.writeFileSync(file, `${JSON.stringify(generated, null, 2)}\n`);
-    }
-
-    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual(generated);
-  });
-
-  it.each(fixtureCases)("$name", ({ payload, expected, validatorOnly }) => {
-    const validator = new Validator();
-    const accepted = validator.validate(payload, generated as Schema).valid;
-
-    expect(accepted).toBe(expected === "valid" || validatorOnly === true);
   });
 });

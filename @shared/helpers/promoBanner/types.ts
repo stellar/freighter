@@ -1,7 +1,6 @@
 // This folder exists in both wallets: freighter at
 // `@shared/helpers/promoBanner` and freighter-mobile at
-// `src/helpers/promoBanner`. Keep every file identical in both, except
-// jsonSchema.ts and the .json it generates, which only freighter has.
+// `src/helpers/promoBanner`. Keep every file identical in both.
 //
 // The payload types are read off the shapes in `schema/`, so they cannot
 // fall out of step with what the validator accepts. Field names are exactly
