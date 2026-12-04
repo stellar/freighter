@@ -146,8 +146,9 @@ Notes:
 
 - The async `initExtensionMessageListener` ignores hand-off messages, so it does not answer them before the hand-off listener does.
 - The hand-off listener cannot await storage, so the background keeps an in-memory copy of the setting (`setIsOpenSidebarByDefaultCache()`, set by `initSidebarBehavior()` and `saveSettings`). After a service worker restart, the first request may use the popup window until storage has been read.
-- Without the nonce, tab and sender checks, any web page could open the sidebar after a click.
-- Verified manually on Chrome (Dec 2026): a request sent at once or 2 s after a click opens the sidebar; a request 6 s after a click, or on page load, does not.
+- Web pages cannot send `CONTENT_OPEN_SIDEBAR` themselves: the content script only forwards `EXTERNAL_SERVICE_TYPES` from the page, and the manifest has no `externally_connectable`. The nonce, tab and sender checks are defense in depth: they make sure the background only opens the sidebar for a hand-off it started, for the tab that made the request.
+- This only applies when the sidebar is **closed**. If the sidebar is already open, every request goes to it, with or without a click (the existing sidebar path).
+- Verified manually on Chrome (Dec 2026), with the sidebar closed before each request: a request sent at once or 2 s after a click opened the sidebar (`opened`); a request 6 s after a click, or on page load, did not (`no_user_activation`), and the popup window opened instead.
 - Firefox is unchanged: `sidebarAction.open()` needs a synchronous user input handler, and background messages do not count.
 
 ## E2E Testing Limitations
