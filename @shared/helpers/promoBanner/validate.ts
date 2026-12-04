@@ -23,6 +23,7 @@ import {
 import { ID_PATTERN, LANGUAGE_PATTERN } from "./spec";
 import {
   BannerFlagKey,
+  BannerValidationError,
   BannerValidationOptions,
   BannerValidationResult,
   PromoBannerPayload,
@@ -33,6 +34,13 @@ export { MAX_ITEM_BUTTONS, MAX_SHOWCASE_ITEMS } from "./schema/pages/showcase";
 export { BANNER_NETWORKS, DEFAULT_BANNER_NETWORKS } from "./schema/payload";
 
 export const PROMO_BANNER_FLAG_PREFIX = "promo_banner_";
+// How a bad banner id is reported. The id comes from the flag's name, so the
+// error points there.
+export const BANNER_ID_ERROR: BannerValidationError = {
+  path: "flag name",
+  message:
+    "must be promo_banner_ followed by 1 to 48 lowercase letters, digits or underscores",
+};
 export const SUPPORTED_SCHEMA_VERSIONS: readonly number[] = [1];
 
 // Runs last, once every piece of English text has been collected.
@@ -84,10 +92,15 @@ export const validateBannerPayload = (
   payload: unknown,
   options: BannerValidationOptions,
 ): BannerValidationResult => {
+  // The id is checked here too, so a banner this returns as valid always
+  // has an id every consumer can use. It does not depend on the schema
+  // version, so it is judged before the version is.
+  const idErrors = ID_PATTERN.test(id) ? [] : [BANNER_ID_ERROR];
+
   if (!isObject(payload)) {
     return {
       status: "invalid",
-      errors: [{ path: "", message: "must be an object" }],
+      errors: [...idErrors, { path: "", message: "must be an object" }],
     };
   }
 
@@ -97,7 +110,9 @@ export const validateBannerPayload = (
     Number.isInteger(version) &&
     version > Math.max(...SUPPORTED_SCHEMA_VERSIONS)
   ) {
-    return { status: "unsupported_version" };
+    return idErrors.length > 0
+      ? { status: "invalid", errors: idErrors }
+      : { status: "unsupported_version" };
   }
 
   const ctx = createContext(options);
@@ -110,8 +125,9 @@ export const validateBannerPayload = (
     checkTranslations(ctx, payload.translations);
   }
 
-  if (ctx.errors.length > 0) {
-    return { status: "invalid", errors: ctx.errors };
+  const errors = [...idErrors, ...ctx.errors];
+  if (errors.length > 0) {
+    return { status: "invalid", errors };
   }
 
   // Every field has been checked and unknown fields refused, so the payload
