@@ -104,10 +104,6 @@ export enum SIDEBAR_HANDOFF_TYPES {
   CONTENT_OPEN_SIDEBAR = "SIDEBAR_HANDOFF_CONTENT_OPEN_SIDEBAR",
 }
 
-// Dev builds only: the content script posts the sidebar hand-off outcome to
-// the page under this source, so a test page can show it.
-export const SIDEBAR_HANDOFF_DEBUG_SOURCE = "FREIGHTER_SIDEBAR_HANDOFF_DEBUG";
-
 export enum EXTERNAL_SERVICE_TYPES {
   REQUEST_ACCESS = "REQUEST_ACCESS",
   REQUEST_PUBLIC_KEY = "REQUEST_PUBLIC_KEY",

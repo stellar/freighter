@@ -1,19 +1,5 @@
 import browser from "webextension-polyfill";
-import {
-  DEV_EXTENSION,
-  SIDEBAR_HANDOFF_DEBUG_SOURCE,
-  SIDEBAR_HANDOFF_TYPES,
-} from "@shared/constants/services";
-
-// Dev builds only: show the hand-off outcome to the page, so a test page can
-// display it. Production builds never tell the page about the sidebar.
-const reportToPage = (detail: Record<string, unknown>) => {
-  if (!DEV_EXTENSION) return;
-  window.postMessage(
-    { source: SIDEBAR_HANDOFF_DEBUG_SOURCE, at: Date.now(), ...detail },
-    window.location.origin,
-  );
-};
+import { SIDEBAR_HANDOFF_TYPES } from "@shared/constants/services";
 
 /*
   The background asks whether this page has a recent click (see
@@ -39,7 +25,6 @@ export const listenForSidebarHandoff = () => {
       if (typeof nonce !== "string") return undefined;
 
       const userActivation = navigator.userActivation?.isActive === true;
-      reportToPage({ stage: "content_script", userActivation });
 
       if (userActivation) {
         // Send this before replying, while the page still has the gesture.
@@ -48,18 +33,8 @@ export const listenForSidebarHandoff = () => {
             type: SIDEBAR_HANDOFF_TYPES.CONTENT_OPEN_SIDEBAR,
             nonce,
           })
-          .then((result: unknown) =>
-            reportToPage({ stage: "background_open", result }),
-          )
-          .catch((e: unknown) =>
-            reportToPage({
-              stage: "background_open",
-              result: {
-                opened: false,
-                error: e instanceof Error ? e.message : String(e),
-              },
-            }),
-          );
+          // The background handles the outcome; nothing to do here.
+          .catch(() => undefined);
       }
 
       return Promise.resolve({ userActivation });

@@ -117,14 +117,9 @@ const openSigningWindow = async (
       tabId: sender.tab.id,
       frameId: sender.frameId,
     });
-    let connected = getSidebarWindowId() !== null;
-    if (result.status === "opened" && !connected) {
-      connected = (await waitForSidebarConnection()) !== null;
+    if (result.status === "opened" && getSidebarWindowId() === null) {
+      await waitForSidebarConnection();
     }
-    // Logged in all builds while #3030 is in progress, so the result can be
-    // checked in production-type preview builds. Only visible in the
-    // extension's own service worker console.
-    console.info("[sidebar-handoff]", result, { connected });
   }
 
   const sidebarWindowId = getSidebarWindowId();
