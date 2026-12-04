@@ -57,7 +57,7 @@ export type PromoBanner = PromoBannerPayload &
 
 export interface BannerValidationError {
   // Where the bad value is, e.g. `page.items[1].icon_url`. Empty for the
-  // payload itself.
+  // payload itself, and `flag name` for the banner's id.
   path: string;
   message: string;
 }
