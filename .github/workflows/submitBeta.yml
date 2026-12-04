@@ -18,6 +18,10 @@ on:
           A git ref to checkout (branch/tag/sha). Defaults to v<release>
         type: string
         default: ""
+# This workflow does not use the Actions cache. Block all cache access to
+# prevent cache poisoning.
+cache-mode: none
+
 jobs:
   bump-version:
     name: Bump Package Version and Submit Extension

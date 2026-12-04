@@ -16,6 +16,10 @@ on:
 
 permissions: {}
 
+# This job takes untrusted issue text and never uses the Actions cache.
+# Block all cache access to prevent cache poisoning.
+cache-mode: none
+
 jobs:
   notify:
     name: Notify Slack
