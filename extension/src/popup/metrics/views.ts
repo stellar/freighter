@@ -43,7 +43,12 @@ const SCREEN_BY_ROUTE: Partial<Record<ROUTES, ScreenDef>> = {
   [ROUTES.account]: { screen_name: "account", flow: "assets" },
   [ROUTES.discover]: { screen_name: "discover", flow: "discovery" },
   [ROUTES.accountHistory]: { screen_name: "account_history", flow: "history" },
-  [ROUTES.addAccount]: { screen_name: "add_account", flow: "onboarding" },
+  [ROUTES.addWallet]: { screen_name: "add_wallet", flow: "onboarding" },
+  [ROUTES.createWallet]: { screen_name: "create_wallet", flow: "onboarding" },
+  [ROUTES.importRecoveryPhrase]: {
+    screen_name: "import_recovery_phrase",
+    flow: "onboarding",
+  },
   [ROUTES.importAccount]: { screen_name: "import_account", flow: "onboarding" },
   [ROUTES.connectWallet]: { screen_name: "connect_wallet", flow: "onboarding" },
   [ROUTES.connectWalletPlugin]: {
@@ -84,15 +89,23 @@ const SCREEN_BY_ROUTE: Partial<Record<ROUTES, ScreenDef>> = {
     screen_name: "recover_account",
     flow: "onboarding",
   },
-  [ROUTES.recoverAccountSuccess]: {
-    screen_name: "recover_account_success",
-    flow: "onboarding",
-    step: "success",
-  },
   [ROUTES.displayBackupPhrase]: {
     // Canonical cross-platform name (RFC #2883): mobile uses show_recovery_phrase.
     screen_name: "show_recovery_phrase",
     flow: "security",
+  },
+  [ROUTES.revealSecretKey]: {
+    screen_name: "show_secret_key",
+    flow: "security",
+  },
+  [ROUTES.revealRecoveryPhrase]: {
+    screen_name: "show_recovery_phrase",
+    flow: "security",
+  },
+  [ROUTES.editAccount]: { screen_name: "edit_account", flow: "settings" },
+  [ROUTES.accountsRecovery]: {
+    screen_name: "accounts_recovery",
+    flow: "settings",
   },
   [ROUTES.settings]: { screen_name: "settings", flow: "settings" },
   [ROUTES.preferences]: { screen_name: "preferences", flow: "settings" },
@@ -183,6 +196,13 @@ export const ROUTES_WITHOUT_SCREEN_VIEW = new Set<string>([
   ROUTES.manageAssets,
   ROUTES.manageConnectedApps,
   ROUTES.wallets,
+  // The reveal views emit their own screens from the step they're on (the
+  // warning, then the password screen, then the revealed secret after a
+  // correct password).
+  // Emitting the route's show_* screen on navigate would count a reveal before
+  // the password was checked.
+  ROUTES.revealSecretKey,
+  ROUTES.revealRecoveryPhrase,
 ]);
 
 /** Builds the screen.viewed props object, dropping any undefined flow/step. */

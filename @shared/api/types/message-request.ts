@@ -118,6 +118,65 @@ export interface CreateAccountMessage extends BaseMessage {
 export interface AddAccountMessage extends BaseMessage {
   type: SERVICE_TYPES.ADD_ACCOUNT;
   password: string;
+  /**
+   * The phrase source to derive the new account from. Absent, the active
+   * account's phrase is used, else the pinned source, else the first held.
+   */
+  sourceId?: string;
+  /** The new account's name. Absent or blank, the next default name. */
+  accountName?: string;
+}
+
+/**
+ * Generates a phrase for a new source and holds it in the session until
+ * `ADD_RECOVERY_PHRASE_SOURCE` stores it. Nothing is persisted. Answers with
+ * the phrase and a `pendingPhraseId` for that generation.
+ */
+export interface GenerateRecoveryPhraseMessage extends BaseMessage {
+  type: SERVICE_TYPES.GENERATE_RECOVERY_PHRASE;
+}
+
+/**
+ * Stores the phrase from `GENERATE_RECOVERY_PHRASE` as a new phrase source and
+ * derives its first account. The phrase is never sent back by the popup.
+ */
+export interface AddRecoveryPhraseSourceMessage extends BaseMessage {
+  type: SERVICE_TYPES.ADD_RECOVERY_PHRASE_SOURCE;
+  password: string;
+  accountName?: string;
+  /**
+   * The id `GENERATE_RECOVERY_PHRASE` returned. Rejected if a later
+   * generation, from any window, has replaced the held phrase.
+   */
+  pendingPhraseId: string;
+}
+
+/**
+ * Drops the phrase `GENERATE_RECOVERY_PHRASE` is holding, when the window that
+ * showed it backs out or closes. Only the named generation is dropped: a newer
+ * one from another window is left alone.
+ */
+export interface ClearPendingRecoveryPhraseMessage extends BaseMessage {
+  type: SERVICE_TYPES.CLEAR_PENDING_RECOVERY_PHRASE;
+  pendingPhraseId: string;
+}
+
+/**
+ * Adds a recovery phrase the user typed as a new phrase source, with its
+ * index 0 and every funded index up to the discovery depth. Nothing already
+ * in the wallet changes.
+ */
+export interface DiscoverPhraseAccountsMessage extends BaseMessage {
+  type: SERVICE_TYPES.DISCOVER_PHRASE_ACCOUNTS;
+  mnemonicPhrase: string;
+}
+
+export interface ImportRecoveryPhraseMessage extends BaseMessage {
+  type: SERVICE_TYPES.IMPORT_RECOVERY_PHRASE;
+  password: string;
+  mnemonicPhrase: string;
+  /** From DISCOVER_PHRASE_ACCOUNTS. */
+  fundedIndices: number[];
 }
 
 export interface ImportAccountMessage extends BaseMessage {
@@ -133,15 +192,24 @@ export interface ImportHardWareWalletMessage extends BaseMessage {
   bipPath: string;
 }
 
+/**
+ * Names one account. UI actions send `id`: two accounts can share a public
+ * key (a hot account and a Ledger on the same seed), so only the id tells
+ * them apart. Flows that only know an address, such as a dApp's
+ * `accountToSign`, send `publicKey` and get the first match.
+ */
+export type AccountRef = { id: string } | { publicKey: string };
+
 export interface MakeAccountActiveMessage extends BaseMessage {
   type: SERVICE_TYPES.MAKE_ACCOUNT_ACTIVE;
-  publicKey: string;
+  id?: string;
+  publicKey?: string;
 }
 
 export interface UpdateAccountNameMessage extends BaseMessage {
   type: SERVICE_TYPES.UPDATE_ACCOUNT_NAME;
   accountName: string;
-  publicKey: string;
+  id: string;
 }
 
 export interface AddCustomNetworkMessage extends BaseMessage {
@@ -191,9 +259,28 @@ export interface RecoverAccountMessage extends BaseMessage {
   recoverMnemonic: string;
 }
 
+export interface RecoverAccountFromSecretKeyMessage extends BaseMessage {
+  type: SERVICE_TYPES.RECOVER_ACCOUNT_FROM_SECRET_KEY;
+  isOverwritingAccount: boolean;
+  password: string;
+  secretKey: string;
+}
+
 export interface ShowBackupPhraseMessage extends BaseMessage {
   type: SERVICE_TYPES.SHOW_BACKUP_PHRASE;
   password: string;
+  /**
+   * The phrase source to reveal. Without one, the wallet's default phrase
+   * (Settings → Security still reveals that one).
+   */
+  sourceId?: string;
+}
+
+export interface RevealSecretKeyMessage extends BaseMessage {
+  type: SERVICE_TYPES.REVEAL_SECRET_KEY;
+  password: string;
+  /** `Account.id` of the account whose secret key to reveal. */
+  accountId: string;
 }
 
 export interface ConfirmPasswordMessage extends BaseMessage {
@@ -552,6 +639,11 @@ export type ServiceMessageRequest =
   | FundAccountMessage
   | CreateAccountMessage
   | AddAccountMessage
+  | GenerateRecoveryPhraseMessage
+  | AddRecoveryPhraseSourceMessage
+  | ClearPendingRecoveryPhraseMessage
+  | DiscoverPhraseAccountsMessage
+  | ImportRecoveryPhraseMessage
   | ImportAccountMessage
   | ImportHardWareWalletMessage
   | MakeAccountActiveMessage
@@ -565,7 +657,9 @@ export type ServiceMessageRequest =
   | ConfirmMnemonicPhraseMessage
   | ConfirmMigratedMnemonicPhraseMessage
   | RecoverAccountMessage
+  | RecoverAccountFromSecretKeyMessage
   | ShowBackupPhraseMessage
+  | RevealSecretKeyMessage
   | ConfirmPasswordMessage
   | GrantAccessMessage
   | RejectAccessMessage
