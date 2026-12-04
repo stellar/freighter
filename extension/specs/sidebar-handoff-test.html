@@ -34,6 +34,13 @@
       click, only the popup window should open. Reject the request after each run.
     </p>
 
+    <p>
+      First, click <b>0. Connect</b> and approve it, so the sign requests are not blocked by
+      "localhost is not currently connected". The connect request uses the same sidebar logic.
+    </p>
+    <button id="connect" data-case="connect (requestAccess), click, send at once" data-type="REQUEST_ACCESS">
+      0. Connect
+    </button>
     <button id="now" data-case="click, send at once">1. Click → send at once</button>
     <button id="wait2" data-case="click, wait 2 s, send" data-delay="2000">2. Click → wait 2 s → send</button>
     <button id="wait6" data-case="click, wait 6 s, send (expect no click)" data-delay="6000">
@@ -67,7 +74,7 @@
         row.cells[i].className = cls || "";
       };
 
-      const send = (label) => {
+      const send = (label, type = "SUBMIT_BLOB") => {
         const row = results.insertRow();
         for (let i = 0; i < 5; i++) row.insertCell();
         const pageClick = navigator.userActivation.isActive;
@@ -81,7 +88,7 @@
           {
             source: EXTERNAL_MSG_REQUEST,
             messageId: Date.now() + Math.random(),
-            type: "SUBMIT_BLOB",
+            type,
             blob: `sidebar hand-off test ${count}`,
             apiVersion: "6.0.0",
           },
@@ -113,12 +120,13 @@
         }
       });
 
-      for (const id of ["now", "wait2", "wait6"]) {
+      for (const id of ["connect", "now", "wait2", "wait6"]) {
         const btn = document.getElementById(id);
         btn.addEventListener("click", () => {
           const delay = Number(btn.dataset.delay || 0);
-          if (delay) setTimeout(() => send(btn.dataset.case), delay);
-          else send(btn.dataset.case);
+          const run = () => send(btn.dataset.case, btn.dataset.type);
+          if (delay) setTimeout(run, delay);
+          else run();
         });
       }
 
