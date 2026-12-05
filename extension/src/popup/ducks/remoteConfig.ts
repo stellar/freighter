@@ -30,6 +30,7 @@ const ON_VARIANT_VALUES = ["on", "true", "enabled", "yes"];
 const BOOLEAN_FLAGS = [
   "use_balances_v2",
   "earn_deposit",
+  "positions_enabled",
   "use_token_price_history",
 ] as const;
 
@@ -94,6 +95,9 @@ const initialState: RemoteConfigState = {
   // Earn's entry point on Home. OFF in every build until Amplitude turns it on,
   // dev included, while the Blend backend is not deployed to production.
   earn_deposit: false,
+  // Home's Positions tab, and the requests behind it. OFF in every build until
+  // Amplitude turns it on, like `earn_deposit`.
+  positions_enabled: false,
   // Token price-history chart on AssetDetail. Ships ON — a kill switch, not
   // launch choreography (§11 of the token-price-graphs design).
   use_token_price_history: true,
@@ -264,6 +268,13 @@ export const tokenPriceHistoryEnabledSelector = killSwitchSelector(
  * answered.
  */
 export const earnDepositSelector = killSwitchSelector("earn_deposit");
+
+/**
+ * Whether Home shows the Positions tab and fetches what backs it: off in every
+ * build (dev included) until Amplitude turns it on, like `earn_deposit`. Read
+ * fail-closed too, so the tab never flashes in before the flags settle.
+ */
+export const positionsEnabledSelector = killSwitchSelector("positions_enabled");
 
 /**
  * Returns true once the Experiment flags have been fetched (or failed).

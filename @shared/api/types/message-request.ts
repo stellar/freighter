@@ -542,6 +542,8 @@ export interface FetchBackendV2Message {
   method: string;
   path: string;
   body?: string;
+  /** Aborts the request after this many milliseconds; none when omitted. */
+  timeoutMs?: number;
 }
 
 export interface GetAnalyticsUserIdMessage extends BaseMessage {

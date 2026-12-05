@@ -64,6 +64,11 @@ interface AccountHeaderProps {
   onAllowListRemove: () => void;
   publicKey: string;
   roundedTotalBalanceUsd: string;
+  /**
+   * Set while Earn's pool is frozen: the Earn tile runs it, to say why,
+   * instead of opening Earn.
+   */
+  onEarnUnavailable?: () => void;
 }
 
 export const AccountHeader = ({
@@ -73,6 +78,7 @@ export const AccountHeader = ({
   onAllowListRemove,
   publicKey,
   roundedTotalBalanceUsd,
+  onEarnUnavailable,
 }: AccountHeaderProps) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -143,6 +149,14 @@ export const AccountHeader = ({
                 key={testId}
                 to={route}
                 className="AccountHeader__actions__column"
+                onClick={
+                  route === ROUTES.earn && onEarnUnavailable
+                    ? (event) => {
+                        event.preventDefault();
+                        onEarnUnavailable();
+                      }
+                    : undefined
+                }
                 data-testid={testId}
               >
                 {icon}
