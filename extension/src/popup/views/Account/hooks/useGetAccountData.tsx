@@ -10,6 +10,7 @@ import {
 } from "helpers/hooks/useGetCollectibles";
 import {
   FetchPositionsParams,
+  getCachedPositions,
   useGetPositions,
 } from "helpers/hooks/useGetPositions";
 import { isMainnet } from "helpers/stellar";
@@ -146,9 +147,9 @@ function useGetAccountData(options: {
   // 30s poll and the deposit follow-up below. Each writes a whole copy of the
   // data, so a slow writer could put back older positions than a faster one
   // already showed; the load's Blockaid-scanned balances take seconds, and
-  // their write would carry the positions the load read from the cache
-  // before the deposit. So every positions read is numbered when it starts,
-  // and every write carries the positions of the read that started last.
+  // their write would carry the positions the load read before the deposit
+  // was indexed. So every positions read is numbered when it starts, and
+  // every write carries the positions of the read that started last.
   const positionsReadCountRef = useRef(0);
   const newestPositionsRef = useRef<{
     account: string;
@@ -239,14 +240,20 @@ function useGetAccountData(options: {
           ? Promise.resolve({ collections: [] })
           : fetchCollectibles({ publicKey, networkDetails });
 
-      // Also started before the balances await, and not awaited yet, so the
-      // Positions tab's spinner is as short as it can be.
-      // `useCache` mirrors the balances call below: an account switch
-      // (`shouldForceBalancesRefresh`) reads both fresh, not from the cache.
+      // Read fresh on every open, as History is. A copy cached in the last 3
+      // minutes lands first, with the first balances, so the Positions tab
+      // shows it with no spinner, and the fresh read replaces it. An account
+      // switch (`shouldForceBalancesRefresh`) shows no cached copy, as its
+      // balances don't either. The read is also started before the balances
+      // await, and not awaited yet, so with nothing cached the tab's spinner
+      // is as short as it can be.
+      const cachedPositions = shouldForceBalancesRefresh
+        ? null
+        : getCachedPositions(store.getState(), { publicKey, networkDetails });
       const positionsRequest = readPositions({
         publicKey,
         networkDetails,
-        useCache: !shouldForceBalancesRefresh,
+        useCache: false,
       });
       // Marks the promise handled without changing what `await positionsRequest`
       // throws below: it is first awaited several `await`s later (inside its own
@@ -304,8 +311,8 @@ function useGetAccountData(options: {
         collectibles: { collections: [] },
         hasLoadedCollectibles: false,
         hasCollectiblesError: false,
-        positions: null,
-        hasLoadedPositions: false,
+        positions: cachedPositions,
+        hasLoadedPositions: Boolean(cachedPositions),
         hasPositionsError: false,
         earnOptions: null,
         pools: [],
@@ -376,8 +383,9 @@ function useGetAccountData(options: {
       } catch (error) {
         // Non-fatal for the rest of Home: balances are already on screen, and
         // collectibles land on their own. Only the Positions tab changes what
-        // it renders.
-        payload.hasPositionsError = true;
+        // it renders: a cached copy on screen stays, as on a failed 30s
+        // refresh, and with none the tab says it couldn't load.
+        payload.hasPositionsError = !cachedPositions;
         captureException(`Error fetching positions on Account - ${error}`);
       }
       payload.hasLoadedPositions = true;
@@ -526,13 +534,13 @@ function useGetAccountData(options: {
     }
   };
 
-  // Once Home has loaded this account's positions, follow a deposit until
+  // Once Home has this account's positions on screen, follow a deposit until
   // Positions show it. Positions trail the ledger by a few seconds (see
-  // AwaitedDeposit), so the read at load, from the cache or from the network,
-  // can still be missing it. Re-read every few seconds, putting each read on
+  // AwaitedDeposit), so the copy shown at load, cached or freshly read, can
+  // still be missing it. Re-read every few seconds, putting each read on
   // screen, until the deposit shows or the wait expires; the 30s poll carries
   // on from there. Always reads at least once, even after the wait expired:
-  // that read is what replaces the pre-deposit copy Home loaded from the cache.
+  // the load's own read may have run before the deposit was indexed.
   const loadedAccount =
     state.data?.type === AppDataType.RESOLVED && state.data.hasLoadedPositions
       ? accountKey(state.data.networkDetails.network, state.data.publicKey)
@@ -655,8 +663,7 @@ function useGetAccountData(options: {
         let refreshedPositions = resolvedData.positions;
         let refreshedPositionsError = false;
         try {
-          // Unlike the initial load, this must hit the network every tick —
-          // the whole point of the interval is a fresh read.
+          // A fresh read every tick: the whole point of the interval.
           refreshedPositions = await readPositions({
             publicKey,
             networkDetails,
@@ -681,8 +688,8 @@ function useGetAccountData(options: {
           // otherwise a single flaky tick would flip the Positions tab from
           // rows to an error banner and back every 30s even though the last
           // good read is still sitting right here in `refreshedPositions`.
-          // Initial-load failures are untouched: `fetchData` above sets this
-          // unconditionally, since there is nothing prior to fall back to.
+          // The load's failed read does the same when it has a cached copy
+          // on screen (`fetchData` above).
           hasPositionsError: refreshedPositionsError && !resolvedData.positions,
         } as AccountData;
         dispatchData(payload);
