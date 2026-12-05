@@ -1,0 +1,8 @@
+@use "../../../styles/utils.scss" as *;
+
+.TokenStats__athNote {
+  color: var(--sds-clr-gray-11);
+  font-size: pxToRem(12px);
+  line-height: pxToRem(18px);
+  margin-top: pxToRem(8px);
+}
