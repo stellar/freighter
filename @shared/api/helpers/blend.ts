@@ -42,8 +42,10 @@ import {
  * are rejected with a 400 — callers should gate on `isEarnSupportedNetwork`
  * rather than relying on the error.
  *
- * Each client keeps only the pools Freighter supports (`isEarnSupportedPool`,
- * the Fixed pool today), so no caller sees a pool it can't deposit into.
+ * Earn options and the pool catalog keep only the pool Freighter supports
+ * (`isEarnSupportedPool`, the Fixed pool today), so Earn never offers a pool it
+ * can't deposit into. Positions keep every pool the account holds tokens in:
+ * which of them take deposits is the screens' call.
  */
 
 /**
@@ -268,10 +270,11 @@ const holdsTokens = (position: PoolPosition) =>
   position.blend.borrow.length > 0;
 
 /**
- * The account's Blend positions in the supported pool, leaving it out once the
- * account has fully left it. Positions in other pools are dropped, and so are
- * their backstop rows. The account-level `totalValueUsd` and `netApy` still
- * cover every pool the indexer tracks; nothing reads them.
+ * The account's Blend positions in every pool, leaving out the pools the
+ * account has fully left. Backstop rows are kept as they come. Which pools take
+ * deposits is the screens' call (`isEarnSupportedPool`), not this client's.
+ * The account-level `totalValueUsd` and `netApy` cover every pool the indexer
+ * tracks; nothing reads them.
  *
  * Powers the Home Positions tab, and the deposit screen's "before" balance
  * through `getBlendSuppliedTokens` below. This is the one client for the
@@ -304,16 +307,8 @@ export const getBlendPositions = async ({
     address: entry.address,
     totalValueUsd: entry.total_value_usd ?? null,
     netApy: entry.net_apy ?? null,
-    positions: (entry.positions || [])
-      .map(mapPoolPosition)
-      .filter(
-        (position) =>
-          isEarnSupportedPool(position.id, networkDetails) &&
-          holdsTokens(position),
-      ),
-    backstop: (entry.backstop || [])
-      .map(mapBackstopRow)
-      .filter((row) => isEarnSupportedPool(row.poolId, networkDetails)),
+    positions: (entry.positions || []).map(mapPoolPosition).filter(holdsTokens),
+    backstop: (entry.backstop || []).map(mapBackstopRow),
   };
 };
 

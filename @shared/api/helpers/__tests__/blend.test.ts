@@ -658,7 +658,9 @@ describe("getBlendPositions", () => {
     ]);
   });
 
-  it("keeps only the supported pool, with its backstop rows", async () => {
+  // Positions list every pool the account holds tokens in; only deposits stay
+  // with the supported pool, and that is the screens' call.
+  it("keeps every pool the account holds tokens in, with their backstop rows", async () => {
     const supplied = {
       supply: [{ asset_id: USDC_SAC, total_tokens: "100" }],
       borrow: [],
@@ -684,30 +686,48 @@ describe("getBlendPositions", () => {
 
     const result = await call();
 
-    expect(result.positions.map((position) => position.id)).toEqual([POOL_ID]);
-    expect(result.backstop.map((row) => row.poolId)).toEqual([POOL_ID]);
+    expect(result.positions.map((position) => position.id)).toEqual([
+      OTHER_POOL_ID,
+      POOL_ID,
+    ]);
+    expect(result.backstop.map((row) => row.poolId)).toEqual([
+      OTHER_POOL_ID,
+      POOL_ID,
+    ]);
   });
 
-  it("matches the pool to the network", async () => {
+  it("leaves out another pool the account has fully left", async () => {
     mockedSend.mockResolvedValue({
       status: 200,
       body: {
         data: [
           {
             address: PUBLIC_KEY,
-            positions: [{ protocol: "blend", id: POOL_ID }],
+            positions: [
+              {
+                protocol: "blend",
+                id: OTHER_POOL_ID,
+                supplied_usd: 0,
+                blend: { supply: [], borrow: [] },
+              },
+              {
+                protocol: "blend",
+                id: POOL_ID,
+                blend: {
+                  supply: [{ asset_id: USDC_SAC, total_tokens: "100" }],
+                  borrow: [],
+                },
+              },
+            ],
             backstop: [],
           },
         ],
       },
     });
 
-    const result = await getBlendPositions({
-      publicKey: PUBLIC_KEY,
-      networkDetails: testnetDetails,
-    });
-
-    expect(result.positions).toEqual([]);
+    expect((await call()).positions.map((position) => position.id)).toEqual([
+      POOL_ID,
+    ]);
   });
 
   it("keeps a pool with no detail, whose contents are unknown", async () => {
