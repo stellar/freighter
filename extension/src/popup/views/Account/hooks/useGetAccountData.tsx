@@ -68,15 +68,19 @@ interface ResolvedAccountData {
   hasCollectiblesError: boolean;
   positions: AccountPositions | null;
   /**
-   * False until the positions request settles. `positions` is empty both before
-   * it lands and when the account genuinely holds none, so anything that has to
-   * tell those apart -- the Positions tab decides between a spinner and its
-   * empty state from it -- needs this rather than the list length.
+   * False until there are positions to show: a cached copy, which the load's
+   * first data carries, or else the load's own read settling. `positions` is
+   * empty both before then and when the account genuinely holds none, so
+   * anything that has to tell those apart -- the Positions tab decides between
+   * a spinner and its empty state from it -- needs this rather than the list
+   * length.
    */
   hasLoadedPositions: boolean;
   /**
-   * The positions request rejected. Distinct from an empty result: the tab
-   * renders an error rather than claiming the account holds nothing.
+   * A positions read failed with no copy on screen to keep showing. Distinct
+   * from an empty result: the tab renders an error rather than claiming the
+   * account holds nothing. A read that fails with a copy on screen leaves the
+   * copy and this flag alone, and the next good read clears it.
    */
   hasPositionsError: boolean;
   /**
@@ -134,7 +138,9 @@ function useGetAccountData(options: {
   const { fetchData: fetchCollectibles } = useGetCollectibles({
     useCache: true,
   });
-  const { fetchData: fetchPositions } = useGetPositions({ useCache: true });
+  // Every positions read here hits the network: the load shows the cached copy
+  // itself (`getCachedPositions`) while its fresh read runs.
+  const { fetchData: fetchPositions } = useGetPositions({ useCache: false });
   const { fetchData: fetchHistory } = useGetHistory();
   const store = useStore<AppState>();
   const awaitedDeposit = useSelector(awaitedDepositSelector);
@@ -146,9 +152,10 @@ function useGetAccountData(options: {
   latestDataRef.current = state.data;
 
   // Several readers write positions here, and they overlap: Home's load, the
-  // 30s poll and the deposit follow-up below. Each writes a whole copy of the
-  // data, so a slow writer could put back older positions than a faster one
-  // already showed; the load's Blockaid-scanned balances take seconds, and
+  // 30s poll, the deposit follow-up below, and the re-read when a token's
+  // position screen opens (`refreshPositionData`). Each writes a whole copy of
+  // the data, so a slow writer could put back older positions than a faster
+  // one already showed; the load's Blockaid-scanned balances take seconds, and
   // their write would carry the positions the load read before the deposit
   // was indexed. So every positions read is numbered when it starts, and
   // every write carries the positions of the read that started last.

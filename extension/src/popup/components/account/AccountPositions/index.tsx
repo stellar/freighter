@@ -51,12 +51,16 @@ import "./styles.scss";
 interface AccountPositionsProps {
   positions: AccountPositionsData | null;
   /**
-   * The request has not settled. Distinct from having none: `positions` is
-   * empty in both cases, and showing the empty state here would tell the
-   * account it holds nothing while the answer is still in flight.
+   * No positions to show yet: no cached copy, and the first read hasn't
+   * settled. Distinct from having none: `positions` is empty in both cases,
+   * and showing the empty state here would tell the account it holds nothing
+   * while the answer is still in flight.
    */
   isLoading: boolean;
-  /** The request rejected. Renders instead of the empty state, never beside it. */
+  /**
+   * Positions couldn't be read and there is no copy to show instead. Renders
+   * instead of the empty state, never beside it.
+   */
   hasError: boolean;
   assetIcons: AssetIcons;
   networkDetails: NetworkDetails;
