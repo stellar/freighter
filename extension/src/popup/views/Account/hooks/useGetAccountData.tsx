@@ -573,7 +573,11 @@ function useGetAccountData(options: {
           );
         },
       ),
-      fetchHistory(publicKey, networkDetails, false).catch((error) => {
+      // Asked to throw: otherwise a failed read comes back as an empty
+      // History, which would replace the cached one.
+      fetchHistory(publicKey, networkDetails, false, {
+        throwOnFailure: true,
+      }).catch((error) => {
         captureException(
           `Error refreshing a token's activity on Account - ${error}`,
         );

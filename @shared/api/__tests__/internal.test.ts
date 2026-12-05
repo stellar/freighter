@@ -4,7 +4,9 @@ import {
   MAINNET_NETWORK_DETAILS,
   TESTNET_NETWORK_DETAILS,
 } from "@shared/constants/stellar";
+import { CUSTOM_NETWORK } from "@shared/helpers/stellar";
 import * as GetLedgerKeyAccounts from "../helpers/getLedgerKeyAccounts";
+import * as StellarSdkServerHelpers from "../helpers/stellarSdkServer";
 import * as internalApi from "../internal";
 import { sendMessageToBackground } from "@shared/api/helpers/extensionMessaging";
 import { SERVICE_TYPES } from "@shared/constants/services";
@@ -862,6 +864,74 @@ describe("internalApi", () => {
           throwOnFailure: true,
         }),
       ).resolves.toBeNull();
+    });
+  });
+
+  describe("getAccountHistory", () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    const CUSTOM_NETWORK_DETAILS = {
+      ...TESTNET_NETWORK_DETAILS,
+      network: CUSTOM_NETWORK,
+      networkName: "Local",
+    };
+
+    // Horizon's operations builder, ending in a call that fails.
+    const failingHorizon = () => {
+      const builder: Record<string, unknown> = {
+        call: () => Promise.reject(new Error("Horizon unreachable")),
+      };
+      [
+        "operations",
+        "forAccount",
+        "order",
+        "join",
+        "limit",
+        "includeFailed",
+      ].forEach((method) => {
+        builder[method] = () => builder;
+      });
+      jest
+        .spyOn(StellarSdkServerHelpers, "stellarSdkServer")
+        .mockReturnValue(builder as never);
+    };
+
+    it("resolves a failed read as an empty list by default", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      jest
+        .spyOn(global, "fetch")
+        .mockRejectedValue(new TypeError("Failed to fetch"));
+      failingHorizon();
+
+      await expect(
+        internalApi.getAccountHistory("G123", MAINNET_NETWORK_DETAILS),
+      ).resolves.toEqual([]);
+      await expect(
+        internalApi.getAccountHistory("G123", CUSTOM_NETWORK_DETAILS),
+      ).resolves.toEqual([]);
+    });
+
+    // For a caller that already shows History: an empty list would read as an
+    // account with none and replace what it shows.
+    it("rejects a failed read when asked to throw", async () => {
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      jest.spyOn(global, "fetch").mockResolvedValue({
+        ok: false,
+        status: 503,
+        json: () => Promise.resolve("Service unavailable"),
+      } as unknown as Response);
+      failingHorizon();
+
+      await expect(
+        internalApi.getAccountHistory("G123", MAINNET_NETWORK_DETAILS, {
+          throwOnFailure: true,
+        }),
+      ).rejects.toThrow("Service unavailable");
+      await expect(
+        internalApi.getAccountHistory("G123", CUSTOM_NETWORK_DETAILS, {
+          throwOnFailure: true,
+        }),
+      ).rejects.toThrow("Horizon unreachable");
     });
   });
 });

@@ -22,6 +22,15 @@ function useGetHistory() {
     publicKey: string,
     networkDetails: NetworkDetails,
     useCache = false,
+    {
+      throwOnFailure = false,
+    }: {
+      /**
+       * Reject a failed read instead of saving it as an empty history, for a
+       * caller that already shows History and should keep it.
+       */
+      throwOnFailure?: boolean;
+    } = {},
   ): Promise<HistoryResponse | Error> => {
     dispatch({ type: "FETCH_DATA_START" });
     try {
@@ -30,7 +39,9 @@ function useGetHistory() {
       const fetched =
         useCache && cachedHistoryData
           ? cachedHistoryData
-          : await getAccountHistory(publicKey, networkDetails);
+          : await getAccountHistory(publicKey, networkDetails, {
+              throwOnFailure,
+            });
       // Defensive: guarantee desc order regardless of upstream behavior.
       // The section reducer in useGetHistoryData.tsx requires sorted input.
       const data = [...fetched].sort(

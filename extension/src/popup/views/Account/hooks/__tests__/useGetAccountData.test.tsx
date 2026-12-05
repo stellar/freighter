@@ -442,10 +442,13 @@ describe("useGetAccountData", () => {
       expect(mockFetchPositions).toHaveBeenLastCalledWith(
         expect.objectContaining({ useCache: false }),
       );
+      // Asked to throw: a failed read must reach the catch, not come back as
+      // an empty History that replaces the cached one.
       expect(mockFetchHistory).toHaveBeenCalledWith(
         TEST_PUBLIC_KEY,
         MAINNET_NETWORK_DETAILS,
         false,
+        { throwOnFailure: true },
       );
     });
 
