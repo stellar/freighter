@@ -22,6 +22,8 @@
  *     The Deposit button under the cards and Home's Earn tile open "Deposits
  *     temporarily limited" instead of Earn.
  *  9. The tab stays hidden while its `positions_enabled` flag is off.
+ * 10. A long pool name leaves the popup at its width: the card cuts the name
+ *     short, and the pool screen wraps it.
  *
  * Paths: tab -> pool card -> pool screen -> a supplied token -> token screen.
  * Both screens are sheets over Home, so closing them needs no navigation.
@@ -558,4 +560,81 @@ test("the Positions tab stays hidden while positions_enabled is off", async ({
   await expect(page.getByTestId("account-tab-tokens")).toBeVisible();
   await expect(page.getByTestId("account-tab-positions")).toHaveCount(0);
   expect(positionsRequests).toBe(0);
+});
+
+// ---------------------------------------------------------------------------
+// 10. A long pool name fits in the popup
+// ---------------------------------------------------------------------------
+test("a long pool name fits in the popup", async ({
+  page,
+  extensionId,
+  context,
+}) => {
+  test.slow();
+  // Pool names are free-form, set on chain by whoever deployed the pool, and
+  // Positions lists every pool the account holds tokens in.
+  const LONG_NAME = "Stellar Community Lending and Borrowing Collective";
+
+  await stubAmplitudeFlags(context, {
+    positions_enabled: true,
+    earn_deposit: true,
+  });
+  await loginToTestAccount({
+    page,
+    extensionId,
+    context,
+    stubOverrides: () =>
+      stubBlendEarn(page, context, {
+        positions: positionsFixture({
+          withOtherPool: true,
+          otherPoolName: LONG_NAME,
+        }),
+      }),
+  });
+  await switchToMainnet(page);
+  // Onboarding at popup size hands off to a full tab, so only shrink to the
+  // popup's dimensions once logged in.
+  await page.setViewportSize({ width: 360, height: 600 });
+
+  // Chrome sizes the popup window to the document's min-content width, not
+  // to a fixed width, so a card that can't shrink widens the whole popup.
+  const measurePopupWidth = () =>
+    page.evaluate(() => {
+      const root = document.documentElement;
+      root.style.width = "min-content";
+      const { width } = root.getBoundingClientRect();
+      root.style.removeProperty("width");
+      return width;
+    });
+
+  await page.getByTestId("account-tab-positions").click();
+  const card = page.getByTestId(`pool-card-${OTHER_BLEND_POOL_ID}`);
+  await expect(card).toContainText(LONG_NAME);
+  expect(await measurePopupWidth()).toBe(360);
+
+  // The card cuts the name short with an ellipsis, keeping Blend's name and
+  // the figures in it.
+  const cardLayout = await card.evaluate((el) => {
+    const pool = el.querySelector<HTMLElement>(".PositionPoolCard__pool")!;
+    const right = (selector: string) =>
+      el.querySelector(selector)!.getBoundingClientRect().right;
+    return {
+      isNameCut: pool.scrollWidth > pool.clientWidth,
+      nameOverflow: getComputedStyle(pool).textOverflow,
+      cardRight: el.getBoundingClientRect().right,
+      providerRight: right(".PositionPoolCard__provider"),
+      valueRight: right(".PositionPoolCard__value"),
+    };
+  });
+  expect(cardLayout.isNameCut).toBe(true);
+  expect(cardLayout.nameOverflow).toBe("ellipsis");
+  expect(cardLayout.providerRight).toBeLessThanOrEqual(cardLayout.cardRight);
+  expect(cardLayout.valueRight).toBeLessThanOrEqual(cardLayout.cardRight);
+
+  // The pool screen has the room to show the whole name, wrapped.
+  await card.click();
+  await expect(page.getByTestId("pool-position-screen")).toContainText(
+    LONG_NAME,
+  );
+  expect(await measurePopupWidth()).toBe(360);
 });

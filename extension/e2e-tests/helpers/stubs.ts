@@ -4207,16 +4207,19 @@ export const OTHER_BLEND_POOL_ID =
  * (`@shared/api/helpers/blend`).
  *
  * `withOtherPool` adds a second position after it, in a pool Freighter doesn't
- * support (`OTHER_BLEND_POOL_ID`), holding the same USDC row.
+ * support (`OTHER_BLEND_POOL_ID`), holding the same USDC row. That pool is
+ * named as on chain ("YieldBlox") unless `otherPoolName` says otherwise.
  */
 export const positionsFixture = ({
   address = TEST_ACCOUNT_PUBLIC_KEY,
   assets = ["USDC"],
   withOtherPool = false,
+  otherPoolName = "YieldBlox",
 }: {
   address?: string;
   assets?: ("USDC" | "XLM")[];
   withOtherPool?: boolean;
+  otherPoolName?: string;
 } = {}): unknown[] => {
   const { XLM: XLM_SAC, USDC: USDC_SAC } = PUBLIC_SACS;
   const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
@@ -4250,7 +4253,7 @@ export const positionsFixture = ({
         {
           protocol: "blend",
           id: OTHER_BLEND_POOL_ID,
-          name: "YieldBlox",
+          name: otherPoolName,
           net_usd: otherPoolRow.usd_value,
           supplied_usd: otherPoolRow.usd_value,
           borrowed_usd: 0,
