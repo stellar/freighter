@@ -384,6 +384,44 @@ describe("AccountPositions", () => {
     expect(onTokenPositionOpen).toHaveBeenCalledTimes(1);
   });
 
+  // The supported pool's token screen holds the pool's Overview, so opening it
+  // counts as opening the pool's details, as on mobile. Another pool's has no
+  // Overview: its tap counts as a row tap alone.
+  const poolDetailsOpenedCalls = () =>
+    (emitMetric as jest.Mock).mock.calls.filter(
+      ([name]) => name === METRIC_NAMES.earnPoolDetailsOpened,
+    );
+
+  it("counts opening the supported pool's token screen as opening its details", async () => {
+    renderTab({ positions: twoAssetPositions, pools: [pool] });
+
+    fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+    fireEvent.click(await screen.findByTestId("position-row-USDC"));
+
+    expect(poolDetailsOpenedCalls()).toEqual([
+      [
+        METRIC_NAMES.earnPoolDetailsOpened,
+        expect.objectContaining({ pool_id: POOL_ID, source: "position_row" }),
+      ],
+    ]);
+  });
+
+  it("counts another pool's token screen as a row tap alone", async () => {
+    renderTab({
+      positions: withSupply([supply()], OTHER_POOL_ID),
+      pools: [pool],
+    });
+
+    fireEvent.click(screen.getByTestId(`pool-card-${OTHER_POOL_ID}`));
+    fireEvent.click(await screen.findByTestId("position-row-USDC"));
+
+    expect(emitMetric).toHaveBeenCalledWith(
+      METRIC_NAMES.positionRowSelected,
+      expect.objectContaining({ pool_id: OTHER_POOL_ID }),
+    );
+    expect(poolDetailsOpenedCalls()).toEqual([]);
+  });
+
   // Overview describes depositing into the pool, which only the supported pool
   // takes; another pool's token shows its position alone.
   it("shows only Your position, without tabs, on a token in a pool Varial doesn't support", async () => {

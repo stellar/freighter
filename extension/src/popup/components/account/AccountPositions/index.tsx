@@ -304,10 +304,15 @@ export const AccountPositions = ({
                   protocol: selectedPosition.protocol,
                   assetCode: row.code,
                 });
-                trackEarnPoolDetailsOpened({
-                  poolId: selectedPosition.id,
-                  source: POOL_DETAILS_SOURCE.POSITION_ROW,
-                });
+                // The supported pool's token screen holds the pool's
+                // Overview, so opening it counts as opening the pool's
+                // details, as on mobile. Another pool's has no Overview.
+                if (isSupportedPool) {
+                  trackEarnPoolDetailsOpened({
+                    poolId: selectedPosition.id,
+                    source: POOL_DETAILS_SOURCE.POSITION_ROW,
+                  });
+                }
                 setSelectedAssetId(row.assetId);
                 onTokenPositionOpen?.();
               }}
