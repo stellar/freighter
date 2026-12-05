@@ -366,7 +366,7 @@ describe("getBlendSuppliedTokens", () => {
           net_apy: 0.1694,
           positions: [
             {
-              protocol: "BLEND",
+              protocol: "blend",
               id: POOL_ID,
               name: "Fixed Pool v2",
               net_usd: 500.12,
@@ -452,7 +452,7 @@ describe("getBlendSuppliedTokens", () => {
             address: PUBLIC_KEY,
             positions: [
               {
-                protocol: "BLEND",
+                protocol: "blend",
                 id: "COTHERPOOL",
                 blend: {
                   supply: [{ asset_id: USDC_SAC, total_tokens: "999" }],
@@ -474,7 +474,11 @@ describe("getBlendSuppliedTokens", () => {
       status: 200,
       body: {
         data: [
-          { address: PUBLIC_KEY, positions: [{ id: POOL_ID }], backstop: [] },
+          {
+            address: PUBLIC_KEY,
+            positions: [{ protocol: "blend", id: POOL_ID }],
+            backstop: [],
+          },
         ],
       },
     });
@@ -709,6 +713,42 @@ describe("getBlendPositions", () => {
                 id: OTHER_POOL_ID,
                 supplied_usd: 0,
                 blend: { supply: [], borrow: [] },
+              },
+              {
+                protocol: "blend",
+                id: POOL_ID,
+                blend: {
+                  supply: [{ asset_id: USDC_SAC, total_tokens: "100" }],
+                  borrow: [],
+                },
+              },
+            ],
+            backstop: [],
+          },
+        ],
+      },
+    });
+
+    expect((await call()).positions.map((position) => position.id)).toEqual([
+      POOL_ID,
+    ]);
+  });
+
+  // The screens show every row as a Blend pool, so a row from a protocol added
+  // later stays out until they can show it.
+  it("leaves out positions from another protocol", async () => {
+    mockedSend.mockResolvedValue({
+      status: 200,
+      body: {
+        data: [
+          {
+            address: PUBLIC_KEY,
+            positions: [
+              {
+                protocol: "otherprotocol",
+                id: OTHER_POOL_ID,
+                name: "Other Vault",
+                supplied_usd: 10,
               },
               {
                 protocol: "blend",

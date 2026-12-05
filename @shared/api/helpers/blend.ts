@@ -271,8 +271,10 @@ const holdsTokens = (position: PoolPosition) =>
 
 /**
  * The account's Blend positions in every pool, leaving out the pools the
- * account has fully left. Backstop rows are kept as they come. Which pools take
- * deposits is the screens' call (`isEarnSupportedPool`), not this client's.
+ * account has fully left. Rows from any other protocol are left out too: the
+ * screens show every row as a Blend pool. Backstop rows are kept as they come.
+ * Which pools take deposits is the screens' call (`isEarnSupportedPool`), not
+ * this client's.
  * The account-level `totalValueUsd` and `netApy` cover every pool the indexer
  * tracks; nothing reads them.
  *
@@ -307,7 +309,10 @@ export const getBlendPositions = async ({
     address: entry.address,
     totalValueUsd: entry.total_value_usd ?? null,
     netApy: entry.net_apy ?? null,
-    positions: (entry.positions || []).map(mapPoolPosition).filter(holdsTokens),
+    positions: (entry.positions || [])
+      .filter((position) => position.protocol === "blend")
+      .map(mapPoolPosition)
+      .filter(holdsTokens),
     backstop: (entry.backstop || []).map(mapBackstopRow),
   };
 };
