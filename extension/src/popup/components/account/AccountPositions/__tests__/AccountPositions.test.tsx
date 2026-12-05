@@ -124,6 +124,7 @@ const renderTab = (
         onStartEarning={() => {}}
         pools={[]}
         onDeposit={() => {}}
+        onPoolDeposit={() => {}}
         {...componentProps}
       />
       <LocationProbe />
@@ -444,10 +445,55 @@ describe("AccountPositions", () => {
       });
 
       fireEvent.click(screen.getByTestId(`pool-card-${OTHER_POOL_ID}`));
+      await screen.findByTestId("pool-position-screen");
+      expect(
+        screen.queryByTestId("pool-position-deposit"),
+      ).not.toBeInTheDocument();
       fireEvent.click(await screen.findByTestId("position-row-USDC"));
       await screen.findByTestId("token-position-screen");
       expect(
         screen.queryByTestId("token-position-deposit"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("opens Earn from the pool's own Deposit, pinned under its tokens", async () => {
+      const onPoolDeposit = jest.fn();
+      renderTab({
+        positions: twoAssetPositions,
+        pools: [pool],
+        onPoolDeposit,
+        state: flagOn,
+      });
+
+      fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+      const footer = await screen.findByTestId("pool-position-footer");
+      fireEvent.click(within(footer).getByTestId("pool-position-deposit"));
+
+      expect(onPoolDeposit).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the pool's Deposit in view but disabled while the pool is frozen", async () => {
+      renderTab({
+        positions: twoAssetPositions,
+        pools: [{ ...pool, status: "FROZEN" }],
+        state: flagOn,
+      });
+
+      fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+
+      expect(await screen.findByTestId("pool-position-deposit")).toBeDisabled();
+    });
+
+    // Like the token screen's: it opens Earn on the pool the catalog vouches
+    // for, so it waits for the catalog.
+    it("adds the pool's Deposit only once the catalog has the pool", async () => {
+      renderTab({ positions: twoAssetPositions, pools: [], state: flagOn });
+
+      fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+      await screen.findByTestId("pool-position-screen");
+
+      expect(
+        screen.queryByTestId("pool-position-deposit"),
       ).not.toBeInTheDocument();
     });
 
@@ -634,13 +680,17 @@ describe("AccountPositions", () => {
       expect(screen.getByTestId("location-probe")).toHaveTextContent("/earn");
     });
 
-    it("offers neither Deposit with the flag off", async () => {
+    it("offers no Deposit anywhere with the flag off", async () => {
       renderTab({ positions: twoAssetPositions, pools: [pool] });
 
       expect(
         screen.queryByTestId("positions-deposit-btn"),
       ).not.toBeInTheDocument();
       fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+      await screen.findByTestId("pool-position-screen");
+      expect(
+        screen.queryByTestId("pool-position-deposit"),
+      ).not.toBeInTheDocument();
       fireEvent.click(await screen.findByTestId("position-row-USDC"));
       await screen.findByTestId("token-position-screen");
       expect(
