@@ -79,6 +79,11 @@ import {
 } from "background/helpers/queueCleanup";
 
 import { getSidebarPort } from "background/helpers/sidebarPort";
+import {
+  requestSidebarHandoff,
+  shouldTrySidebarHandoff,
+  waitForSidebarConnection,
+} from "background/helpers/sidebarHandoff";
 import { DataStorageAccess } from "background/helpers/dataStorageAccess";
 
 /** Create a resolve wrapper that silently ignores duplicate calls. */
@@ -94,10 +99,43 @@ const makeSafeResolve = (resolve: (value: unknown) => void) => {
 const openSigningWindow = async (
   hashRoute: string,
   uuid: string,
+  sender: browser.Runtime.MessageSender,
   width?: number,
 ) => {
+  // The user prefers the sidebar and none is open: try to open it from the
+  // dApp tab's recent click (Chrome only, see helpers/sidebarHandoff.ts).
+  // If it opens and connects in time, the request goes to the sidebar below.
+  // Otherwise the popup window opens, as before. A sidebar that connects
+  // after the timeout does not get this request, so the request never shows
+  // in both places.
+  // The window whose sidebar the hand-off opened for this request, if any.
+  let handoffWindowId: number | null = null;
+  if (
+    getSidebarWindowId() === null &&
+    typeof sender.tab?.id === "number" &&
+    typeof sender.tab.windowId === "number" &&
+    shouldTrySidebarHandoff()
+  ) {
+    const result = await requestSidebarHandoff({
+      tabId: sender.tab.id,
+      frameId: sender.frameId,
+    });
+    if (result.status === "opened") {
+      handoffWindowId = sender.tab.windowId;
+      if (getSidebarWindowId() !== handoffWindowId) {
+        await waitForSidebarConnection(handoffWindowId);
+      }
+    }
+  }
+
   const sidebarWindowId = getSidebarWindowId();
-  if (sidebarWindowId !== null) {
+  // If the hand-off opened a sidebar, use only the sidebar of that window.
+  // Sidebars can open in two windows at about the same time, and the request
+  // must not go to the other window's sidebar.
+  if (
+    sidebarWindowId !== null &&
+    (handoffWindowId === null || sidebarWindowId === handoffWindowId)
+  ) {
     // Track this UUID as sidebar-routed at routing time so it gets
     // cleaned up on sidebar disconnect, even if the signing view
     // hasn't mounted yet (e.g. ConfirmSidebarRequest interstitial).
@@ -190,6 +228,7 @@ export const freighterApiMessageListener = (
     const popup = await openSigningWindow(
       `/grant-access?${encodeOrigin}`,
       uuid,
+      sender,
     );
 
     return new Promise((resolve) => {
@@ -301,6 +340,7 @@ export const freighterApiMessageListener = (
       const popup = await openSigningWindow(
         `/add-token?${encodedTokenInfo}`,
         uuid,
+        sender,
       );
 
       return new Promise((resolve) => {
@@ -464,6 +504,7 @@ export const freighterApiMessageListener = (
       const popup = await openSigningWindow(
         `/sign-transaction?${encodedBlob}`,
         uuid,
+        sender,
       );
 
       return new Promise((resolve) => {
@@ -545,6 +586,7 @@ export const freighterApiMessageListener = (
       const popup = await openSigningWindow(
         `/sign-message?${encodedBlob}`,
         uuid,
+        sender,
       );
 
       return new Promise((resolve) => {
@@ -642,6 +684,7 @@ export const freighterApiMessageListener = (
       const popup = await openSigningWindow(
         `/sign-auth-entry?${encodedAuthEntry}`,
         uuid,
+        sender,
       );
 
       return new Promise((resolve) => {
@@ -784,6 +827,7 @@ export const freighterApiMessageListener = (
     const popup = await openSigningWindow(
       `/grant-access?${encodeOrigin}`,
       uuid,
+      sender,
       400,
     );
 

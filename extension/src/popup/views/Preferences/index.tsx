@@ -204,7 +204,7 @@ export const Preferences = () => {
                         </div>
                         <div className="Preferences__setting__description">
                           {t(
-                            "Open Varial in the sidebar when clicking the extension icon.",
+                            "Open Varial in the sidebar when you click the extension icon or a website sends a request.",
                           )}
                         </div>
                       </div>

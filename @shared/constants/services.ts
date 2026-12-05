@@ -90,6 +90,20 @@ export enum SERVICE_TYPES {
 // browser.runtime.onMessage routing that dispatches on SERVICE_TYPES/EXTERNAL_SERVICE_TYPES.
 export const SIDEBAR_NAVIGATE = "SIDEBAR_NAVIGATE";
 
+// Messages for opening the sidebar when a dApp request arrives (Chrome only).
+// Chrome only lets sidePanel.open() run in response to a user gesture, so the
+// background asks the dApp tab's content script whether the page has a recent
+// click, and the content script asks the background to open the sidebar.
+// These are kept out of SERVICE_TYPES and EXTERNAL_SERVICE_TYPES: the
+// background handles them in their own synchronous listener, because any
+// `await` before sidePanel.open() loses the user gesture.
+export enum SIDEBAR_HANDOFF_TYPES {
+  // background -> content script: "does this page have a recent click?"
+  REQUEST_OPEN_SIDEBAR = "SIDEBAR_HANDOFF_REQUEST_OPEN_SIDEBAR",
+  // content script -> background: "the page has a recent click; open it"
+  CONTENT_OPEN_SIDEBAR = "SIDEBAR_HANDOFF_CONTENT_OPEN_SIDEBAR",
+}
+
 export enum EXTERNAL_SERVICE_TYPES {
   REQUEST_ACCESS = "REQUEST_ACCESS",
   REQUEST_PUBLIC_KEY = "REQUEST_PUBLIC_KEY",
