@@ -25,12 +25,6 @@ export const listenForSidebarHandoff = () => {
       if (typeof nonce !== "string") return undefined;
 
       const userActivation = navigator.userActivation?.isActive === true;
-      // TEMP DIAGNOSTIC (#3030): remove before review.
-      console.info("[sidebar-diag] page activation", {
-        isActive: navigator.userActivation?.isActive,
-        hasBeenActive: navigator.userActivation?.hasBeenActive,
-        time: new Date().toISOString(),
-      });
 
       if (userActivation) {
         // Send this before replying, while the page still has the gesture.

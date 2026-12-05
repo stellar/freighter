@@ -121,11 +121,6 @@ let sidebarWindowId: number | null = null;
 
 export const getSidebarWindowId = (): number | null => sidebarWindowId;
 export const setSidebarWindowId = (id: number) => {
-  // TEMP DIAGNOSTIC (#3030): remove before review.
-  console.info("[sidebar-diag] sidebar connected", {
-    windowId: id,
-    time: new Date().toISOString(),
-  });
   sidebarWindowId = id;
   // A request may be waiting for a sidebar it just opened.
   notifySidebarConnected(id);
