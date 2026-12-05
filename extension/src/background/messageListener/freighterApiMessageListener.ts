@@ -108,6 +108,13 @@ const openSigningWindow = async (
   // Otherwise the popup window opens, as before. A sidebar that connects
   // after the timeout does not get this request, so the request never shows
   // in both places.
+  // TEMP DIAGNOSTIC (#3030): remove before review.
+  console.info("[sidebar-diag] request arrived", {
+    hashRoute: hashRoute.split("?")[0],
+    sidebarWindowIdAtEntry: getSidebarWindowId(),
+    tryHandoff: shouldTrySidebarHandoff(),
+    time: new Date().toISOString(),
+  });
   if (
     getSidebarWindowId() === null &&
     typeof sender.tab?.id === "number" &&
@@ -117,12 +124,19 @@ const openSigningWindow = async (
       tabId: sender.tab.id,
       frameId: sender.frameId,
     });
+    // TEMP DIAGNOSTIC (#3030): remove before review.
+    console.info("[sidebar-diag] hand-off result", result);
     if (result.status === "opened" && getSidebarWindowId() === null) {
       await waitForSidebarConnection();
     }
   }
 
   const sidebarWindowId = getSidebarWindowId();
+  // TEMP DIAGNOSTIC (#3030): remove before review.
+  console.info("[sidebar-diag] routing", {
+    to: sidebarWindowId !== null ? "sidebar" : "popup",
+    sidebarWindowId,
+  });
   if (sidebarWindowId !== null) {
     // Track this UUID as sidebar-routed at routing time so it gets
     // cleaned up on sidebar disconnect, even if the signing view
@@ -143,8 +157,13 @@ const openSigningWindow = async (
         // Chrome and other Chromium browsers
         await chrome.sidePanel.open({ windowId: sidebarWindowId });
       }
-    } catch (_) {
+    } catch (e) {
       // ignore if unavailable
+      // TEMP DIAGNOSTIC (#3030): remove before review.
+      console.info(
+        "[sidebar-diag] existing-path sidePanel.open failed",
+        String(e),
+      );
     }
     return null;
   }
