@@ -1,6 +1,5 @@
 import { Asset, Networks } from "stellar-sdk";
 
-import { ProtocolEntry } from "@shared/api/types";
 import { AssetType } from "@shared/api/types/account-balance";
 import { SwapRoute } from "@shared/api/types/backend-api";
 import { AssetListResponse } from "@shared/constants/soroban/asset-list";
@@ -23,22 +22,6 @@ const KALE = "CB23WRDQWGSP6YPMY4UV5C4OW5CBTXKYN3XEATG7KJEZCXMJBYEHOUOV";
 const UNKNOWN_CONTRACT =
   "CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR";
 
-const protocol = (name: string, iconUrl: string): ProtocolEntry => ({
-  name,
-  iconUrl,
-  description: "",
-  websiteUrl: "",
-  tags: [],
-  isBlacklisted: false,
-  isTrending: false,
-});
-
-const PROTOCOLS = [
-  protocol("Aquarius", "https://icons.test/aquarius.png"),
-  protocol("SushiSwap", "https://icons.test/sushi.png"),
-  protocol("Soroswap", "https://icons.test/soroswap.png"),
-];
-
 const emptyContext: RouteTokenContext = {
   known: {},
   icons: {},
@@ -55,7 +38,13 @@ const lifiRoute: SwapRoute = {
     {
       share: "0.32",
       hops: [
-        { venue: "Aquarius", from: "XLM", to: EURC, pool: "p1" },
+        {
+          venue: "Aquarius",
+          from: "XLM",
+          to: EURC,
+          pool: "p1",
+          icon: "https://icons.test/hop/aquarius.png",
+        },
         { venue: "SushiSwap", from: EURC, to: KALE, pool: "p2" },
         { venue: "Soroswap", from: KALE, to: USDC, pool: "p3" },
       ],
@@ -106,14 +95,13 @@ describe("buildRouteView", () => {
     const view = buildRouteView({
       route: lifiRoute,
       tokenContext: emptyContext,
-      protocols: PROTOCOLS,
     })!;
     expect(view.isClassic).toBe(false);
     expect(view.paths.map((p) => p.poolCount)).toEqual([3, 2]);
     expect(view.paths.map((p) => p.share)).toEqual(["32%", "68%"]);
   });
 
-  it("lists an unlisted venue once even when its strings differ by whitespace", () => {
+  it("lists a venue once even when its strings differ by whitespace", () => {
     const view = buildRouteView({
       route: {
         ...classicRoute,
@@ -123,7 +111,6 @@ describe("buildRouteView", () => {
         ],
       },
       tokenContext: emptyContext,
-      protocols: [],
     })!;
     expect(view.providers).toHaveLength(1);
   });
@@ -132,21 +119,19 @@ describe("buildRouteView", () => {
     const view = buildRouteView({
       route: lifiRoute,
       tokenContext: emptyContext,
-      protocols: PROTOCOLS,
     })!;
     expect(view.providers.map((p) => p.name)).toEqual([
       "Aquarius",
       "SushiSwap",
       "Soroswap",
     ]);
-    expect(view.providers[0].icon).toBe("https://icons.test/aquarius.png");
+    expect(view.providers[0].icon).toBe("https://icons.test/hop/aquarius.png");
   });
 
   it("orders a path's tokens with each venue between its two tokens", () => {
     const view = buildRouteView({
       route: lifiRoute,
       tokenContext: emptyContext,
-      protocols: PROTOCOLS,
     })!;
     const [first] = view.paths;
     expect(first.tokens.map((t) => t.code)).toEqual([
@@ -192,7 +177,6 @@ describe("buildRouteView", () => {
     const view = buildRouteView({
       route,
       tokenContext: emptyContext,
-      protocols: PROTOCOLS,
     })!;
     expect(view.paths[0].amounts).toEqual(["1,032.5 EURC", "24.45 USDC"]);
   });
@@ -219,7 +203,6 @@ describe("buildRouteView", () => {
     const view = buildRouteView({
       route,
       tokenContext: emptyContext,
-      protocols: PROTOCOLS,
     })!;
     expect(view.paths[0].amounts).toBeNull();
   });
@@ -228,7 +211,6 @@ describe("buildRouteView", () => {
     const view = buildRouteView({
       route: classicRoute,
       tokenContext: emptyContext,
-      protocols: PROTOCOLS,
     })!;
     expect(view.isClassic).toBe(true);
     expect(view.paths).toHaveLength(1);
@@ -252,7 +234,6 @@ describe("buildRouteView", () => {
         ],
       },
       tokenContext: emptyContext,
-      protocols: PROTOCOLS,
     })!;
     expect(view.paths.map((p) => p.poolCount)).toEqual([3, null]);
   });
@@ -272,12 +253,11 @@ describe("buildRouteView", () => {
         ],
       },
       tokenContext: emptyContext,
-      protocols: PROTOCOLS,
     })!;
     expect(view.paths[0].poolCount).toBe(1);
   });
 
-  it("gives a venue /protocols doesn't list no icon", () => {
+  it("has no icon for a venue whose hop carries none", () => {
     const view = buildRouteView({
       route: {
         ...classicRoute,
@@ -289,7 +269,6 @@ describe("buildRouteView", () => {
         ],
       },
       tokenContext: emptyContext,
-      protocols: PROTOCOLS,
     })!;
     expect(view.paths[0].venues[0]).toEqual({
       name: "Mystery AMM",
@@ -297,26 +276,47 @@ describe("buildRouteView", () => {
     });
   });
 
-  it("matches a /protocols venue whatever its casing or surrounding spaces", () => {
-    expect(resolveVenue(" soroswap ", PROTOCOLS)).toEqual({
-      name: "Soroswap",
-      icon: "https://icons.test/soroswap.png",
+  it("carries a hop's icon through to its venue and the Providers row", () => {
+    const view = buildRouteView({
+      route: {
+        ...classicRoute,
+        paths: [
+          {
+            share: "1",
+            hops: [
+              {
+                venue: "Curve",
+                from: "XLM",
+                to: USDC,
+                icon: "https://icons.test/hop/curve.png",
+              },
+            ],
+          },
+        ],
+      },
+      tokenContext: emptyContext,
+    })!;
+    expect(view.paths[0].venues[0].icon).toBe(
+      "https://icons.test/hop/curve.png",
+    );
+    expect(view.providers[0].icon).toBe("https://icons.test/hop/curve.png");
+  });
+
+  it("names a venue as the hop does and uses the hop's icon", () => {
+    expect(resolveVenue("Curve", "https://icons.test/hop/curve.png")).toEqual({
+      name: "Curve",
+      icon: "https://icons.test/hop/curve.png",
     });
   });
 
-  it("gives a blacklisted protocol's venue no branding, as mobile does", () => {
-    const blacklisted = {
-      ...protocol("Shady Swap", "https://icons.test/shady.png"),
-      isBlacklisted: true,
-    };
-    expect(resolveVenue("shady swap", [blacklisted])).toEqual({
-      name: "shady swap",
-      icon: null,
-    });
+  it("keeps the Stellar logo for stellar-dex even when the hop carries an icon", () => {
+    expect(
+      resolveVenue("stellar-dex", "https://icons.test/hop/dex.png"),
+    ).toEqual({ name: "Stellar DEX", icon: StellarLogo });
   });
 
   it("names stellar-dex in any casing Stellar DEX, as mobile does", () => {
-    expect(resolveVenue(" Stellar-DEX ", PROTOCOLS)).toEqual({
+    expect(resolveVenue(" Stellar-DEX ")).toEqual({
       name: "Stellar DEX",
       icon: StellarLogo,
     });
@@ -326,7 +326,6 @@ describe("buildRouteView", () => {
     const view = buildRouteView({
       route: classicRoute,
       tokenContext: emptyContext,
-      protocols: PROTOCOLS,
     })!;
     expect(view.paths[0].venues).toEqual([
       { name: "Stellar DEX", icon: StellarLogo },
@@ -342,14 +341,12 @@ describe("buildRouteView", () => {
       buildRouteView({
         route: null,
         tokenContext: emptyContext,
-        protocols: [],
       }),
     ).toBeNull();
     expect(
       buildRouteView({
         route: { ...lifiRoute, paths: [] },
         tokenContext: emptyContext,
-        protocols: [],
       }),
     ).toBeNull();
   });
