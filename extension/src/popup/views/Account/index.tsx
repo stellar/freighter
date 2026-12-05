@@ -106,6 +106,7 @@ export const Account = () => {
     fetchData,
     refreshAppData,
     refreshBalances,
+    refreshPositionData,
   } = useGetAccountData({
     showHidden: false,
     includeIcons: false,
@@ -507,6 +508,7 @@ export const Account = () => {
                     pools={resolvedData?.pools ?? []}
                     onDeposit={onDepositFromPosition}
                     onPoolDeposit={onDepositFromPool}
+                    onTokenPositionOpen={refreshPositionData}
                     onDepositUnavailable={onDepositUnavailable}
                   />
                 )}

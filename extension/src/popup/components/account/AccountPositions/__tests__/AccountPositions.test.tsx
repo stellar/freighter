@@ -365,6 +365,25 @@ describe("AccountPositions", () => {
     ).toBeInTheDocument();
   });
 
+  // Home re-reads positions and History as a token's screen opens, so its
+  // figures and Activity are current. The pool's screen opens from the tab,
+  // which is already fresh.
+  it("re-reads the position when a token's screen opens, not a pool's", async () => {
+    const onTokenPositionOpen = jest.fn();
+    renderTab({
+      positions: twoAssetPositions,
+      pools: [pool],
+      onTokenPositionOpen,
+    });
+
+    fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+    await screen.findByTestId("pool-position-screen");
+    expect(onTokenPositionOpen).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("position-row-USDC"));
+
+    expect(onTokenPositionOpen).toHaveBeenCalledTimes(1);
+  });
+
   // Overview describes depositing into the pool, which only the supported pool
   // takes; another pool's token shows its position alone.
   it("shows only Your position, without tabs, on a token in a pool Varial doesn't support", async () => {

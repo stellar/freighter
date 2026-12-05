@@ -28,6 +28,7 @@ import * as GetBalancesHooks from "helpers/hooks/useGetBalances";
 import * as GetCollectiblesHooks from "helpers/hooks/useGetCollectibles";
 import * as GetPositionsHooks from "helpers/hooks/useGetPositions";
 import * as GetTokenPricesHooks from "helpers/hooks/useGetTokenPrices";
+import * as GetHistoryHooks from "helpers/hooks/useGetHistory";
 import * as BlendHelpers from "@shared/api/helpers/blend";
 import * as ApiInternal from "@shared/api/internal";
 
@@ -121,6 +122,15 @@ jest.spyOn(GetTokenPricesHooks, "useGetTokenPrices").mockReturnValue({
   fetchData: mockFetchTokenPrices,
 } as any);
 const REFRESHED_PRICES = { refreshed: "marker" } as any;
+
+// History, re-read with positions when a token's position screen opens: its
+// cache is what the screen's Activity reads.
+const fetchNoHistory = () => Promise.resolve([] as any);
+const mockFetchHistory = jest.fn(fetchNoHistory);
+jest.spyOn(GetHistoryHooks, "useGetHistory").mockReturnValue({
+  state: {} as any,
+  fetchData: mockFetchHistory,
+} as any);
 
 const getPoolsSpy = jest
   .spyOn(BlendHelpers, "getBlendPools")
@@ -285,6 +295,8 @@ describe("useGetAccountData", () => {
     mockFetchCollectibles.mockImplementation(fetchNoCollectibles);
     mockFetchTokenPrices.mockReset();
     mockFetchTokenPrices.mockImplementation(fetchNoPrices);
+    mockFetchHistory.mockReset();
+    mockFetchHistory.mockImplementation(fetchNoHistory);
   });
 
   // Home reads positions fresh on every open. A copy cached in the last 3
@@ -405,6 +417,92 @@ describe("useGetAccountData", () => {
         expect(totalTokens(result)).toBe("1500000000");
       },
     );
+  });
+
+  // A token's position screen asks for this as it opens, so its figures and
+  // Activity are current.
+  describe("refreshPositionData", () => {
+    it("re-reads positions and History", async () => {
+      mockFetchPositions
+        .mockResolvedValueOnce(holding("1000000000"))
+        .mockResolvedValueOnce(holding("1500000000"));
+      const { result } = renderHook(
+        () => useGetAccountData({ showHidden: false, includeIcons: false }),
+        { wrapper },
+      );
+      await act(async () => {
+        await result.current.fetchData({ useAppDataCache: false });
+      });
+
+      await act(async () => {
+        await result.current.refreshPositionData();
+      });
+
+      expect(totalTokens(result)).toBe("1500000000");
+      expect(mockFetchPositions).toHaveBeenLastCalledWith(
+        expect.objectContaining({ useCache: false }),
+      );
+      expect(mockFetchHistory).toHaveBeenCalledWith(
+        TEST_PUBLIC_KEY,
+        MAINNET_NETWORK_DETAILS,
+        false,
+      );
+    });
+
+    it("leaves what is shown when its reads fail", async () => {
+      mockFetchPositions
+        .mockResolvedValueOnce(holding("1000000000"))
+        .mockRejectedValueOnce(new Error("offline"));
+      mockFetchHistory.mockRejectedValueOnce(new Error("offline"));
+      const { result } = renderHook(
+        () => useGetAccountData({ showHidden: false, includeIcons: false }),
+        { wrapper },
+      );
+      await act(async () => {
+        await result.current.fetchData({ useAppDataCache: false });
+      });
+
+      let outcome: unknown = "unsettled";
+      await act(async () => {
+        outcome = await result.current.refreshPositionData();
+      });
+
+      expect(outcome).toBeUndefined();
+      expect(totalTokens(result)).toBe("1000000000");
+      expect((result.current.state.data as any).hasPositionsError).toBe(false);
+    });
+
+    // Both write positions, and the load's read started first: it must not
+    // put back the older figures when it lands last.
+    it("keeps its read when the load's older read lands after it", async () => {
+      const loadRead = deferred<AccountPositions>();
+      mockFetchPositions
+        .mockReturnValueOnce(loadRead.promise)
+        .mockResolvedValueOnce(holding("1500000000"));
+      const { result } = renderHook(
+        () => useGetAccountData({ showHidden: false, includeIcons: false }),
+        { wrapper },
+      );
+
+      let load: Promise<unknown> = Promise.resolve();
+      act(() => {
+        load = result.current.fetchData({ useAppDataCache: false });
+      });
+      await waitFor(() =>
+        expect((result.current.state.data as any)?.type).toBe(
+          AppDataType.RESOLVED,
+        ),
+      );
+      await act(async () => {
+        await result.current.refreshPositionData();
+      });
+      await act(async () => {
+        loadRead.resolve(holding("1000000000"));
+        await load;
+      });
+
+      expect(totalTokens(result)).toBe("1500000000");
+    });
   });
 
   describe("after a deposit", () => {

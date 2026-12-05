@@ -42,6 +42,7 @@ import {
 } from "popup/components/earn/helpers/awaitedDeposit";
 import { changeNetwork, saveBackendSettingsAction } from "popup/ducks/settings";
 import { useGetTokenPrices } from "helpers/hooks/useGetTokenPrices";
+import { useGetHistory } from "helpers/hooks/useGetHistory";
 import { loadBackendSettings } from "@shared/api/internal";
 import { Collectibles } from "@shared/api/types/types";
 import { isCustomNetwork } from "@shared/helpers/stellar";
@@ -134,6 +135,7 @@ function useGetAccountData(options: {
     useCache: true,
   });
   const { fetchData: fetchPositions } = useGetPositions({ useCache: true });
+  const { fetchData: fetchHistory } = useGetHistory();
   const store = useStore<AppState>();
   const awaitedDeposit = useSelector(awaitedDepositSelector);
   // Writes that outlive the render they started in (the deposit follow-up,
@@ -534,6 +536,44 @@ function useGetAccountData(options: {
     }
   };
 
+  /**
+   * Re-read positions and the account's History as a token's position screen
+   * opens, so its figures and Activity (built from the History cache) are
+   * current. The two reads run side by side and land on their own: positions
+   * onto the data on screen, through the numbered reads above, so an older
+   * read landing later can't put back older figures; History into its cache.
+   * The screen keeps what it shows until then, and a read that fails changes
+   * nothing.
+   */
+  const refreshPositionData = async () => {
+    const data = latestDataRef.current;
+    if (!data || data.type !== AppDataType.RESOLVED) {
+      return;
+    }
+    const { publicKey, networkDetails } = data;
+
+    await Promise.all([
+      readPositions({ publicKey, networkDetails, useCache: false }).then(
+        (positions) => {
+          const latest = sameAccountData(latestDataRef.current, data);
+          if (latest) {
+            dispatchData({ ...latest, positions, hasPositionsError: false });
+          }
+        },
+        (error) => {
+          captureException(
+            `Error refreshing a token's position on Account - ${error}`,
+          );
+        },
+      ),
+      fetchHistory(publicKey, networkDetails, false).catch((error) => {
+        captureException(
+          `Error refreshing a token's activity on Account - ${error}`,
+        );
+      }),
+    ]);
+  };
+
   // Once Home has this account's positions on screen, follow a deposit until
   // Positions show it. Positions trail the ledger by a few seconds (see
   // AwaitedDeposit), so the copy shown at load, cached or freshly read, can
@@ -705,6 +745,7 @@ function useGetAccountData(options: {
     fetchData,
     refreshAppData,
     refreshBalances,
+    refreshPositionData,
   };
 }
 

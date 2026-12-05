@@ -73,6 +73,11 @@ interface AccountPositionsProps {
   /** Deposit tapped on a pool's screen (Position details): Earn picks the token. */
   onPoolDeposit: () => void;
   /**
+   * A token's position screen is opening: Home re-reads positions and History
+   * so its figures and Activity are current.
+   */
+  onTokenPositionOpen?: () => void;
+  /**
    * Set while Earn's pool is frozen: the tab's entries into Earn (the Deposit
    * button under the cards, the empty state's Start Earning) run it, with
    * their source, to say why instead of opening Earn.
@@ -104,6 +109,7 @@ export const AccountPositions = ({
   pools,
   onDeposit,
   onPoolDeposit,
+  onTokenPositionOpen,
   onDepositUnavailable,
 }: AccountPositionsProps) => {
   const { t } = useTranslation();
@@ -303,6 +309,7 @@ export const AccountPositions = ({
                   source: POOL_DETAILS_SOURCE.POSITION_ROW,
                 });
                 setSelectedAssetId(row.assetId);
+                onTokenPositionOpen?.();
               }}
               onFrozenInfoOpen={() =>
                 trackFrozenInfoOpened(POOL_FROZEN_INFO_SOURCE.POOL_CARD)
