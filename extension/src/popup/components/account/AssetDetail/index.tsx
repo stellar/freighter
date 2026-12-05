@@ -471,10 +471,13 @@ export const AssetDetail = ({
   return (
     <React.Fragment>
       <View>
+        {/* Floating, so what scrolls up under it fades out, as it fades out
+            above the pinned actions. */}
         <SubviewHeader
           title={canonical.code}
           customBackIcon={<Icon.X />}
           customBackAction={handleClose}
+          isFloating
           rightButton={
             <Popover open={optionsOpen} onOpenChange={setOptionsOpen}>
               <PopoverTrigger

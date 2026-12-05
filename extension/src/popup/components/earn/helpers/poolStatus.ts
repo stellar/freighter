@@ -16,7 +16,8 @@ const FROZEN_STATUSES = new Set(["ADMIN_FROZEN", "FROZEN", "SETUP"]);
  *
  * A pool with no status yet (null until the indexer has its config) or no
  * catalog entry at all is unknown rather than frozen, and reads as false: the
- * banner says something definite, so it waits for a definite status.
+ * badge, notices and sheets say something definite, so they wait for a
+ * definite status.
  */
 export const isPoolFrozen = (
   pool: BlendCatalogPool | null | undefined,
