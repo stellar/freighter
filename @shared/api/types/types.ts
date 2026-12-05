@@ -486,6 +486,14 @@ export interface ApiTokenStats {
   token: string;
   supplyOnStellar?: string;
   holders?: number;
+  marketCap?: number;
+  fullyDilutedValuation?: number;
+  /** Typed `string` so a scope added later still type-checks; clients treat anything but "global" as Stellar-only. */
+  marketCapScope?: string;
+  dailyVolume?: number;
+  weeklyVolume?: number;
+  allTimeHigh?: number;
+  allTimeLow?: number;
 }
 
 export interface ProtocolEntry {

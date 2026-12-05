@@ -1014,7 +1014,30 @@ export const getTokenPriceHistory = async ({
  * Absent fields are the contract; present ones must be numeric, or the card
  * renders a literal "NaN" row (`BigNumber.DEBUG` is unset, so nothing throws).
  */
+const USD_STATS_MIN: [
+  field: Exclude<keyof ApiTokenStats, "token">,
+  strictlyPositive: boolean,
+][] = [
+  ["marketCap", true],
+  ["fullyDilutedValuation", true],
+  ["allTimeHigh", true],
+  ["allTimeLow", true],
+  ["dailyVolume", false],
+  ["weeklyVolume", false],
+];
+
 const assertTokenStats = (data: ApiTokenStats) => {
+  for (const [field, strictlyPositive] of USD_STATS_MIN) {
+    const value = data?.[field];
+    if (value === undefined) continue;
+    if (
+      typeof value !== "number" ||
+      !Number.isFinite(value) ||
+      (strictlyPositive ? value <= 0 : value < 0)
+    ) {
+      throw new Error(`token stats: malformed ${field} (${String(value)})`);
+    }
+  }
   if (
     data?.supplyOnStellar !== undefined &&
     !isNonNegativeNumericString(data.supplyOnStellar)

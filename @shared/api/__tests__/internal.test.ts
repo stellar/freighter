@@ -669,6 +669,55 @@ describe("internalApi", () => {
       ).rejects.toThrow();
     });
 
+    it.each([
+      ["marketCap", "abc"],
+      ["marketCap", -1],
+      ["allTimeHigh", null],
+      ["dailyVolume", -1],
+    ])("throws on malformed %s (%p)", async (field, value) => {
+      mockedSend.mockResolvedValue({
+        status: 200,
+        body: { data: { token: "native", [field]: value } },
+      });
+
+      await expect(
+        internalApi.getTokenStats({
+          token: "native",
+          networkDetails: MAINNET_NETWORK_DETAILS,
+        }),
+      ).rejects.toThrow(`token stats: malformed ${field}`);
+    });
+
+    it("accepts a zero volume", async () => {
+      mockedSend.mockResolvedValue({
+        status: 200,
+        body: { data: { token: "native", dailyVolume: 0 } },
+      });
+
+      const result = await internalApi.getTokenStats({
+        token: "native",
+        networkDetails: MAINNET_NETWORK_DETAILS,
+      });
+
+      expect(result.dailyVolume).toBe(0);
+    });
+
+    it("keeps an unknown marketCapScope instead of rejecting the payload", async () => {
+      mockedSend.mockResolvedValue({
+        status: 200,
+        body: {
+          data: { token: "native", marketCap: 5, marketCapScope: "chain" },
+        },
+      });
+
+      const result = await internalApi.getTokenStats({
+        token: "native",
+        networkDetails: MAINNET_NETWORK_DETAILS,
+      });
+
+      expect(result.marketCapScope).toBe("chain");
+    });
+
     it("throws on a non-200 response", async () => {
       mockedSend.mockResolvedValue({ status: 500, body: null });
 
