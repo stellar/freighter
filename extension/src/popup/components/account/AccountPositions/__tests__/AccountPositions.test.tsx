@@ -364,6 +364,42 @@ describe("AccountPositions", () => {
     ).toBeInTheDocument();
   });
 
+  // Overview describes depositing into the pool, which only the supported pool
+  // takes; another pool's token shows its position alone.
+  it("shows only Your position, without tabs, on a token in a pool Varial doesn't support", async () => {
+    renderTab({
+      positions: withSupply([supply()], OTHER_POOL_ID),
+      pools: [pool],
+      state: { remoteConfig: { earn_deposit: true, isInitialized: true } },
+    });
+
+    fireEvent.click(screen.getByTestId(`pool-card-${OTHER_POOL_ID}`));
+    fireEvent.click(await screen.findByTestId("position-row-USDC"));
+    await screen.findByTestId("token-position-screen");
+
+    expect(screen.queryByTestId("position-tabs")).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId("earn-position-deposit-usd-USDC"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("token-position-overview"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("token-position-deposit"),
+    ).not.toBeInTheDocument();
+  });
+
+  // The tabs follow the pool alone, not whether Deposit shows right now, so
+  // they never pop in or out while the flag or the catalog loads.
+  it("keeps Fixed v2.1's tabs with deposits off and no catalog yet", async () => {
+    renderTab({ positions: twoAssetPositions, pools: [] });
+
+    fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+    fireEvent.click(await screen.findByTestId("position-row-USDC"));
+
+    expect(await screen.findByTestId("position-tabs")).toBeInTheDocument();
+  });
+
   describe("depositing", () => {
     const flagOn = {
       remoteConfig: { earn_deposit: true, isInitialized: true },
