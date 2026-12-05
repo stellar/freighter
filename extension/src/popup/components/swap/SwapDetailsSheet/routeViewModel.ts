@@ -1,6 +1,6 @@
 import BigNumber from "bignumber.js";
 
-import { AssetIcons, ProtocolEntry } from "@shared/api/types";
+import { AssetIcons } from "@shared/api/types";
 import { AssetType } from "@shared/api/types/account-balance";
 import { SwapRoute } from "@shared/api/types/backend-api";
 import { AssetListResponse } from "@shared/constants/soroban/asset-list";
@@ -24,7 +24,7 @@ export interface RouteToken {
 
 export interface RouteVenue {
   name: string;
-  /** null when neither the catalog nor the hop has one: render the generic icon. */
+  /** null when the hop carries none: render the generic icon. */
   icon: string | null;
 }
 
@@ -138,40 +138,24 @@ export const resolveRouteToken = (
   };
 };
 
-// Backend venue strings and /protocols names compare like mobile's venueKey.
+// Provider dedupe compares venues like mobile's venueKey.
 const venueKey = (name: string) => name.trim().toLowerCase();
 
-export const resolveVenue = (
-  venue: string,
-  protocols: ProtocolEntry[],
-  icon?: string,
-): RouteVenue => {
-  const key = venueKey(venue);
-  // Not in /protocols: it would show up in Discover.
-  if (key === "stellar-dex") {
+export const resolveVenue = (venue: string, icon?: string): RouteVenue => {
+  // The classic DEX is not a venue the backend pictures: bundled logo.
+  if (venueKey(venue) === "stellar-dex") {
     return { name: "Stellar DEX", icon: StellarLogo };
   }
-  // Discover hides blacklisted protocols; the route takes neither their
-  // catalog name nor their catalog icon (the hop's icon still applies).
-  const match = protocols.find(
-    (p) => !p.isBlacklisted && venueKey(p.name) === key,
-  );
-  // Catalog icon first: it is the one Discover already shows for this venue.
-  return {
-    name: match ? match.name : venue,
-    icon: match?.iconUrl || icon || null,
-  };
+  return { name: venue, icon: icon || null };
 };
 
 /** null when the route has nothing to show. */
 export const buildRouteView = ({
   route,
   tokenContext,
-  protocols,
 }: {
   route: SwapRoute | null | undefined;
   tokenContext: RouteTokenContext;
-  protocols: ProtocolEntry[];
 }): RouteView | null => {
   const paths = (route?.paths ?? []).filter((p) => p.hops?.length);
   if (!paths.length) {
@@ -182,7 +166,7 @@ export const buildRouteView = ({
 
   const pathViews = paths.map((path) => {
     const venues = path.hops.map((hop) => {
-      const resolved = resolveVenue(hop.venue, protocols, hop.icon);
+      const resolved = resolveVenue(hop.venue, hop.icon);
       const key = venueKey(resolved.name);
       if (!providers.has(key)) {
         providers.set(key, resolved);
