@@ -8,6 +8,7 @@ import {
   isNativeContract,
 } from "@shared/helpers/assetIdentity";
 import { getCanonicalFromAsset, splitCanonical } from "@shared/helpers/stellar";
+import { isSacContract } from "popup/helpers/soroban";
 
 /**
  * The Blend catalog identifies every asset by contract address and reports a
@@ -55,9 +56,9 @@ export const getCatalogIconKey = ({
  * and finally "XLM" for the native SAC — which the catalog reports with a null
  * symbol and a null name, leaving its contract address as the only clue.
  *
- * The issuer is a classic asset's, read off its canonical. A token with no
- * classic asset behind it (SEP-41) has its own contract as issuer, as the
- * contract tokens an account holds do: "FOO:C…" is the canonical their
+ * The issuer is a classic asset's, read off its canonical, when the contract is
+ * that asset's SAC. Any other token (SEP-41) has its own contract as issuer,
+ * as the contract tokens an account holds do: "FOO:C…" is the canonical their
  * balances, icons and prices are keyed by. Only a token that reports a name of
  * its own qualifies; one reported with no name could as well be a SAC whose
  * canonical is missing.
@@ -73,7 +74,10 @@ export const getCatalogAssetIdentity = ({
   assetId: string;
   networkDetails: NetworkDetails;
 }) => {
-  const classicIssuer = getCatalogIssuer(name);
+  const classicIssuer =
+    name && isSacContract(name, assetId, networkDetails.networkPassphrase)
+      ? getCatalogIssuer(name)
+      : undefined;
   const isNative = isNativeContract(assetId, networkDetails.networkPassphrase);
   const code =
     symbol ||
