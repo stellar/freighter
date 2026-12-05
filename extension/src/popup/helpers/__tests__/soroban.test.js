@@ -21,6 +21,7 @@ import {
   getDecimalsForAsset,
   getContractIdFromTransactionData,
   getAttrsFromSorobanHorizonOp,
+  getContractInvocation,
   isAssetSac,
   scValToDisplayValue,
   CLASSIC_ASSET_DECIMALS,
@@ -490,6 +491,49 @@ describe("signing-screen display fidelity", () => {
     // A binary name can never be one of the token interfaces, so this must
     // bail out rather than match on a lossily decoded string or throw.
     expect(getInvocationArgsFromInvokeHostFn(op)).toBeNull();
+  });
+
+  // The generic half History and Positions' Activity share: any contract call,
+  // token or not, as long as its name is text.
+  it("reads any contract call's contract, name and raw args", () => {
+    const arg = nativeToScVal(BigInt(7), { type: "u64" });
+    const op = Operation.fromXDRObject(
+      Operation.invokeHostFunction({
+        func: xdr.HostFunction.hostFunctionTypeInvokeContract(
+          contractFn(Buffer.from("submit"), [arg]),
+        ),
+        auth: [],
+      }),
+    );
+    const invocation = getContractInvocation(op);
+    expect(invocation).toMatchObject({
+      contractId: OWNER_CONTRACT,
+      fnName: "submit",
+    });
+    expect(invocation.args.map((a) => a.toXdr("base64"))).toEqual([
+      arg.toXdr("base64"),
+    ]);
+  });
+
+  it("reads no contract call from a binary name or another host function", () => {
+    const binary = Operation.fromXDRObject(
+      Operation.invokeHostFunction({
+        func: xdr.HostFunction.hostFunctionTypeInvokeContract(
+          contractFn(invalidFnName(0xff), []),
+        ),
+        auth: [],
+      }),
+    );
+    const upload = Operation.fromXDRObject(
+      Operation.invokeHostFunction({
+        func: xdr.HostFunction.hostFunctionTypeUploadContractWasm(
+          Buffer.from("wasm"),
+        ),
+        auth: [],
+      }),
+    );
+    expect(getContractInvocation(binary)).toBeNull();
+    expect(getContractInvocation(upload)).toBeNull();
   });
 
   it("still recognises a valid token transfer", () => {

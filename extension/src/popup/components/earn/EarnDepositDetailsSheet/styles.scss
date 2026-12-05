@@ -26,4 +26,10 @@
   &__protocol {
     color: var(--sds-clr-gray-11);
   }
+
+  // Transaction details' place, held while Horizon's envelope is on its way:
+  // takes its room, but can't be seen, focused or tapped.
+  &__pending {
+    visibility: hidden;
+  }
 }

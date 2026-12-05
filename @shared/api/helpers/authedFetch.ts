@@ -16,6 +16,8 @@ export interface AuthedFetchParams {
   body?: string;
   /** Injectable for tests; defaults to the global fetch. */
   fetchImpl?: typeof fetch;
+  /** Aborts the request, and its one 401 retry, when it fires. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -30,6 +32,7 @@ export const authedFetch = async ({
   path,
   body,
   fetchImpl,
+  signal,
 }: AuthedFetchParams): Promise<Response> => {
   const doFetch = fetchImpl ?? fetch;
   // Upper-case the method once and use it for BOTH the signed methodAndPath
@@ -65,6 +68,7 @@ export const authedFetch = async ({
       method: httpMethod,
       headers: { ...baseHeaders, Authorization: `Bearer ${jwt}` },
       body,
+      ...(signal ? { signal } : {}),
     });
   };
 

@@ -1,5 +1,6 @@
 import { rpc as SorobanRpc } from "stellar-sdk";
 
+import { EARN_REQUEST_TIMEOUT_MS } from "@shared/constants/blend";
 import { NetworkDetails } from "@shared/constants/stellar";
 import { getSdk } from "@shared/helpers/stellar";
 import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
@@ -12,6 +13,7 @@ import {
 import { xlmToStroop } from "helpers/stellar";
 import { parseTokenAmount } from "popup/helpers/soroban";
 import i18n from "popup/helpers/localizationConfig";
+import { withTimeout } from "popup/helpers/withTimeout";
 
 /**
  * Why the v1 backend's `/simulate-tx` rejected a simulation, read from its
@@ -103,7 +105,13 @@ export const buildAndSimulateBlendDeposit = async ({
     networkDetails.networkUrl,
     networkDetails.networkPassphrase,
   );
-  const account = await server.loadAccount(publicKey);
+  // Each read is capped, so a Horizon or backend that never answers fails the
+  // build, which the amount screen reports, rather than leaving it loading.
+  const account = await withTimeout(
+    server.loadAccount(publicKey),
+    EARN_REQUEST_TIMEOUT_MS,
+    "Earn deposit account load",
+  );
 
   const request = buildBlendRequestScVal({
     assetId,
@@ -136,10 +144,14 @@ export const buildAndSimulateBlendDeposit = async ({
     .setTimeout(transactionTimeout)
     .build();
 
-  const { ok, response } = await simulateTransaction({
-    xdr: builtTx.toXDR(),
-    networkDetails,
-  });
+  const { ok, response } = await withTimeout(
+    simulateTransaction({
+      xdr: builtTx.toXDR(),
+      networkDetails,
+    }),
+    EARN_REQUEST_TIMEOUT_MS,
+    "Earn deposit simulation",
+  );
 
   if (!ok) {
     throw new Error(
