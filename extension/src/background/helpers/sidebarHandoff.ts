@@ -203,30 +203,34 @@ export const handleSidebarHandoffMessage = (
 // using the popup window instead.
 export const SIDEBAR_CONNECT_TIMEOUT_MS = 2000;
 
-const connectionWaiters = new Set<(windowId: number | null) => void>();
+// Each waiter waits for the sidebar of one window.
+const connectionWaiters = new Map<(connected: boolean) => void, number>();
 
 /** Called when a sidebar connects and sends its window ID. */
 export const notifySidebarConnected = (windowId: number) => {
-  connectionWaiters.forEach((resolve) => resolve(windowId));
-  connectionWaiters.clear();
+  connectionWaiters.forEach((expectedWindowId, resolve) => {
+    if (expectedWindowId === windowId) resolve(true);
+  });
 };
 
 /**
- * Resolves with the window ID of the next sidebar that connects, or null if
- * none connects in time. Call it in the same tick as the check that no
- * sidebar is connected, so a connection cannot happen in between.
+ * Resolves with true when the sidebar of the given window connects, or false
+ * if it does not connect in time. A sidebar that connects in another window
+ * does not count. Call it in the same tick as the check that this window's
+ * sidebar is not connected, so a connection cannot happen in between.
  */
 export const waitForSidebarConnection = (
+  windowId: number,
   timeoutMs: number = SIDEBAR_CONNECT_TIMEOUT_MS,
-): Promise<number | null> =>
+): Promise<boolean> =>
   new Promise((resolve) => {
-    const waiter = (windowId: number | null) => {
+    const waiter = (connected: boolean) => {
       clearTimeout(timeoutId);
       connectionWaiters.delete(waiter);
-      resolve(windowId);
+      resolve(connected);
     };
-    const timeoutId = setTimeout(() => waiter(null), timeoutMs);
-    connectionWaiters.add(waiter);
+    const timeoutId = setTimeout(() => waiter(false), timeoutMs);
+    connectionWaiters.set(waiter, windowId);
   });
 
 /** For tests. */

@@ -239,26 +239,42 @@ describe("sidebarHandoff", () => {
     beforeEach(() => jest.useFakeTimers());
     afterEach(() => jest.useRealTimers());
 
-    it("resolves with the window ID when a sidebar connects", async () => {
-      const connected = waitForSidebarConnection(2000);
+    it("resolves with true when the window's sidebar connects", async () => {
+      const connected = waitForSidebarConnection(WINDOW_ID, 2000);
       notifySidebarConnected(WINDOW_ID);
-      await expect(connected).resolves.toBe(WINDOW_ID);
+      await expect(connected).resolves.toBe(true);
     });
 
-    it("resolves with null when no sidebar connects in time", async () => {
-      const connected = waitForSidebarConnection(2000);
+    it("resolves with false when no sidebar connects in time", async () => {
+      const connected = waitForSidebarConnection(WINDOW_ID, 2000);
       jest.advanceTimersByTime(2000);
-      await expect(connected).resolves.toBeNull();
+      await expect(connected).resolves.toBe(false);
+    });
+
+    it("ignores a sidebar that connects in another window", async () => {
+      const connected = waitForSidebarConnection(WINDOW_ID, 2000);
+      notifySidebarConnected(WINDOW_ID + 1);
+      jest.advanceTimersByTime(2000);
+      await expect(connected).resolves.toBe(false);
+    });
+
+    it("resolves each waiter with its own window's sidebar", async () => {
+      const first = waitForSidebarConnection(WINDOW_ID, 2000);
+      const second = waitForSidebarConnection(WINDOW_ID + 1, 2000);
+      notifySidebarConnected(WINDOW_ID + 1);
+      await expect(second).resolves.toBe(true);
+      notifySidebarConnected(WINDOW_ID);
+      await expect(first).resolves.toBe(true);
     });
 
     it("does not give a late connection to a request that timed out", async () => {
-      const timedOut = waitForSidebarConnection(2000);
+      const timedOut = waitForSidebarConnection(WINDOW_ID, 2000);
       jest.advanceTimersByTime(2000);
-      await expect(timedOut).resolves.toBeNull();
+      await expect(timedOut).resolves.toBe(false);
 
-      const next = waitForSidebarConnection(2000);
+      const next = waitForSidebarConnection(WINDOW_ID, 2000);
       notifySidebarConnected(WINDOW_ID);
-      await expect(next).resolves.toBe(WINDOW_ID);
+      await expect(next).resolves.toBe(true);
     });
   });
 });
