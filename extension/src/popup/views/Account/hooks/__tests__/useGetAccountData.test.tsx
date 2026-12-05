@@ -12,8 +12,10 @@ import {
   initialState as earnInitialState,
 } from "popup/ducks/earn";
 import { AWAITED_DEPOSIT_POLL_MS } from "popup/components/earn/helpers/awaitedDeposit";
+import { reducer as cacheReducer } from "popup/ducks/cache";
 import { AppDataType } from "helpers/hooks/useGetAppData";
 import { AccountBalances } from "helpers/hooks/useGetBalances";
+import { DEFAULT_CACHE_STALE_MS } from "helpers/request";
 
 import {
   makeDummyStore,
@@ -26,6 +28,7 @@ import * as GetBalancesHooks from "helpers/hooks/useGetBalances";
 import * as GetCollectiblesHooks from "helpers/hooks/useGetCollectibles";
 import * as GetPositionsHooks from "helpers/hooks/useGetPositions";
 import * as GetTokenPricesHooks from "helpers/hooks/useGetTokenPrices";
+import * as GetHistoryHooks from "helpers/hooks/useGetHistory";
 import * as BlendHelpers from "@shared/api/helpers/blend";
 import * as ApiInternal from "@shared/api/internal";
 
@@ -119,6 +122,15 @@ jest.spyOn(GetTokenPricesHooks, "useGetTokenPrices").mockReturnValue({
   fetchData: mockFetchTokenPrices,
 } as any);
 const REFRESHED_PRICES = { refreshed: "marker" } as any;
+
+// History, re-read with positions when a token's position screen opens: its
+// cache is what the screen's Activity reads.
+const fetchNoHistory = () => Promise.resolve([] as any);
+const mockFetchHistory = jest.fn(fetchNoHistory);
+jest.spyOn(GetHistoryHooks, "useGetHistory").mockReturnValue({
+  state: {} as any,
+  fetchData: mockFetchHistory,
+} as any);
 
 const getPoolsSpy = jest
   .spyOn(BlendHelpers, "getBlendPools")
@@ -223,15 +235,50 @@ const storeAwaiting = (awaitedDeposit: AwaitedDeposit) =>
     earn: { ...earnInitialState, awaitedDeposit },
   });
 
-const renderAwaiting = (store: ReturnType<typeof storeAwaiting>) =>
+const storeWrapper =
+  (store: ReturnType<typeof makeDummyStore>) =>
+  ({ children }: { children: React.ReactNode }) => (
+    <Provider store={store}>{children}</Provider>
+  );
+
+const renderWithStore = (store: ReturnType<typeof makeDummyStore>) =>
   renderHook(
     () => useGetAccountData({ showHidden: false, includeIcons: false }),
-    {
-      wrapper: ({ children }: { children: React.ReactNode }) => (
-        <Provider store={store}>{children}</Provider>
-      ),
-    },
+    { wrapper: storeWrapper(store) },
   );
+
+/** A promise the test settles when it chooses. */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
+}
+
+/** The tokens the data on screen holds in its first pool's first row. */
+const totalTokens = (result: {
+  current: ReturnType<typeof useGetAccountData>;
+}) =>
+  (result.current.state.data as any)?.positions?.positions[0]?.blend?.supply[0]
+    ?.totalTokens;
+
+/** A store whose cache holds this account's positions, saved at `updatedAt`. */
+const storeWithCachedPositions = (
+  positions: AccountPositions,
+  updatedAt = Date.now(),
+) =>
+  makeDummyStore({
+    remoteConfig: { ...TEST_REMOTE_CONFIG, positions_enabled: true },
+    cache: {
+      ...cacheReducer(undefined, { type: "init" }),
+      positionsData: {
+        [NETWORKS.PUBLIC]: { [TEST_PUBLIC_KEY]: { ...positions, updatedAt } },
+      },
+    },
+  });
 
 describe("useGetAccountData", () => {
   afterEach(() => {
@@ -248,19 +295,227 @@ describe("useGetAccountData", () => {
     mockFetchCollectibles.mockImplementation(fetchNoCollectibles);
     mockFetchTokenPrices.mockReset();
     mockFetchTokenPrices.mockImplementation(fetchNoPrices);
+    mockFetchHistory.mockReset();
+    mockFetchHistory.mockImplementation(fetchNoHistory);
+  });
+
+  // Home reads positions fresh on every open. A copy cached in the last 3
+  // minutes shows at once, so the tab has no spinner, and the fresh read
+  // replaces it.
+  describe("on load", () => {
+    it("shows the cached positions at once, then the fresh read", async () => {
+      const fresh = deferred<AccountPositions>();
+      mockFetchPositions.mockReturnValueOnce(fresh.promise);
+      const seen: boolean[] = [];
+      const { result } = renderHook(
+        () => {
+          const hook = useGetAccountData({
+            showHidden: false,
+            includeIcons: false,
+          });
+          const data = hook.state.data as any;
+          if (data?.type === AppDataType.RESOLVED) {
+            seen.push(data.hasLoadedPositions);
+          }
+          return hook;
+        },
+        {
+          wrapper: storeWrapper(
+            storeWithCachedPositions(holding("1000000000")),
+          ),
+        },
+      );
+
+      let load: Promise<unknown> = Promise.resolve();
+      act(() => {
+        load = result.current.fetchData({ useAppDataCache: false });
+      });
+      await waitFor(() => expect(totalTokens(result)).toBe("1000000000"));
+      expect(mockFetchPositions).toHaveBeenCalledWith(
+        expect.objectContaining({ useCache: false }),
+      );
+
+      await act(async () => {
+        fresh.resolve(holding("1500000000"));
+        await load;
+      });
+
+      expect(totalTokens(result)).toBe("1500000000");
+      // Never the spinner: every render with data already had positions.
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen.every(Boolean)).toBe(true);
+    });
+
+    // As the 30s refresh does: a failed read leaves the copy on screen rather
+    // than swapping it for the error.
+    it("keeps the cached positions when the fresh read fails", async () => {
+      mockFetchPositions.mockRejectedValueOnce(new Error("offline"));
+      const { result } = renderWithStore(
+        storeWithCachedPositions(holding("1000000000")),
+      );
+
+      await act(async () => {
+        await result.current.fetchData({ useAppDataCache: false });
+      });
+
+      expect((result.current.state.data as any).hasPositionsError).toBe(false);
+      expect(totalTokens(result)).toBe("1000000000");
+    });
+
+    it("shows the error when nothing is cached and the read fails", async () => {
+      mockFetchPositions.mockRejectedValueOnce(new Error("offline"));
+      const { result } = renderHook(
+        () => useGetAccountData({ showHidden: false, includeIcons: false }),
+        { wrapper },
+      );
+
+      await act(async () => {
+        await result.current.fetchData({ useAppDataCache: false });
+      });
+
+      expect((result.current.state.data as any).hasLoadedPositions).toBe(true);
+      expect((result.current.state.data as any).hasPositionsError).toBe(true);
+    });
+
+    it.each([
+      [
+        "the cached copy is over 3 minutes old",
+        () => Date.now() - DEFAULT_CACHE_STALE_MS - 1,
+        false,
+      ],
+      ["an account switch forces fresh reads", () => Date.now(), true],
+    ])(
+      "waits for the fresh read when %s",
+      async (_label, getUpdatedAt, shouldForceBalancesRefresh) => {
+        const fresh = deferred<AccountPositions>();
+        mockFetchPositions.mockReturnValueOnce(fresh.promise);
+        const { result } = renderWithStore(
+          storeWithCachedPositions(holding("1000000000"), getUpdatedAt()),
+        );
+
+        let load: Promise<unknown> = Promise.resolve();
+        act(() => {
+          load = result.current.fetchData({
+            useAppDataCache: false,
+            shouldForceBalancesRefresh,
+          });
+        });
+        await waitFor(() =>
+          expect((result.current.state.data as any)?.type).toBe(
+            AppDataType.RESOLVED,
+          ),
+        );
+        expect((result.current.state.data as any).hasLoadedPositions).toBe(
+          false,
+        );
+
+        await act(async () => {
+          fresh.resolve(holding("1500000000"));
+          await load;
+        });
+
+        expect(totalTokens(result)).toBe("1500000000");
+      },
+    );
+  });
+
+  // A token's position screen asks for this as it opens, so its figures and
+  // Activity are current.
+  describe("refreshPositionData", () => {
+    it("re-reads positions and History", async () => {
+      mockFetchPositions
+        .mockResolvedValueOnce(holding("1000000000"))
+        .mockResolvedValueOnce(holding("1500000000"));
+      const { result } = renderHook(
+        () => useGetAccountData({ showHidden: false, includeIcons: false }),
+        { wrapper },
+      );
+      await act(async () => {
+        await result.current.fetchData({ useAppDataCache: false });
+      });
+
+      await act(async () => {
+        await result.current.refreshPositionData();
+      });
+
+      expect(totalTokens(result)).toBe("1500000000");
+      expect(mockFetchPositions).toHaveBeenLastCalledWith(
+        expect.objectContaining({ useCache: false }),
+      );
+      expect(mockFetchHistory).toHaveBeenCalledWith(
+        TEST_PUBLIC_KEY,
+        MAINNET_NETWORK_DETAILS,
+        false,
+      );
+    });
+
+    it("leaves what is shown when its reads fail", async () => {
+      mockFetchPositions
+        .mockResolvedValueOnce(holding("1000000000"))
+        .mockRejectedValueOnce(new Error("offline"));
+      mockFetchHistory.mockRejectedValueOnce(new Error("offline"));
+      const { result } = renderHook(
+        () => useGetAccountData({ showHidden: false, includeIcons: false }),
+        { wrapper },
+      );
+      await act(async () => {
+        await result.current.fetchData({ useAppDataCache: false });
+      });
+
+      let outcome: unknown = "unsettled";
+      await act(async () => {
+        outcome = await result.current.refreshPositionData();
+      });
+
+      expect(outcome).toBeUndefined();
+      expect(totalTokens(result)).toBe("1000000000");
+      expect((result.current.state.data as any).hasPositionsError).toBe(false);
+    });
+
+    // Both write positions, and the load's read started first: it must not
+    // put back the older figures when it lands last.
+    it("keeps its read when the load's older read lands after it", async () => {
+      const loadRead = deferred<AccountPositions>();
+      mockFetchPositions
+        .mockReturnValueOnce(loadRead.promise)
+        .mockResolvedValueOnce(holding("1500000000"));
+      const { result } = renderHook(
+        () => useGetAccountData({ showHidden: false, includeIcons: false }),
+        { wrapper },
+      );
+
+      let load: Promise<unknown> = Promise.resolve();
+      act(() => {
+        load = result.current.fetchData({ useAppDataCache: false });
+      });
+      await waitFor(() =>
+        expect((result.current.state.data as any)?.type).toBe(
+          AppDataType.RESOLVED,
+        ),
+      );
+      await act(async () => {
+        await result.current.refreshPositionData();
+      });
+      await act(async () => {
+        loadRead.resolve(holding("1000000000"));
+        await load;
+      });
+
+      expect(totalTokens(result)).toBe("1500000000");
+    });
   });
 
   describe("after a deposit", () => {
-    // Home's load reads the cached, pre-deposit positions; the indexer
-    // catches up a few seconds later.
+    // Home's load can read the positions before the indexer has the deposit;
+    // it catches up a few seconds later.
     it("re-reads Positions until the deposit shows, then stops", async () => {
       jest.useFakeTimers();
       mockFetchPositions
-        .mockResolvedValueOnce(holding("1000000000")) // load: 100, cached
+        .mockResolvedValueOnce(holding("1000000000")) // load: 100
         .mockResolvedValueOnce(holding("1000000000")) // not indexed yet
         .mockResolvedValueOnce(holding("1500000000")); // 150: it shows
       const store = storeAwaiting(AWAITED);
-      const { result } = renderAwaiting(store);
+      const { result } = renderWithStore(store);
 
       await act(async () => {
         await result.current.fetchData({ useAppDataCache: false });
@@ -289,12 +544,13 @@ describe("useGetAccountData", () => {
       expect(mockFetchPositions).toHaveBeenCalledTimes(3);
     });
 
-    // Past its wait, a deposit still gets one fresh read in place of the
-    // cached copy; the 30s poll takes over after that.
+    // Past its wait, a deposit still gets one more read after the load's,
+    // which may have run before it was indexed; the 30s poll takes over
+    // after that.
     it("reads once more and stops when the wait has expired", async () => {
       mockFetchPositions.mockResolvedValue(holding("1000000000"));
       const store = storeAwaiting({ ...AWAITED, expiresAt: 0 });
-      const { result } = renderAwaiting(store);
+      const { result } = renderWithStore(store);
 
       await act(async () => {
         await result.current.fetchData({ useAppDataCache: false });
@@ -308,7 +564,7 @@ describe("useGetAccountData", () => {
 
     it("leaves another account's deposit alone", async () => {
       const store = storeAwaiting({ ...AWAITED, publicKey: "GOTHER" });
-      const { result } = renderAwaiting(store);
+      const { result } = renderWithStore(store);
 
       await act(async () => {
         await result.current.fetchData({ useAppDataCache: false });
@@ -319,9 +575,9 @@ describe("useGetAccountData", () => {
     });
 
     // The load goes on writing after its positions land, and its scanned
-    // balances take seconds. Their write must not put back the pre-deposit
-    // positions the load read from the cache once a newer read has shown
-    // the deposit.
+    // balances take seconds. Their write must not put back the positions
+    // the load read before the deposit was indexed once a newer read has
+    // shown it.
     it("keeps the deposit shown when the load's slower writes land", async () => {
       let finishScan: () => void = () => undefined;
       mockFetchBalances.mockImplementation(
@@ -339,10 +595,10 @@ describe("useGetAccountData", () => {
               }),
       );
       mockFetchPositions
-        .mockResolvedValueOnce(holding("1000000000")) // load: 100, cached
+        .mockResolvedValueOnce(holding("1000000000")) // load: 100, not indexed yet
         .mockResolvedValueOnce(holding("1500000000")); // indexed: 150
       const store = storeAwaiting(AWAITED);
-      const { result } = renderAwaiting(store);
+      const { result } = renderWithStore(store);
       const heldTokens = () =>
         (result.current.state.data as any).positions.positions[0].blend
           .supply[0].totalTokens;

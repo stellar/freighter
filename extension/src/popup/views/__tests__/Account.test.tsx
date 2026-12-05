@@ -1782,6 +1782,7 @@ describe("Account view", () => {
         fetchData: jest.fn(),
         refreshAppData: jest.fn(),
         refreshBalances: jest.fn(),
+        refreshPositionData: jest.fn(),
       } as any);
 
     render(
@@ -1829,6 +1830,7 @@ describe("Account view", () => {
         fetchData: jest.fn(),
         refreshAppData: jest.fn(),
         refreshBalances: jest.fn(),
+        refreshPositionData: jest.fn(),
       });
 
     render(
@@ -1884,6 +1886,7 @@ describe("Account view", () => {
       fetchData: jest.fn(),
       refreshAppData: jest.fn(),
       refreshBalances: jest.fn(),
+      refreshPositionData: jest.fn(),
     });
 
     render(
@@ -1940,6 +1943,7 @@ describe("Account view", () => {
         fetchData: jest.fn(),
         refreshAppData: jest.fn(),
         refreshBalances: jest.fn(),
+        refreshPositionData: jest.fn(),
       });
 
     render(
@@ -2038,6 +2042,7 @@ describe("Account view", () => {
           fetchData: jest.fn(),
           refreshAppData: jest.fn(),
           refreshBalances: jest.fn(),
+          refreshPositionData: jest.fn(),
         } as any);
 
       render(
@@ -2644,6 +2649,7 @@ describe("Account view", () => {
       fetchData: jest.fn(),
       refreshAppData: jest.fn(),
       refreshBalances: jest.fn(),
+      refreshPositionData: jest.fn(),
     });
 
     render(
@@ -2691,6 +2697,7 @@ describe("Account view", () => {
       fetchData: jest.fn(),
       refreshAppData: jest.fn(),
       refreshBalances: jest.fn(),
+      refreshPositionData: jest.fn(),
     });
     // In the sidebar a plain window.close() navigates home, which would run
     // this hand-off again, so it must not be the call that closes the window.

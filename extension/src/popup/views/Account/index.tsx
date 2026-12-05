@@ -106,6 +106,7 @@ export const Account = () => {
     fetchData,
     refreshAppData,
     refreshBalances,
+    refreshPositionData,
   } = useGetAccountData({
     showHidden: false,
     includeIcons: false,
@@ -365,6 +366,16 @@ export const Account = () => {
     );
   };
 
+  // Position details' Deposit: Earn as the tab's Deposit opens it, its intro
+  // first for anyone who hasn't seen it, then the token picker. The picker
+  // lists Earn's one pool, the only pool whose screen offers Deposit.
+  const onDepositFromPool = () =>
+    navigateTo(
+      ROUTES.earn,
+      navigate,
+      `?${EARN_SOURCE_KEY}=${EARN_SOURCE.POOL_CARD}`,
+    );
+
   return (
     <>
       <AccountHeader
@@ -496,6 +507,8 @@ export const Account = () => {
                     onStartEarning={trackPositionsEmptyCtaSelected}
                     pools={resolvedData?.pools ?? []}
                     onDeposit={onDepositFromPosition}
+                    onPoolDeposit={onDepositFromPool}
+                    onTokenPositionOpen={refreshPositionData}
                     onDepositUnavailable={onDepositUnavailable}
                   />
                 )}

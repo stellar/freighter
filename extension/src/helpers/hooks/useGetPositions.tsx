@@ -19,14 +19,27 @@ export interface FetchPositionsParams {
   networkDetails: NetworkDetails;
   /**
    * Per-call override for the hook-level `useCache` option, falling back to it
-   * when omitted. Same initial-load-vs-refresh split `useGetBalances` covers
-   * with its positional `useCache` argument: a cached initial load wants the 3
-   * minute window, but the 30s refresh interval and an account switch need a
-   * guaranteed network hit, and both share this one hook instance (and so its
-   * one hook-level default) with the initial load.
+   * when omitted. Home passes false on every read: its load shows the cached
+   * copy itself (`getCachedPositions`) while a fresh read runs, and its
+   * refreshes always want a network hit.
    */
   useCache?: boolean;
 }
+
+/**
+ * This account's positions from the cache, while the copy is inside the cache
+ * window (`isCacheValid`, 3 minutes); null otherwise.
+ */
+export const getCachedPositions = (
+  state: AppState,
+  {
+    publicKey,
+    networkDetails,
+  }: { publicKey: string; networkDetails: NetworkDetails },
+): AccountPositions | null => {
+  const entry = positionsSelector(state)[networkDetails.network]?.[publicKey];
+  return entry && isCacheValid(entry) ? entry : null;
+};
 
 function useGetPositions({ useCache = true }: { useCache?: boolean } = {}) {
   const [state, dispatch] = useReducer(
@@ -66,9 +79,11 @@ function useGetPositions({ useCache = true }: { useCache?: boolean } = {}) {
       // subscription would give `fetchData` a new identity on every positions
       // write anywhere in the app — defeating the memoization below. Matches
       // `useGetCollectibles`, which reads its cache the same way.
-      const cached = positionsSelector(store.getState());
-      const entry = cached[networkDetails.network]?.[publicKey];
-      if (shouldUseCache && entry && isCacheValid(entry)) {
+      const entry = getCachedPositions(store.getState(), {
+        publicKey,
+        networkDetails,
+      });
+      if (shouldUseCache && entry) {
         dispatch({ type: "FETCH_DATA_SUCCESS", payload: entry });
         return entry;
       }

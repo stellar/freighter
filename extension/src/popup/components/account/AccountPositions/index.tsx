@@ -9,8 +9,8 @@ import {
 } from "@shared/api/types/blend";
 import { AssetIcons } from "@shared/api/types";
 import {
-  getBlendPoolId,
   isEarnSupportedNetwork,
+  isEarnSupportedPool,
 } from "@shared/constants/blend";
 import { NetworkDetails } from "@shared/constants/stellar";
 
@@ -51,12 +51,16 @@ import "./styles.scss";
 interface AccountPositionsProps {
   positions: AccountPositionsData | null;
   /**
-   * The request has not settled. Distinct from having none: `positions` is
-   * empty in both cases, and showing the empty state here would tell the
-   * account it holds nothing while the answer is still in flight.
+   * No positions to show yet: no cached copy, and the first read hasn't
+   * settled. Distinct from having none: `positions` is empty in both cases,
+   * and showing the empty state here would tell the account it holds nothing
+   * while the answer is still in flight.
    */
   isLoading: boolean;
-  /** The request rejected. Renders instead of the empty state, never beside it. */
+  /**
+   * Positions couldn't be read and there is no copy to show instead. Renders
+   * instead of the empty state, never beside it.
+   */
   hasError: boolean;
   assetIcons: AssetIcons;
   networkDetails: NetworkDetails;
@@ -70,6 +74,13 @@ interface AccountPositionsProps {
   pools: BlendCatalogPool[];
   /** Deposit tapped on a token's position screen, with its resolved pool. */
   onDeposit: (row: PositionTokenRow, pool: BlendCatalogPool) => void;
+  /** Deposit tapped on a pool's screen (Position details): Earn picks the token. */
+  onPoolDeposit: () => void;
+  /**
+   * A token's position screen is opening: Home re-reads positions and History
+   * so its figures and Activity are current.
+   */
+  onTokenPositionOpen?: () => void;
   /**
    * Set while Earn's pool is frozen: the tab's entries into Earn (the Deposit
    * button under the cards, the empty state's Start Earning) run it, with
@@ -101,6 +112,8 @@ export const AccountPositions = ({
   onStartEarning,
   pools,
   onDeposit,
+  onPoolDeposit,
+  onTokenPositionOpen,
   onDepositUnavailable,
 }: AccountPositionsProps) => {
   const { t } = useTranslation();
@@ -128,15 +141,20 @@ export const AccountPositions = ({
     poolRows.find((row) => row.assetId === selectedAssetId) ?? null;
   const selectedPool =
     pools.find((pool) => pool.id === selectedPosition?.id) ?? null;
+  // The tab lists every pool the account holds tokens in, but only the pool
+  // Freighter supports takes deposits and gets the token screen's Overview
+  // tab, which is about depositing. Tied to the pool alone, so the tabs never
+  // pop in or out while the flag or the catalog loads.
+  const isSupportedPool =
+    selectedPosition !== null &&
+    isEarnSupportedPool(selectedPosition.id, networkDetails);
   // Depositing prefills the pool, so it needs its catalog entry, and only the
-  // pool Earn offers qualifies: the token picker lists that one pool alone, so
+  // supported pool qualifies: the token picker lists that one pool alone, so
   // these screens must not open deposits into a pool the flow hasn't vetted.
   // The token screen's frozen notice follows it, since it explains a disabled
   // Deposit; the pool screen's explains the card's badge, so it does not.
   const canDepositIntoPool =
-    canDeposit &&
-    Boolean(selectedPool) &&
-    selectedPosition?.id === getBlendPoolId(networkDetails);
+    canDeposit && Boolean(selectedPool) && isSupportedPool;
   const isSelectedPoolFrozen = isPoolFrozen(selectedPool);
 
   const trackFrozenInfoOpened = (source: PoolFrozenInfoSource) => {
@@ -280,19 +298,27 @@ export const AccountPositions = ({
               position={selectedPosition}
               rows={poolRows}
               assetIcons={assetIcons}
+              canDeposit={canDepositIntoPool}
               isPoolFrozen={isSelectedPoolFrozen}
               onBack={closePool}
+              onDeposit={onPoolDeposit}
               onSelectToken={(row) => {
                 trackPositionRowSelected({
                   poolId: selectedPosition.id,
                   protocol: selectedPosition.protocol,
                   assetCode: row.code,
                 });
-                trackEarnPoolDetailsOpened({
-                  poolId: selectedPosition.id,
-                  source: POOL_DETAILS_SOURCE.POSITION_ROW,
-                });
+                // The supported pool's token screen holds the pool's
+                // Overview, so opening it counts as opening the pool's
+                // details, as on mobile. Another pool's has no Overview.
+                if (isSupportedPool) {
+                  trackEarnPoolDetailsOpened({
+                    poolId: selectedPosition.id,
+                    source: POOL_DETAILS_SOURCE.POSITION_ROW,
+                  });
+                }
                 setSelectedAssetId(row.assetId);
+                onTokenPositionOpen?.();
               }}
               onFrozenInfoOpen={() =>
                 trackFrozenInfoOpened(POOL_FROZEN_INFO_SOURCE.POOL_CARD)
@@ -320,6 +346,7 @@ export const AccountPositions = ({
                   assetIcons={assetIcons}
                   networkDetails={networkDetails}
                   canDeposit={canDepositIntoPool}
+                  hasPoolOverview={isSupportedPool}
                   isPoolFrozen={isSelectedPoolFrozen}
                   onClose={() => setSelectedAssetId(null)}
                   onDeposit={() => {

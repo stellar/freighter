@@ -32,6 +32,8 @@ export const EARN_SOURCE = {
   POSITIONS_EMPTY: "positions_empty",
   /** The Positions tab's Deposit button, under the pool cards. */
   POSITIONS_PILL: "positions_pill",
+  /** Position details' Deposit, pinned under a pool's tokens (the screen its pool card opens). */
+  POOL_CARD: "pool_card",
 } as const;
 
 export type EarnSource = (typeof EARN_SOURCE)[keyof typeof EARN_SOURCE];
@@ -48,7 +50,8 @@ export const getEarnSourceFromSearch = (search: string): EarnSource => {
   const value = new URLSearchParams(search).get(EARN_SOURCE_KEY);
   return value === EARN_SOURCE.POSITION_ROW ||
     value === EARN_SOURCE.POSITIONS_EMPTY ||
-    value === EARN_SOURCE.POSITIONS_PILL
+    value === EARN_SOURCE.POSITIONS_PILL ||
+    value === EARN_SOURCE.POOL_CARD
     ? value
     : EARN_SOURCE.HOME;
 };

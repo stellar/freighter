@@ -453,8 +453,9 @@ test("a deposit shows in Positions once the indexer has it", async ({
     lagReads,
   });
 
-  // Home loads the cached, pre-deposit positions, then keeps re-reading until
-  // the deposit shows. Well inside the 30s poll, which this must not rely on.
+  // Home shows positions from before the deposit was indexed, then keeps
+  // re-reading until the deposit shows. Well inside the 30s poll, which this
+  // must not rely on.
   await expect(page.getByTestId(`pool-card-${POOL_ID}`)).toBeVisible({
     timeout: 12000,
   });
@@ -466,8 +467,8 @@ test("a deposit shows in Positions once the indexer has it", async ({
 });
 
 // Home's load goes on writing after its positions land: the scanned balances
-// read takes seconds. That write must not put back the positions it loaded
-// from the cache once a newer read has shown the deposit.
+// read takes seconds. That write must not put back the positions it read
+// before the deposit was indexed once a newer read has shown the deposit.
 test("a deposit that shows in Positions stays shown", async ({
   page,
   extensionId,

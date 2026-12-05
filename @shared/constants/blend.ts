@@ -5,10 +5,12 @@ import { NETWORKS, NetworkDetails } from "@shared/constants/stellar";
  * "Testnet v2.1" on testnet), on the v2.1 deployment's backstop.
  *
  * This is the client's pool allowlist: the Blend clients in
- * `@shared/api/helpers/blend` drop every other pool from earn options, the pool
- * catalog and the account's positions, whatever the backend returns (see
- * `isEarnSupportedPool`). It mirrors the allowlist in freighter-backend-v2
- * `configs/earn-pools.json`; keep the two in sync.
+ * `@shared/api/helpers/blend` drop every other pool from earn options and the
+ * pool catalog, whatever the backend returns, so Earn deposits only into this
+ * one. The account's positions keep every pool; the screens use
+ * `isEarnSupportedPool` to decide which of them take deposits. It mirrors the
+ * allowlist in freighter-backend-v2 `configs/earn-pools.json`; keep the two in
+ * sync.
  *
  * Networks absent from this map do not support Earn — see `isEarnSupportedNetwork`.
  */
@@ -37,7 +39,11 @@ export const isEarnSupportedNetwork = (networkDetails: NetworkDetails) =>
  */
 export const EARN_REQUEST_TIMEOUT_MS = 15_000;
 
-/** Whether a pool is one Freighter supports on this network: the allowlist above. */
+/**
+ * Whether a pool is one Freighter supports on this network: the allowlist
+ * above. Only a supported pool takes deposits or gets the pool's Overview; the
+ * account's positions in other pools are still listed.
+ */
 export const isEarnSupportedPool = (
   poolId: string,
   networkDetails: NetworkDetails,

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Button } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
 
 import { AssetIcons } from "@shared/api/types";
@@ -28,12 +29,20 @@ interface PoolPositionScreenProps {
   rows: PositionTokenRow[];
   assetIcons: AssetIcons;
   /**
+   * Deposit is offered (flag, network, and Earn's own pool in the catalog), as
+   * on a token's screen; otherwise there is no footer.
+   */
+  canDeposit?: boolean;
+  /**
    * The pool is frozen: a notice under the figures says deposits are paused
-   * and opens the reason, explaining the card's Frozen badge.
+   * and opens the reason, explaining the card's Frozen badge. Deposit, where
+   * offered, stays in view but disabled.
    */
   isPoolFrozen?: boolean;
   onBack: () => void;
   onSelectToken: (row: PositionTokenRow) => void;
+  /** Deposit tapped: opens Earn to pick a token for this pool. */
+  onDeposit?: () => void;
   /** Fires when the frozen notice's tap opens its sheet. */
   onFrozenInfoOpen?: () => void;
 }
@@ -42,15 +51,19 @@ interface PoolPositionScreenProps {
  * Everything the account holds in one pool (Figma Varial 4875:104953): the
  * pool's total and its gain on principal, then one card per supplied token,
  * each opening that token's position screen. A frozen pool adds a notice
- * under the figures (Figma Varial 5131:158534).
+ * under the figures (Figma Varial 5131:158534). A pool that takes deposits
+ * pins Deposit under the tokens, as a token's screen does, and the tokens
+ * scroll under it.
  */
 export const PoolPositionScreen = ({
   position,
   rows,
   assetIcons,
+  canDeposit = false,
   isPoolFrozen = false,
   onBack,
   onSelectToken,
+  onDeposit,
   onFrozenInfoOpen,
 }: PoolPositionScreenProps) => {
   const { t } = useTranslation();
@@ -67,7 +80,29 @@ export const PoolPositionScreen = ({
         customBackAction={onBack}
         isFloating
       />
-      <View.Content hasNoTopPadding>
+      <View.Content
+        hasNoTopPadding
+        contentFooter={
+          canDeposit ? (
+            <div
+              className="PositionScreen__footer"
+              data-testid="pool-position-footer"
+            >
+              <Button
+                size="md"
+                variant="secondary"
+                isFullWidth
+                isRounded
+                onClick={onDeposit}
+                disabled={isPoolFrozen}
+                data-testid="pool-position-deposit"
+              >
+                {t("Deposit")}
+              </Button>
+            </div>
+          ) : undefined
+        }
+      >
         <div className="PositionScreen" data-testid="pool-position-screen">
           <div className="PositionScreen__identity">
             <span className="PositionScreen__provider">
