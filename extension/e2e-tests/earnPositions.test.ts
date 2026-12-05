@@ -8,17 +8,20 @@
  *  2. A pool card opens the pool's position screen, and its back arrow
  *     returns to the tab.
  *  3. The Deposit pill under the cards enters Earn with `?source=positions_pill`.
- *  4. A supplied token opens its position screen: deposits and earnings, the
+ *  4. A pool Freighter doesn't support lists beside Earn's own, but its pool
+ *     screen has no Deposit, and its token screen neither Deposit nor tabs.
+ *  5. Position details' pinned Deposit enters Earn with `?source=pool_card`.
+ *  6. A supplied token opens its position screen: deposits and earnings, the
  *     Activity list decoded from History's Blend calls, and the Overview tab's
  *     link to the pool's contract on Stellar Expert.
- *  5. Deposit from a token's position lands on the amount screen prefilled
+ *  7. Deposit from a token's position lands on the amount screen prefilled
  *     with that token.
- *  6. A frozen pool: the card's Frozen badge, the pool screen's notice, and
+ *  8. A frozen pool: the card's Frozen badge, the pool screen's notice, and
  *     the token screen's notice pinned above its disabled Deposit, the notices
  *     opening the "Why can't I deposit?" sheet, whose Got it only closes it.
  *     The Deposit button under the cards and Home's Earn tile open "Deposits
  *     temporarily limited" instead of Earn.
- *  7. The tab stays hidden while its `positions_enabled` flag is off.
+ *  9. The tab stays hidden while its `positions_enabled` flag is off.
  *
  * Paths: tab -> pool card -> pool screen -> a supplied token -> token screen.
  * Both screens are sheets over Home, so closing them needs no navigation.
@@ -45,11 +48,12 @@
  * matches a withdrawal's transfer to its token by the SAC it derives.
  *
  * Login lands on Testnet, but every test that opens the tab switches to
- * Mainnet, the network the fixture's ids belong to: the Blend clients keep
- * only the current network's supported pool (@shared/constants/blend), so on
- * Testnet the fixture's pool is dropped. The Activity test also needs it for
- * the withdrawal amount History reports, matched by the token's SAC on the
- * current network. The tab needs the `positions_enabled` flag and its deposit
+ * Mainnet, the network the fixture's ids belong to. Positions list every pool
+ * on any network, but Earn's own pool, its offers and catalog, and so Deposit,
+ * belong to the network's supported pool (@shared/constants/blend): on
+ * Testnet the fixture's pool would list as a pool Freighter doesn't support.
+ * The Activity test also needs Mainnet for the withdrawal amount History
+ * reports, matched by the token's SAC on the current network. The tab needs the `positions_enabled` flag and its deposit
  * entry points the `earn_deposit` flag; stubAmplitudeFlags pins each test's
  * values before login.
  *
@@ -67,6 +71,8 @@
  *  - positions-deposit-btn            AccountPositions/index.tsx
  *  - pool-position-screen             AccountPositions/PoolPositionScreen.tsx
  *  - pool-position-total              AccountPositions/PoolPositionScreen.tsx
+ *  - pool-position-deposit            AccountPositions/PoolPositionScreen.tsx
+ *  - position-tabs                    AccountPositions/PositionTabs.tsx
  *  - position-row-<CODE>              AccountPositions/PoolPositionScreen.tsx
  *  - token-position-screen            AccountPositions/TokenPositionScreen.tsx
  *  - token-position-deposit           AccountPositions/TokenPositionScreen.tsx
@@ -92,6 +98,7 @@ import { test, expect } from "./test-fixtures";
 import { loginToTestAccount, switchToMainnet } from "./helpers/login";
 import {
   blendActivityHistory,
+  OTHER_BLEND_POOL_ID,
   positionsFixture,
   stubAccountHistoryWith,
   stubHorizonTransactionsFor,
@@ -121,8 +128,8 @@ test("Positions tab shows the empty state and enters Earn", async ({
     context,
     stubOverrides: () => stubBlendEarn(page, context),
   });
-  // On the network the stubs' pool belongs to: the Blend clients keep only
-  // that network's supported pool.
+  // On the network the stubs' pool belongs to: earn options keep only that
+  // network's supported pool, and the projection is priced from them.
   await switchToMainnet(page);
 
   await page.getByTestId("account-tab-positions").click();
@@ -160,8 +167,7 @@ test("a pool card opens its position screen", async ({
     stubOverrides: () =>
       stubBlendEarn(page, context, { positions: positionsFixture() }),
   });
-  // On the network the stubs' pool belongs to: the Blend clients keep only
-  // that network's supported pool.
+  // On the network the fixture's pool belongs to, where it is Earn's own.
   await switchToMainnet(page);
 
   await page.getByTestId("account-tab-positions").click();
@@ -200,8 +206,7 @@ test("the Deposit pill enters Earn with its source", async ({
     stubOverrides: () =>
       stubBlendEarn(page, context, { positions: positionsFixture() }),
   });
-  // On the network the stubs' pool belongs to: the Blend clients keep only
-  // that network's supported pool.
+  // On the network the fixture's pool belongs to, where it is Earn's own.
   await switchToMainnet(page);
 
   await page.getByTestId("account-tab-positions").click();
@@ -212,7 +217,82 @@ test("the Deposit pill enters Earn with its source", async ({
 });
 
 // ---------------------------------------------------------------------------
-// 4. A supplied token's screen: figures, Activity, and the Overview links
+// 4. A pool Freighter doesn't support: listed, but no Deposit and no tabs
+// ---------------------------------------------------------------------------
+test("a pool Varial doesn't take deposits into shows without Deposit or tabs", async ({
+  page,
+  extensionId,
+  context,
+}) => {
+  test.slow();
+
+  await stubAmplitudeFlags(context, {
+    positions_enabled: true,
+    earn_deposit: true,
+  });
+  await loginToTestAccount({
+    page,
+    extensionId,
+    context,
+    stubOverrides: () =>
+      stubBlendEarn(page, context, {
+        positions: positionsFixture({ withOtherPool: true }),
+      }),
+  });
+  // On the network the fixture's pools belong to, where the first is Earn's
+  // own and the other isn't.
+  await switchToMainnet(page);
+
+  await page.getByTestId("account-tab-positions").click();
+  await expect(page.getByTestId(`pool-card-${POOL_ID}`)).toBeVisible();
+  await page.getByTestId(`pool-card-${OTHER_BLEND_POOL_ID}`).click();
+
+  await expect(page.getByTestId("pool-position-screen")).toBeVisible();
+  await expect(page.getByTestId("pool-position-deposit")).toHaveCount(0);
+
+  await page.getByTestId("position-row-USDC").click();
+  await expect(page.getByTestId("token-position-screen")).toBeVisible();
+  await expect(
+    page.getByTestId("earn-position-deposit-usd-USDC"),
+  ).toBeVisible();
+  await expect(page.getByTestId("position-tabs")).toHaveCount(0);
+  await expect(page.getByTestId("token-position-deposit")).toHaveCount(0);
+});
+
+// ---------------------------------------------------------------------------
+// 5. Position details' Deposit enters Earn with its own source
+// ---------------------------------------------------------------------------
+test("Position details' Deposit enters Earn with its source", async ({
+  page,
+  extensionId,
+  context,
+}) => {
+  test.slow();
+
+  await stubAmplitudeFlags(context, {
+    positions_enabled: true,
+    earn_deposit: true,
+  });
+  await loginToTestAccount({
+    page,
+    extensionId,
+    context,
+    stubOverrides: () =>
+      stubBlendEarn(page, context, { positions: positionsFixture() }),
+  });
+  // On the network the fixture's pool belongs to, where it is Earn's own.
+  await switchToMainnet(page);
+
+  await page.getByTestId("account-tab-positions").click();
+  await page.getByTestId(`pool-card-${POOL_ID}`).click();
+  await page.getByTestId("pool-position-deposit").click();
+
+  await expect(page.getByTestId("earn")).toBeVisible();
+  await expect(page).toHaveURL(/source=pool_card/);
+});
+
+// ---------------------------------------------------------------------------
+// 6. A supplied token's screen: figures, Activity, and the Overview links
 // ---------------------------------------------------------------------------
 test("a supplied token shows its position, activity and pool links", async ({
   page,
@@ -325,7 +405,7 @@ test("a supplied token shows its position, activity and pool links", async ({
 });
 
 // ---------------------------------------------------------------------------
-// 5. Deposit from a token's position lands on the amount screen
+// 7. Deposit from a token's position lands on the amount screen
 // ---------------------------------------------------------------------------
 test("Deposit from a token's position lands on the amount screen prefilled", async ({
   page,
@@ -362,7 +442,7 @@ test("Deposit from a token's position lands on the amount screen prefilled", asy
 });
 
 // ---------------------------------------------------------------------------
-// 6. A frozen pool: badge, notices, and Home kept out of Earn
+// 8. A frozen pool: badge, notices, and Home kept out of Earn
 // ---------------------------------------------------------------------------
 test("a frozen pool says so on its card and screens, and keeps Home out of Earn", async ({
   page,
@@ -439,7 +519,7 @@ test("a frozen pool says so on its card and screens, and keeps Home out of Earn"
 });
 
 // ---------------------------------------------------------------------------
-// 7. The tab waits on its flag
+// 9. The tab waits on its flag
 // ---------------------------------------------------------------------------
 test("the Positions tab stays hidden while positions_enabled is off", async ({
   page,
