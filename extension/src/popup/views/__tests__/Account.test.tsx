@@ -1989,6 +1989,113 @@ describe("Account view", () => {
     ).not.toBeInTheDocument();
   });
 
+  // This view hands Home's re-read to the Positions tab, which runs it as a
+  // token's screen opens. The tab's own suite takes it as a prop, so only a
+  // test here sees the two stay wired.
+  it("re-reads positions and Activity when a token's position screen opens", async () => {
+    const poolId = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
+    const refreshPositionData = jest.fn();
+    const accountDataSpy = jest
+      .spyOn(AccountDataHooks, "useGetAccountData")
+      .mockReturnValue({
+        state: {
+          state: RequestState.SUCCESS,
+          error: null,
+          data: {
+            type: AppDataType.RESOLVED,
+            publicKey: TEST_PUBLIC_KEY,
+            applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
+            networkDetails: MAINNET_NETWORK_DETAILS,
+            allowList: ApiInternal.DEFAULT_ALLOW_LIST,
+            isScanAppended: true,
+            collectibles: { collections: [] },
+            balances: { balances: [], isFunded: true, subentryCount: 0 },
+            tokenPrices: {},
+            pools: [],
+            hasLoadedPositions: true,
+            hasPositionsError: false,
+            positions: {
+              address: TEST_PUBLIC_KEY,
+              totalValueUsd: 500.12,
+              netApy: 0.16,
+              positions: [
+                {
+                  protocol: "blend",
+                  id: poolId,
+                  name: "Fixed v2.1",
+                  netUsd: 500.12,
+                  suppliedUsd: 500.12,
+                  borrowedUsd: 0,
+                  netApy: 0.16,
+                  blend: {
+                    supply: [
+                      {
+                        assetId:
+                          "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+                        symbol: "USDC",
+                        name: "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+                        decimals: 7,
+                        suppliedTokens: "0",
+                        collateralTokens: "5001223000",
+                        totalTokens: "5001223000",
+                        usdValue: 500.12,
+                        apy: 0.1694,
+                        emissionsApr: 0,
+                        interestEarned: "1234000",
+                        interestEarnedUsd: 0.12,
+                        claimableBlnd: "0",
+                        claimableUsd: null,
+                        priceUsd: 1,
+                      },
+                    ],
+                    borrow: [],
+                  },
+                },
+              ],
+              backstop: [],
+            },
+          },
+        },
+        fetchData: jest.fn(),
+        refreshAppData: jest.fn(),
+        refreshBalances: jest.fn(),
+        refreshPositionData,
+      } as any);
+
+    render(
+      <Wrapper
+        routes={[ROUTES.account]}
+        state={{
+          auth: {
+            error: null,
+            applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
+            publicKey: TEST_PUBLIC_KEY,
+            allAccounts: mockAccounts,
+          },
+          settings: {
+            networkDetails: MAINNET_NETWORK_DETAILS,
+            networksList: DEFAULT_NETWORKS,
+          },
+          remoteConfig: { ...TEST_REMOTE_CONFIG, positions_enabled: true },
+        }}
+      >
+        <ActiveTabProvider>
+          <Account />
+        </ActiveTabProvider>
+      </Wrapper>,
+    );
+
+    fireEvent.click(await screen.findByTestId("account-tab-positions"));
+    fireEvent.click(await screen.findByTestId(`pool-card-${poolId}`));
+    await screen.findByTestId("pool-position-screen");
+    expect(refreshPositionData).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId("position-row-USDC"));
+    expect(refreshPositionData).toHaveBeenCalledTimes(1);
+
+    accountDataSpy.mockRestore();
+  });
+
   // The Tokens tab dictates which button style the Collectibles tab uses, and
   // that decision lives in this view rather than in the components it feeds, so
   // it has to be pinned here: the component suites take it as a literal prop and

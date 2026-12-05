@@ -74,13 +74,16 @@ interface AccountPositionsProps {
   pools: BlendCatalogPool[];
   /** Deposit tapped on a token's position screen, with its resolved pool. */
   onDeposit: (row: PositionTokenRow, pool: BlendCatalogPool) => void;
-  /** Deposit tapped on a pool's screen (Position details): Earn picks the token. */
+  /**
+   * Deposit tapped on a pool's screen (Position details): Earn picks the
+   * token.
+   */
   onPoolDeposit: () => void;
   /**
    * A token's position screen is opening: Home re-reads positions and History
    * so its figures and Activity are current.
    */
-  onTokenPositionOpen?: () => void;
+  onTokenPositionOpen: () => void;
   /**
    * Set while Earn's pool is frozen: the tab's entries into Earn (the Deposit
    * button under the cards, the empty state's Start Earning) run it, with
@@ -318,7 +321,7 @@ export const AccountPositions = ({
                   });
                 }
                 setSelectedAssetId(row.assetId);
-                onTokenPositionOpen?.();
+                onTokenPositionOpen();
               }}
               onFrozenInfoOpen={() =>
                 trackFrozenInfoOpened(POOL_FROZEN_INFO_SOURCE.POOL_CARD)

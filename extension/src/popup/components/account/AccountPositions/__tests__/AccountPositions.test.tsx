@@ -125,6 +125,7 @@ const renderTab = (
         pools={[]}
         onDeposit={() => {}}
         onPoolDeposit={() => {}}
+        onTokenPositionOpen={() => {}}
         {...componentProps}
       />
       <LocationProbe />

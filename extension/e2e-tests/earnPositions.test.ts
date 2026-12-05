@@ -49,11 +49,12 @@
  *
  * Login lands on Testnet, but every test that opens the tab switches to
  * Mainnet, the network the fixture's ids belong to. Positions list every pool
- * on any network, but Earn's own pool, its offers and catalog, and so Deposit,
- * belong to the network's supported pool (@shared/constants/blend): on
- * Testnet the fixture's pool would list as a pool Freighter doesn't support.
- * The Activity test also needs Mainnet for the withdrawal amount History
- * reports, matched by the token's SAC on the current network. The tab needs the `positions_enabled` flag and its deposit
+ * the account holds tokens in, but Earn's own pool, its offers and catalog,
+ * and so Deposit, belong to the network's supported pool
+ * (@shared/constants/blend): on Testnet the fixture's pool would list as a
+ * pool Freighter doesn't support. The Activity test also needs Mainnet for the
+ * withdrawal amount History reports, matched by the token's SAC on the
+ * current network. The tab needs the `positions_enabled` flag and its deposit
  * entry points the `earn_deposit` flag; stubAmplitudeFlags pins each test's
  * values before login.
  *

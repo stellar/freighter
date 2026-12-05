@@ -32,7 +32,10 @@ export const EARN_SOURCE = {
   POSITIONS_EMPTY: "positions_empty",
   /** The Positions tab's Deposit button, under the pool cards. */
   POSITIONS_PILL: "positions_pill",
-  /** Position details' Deposit, pinned under a pool's tokens (the screen its pool card opens). */
+  /**
+   * Position details' Deposit, pinned under a pool's tokens (the screen its
+   * pool card opens).
+   */
   POOL_CARD: "pool_card",
 } as const;
 
