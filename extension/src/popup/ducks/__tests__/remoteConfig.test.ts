@@ -8,6 +8,8 @@ import {
   balancesV2Selector,
   earnDepositSelector,
   tokenPriceHistoryEnabledSelector,
+  allPromoBannersSelector,
+  rejectedPromoBannersSelector,
   reducer,
 } from "../remoteConfig";
 import {
@@ -468,5 +470,48 @@ describe("remoteConfig selectors", () => {
       expect(getState(store).isInitialized).toBe(true);
       expect(tokenPriceHistoryEnabledSelector(store.getState())).toBe(true);
     });
+  });
+});
+
+describe("remoteConfig duck: promo banner flags", () => {
+  // No image, so the payload passes with no approved image host.
+  const payload = {
+    schema_version: 1,
+    card: { title: "Hello" },
+    action: { type: "url", url: "https://stellar.org" },
+  };
+
+  afterEach(() => jest.clearAllMocks());
+
+  it("stores valid banners and keeps rejected ones for the report", async () => {
+    (getExperimentClient as jest.Mock).mockReturnValue(
+      makeClient({
+        promo_banner_hello: { value: "on", payload },
+        promo_banner_off: { value: "off", payload },
+        promo_banner_broken: { value: "on", payload: { schema_version: 1 } },
+        maintenance_banner: { value: "off" },
+      }),
+    );
+    const store = makeStore();
+    await store.dispatch(fetchFeatureFlags());
+
+    const banners = allPromoBannersSelector(store.getState());
+    expect(banners.map((banner) => banner.id)).toEqual(["hello"]);
+    expect(banners[0].networks).toEqual(["PUBLIC"]);
+
+    const rejected = rejectedPromoBannersSelector(store.getState());
+    expect(rejected.map((flag) => flag.bannerId)).toEqual(["broken"]);
+  });
+
+  it("has no banners when the fetch fails", async () => {
+    (getExperimentClient as jest.Mock).mockReturnValue({
+      fetch: jest.fn().mockRejectedValue(new Error("offline")),
+      all: jest.fn(),
+    });
+    const store = makeStore();
+    await store.dispatch(fetchFeatureFlags());
+    expect(getState(store).isInitialized).toBe(true);
+    expect(allPromoBannersSelector(store.getState())).toEqual([]);
+    expect(rejectedPromoBannersSelector(store.getState())).toEqual([]);
   });
 });
