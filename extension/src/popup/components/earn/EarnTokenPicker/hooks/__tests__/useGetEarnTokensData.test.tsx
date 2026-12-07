@@ -33,6 +33,12 @@ jest.mock("helpers/hooks/useGetBalances", () => ({
   },
 }));
 
+const mockFetchTokenPrices = jest.fn();
+jest.mock("helpers/hooks/useGetTokenPrices", () => ({
+  ...jest.requireActual("helpers/hooks/useGetTokenPrices"),
+  useGetTokenPrices: () => ({ fetchData: mockFetchTokenPrices }),
+}));
+
 jest.mock("@shared/api/helpers/blend", () => ({
   getBlendEarnOptions: (...args: unknown[]) => mockGetBlendEarnOptions(...args),
   getBlendPools: (...args: unknown[]) => mockGetBlendPools(...args),
@@ -136,6 +142,123 @@ describe("useGetEarnTokensData", () => {
     mockGetBlendPools.mockResolvedValue(pools);
     mockResolveEarnAssetIcons.mockResolvedValue({
       [USDC_CANONICAL]: USDC_ICON,
+    });
+    mockFetchTokenPrices.mockResolvedValue({
+      type: AppDataType.RESOLVED,
+      tokenPrices: {},
+    });
+  });
+
+  describe("order", () => {
+    const EURC_ISSUER =
+      "GB3Q6QDZYTHWT7E5PVS3W7FUT5GVAFC5KSZFFLPU25GO7VTC3NM2ZTVO";
+    const BAR_ISSUER =
+      "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+    const EURC_SAC = new Asset("EURC", EURC_ISSUER).contractId(PASSPHRASE);
+    const BAR_SAC = new Asset("BAR", BAR_ISSUER).contractId(PASSPHRASE);
+    const FOO_SAC = new Asset("FOO", BAR_ISSUER).contractId(PASSPHRASE);
+    const creditOption = (assetId: string, code: string, issuer: string) => ({
+      assetId,
+      symbol: code,
+      name: `${code}:${issuer}`,
+      decimals: 7,
+      pools: [offer],
+    });
+    const creditBalance = (code: string, issuer: string, total: string) => ({
+      token: { type: "credit_alphanum4", code, issuer: { key: issuer } },
+      total: new BigNumber(total),
+    });
+
+    beforeEach(() => {
+      // The catalog's order: XLM, USDC, EURC, BAR, FOO.
+      mockGetBlendEarnOptions.mockResolvedValue([
+        ...earnOptions,
+        creditOption(EURC_SAC, "EURC", EURC_ISSUER),
+        creditOption(BAR_SAC, "BAR", BAR_ISSUER),
+        creditOption(FOO_SAC, "FOO", BAR_ISSUER),
+      ]);
+      mockFetchBalances.mockResolvedValue(
+        balancesOf(
+          { ...xlmBalance, total: new BigNumber("100") },
+          { ...usdcBalance, total: new BigNumber("50") },
+          creditBalance("EURC", EURC_ISSUER, "30"),
+          creditBalance("BAR", BAR_ISSUER, "200"),
+        ),
+      );
+    });
+
+    it("lists the held tokens by USD value, then the unpriced ones by amount", async () => {
+      mockFetchTokenPrices.mockResolvedValue({
+        type: AppDataType.RESOLVED,
+        tokenPrices: {
+          native: { currentPrice: "0.1" },
+          [USDC_CANONICAL]: { currentPrice: "1" },
+          [`EURC:${EURC_ISSUER}`]: null,
+        },
+      });
+      const { result } = renderData();
+
+      await act(() => result.current.fetchData(true));
+
+      // $50 USDC, $10 XLM, then 200 BAR and 30 EURC, which have no price.
+      expect(resolvedData(result).held.map((row) => row.code)).toEqual([
+        "USDC",
+        "XLM",
+        "BAR",
+        "EURC",
+      ]);
+    });
+
+    it("prices the wallet's tokens from the prices Home already loaded", async () => {
+      const { result } = renderData();
+
+      await act(() => result.current.fetchData(true));
+
+      expect(mockFetchTokenPrices).toHaveBeenCalledWith(
+        expect.objectContaining({
+          publicKey: "G123",
+          networkDetails: TESTNET_NETWORK_DETAILS,
+          useCache: true,
+        }),
+      );
+    });
+
+    it("lists the held tokens by amount when no price is available", async () => {
+      mockFetchTokenPrices.mockResolvedValue({
+        type: AppDataType.RESOLVED,
+        tokenPrices: null,
+      });
+      const { result } = renderData();
+
+      await act(() => result.current.fetchData(true));
+
+      expect(resolvedData(result).held.map((row) => row.code)).toEqual([
+        "BAR",
+        "XLM",
+        "USDC",
+        "EURC",
+      ]);
+    });
+
+    it("keeps the catalog's order for the tokens the account doesn't hold", async () => {
+      mockFetchBalances.mockResolvedValue(balancesOf(xlmBalance));
+      mockFetchTokenPrices.mockResolvedValue({
+        type: AppDataType.RESOLVED,
+        tokenPrices: {
+          [`FOO:${BAR_ISSUER}`]: { currentPrice: "100" },
+          [USDC_CANONICAL]: { currentPrice: "1" },
+        },
+      });
+      const { result } = renderData();
+
+      await act(() => result.current.fetchData(true));
+
+      expect(resolvedData(result).supported.map((row) => row.code)).toEqual([
+        "USDC",
+        "EURC",
+        "BAR",
+        "FOO",
+      ]);
     });
   });
 

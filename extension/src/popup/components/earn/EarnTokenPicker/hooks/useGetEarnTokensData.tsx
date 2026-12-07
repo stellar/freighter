@@ -1,7 +1,9 @@
 import { useReducer, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { captureException } from "@sentry/browser";
+import BigNumber from "bignumber.js";
 
+import { ApiTokenPrices } from "@shared/api/types";
 import { NetworkDetails } from "@shared/constants/stellar";
 import { getBlendEarnOptions, getBlendPools } from "@shared/api/helpers/blend";
 import {
@@ -34,7 +36,13 @@ import {
   useGetAppData,
 } from "helpers/hooks/useGetAppData";
 import { AccountBalances, useGetBalances } from "helpers/hooks/useGetBalances";
-import { getBalanceByKey, getTotalInWholeUnits } from "popup/helpers/balance";
+import { useGetTokenPrices } from "helpers/hooks/useGetTokenPrices";
+import {
+  getBalanceByKey,
+  getBalanceUsdValue,
+  getTotalInWholeUnits,
+} from "popup/helpers/balance";
+import { compareByValueDesc } from "popup/helpers/compareByValue";
 
 /** One row in the picker. */
 export interface EarnTokenOption {
@@ -90,12 +98,15 @@ const buildEarnRows = ({
   earnOptions,
   pools,
   balances,
+  tokenPrices,
   networkDetails,
   cachedIcons,
 }: {
   earnOptions: BlendEarnAssetOption[];
   pools: BlendCatalogPool[];
   balances: AccountBalances;
+  /** Null when no price could be loaded: the held tokens then rank by amount. */
+  tokenPrices: ApiTokenPrices | null;
   networkDetails: NetworkDetails;
   cachedIcons: Record<string, string | null>;
 }) => {
@@ -106,6 +117,8 @@ const buildEarnRows = ({
 
   const held: EarnTokenOption[] = [];
   const supported: EarnTokenOption[] = [];
+  // The USD value of each held row, by asset, for ordering.
+  const heldUsd = new Map<string, BigNumber | null>();
 
   // What the account holds, hidden tokens included. Hiding is a display
   // preference for Home: a hidden token is still held, can still be
@@ -197,10 +210,24 @@ const buildEarnRows = ({
 
     if (total && total.gt(0)) {
       held.push(row);
+      heldUsd.set(
+        row.assetId,
+        balance ? getBalanceUsdValue(balance, tokenPrices) : null,
+      );
     } else {
       supported.push(row);
     }
   });
+
+  // The wallet's tokens list the highest USD value first, then the ones with
+  // no price, by amount (see `compareByValueDesc`), as on mobile. The other
+  // section holds nothing to deposit, so it keeps the catalog's order.
+  held.sort((a, b) =>
+    compareByValueDesc(
+      { usd: heldUsd.get(a.assetId), amount: a.total },
+      { usd: heldUsd.get(b.assetId), amount: b.total },
+    ),
+  );
 
   return { held, supported, pool };
 };
@@ -229,6 +256,7 @@ export function useGetEarnTokensData() {
     initialState,
   );
   const { fetchData: fetchAppData } = useGetAppData();
+  const { fetchData: fetchTokenPrices } = useGetTokenPrices();
   const { fetchData: fetchBalances } = useGetBalances({
     showHidden: false,
     // Icons come from the session's cache and the lookup after the list
@@ -329,16 +357,36 @@ export function useGetEarnTokensData() {
       const publicKey = appData.account.publicKey;
       const networkDetails = appData.settings.networkDetails;
 
-      const [balances, earnOptions, pools] = await Promise.all([
-        fetchBalances(
-          publicKey,
-          isMainnet(networkDetails),
-          networkDetails,
-          useCache,
-        ),
-        getBlendEarnOptions({ networkDetails }),
-        getBlendPools({ networkDetails }),
-      ]);
+      const [{ balances, tokenPrices }, earnOptions, pools] = await Promise.all(
+        [
+          fetchBalances(
+            publicKey,
+            isMainnet(networkDetails),
+            networkDetails,
+            useCache,
+          ).then(async (fetchedBalances) => {
+            if (isError<AccountBalances>(fetchedBalances)) {
+              return { balances: fetchedBalances, tokenPrices: null };
+            }
+            // Only for ordering the wallet's tokens: the prices Home already
+            // loaded, as Send's picker reads them. Read alongside the catalog,
+            // and a failure leaves them null, never failing the list.
+            const prices = await fetchTokenPrices({
+              publicKey,
+              balances:
+                fetchedBalances.unfilteredBalances ?? fetchedBalances.balances,
+              networkDetails,
+              useCache: true,
+            });
+            return {
+              balances: fetchedBalances,
+              tokenPrices: prices.tokenPrices,
+            };
+          }),
+          getBlendEarnOptions({ networkDetails }),
+          getBlendPools({ networkDetails }),
+        ],
+      );
       if (isError<AccountBalances>(balances)) {
         throw new Error(balances.message);
       }
@@ -352,6 +400,7 @@ export function useGetEarnTokensData() {
           earnOptions,
           pools,
           balances,
+          tokenPrices,
           networkDetails,
           cachedIcons,
         }),

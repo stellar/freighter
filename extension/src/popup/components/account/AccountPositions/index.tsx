@@ -18,6 +18,7 @@ import {
   PositionTokenRow,
   toPositionTokenRows,
 } from "popup/components/earn/helpers/positionRows";
+import { sortPositionsByValue } from "popup/components/earn/helpers/poolPositionSummary";
 import {
   Sheet,
   SheetContent,
@@ -131,6 +132,11 @@ export const AccountPositions = ({
   // Resolved from ids rather than held directly, so the screens always render
   // the live figures of the 30-second refresh, not a snapshot from the tap.
   const poolPositions = positions?.positions ?? [];
+  // Earn's pool first, then the highest value first, as on Tokens.
+  const sortedPositions = useMemo(
+    () => sortPositionsByValue(positions?.positions ?? [], networkDetails),
+    [positions, networkDetails],
+  );
   const selectedPosition =
     poolPositions.find((p) => p.id === selectedPoolId) ?? null;
   const poolRows = useMemo(
@@ -247,7 +253,7 @@ export const AccountPositions = ({
   return (
     <div className="AccountPositions" data-testid="account-positions">
       <div className="AccountPositions__list">
-        {poolPositions.map((position) => (
+        {sortedPositions.map((position) => (
           <PoolCard
             key={position.id}
             position={position}

@@ -249,6 +249,37 @@ describe("AccountPositions", () => {
     expect(screen.queryByTestId("position-row-USDC")).not.toBeInTheDocument();
   });
 
+  it("lists Earn's pool first, then the other pools by value", () => {
+    const THIRD_POOL_ID =
+      "CCCCIQSDILITHMM7PBSLVDT5MISSY7R26MNZXCX4H7J5JQ5FPIYOGYFS";
+    const poolAt = (id: string, usd: number) =>
+      (
+        withSupply([supply({ usdValue: usd })], id) as never as {
+          positions: Record<string, unknown>[];
+        }
+      ).positions.map((p) => ({ ...p, suppliedUsd: usd, netUsd: usd }))[0];
+    const positions = {
+      ...(twoAssetPositions as object),
+      positions: [
+        poolAt(OTHER_POOL_ID, 9000),
+        poolAt(POOL_ID, 620.16),
+        poolAt(THIRD_POOL_ID, 50000),
+      ],
+    } as never;
+
+    renderTab({ positions });
+
+    expect(
+      screen
+        .getAllByTestId(/^pool-card-[A-Z0-9]+$/)
+        .map((card) => card.getAttribute("data-testid")),
+    ).toEqual([
+      `pool-card-${POOL_ID}`,
+      `pool-card-${THIRD_POOL_ID}`,
+      `pool-card-${OTHER_POOL_ID}`,
+    ]);
+  });
+
   it("opens the pool's screen when a pool card is tapped", async () => {
     renderTab({ positions: twoAssetPositions, pools: [pool] });
 
