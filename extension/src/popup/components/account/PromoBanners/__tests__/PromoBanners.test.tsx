@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { captureException } from "@sentry/browser";
@@ -59,6 +59,27 @@ const renderBanners = (
         <Route path={ROUTES.promoBanner} element={<PageStub />} />
       </Routes>
     </Wrapper>,
+  );
+
+// jsdom has no layout, so the track's width and scroll position are set by
+// hand before the scroll event.
+const scrollTrackTo = (clientWidth: number, scrollLeft: number) => {
+  const track = screen.getByTestId("promo-banner-carousel")
+    .firstElementChild as HTMLElement;
+  Object.defineProperty(track, "clientWidth", {
+    configurable: true,
+    value: clientWidth,
+  });
+  Object.defineProperty(track, "scrollLeft", {
+    configurable: true,
+    value: scrollLeft,
+  });
+  fireEvent.scroll(track);
+};
+
+const currentDots = () =>
+  Array.from(screen.getByTestId("promo-banner-dots").children).map(
+    (dot) => dot.getAttribute("aria-current") === "true",
   );
 
 describe("PromoBanners", () => {
@@ -197,6 +218,71 @@ describe("PromoBanners", () => {
     await userEvent.click(await screen.findByTestId("promo-banner-open-link"));
     expect(openTab).toHaveBeenCalledWith("https://stellar.org/learn");
     expect(screen.queryByTestId("promo-banner-page-stub")).toBeNull();
+  });
+
+  it("marks the dot of the card that is scrolled to", async () => {
+    renderBanners([makeBanner("ethena"), makeBanner("other")]);
+    await screen.findByTestId("promo-banner-card-ethena");
+    expect(currentDots()).toEqual([true, false]);
+
+    scrollTrackTo(300, 300);
+    expect(currentDots()).toEqual([false, true]);
+
+    // Less than half a card back still rounds to the second card.
+    scrollTrackTo(300, 160);
+    expect(currentDots()).toEqual([false, true]);
+
+    scrollTrackTo(300, 0);
+    expect(currentDots()).toEqual([true, false]);
+  });
+
+  it("keeps the active dot within the cards when scrolled past the end", async () => {
+    renderBanners([makeBanner("ethena"), makeBanner("other")]);
+    await screen.findByTestId("promo-banner-card-ethena");
+
+    scrollTrackTo(300, 900);
+    expect(currentDots()).toEqual([false, true]);
+  });
+
+  it("ignores a scroll before the track has a width", async () => {
+    renderBanners([makeBanner("ethena"), makeBanner("other")]);
+    await screen.findByTestId("promo-banner-card-ethena");
+
+    scrollTrackTo(0, 300);
+    expect(currentDots()).toEqual([true, false]);
+  });
+
+  it("tapping a dot scrolls to its card and marks it", async () => {
+    renderBanners([makeBanner("ethena"), makeBanner("other")]);
+    const secondSlide = (await screen.findByTestId("promo-banner-card-other"))
+      .parentElement as HTMLElement;
+    const scrollIntoView = jest.fn();
+    secondSlide.scrollIntoView = scrollIntoView;
+
+    await userEvent.click(screen.getByTestId("promo-banner-dots").children[1]);
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(currentDots()).toEqual([false, true]);
+  });
+
+  it("moves back to the remaining card when the last one is dismissed", async () => {
+    jest.spyOn(ApiInternal, "dismissPromoBanner").mockResolvedValue(["third"]);
+    renderBanners([
+      makeBanner("ethena"),
+      makeBanner("other"),
+      makeBanner("third"),
+    ]);
+    await screen.findByTestId("promo-banner-card-third");
+
+    scrollTrackTo(300, 600);
+    expect(currentDots()).toEqual([false, false, true]);
+
+    await userEvent.click(screen.getByTestId("promo-banner-dismiss-third"));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("promo-banner-card-third")).toBeNull(),
+    );
+    expect(currentDots()).toEqual([false, true]);
   });
 
   it("draws the theme through classes and variables", async () => {
