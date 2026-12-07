@@ -220,6 +220,52 @@ describe("openSigningWindow with the sidebar hand-off", () => {
     expect(sidebarQueueUuids.has(uuid)).toBe(false);
   });
 
+  it.each([
+    ["the hand-off fails", { status: "no_user_activation" }],
+    ["the hand-off times out", { status: "timeout" }],
+  ])(
+    "opens the popup when %s and another window's sidebar connects meanwhile",
+    async (_label, result) => {
+      let settleHandoff: (value: unknown) => void = () => undefined;
+      mockRequestHandoff.mockReturnValue(
+        new Promise((resolve) => {
+          settleHandoff = resolve;
+        }),
+      );
+      const uuid = sendSignMessage();
+      await flushPromises();
+
+      // A sidebar connects in another window while the hand-off runs.
+      const otherPort = connectSidebar(OTHER_WINDOW_ID);
+      settleHandoff(result);
+      await flushPromises();
+
+      expect(mockWindowsCreate).toHaveBeenCalledTimes(1);
+      expect(otherPort.postMessage).not.toHaveBeenCalled();
+      expect(sidebarQueueUuids.has(uuid)).toBe(false);
+    },
+  );
+
+  it("uses this window's sidebar if it connects while a failed hand-off runs", async () => {
+    let settleHandoff: (value: unknown) => void = () => undefined;
+    mockRequestHandoff.mockReturnValue(
+      new Promise((resolve) => {
+        settleHandoff = resolve;
+      }),
+    );
+    const uuid = sendSignMessage();
+    await flushPromises();
+
+    // The user opens the sidebar in the dApp's window themselves.
+    const port = connectSidebar(WINDOW_ID);
+    settleHandoff({ status: "no_user_activation" });
+    await flushPromises();
+
+    expectSidebarNavigation(port);
+    expect(sidebarQueueUuids.has(uuid)).toBe(true);
+    expect(mockWindowsCreate).not.toHaveBeenCalled();
+  });
+
   it("skips the hand-off and uses a sidebar that is already connected", async () => {
     const port = connectSidebar(WINDOW_ID);
     const uuid = sendSignMessage();

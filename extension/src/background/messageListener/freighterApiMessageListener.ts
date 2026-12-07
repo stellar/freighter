@@ -108,33 +108,34 @@ const openSigningWindow = async (
   // Otherwise the popup window opens, as before. A sidebar that connects
   // after the timeout does not get this request, so the request never shows
   // in both places.
-  // The window whose sidebar the hand-off opened for this request, if any.
-  let handoffWindowId: number | null = null;
+  // Once the hand-off is tried, only the dApp tab's window's sidebar may get
+  // this request. A sidebar can connect in another window while the hand-off
+  // is in progress, whether or not the hand-off succeeds, and the request must
+  // not go there.
+  let expectedWindowId: number | null = null;
   if (
     getSidebarWindowId() === null &&
     typeof sender.tab?.id === "number" &&
     typeof sender.tab.windowId === "number" &&
     shouldTrySidebarHandoff()
   ) {
+    expectedWindowId = sender.tab.windowId;
     const result = await requestSidebarHandoff({
       tabId: sender.tab.id,
       frameId: sender.frameId,
     });
-    if (result.status === "opened") {
-      handoffWindowId = sender.tab.windowId;
-      if (getSidebarWindowId() !== handoffWindowId) {
-        await waitForSidebarConnection(handoffWindowId);
-      }
+    if (
+      result.status === "opened" &&
+      getSidebarWindowId() !== expectedWindowId
+    ) {
+      await waitForSidebarConnection(expectedWindowId);
     }
   }
 
   const sidebarWindowId = getSidebarWindowId();
-  // If the hand-off opened a sidebar, use only the sidebar of that window.
-  // Sidebars can open in two windows at about the same time, and the request
-  // must not go to the other window's sidebar.
   if (
     sidebarWindowId !== null &&
-    (handoffWindowId === null || sidebarWindowId === handoffWindowId)
+    (expectedWindowId === null || sidebarWindowId === expectedWindowId)
   ) {
     // Track this UUID as sidebar-routed at routing time so it gets
     // cleaned up on sidebar disconnect, even if the signing view
