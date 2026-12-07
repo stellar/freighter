@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Button, Heading, Icon, Text } from "@stellar/design-system";
@@ -18,6 +18,17 @@ export const ConfirmSidebarRequest = () => {
 
   const params = new URLSearchParams(location.search);
   const next = params.get("next") || "";
+  // The request this screen shows now. A newer request reuses this screen
+  // with a new `next`, so a Reject still pending must check it is current.
+  const currentNextRef = useRef<string | null>(next);
+  currentNextRef.current = next;
+  useEffect(
+    () => () => {
+      // Gone: a Reject still pending must not act.
+      currentNextRef.current = null;
+    },
+    [],
+  );
 
   // Only allow safe, in-extension routes for "next"; fall back to account route.
   const isValidNextRoute = (value: string) => {
@@ -56,6 +67,12 @@ export const ConfirmSidebarRequest = () => {
       }
     } catch {
       // Best-effort — leave this screen regardless
+    }
+    // A newer request replaced the rejected one while it was being rejected,
+    // or the screen is gone: stay where the user is. Closing would reject the
+    // newer request.
+    if (currentNextRef.current !== next) {
+      return;
     }
     if (isSidebarMode()) {
       // The sidebar listener turns this into going home, or closes the sidebar
