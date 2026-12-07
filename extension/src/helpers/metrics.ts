@@ -124,8 +124,6 @@ export interface FundingRecord {
    *   to report
    */
   status?: "unfunded" | "pending" | "funded";
-  /** Last known funded state from any source. Feeds funded_account_count. */
-  funded?: boolean;
 }
 
 export type FundingRecords = Record<string, FundingRecord>;
@@ -397,27 +395,8 @@ export const FUNDING_NETWORK = "PUBLIC";
 export const getFundingRecordKey = (network: string, publicKey: string) =>
   `${network}:${getAccountIdHash(publicKey)}`;
 
-/**
- * The number of own accounts whose funding record on mainnet has
- * `funded: true`. An account without a `funded` value does not count. An
- * account that the user removed does not count, because only `allAccounts`
- * is read.
- */
-export const getFundedAccountCount = (
-  allAccounts: Account[],
-  fundingRecords: FundingRecords = {},
-): number =>
-  allAccounts.filter(
-    (acc) =>
-      fundingRecords[getFundingRecordKey(FUNDING_NETWORK, acc.publicKey)]
-        ?.funded === true,
-  ).length;
-
 /** Derives the durable Identify traits from the full account list. */
-export const deriveIdentifyTraits = (
-  allAccounts: Account[],
-  fundingRecords: FundingRecords = {},
-) => {
+export const deriveIdentifyTraits = (allAccounts: Account[]) => {
   let hasHardware = false;
   let hasImported = false;
   allAccounts.forEach((acc) => {
@@ -431,7 +410,6 @@ export const deriveIdentifyTraits = (
     wallet_count: allAccounts.length,
     has_hardware_wallet: hasHardware,
     has_imported_account: hasImported,
-    funded_account_count: getFundedAccountCount(allAccounts, fundingRecords),
   };
 };
 
@@ -467,7 +445,7 @@ export const syncPreferredThemeTrait = (
 
 /** Sends durable wallet-composition traits to Amplitude Identify (dirty-checked). */
 export const syncIdentifyTraits = (allAccounts: Account[]): void => {
-  const traits = deriveIdentifyTraits(allAccounts, getFundingRecords());
+  const traits = deriveIdentifyTraits(allAccounts);
   const fingerprint = JSON.stringify(traits);
   if (fingerprint === lastIdentifiedTraits) return;
 
@@ -489,7 +467,6 @@ export const syncIdentifyTraits = (allAccounts: Account[]): void => {
     identify.set("wallet_count", traits.wallet_count);
     identify.set("has_hardware_wallet", traits.has_hardware_wallet);
     identify.set("has_imported_account", traits.has_imported_account);
-    identify.set("funded_account_count", traits.funded_account_count);
     amplitude.identify(identify);
 
     lastIdentifiedTraits = fingerprint;
