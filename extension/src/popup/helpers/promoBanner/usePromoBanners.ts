@@ -34,7 +34,9 @@ export const usePromoBanners = (): PromoBanners => {
     getDismissedPromoBannerIds()
       .then((ids) => {
         if (isCurrent) {
-          setDismissedIds(ids);
+          setDismissedIds((current) => [
+            ...new Set([...(current ?? []), ...ids]),
+          ]);
         }
       })
       .catch((error) => captureException(error));
