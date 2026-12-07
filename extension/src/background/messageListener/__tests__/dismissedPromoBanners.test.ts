@@ -48,6 +48,13 @@ describe("promo banner dismissal", () => {
     ]);
   });
 
+  it("keeps both banners when two are dismissed together", async () => {
+    await Promise.all([dismiss("ethena"), dismiss("summer_2026")]);
+    expect(await read()).toEqual({
+      dismissedPromoBannerIds: ["ethena", "summer_2026"],
+    });
+  });
+
   it("refuses an id that is not a banner id", async () => {
     expect(await dismiss("Not An Id")).toEqual({ error: "Invalid banner id" });
     expect(await dismiss(undefined)).toEqual({ error: "Invalid banner id" });

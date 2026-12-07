@@ -20,6 +20,16 @@ export const getDismissedPromoBanners = async ({
   dismissedPromoBannerIds: await readIds(localStore),
 });
 
+// A dismissal reads the whole list and writes it back. Run them one at a
+// time so that two banners closed together don't overwrite each other.
+let dismissalQueue: Promise<unknown> = Promise.resolve();
+
+const withDismissalLock = <T>(fn: () => Promise<T>): Promise<T> => {
+  const result = dismissalQueue.then(fn);
+  dismissalQueue = result.catch(() => undefined);
+  return result;
+};
+
 export const dismissPromoBanner = async ({
   request,
   localStore,
@@ -32,12 +42,14 @@ export const dismissPromoBanner = async ({
     return { error: "Invalid banner id" };
   }
 
-  const ids = await readIds(localStore);
-  if (ids.includes(bannerId)) {
-    return { dismissedPromoBannerIds: ids };
-  }
+  return withDismissalLock(async () => {
+    const ids = await readIds(localStore);
+    if (ids.includes(bannerId)) {
+      return { dismissedPromoBannerIds: ids };
+    }
 
-  const next = [...ids, bannerId];
-  await localStore.setItem(DISMISSED_PROMO_BANNER_IDS, next);
-  return { dismissedPromoBannerIds: next };
+    const next = [...ids, bannerId];
+    await localStore.setItem(DISMISSED_PROMO_BANNER_IDS, next);
+    return { dismissedPromoBannerIds: next };
+  });
 };
