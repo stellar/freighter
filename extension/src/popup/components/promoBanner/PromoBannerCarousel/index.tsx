@@ -51,7 +51,7 @@ export const PromoBannerCarousel = ({
     }
     const slide = track.children[index] as HTMLElement | undefined;
     slide?.scrollIntoView?.({
-      behavior: "smooth",
+      behavior: "auto",
       block: "nearest",
       inline: "start",
     });
