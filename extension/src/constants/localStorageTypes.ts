@@ -42,7 +42,6 @@ export const RECENT_PROTOCOLS = "recentProtocols";
 export const HAS_SEEN_DISCOVER_WELCOME = "hasSeenDiscoverWelcome";
 export const HAS_SEEN_EARN_INTRO = "hasSeenEarnIntro";
 export const REBRAND_ANNOUNCEMENT_STATUS_ID = "rebrandAnnouncementStatus";
-export const ETHENA_LAUNCH_PROMO_STATUS_ID = "ethenaLaunchPromoStatus";
 export const AUTO_LOCK_TIMEOUT_MINUTES_ID = "autoLockTimeoutMinutes";
 export const THEME_PREFERENCE_ID = "themePreference";
 // Funding records of the account.funded event and funded_account_count

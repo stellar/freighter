@@ -24,7 +24,6 @@ import {
   COLLECTIBLES_ID,
   DATA_SHARING_ID,
   DISMISSED_PROMO_BANNER_IDS,
-  ETHENA_LAUNCH_PROMO_STATUS_ID,
   HAS_ACCOUNT_SUBSCRIPTION,
   HAS_SEEN_DISCOVER_WELCOME,
   HAS_SEEN_EARN_INTRO,
@@ -127,7 +126,6 @@ const OLD_WALLET_DATA: Record<string, unknown> = {
   [HAS_SEEN_DISCOVER_WELCOME]: true,
   [IS_BLOCKAID_ANNOUNCED_ID]: true,
   [REBRAND_ANNOUNCEMENT_STATUS_ID]: "pending",
-  [ETHENA_LAUNCH_PROMO_STATUS_ID]: "pending",
   isTestnet: true,
 };
 
@@ -296,9 +294,6 @@ describe("RESET_WALLET", () => {
       CACHED_MEMO_REQUIRED_ACCOUNTS_ID,
       CACHED_SWAP_TOP_TOKENS_ID,
       COLLECTIBLES_ID,
-      // Whether this wallet is still owed the launch promo. Like the rebrand
-      // status below, create and import mark it seen for the next wallet.
-      ETHENA_LAUNCH_PROMO_STATUS_ID,
       HAS_ACCOUNT_SUBSCRIPTION,
       HAS_SEEN_DISCOVER_WELCOME,
       // Like Discover's welcome: a fresh wallet sees the Earn intro again.

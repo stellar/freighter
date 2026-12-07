@@ -484,10 +484,6 @@ export interface ClaimRebrandAnnouncementMessage extends BaseMessage {
   type: SERVICE_TYPES.CLAIM_REBRAND_ANNOUNCEMENT;
 }
 
-export interface ClaimEthenaLaunchPromoMessage extends BaseMessage {
-  type: SERVICE_TYPES.CLAIM_ETHENA_LAUNCH_PROMO;
-}
-
 export interface GetBlockaidDebugOverrideMessage extends BaseMessage {
   type: SERVICE_TYPES.GET_BLOCKAID_DEBUG_OVERRIDE;
 }
@@ -620,7 +616,6 @@ export type ServiceMessageRequest =
   | GetEarnIntroSeenMessage
   | DismissEarnIntroMessage
   | ClaimRebrandAnnouncementMessage
-  | ClaimEthenaLaunchPromoMessage
   | GetBlockaidDebugOverrideMessage
   | AddCollectibleMessage
   | GetCollectiblesMessage
