@@ -34,9 +34,9 @@ export const SidebarSigningListener = () => {
   const { pathname } = useLocation();
   const pathnameRef = useRef(pathname);
   pathnameRef.current = pathname;
-  // True while the request on screen came with closeWhenDone: the background
-  // opened this sidebar for it (Chrome sidebar hand-off). A ref, because the
-  // effect below re-runs on every route change (`navigate` changes).
+  // True while the sidebar shows requests the background opened it for (Chrome
+  // sidebar hand-off sends closeWhenDone). A ref, because the effect below
+  // re-runs on every route change (`navigate` changes).
   const closeWhenDoneRef = useRef(false);
 
   useEffect(() => {
@@ -56,7 +56,8 @@ export const SidebarSigningListener = () => {
     // closeWindow() uses the original, for callers that must collapse the panel.
     rememberNativeWindowClose(originalClose);
     window.close = () => {
-      const isOnRequestRoute = ALLOWED_NAV_PREFIXES.some((prefix) =>
+      // The "New Signing Request" screen counts: its Reject calls window.close().
+      const isOnRequestRoute = SIGNING_ROUTE_PREFIXES.some((prefix) =>
         pathnameRef.current.startsWith(prefix),
       );
       if (closeWhenDoneRef.current && isOnRequestRoute) {
@@ -91,11 +92,12 @@ export const SidebarSigningListener = () => {
         currentHash.startsWith(prefix),
       );
 
-      // Each request replaces the flag. A request that arrives during a
-      // review never closes the sidebar, even with closeWhenDone: two requests
-      // sent before a new sidebar connects both carry it. Closing would reject
-      // the request left pending behind the interstitial.
-      closeWhenDoneRef.current = closeAfter === true && !isOnSigningRoute;
+      // A request that arrives during a review replaces the one on screen
+      // (the sidebar has no queue), so it keeps the flag: a sidebar the
+      // hand-off opened closes after the last request. Otherwise the new
+      // request sets it.
+      closeWhenDoneRef.current =
+        closeAfter === true || (isOnSigningRoute && closeWhenDoneRef.current);
 
       if (isOnSigningRoute) {
         navigate(

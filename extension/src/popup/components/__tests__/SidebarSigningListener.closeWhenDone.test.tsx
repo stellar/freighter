@@ -136,24 +136,25 @@ describe("SidebarSigningListener closeWhenDone", () => {
     expect(currentPath).toBe(ROUTES.account);
   });
 
-  it("stays open when a second request arrives during the review", () => {
+  it("closes after the last request when a second one arrives during the review", () => {
     receiveRequest({ closeWhenDone: true });
     // The sidebar is showing the first request.
     window.location.hash = `#${SIGN_MESSAGE_ROUTE}`;
 
+    // The sidebar is already open, so the second request has no closeWhenDone.
     receiveRequest();
     expect(currentPath).toBe(ROUTES.confirmSidebarRequest);
 
     // The user continues to the second request and finishes it.
-    window.location.hash = "";
-    receiveRequest();
+    act(() => {
+      navigateTo(SIGN_MESSAGE_ROUTE);
+    });
     finishRequest();
 
-    expect(nativeClose).not.toHaveBeenCalled();
-    expect(currentPath).toBe(ROUTES.account);
+    expect(nativeClose).toHaveBeenCalledTimes(1);
   });
 
-  it("stays open when a second request with closeWhenDone arrives during the review", () => {
+  it("closes after the last request when both carry closeWhenDone", () => {
     // Two requests sent before the sidebar connected both carry closeWhenDone.
     receiveRequest({ closeWhenDone: true });
     window.location.hash = `#${SIGN_MESSAGE_ROUTE}`;
@@ -161,10 +162,48 @@ describe("SidebarSigningListener closeWhenDone", () => {
     receiveRequest({ closeWhenDone: true });
     expect(currentPath).toBe(ROUTES.confirmSidebarRequest);
 
-    // The user continues to the second request and finishes it.
     act(() => {
       navigateTo(SIGN_MESSAGE_ROUTE);
     });
+    finishRequest();
+
+    expect(nativeClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes when the second request is rejected on the New Signing Request screen", () => {
+    receiveRequest({ closeWhenDone: true });
+    window.location.hash = `#${SIGN_MESSAGE_ROUTE}`;
+
+    receiveRequest();
+    expect(currentPath).toBe(ROUTES.confirmSidebarRequest);
+
+    // Its Reject calls window.close().
+    finishRequest();
+
+    expect(nativeClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes home after the New Signing Request screen when the user opened the sidebar", () => {
+    receiveRequest();
+    window.location.hash = `#${SIGN_MESSAGE_ROUTE}`;
+
+    receiveRequest();
+    expect(currentPath).toBe(ROUTES.confirmSidebarRequest);
+    finishRequest();
+
+    expect(nativeClose).not.toHaveBeenCalled();
+    expect(currentPath).toBe(ROUTES.account);
+  });
+
+  it("does not close for a later request that arrives outside a review", () => {
+    receiveRequest({ closeWhenDone: true });
+    // The user leaves the request screen without finishing it.
+    act(() => {
+      navigateTo(ROUTES.settings);
+    });
+
+    // A new request arrives while the sidebar is not on a request screen.
+    receiveRequest();
     finishRequest();
 
     expect(nativeClose).not.toHaveBeenCalled();

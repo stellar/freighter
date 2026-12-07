@@ -51,7 +51,7 @@ On mount, the component:
 
 1. Opens a long-lived port to the background: `browser.runtime.connect({ name: "sidebar" })`
 2. Sends the window ID to the background: `port.postMessage({ windowId: win.id })`
-3. Overrides `window.close()` to navigate to the account route instead of closing the panel. The exception is a request sent with `closeWhenDone: true` (see "Opening the Sidebar for dApp Requests"): when its screen calls `window.close()` after Confirm or Reject, the panel closes.
+3. Overrides `window.close()` to navigate to the account route instead of closing the panel. The exception is a request sent with `closeWhenDone: true` (see "Opening the Sidebar for dApp Requests"): when its screen (or the interstitial's Reject) calls `window.close()` after Confirm or Reject, the panel closes.
 4. Listens for `SIDEBAR_NAVIGATE` messages on the port
 
 ### 2. Background registers the sidebar
@@ -90,7 +90,10 @@ Back in `SidebarSigningListener`, the port handler receives the `SIDEBAR_NAVIGAT
 
 Shows "New Signing Request" with two options:
 
-- **Reject:** Extracts the UUID from the pending route's query string, calls `rejectSigningRequest()` to clean up all queues, navigates to account
+- **Reject:** Extracts the UUID from the pending route's query string, calls `rejectSigningRequest()` to clean up all queues, then calls `window.close()` in sidebar mode, which goes to account (or closes the panel, see `closeWhenDone`). Outside sidebar mode it navigates to account.
+
+The sidebar has no queue: the request the interstitial replaces is never shown again. Its view unmounts, so `useMarkQueueActive` removes it from `sidebarQueueUuids`, and the dApp gets a decline only when `QUEUE_ITEM_TTL_MS` expires.
+
 - **Continue to review:** Navigates to the new signing route (passed via `?next=` query param, validated against open redirect)
 
 ## Queue Tracking
@@ -141,7 +144,7 @@ Chrome only allows `chrome.sidePanel.open()` in response to a user gesture. The 
 3. `handleSidebarHandoffMessage()`, registered first in `public/background.ts` as its own listener, checks that the sender is Freighter's content script in the same tab and frame, and that the nonce is known, unused and not expired. Then it calls `chrome.sidePanel.open()` **with no `await` before it**. A check that fails does not use up the nonce.
 4. If the sidebar opened, `openSigningWindow()` waits up to `SIDEBAR_CONNECT_TIMEOUT_MS` (2 s) for the sidebar of the dApp tab's window to connect (`setSidebarWindowId()` calls `notifySidebarConnected()`). A sidebar that connects in another window does not count. If the right sidebar connects, the request takes the normal sidebar path: `SIDEBAR_NAVIGATE` plus `sidebarQueueUuids`. Once the hand-off is tried, whatever its result, the request goes only to the sidebar of the dApp tab's window. If the connected sidebar belongs to another window (for example, one that connected while the hand-off was in progress), the popup window opens instead.
 5. Otherwise the popup window opens. A sidebar that connects after the timeout does not get the request, so a request never shows in both places.
-6. A sidebar the hand-off opened closes itself when the user is done, as the popup window does. `openSigningWindow()` adds `closeWhenDone: true` to that request's `SIDEBAR_NAVIGATE` message. When the request screen calls `window.close()` after Confirm or Reject, `SidebarSigningListener` calls the browser's own `window.close()`, which closes the panel, instead of going to the account screen. This happens only while the request's screen is shown, and only once. Each new `SIDEBAR_NAVIGATE` replaces the flag, and a request that arrives during a review never sets it, even when it carries `closeWhenDone` (two requests sent before a new sidebar connects both do). So if another request arrives during the review, the sidebar stays open: closing it would reject the request left pending behind the interstitial. A sidebar the user opened stays open, as before.
+6. A sidebar the hand-off opened closes itself when the user is done, as the popup window does. `openSigningWindow()` adds `closeWhenDone: true` to that request's `SIDEBAR_NAVIGATE` message. When the request screen calls `window.close()` after Confirm or Reject, `SidebarSigningListener` calls the browser's own `window.close()`, which closes the panel, instead of going to the account screen. This happens only on a request screen or the interstitial, and only once. A request that arrives during a review replaces the one on screen (see the interstitial), so it keeps the flag: the panel closes after the user confirms or rejects the last request, including Reject on the interstitial. A request that arrives outside a review sets the flag from its own `closeWhenDone`. A sidebar the user opened stays open, as before.
 
 Notes:
 

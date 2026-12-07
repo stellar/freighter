@@ -7,6 +7,7 @@ import { ROUTES } from "popup/constants/routes";
 import { View } from "popup/basics/layout/View";
 import { rejectSigningRequest } from "@shared/api/internal";
 import { parsedSearchParam } from "helpers/urls";
+import { isSidebarMode } from "popup/helpers/isSidebarMode";
 
 import "./styles.scss";
 
@@ -54,9 +55,15 @@ export const ConfirmSidebarRequest = () => {
         }
       }
     } catch {
-      // Best-effort — navigate home regardless
+      // Best-effort — leave this screen regardless
     }
-    navigate(ROUTES.account);
+    if (isSidebarMode()) {
+      // The sidebar listener turns this into going home, or closes the sidebar
+      // if the hand-off opened it for these requests.
+      window.close();
+    } else {
+      navigate(ROUTES.account);
+    }
   };
 
   return (
