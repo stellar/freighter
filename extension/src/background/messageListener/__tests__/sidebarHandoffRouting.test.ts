@@ -108,10 +108,16 @@ const connectSidebar = (windowId: number) => {
   return port;
 };
 
-const expectSidebarNavigation = (port: browser.Runtime.Port) =>
+// closeWhenDone tells the sidebar to close itself after the request, and is
+// sent only when the hand-off opened the sidebar for it.
+const expectSidebarNavigation = (
+  port: browser.Runtime.Port,
+  { closeWhenDone }: { closeWhenDone: boolean },
+) =>
   expect(port.postMessage).toHaveBeenCalledWith({
     type: SIDEBAR_NAVIGATE,
     route: expect.stringMatching(/^\/sign-message\?/),
+    ...(closeWhenDone ? { closeWhenDone: true } : {}),
   });
 
 describe("openSigningWindow with the sidebar hand-off", () => {
@@ -159,7 +165,7 @@ describe("openSigningWindow with the sidebar hand-off", () => {
     const port = connectSidebar(WINDOW_ID);
     await flushPromises();
 
-    expectSidebarNavigation(port);
+    expectSidebarNavigation(port, { closeWhenDone: true });
     expect(sidebarQueueUuids.has(uuid)).toBe(true);
     expect(mockWindowsCreate).not.toHaveBeenCalled();
   });
@@ -261,7 +267,7 @@ describe("openSigningWindow with the sidebar hand-off", () => {
     settleHandoff({ status: "no_user_activation" });
     await flushPromises();
 
-    expectSidebarNavigation(port);
+    expectSidebarNavigation(port, { closeWhenDone: false });
     expect(sidebarQueueUuids.has(uuid)).toBe(true);
     expect(mockWindowsCreate).not.toHaveBeenCalled();
   });
@@ -272,7 +278,7 @@ describe("openSigningWindow with the sidebar hand-off", () => {
     await flushPromises();
 
     expect(mockRequestHandoff).not.toHaveBeenCalled();
-    expectSidebarNavigation(port);
+    expectSidebarNavigation(port, { closeWhenDone: false });
     expect(sidebarQueueUuids.has(uuid)).toBe(true);
     expect(mockWindowsCreate).not.toHaveBeenCalled();
   });

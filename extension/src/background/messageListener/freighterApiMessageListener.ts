@@ -113,6 +113,9 @@ const openSigningWindow = async (
   // is in progress, whether or not the hand-off succeeds, and the request must
   // not go there.
   let expectedWindowId: number | null = null;
+  // True when the hand-off opened the sidebar for this request. The sidebar
+  // then closes itself after the user confirms or rejects, like the popup.
+  let openedByHandoff = false;
   if (
     getSidebarWindowId() === null &&
     typeof sender.tab?.id === "number" &&
@@ -124,10 +127,8 @@ const openSigningWindow = async (
       tabId: sender.tab.id,
       frameId: sender.frameId,
     });
-    if (
-      result.status === "opened" &&
-      getSidebarWindowId() !== expectedWindowId
-    ) {
+    openedByHandoff = result.status === "opened";
+    if (openedByHandoff && getSidebarWindowId() !== expectedWindowId) {
       await waitForSidebarConnection(expectedWindowId);
     }
   }
@@ -146,7 +147,11 @@ const openSigningWindow = async (
     // instead of broadcasting to all extension listeners
     const currentPort = getSidebarPort();
     if (currentPort) {
-      currentPort.postMessage({ type: SIDEBAR_NAVIGATE, route: hashRoute });
+      currentPort.postMessage({
+        type: SIDEBAR_NAVIGATE,
+        route: hashRoute,
+        ...(openedByHandoff ? { closeWhenDone: true } : {}),
+      });
     }
     try {
       if ((browser as any).sidebarAction) {

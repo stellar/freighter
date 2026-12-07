@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import browser from "webextension-polyfill";
 import { ROUTES } from "popup/constants/routes";
 import {
@@ -30,6 +30,14 @@ const SIGNING_ROUTE_PREFIXES = [
 
 export const SidebarSigningListener = () => {
   const navigate = useNavigate();
+  // The current route, read when window.close() is called.
+  const { pathname } = useLocation();
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
+  // True while the request on screen came with closeWhenDone: the background
+  // opened this sidebar for it (Chrome sidebar hand-off). A ref, because the
+  // effect below re-runs on every route change (`navigate` changes).
+  const closeWhenDoneRef = useRef(false);
 
   useEffect(() => {
     // Open a long-lived port to the background.
@@ -41,17 +49,33 @@ export const SidebarSigningListener = () => {
       port.postMessage({ windowId: win.id });
     });
 
-    // In sidebar mode, window.close() would collapse the panel. Navigate home instead.
+    // In sidebar mode, window.close() would collapse the panel. Navigate home
+    // instead, unless the sidebar was opened for the request on screen: then
+    // close it after the user confirms or rejects, as the popup window would.
     const originalClose = window.close.bind(window);
     // closeWindow() uses the original, for callers that must collapse the panel.
     rememberNativeWindowClose(originalClose);
-    window.close = () => navigate(ROUTES.account);
+    window.close = () => {
+      const isOnRequestRoute = ALLOWED_NAV_PREFIXES.some((prefix) =>
+        pathnameRef.current.startsWith(prefix),
+      );
+      if (closeWhenDoneRef.current && isOnRequestRoute) {
+        closeWhenDoneRef.current = false;
+        originalClose();
+        return;
+      }
+      navigate(ROUTES.account);
+    };
 
     // Listen for navigation messages sent directly over the port from the
     // background, scoped to this sidebar only (no broadcast to other listeners).
     const portHandler = (message: unknown) => {
       if (typeof message !== "object" || message === null) return;
-      const { type, route } = message as Record<string, unknown>;
+      const {
+        type,
+        route,
+        closeWhenDone: closeAfter,
+      } = message as Record<string, unknown>;
       if (type !== SIDEBAR_NAVIGATE || typeof route !== "string") return;
 
       // Only allow navigation to known signing routes
@@ -66,6 +90,12 @@ export const SidebarSigningListener = () => {
       const isOnSigningRoute = SIGNING_ROUTE_PREFIXES.some((prefix) =>
         currentHash.startsWith(prefix),
       );
+
+      // Each request replaces the flag. The background sends closeWhenDone
+      // only to a sidebar it just opened, so a request that arrives during a
+      // review never has it, and the sidebar then stays open: closing it would
+      // reject the request left pending behind the interstitial.
+      closeWhenDoneRef.current = closeAfter === true;
 
       if (isOnSigningRoute) {
         navigate(
