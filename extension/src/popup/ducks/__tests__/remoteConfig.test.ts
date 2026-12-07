@@ -7,6 +7,7 @@ import {
   isRemoteConfigInitializedSelector,
   balancesV2Selector,
   earnDepositSelector,
+  positionsEnabledSelector,
   tokenPriceHistoryEnabledSelector,
   reducer,
 } from "../remoteConfig";
@@ -429,6 +430,42 @@ describe("remoteConfig selectors", () => {
       const store = makeStore();
       await store.dispatch(fetchFeatureFlags());
       expect(earnDepositSelector(store.getState())).toBe(true);
+    });
+  });
+
+  describe("positionsEnabledSelector (defaults off, fails closed)", () => {
+    it("defaults to false before the flags settle", () => {
+      const store = makeStore();
+      expect(getState(store).positions_enabled).toBe(false);
+      expect(positionsEnabledSelector(store.getState())).toBe(false);
+    });
+
+    it("stays off once the flags settle with the flag omitted", async () => {
+      (getExperimentClient as jest.Mock).mockReturnValue(makeClient());
+
+      const store = makeStore();
+      await store.dispatch(fetchFeatureFlags());
+      expect(positionsEnabledSelector(store.getState())).toBe(false);
+    });
+
+    it("stays off when the flag fetch rejects", async () => {
+      const client = makeClient();
+      client.fetch.mockRejectedValue(new Error("Amplitude unreachable"));
+      (getExperimentClient as jest.Mock).mockReturnValue(client);
+
+      const store = makeStore();
+      await store.dispatch(fetchFeatureFlags());
+      expect(positionsEnabledSelector(store.getState())).toBe(false);
+    });
+
+    it("turns on when the variant is on", async () => {
+      (getExperimentClient as jest.Mock).mockReturnValue(
+        makeClient({ positions_enabled: { value: "on" } }),
+      );
+
+      const store = makeStore();
+      await store.dispatch(fetchFeatureFlags());
+      expect(positionsEnabledSelector(store.getState())).toBe(true);
     });
   });
 

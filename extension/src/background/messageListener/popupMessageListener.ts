@@ -854,6 +854,8 @@ export const popupMessageListener = (
         method: request.method,
         path: request.path,
         body: request.body,
+        // callBackendV2 ignores anything but a positive finite number.
+        timeoutMs: request.timeoutMs,
         sessionStore,
         localStore,
       });

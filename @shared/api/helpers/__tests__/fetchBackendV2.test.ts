@@ -26,6 +26,20 @@ describe("fetchBackendV2", () => {
     });
   });
 
+  it("forwards a timeout for the background to abort the request at", async () => {
+    mockedSend.mockResolvedValue({ status: 200, body: { data: 1 } });
+
+    await fetchBackendV2({
+      method: "GET",
+      path: "/protocols/blend/pools?network=PUBLIC",
+      timeoutMs: 15000,
+    });
+
+    expect(mockedSend).toHaveBeenCalledWith(
+      expect.objectContaining({ timeoutMs: 15000 }),
+    );
+  });
+
   it("passes through the { status, body } result, including error bodies", async () => {
     mockedSend.mockResolvedValue({ status: 500, body: { error: "boom" } });
 

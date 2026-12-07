@@ -21,6 +21,9 @@ interface InfoSheetContentProps {
   onAction?: () => void;
   /** Action button variant; "destructive" renders it red. */
   actionVariant?: "secondary" | "destructive";
+  /** Action button size. "md" matches a screen's own md action, as a
+   * position's Deposit is. */
+  actionSize?: "md" | "lg";
   /** Shows a spinner on the action button and disables it. */
   isActionLoading?: boolean;
   children: React.ReactNode;
@@ -49,6 +52,7 @@ export const InfoSheetContent = ({
   onClose,
   onAction = onClose,
   actionVariant = "secondary",
+  actionSize = "lg",
   isActionLoading = false,
   children,
   "data-testid": dataTestId,
@@ -69,7 +73,7 @@ export const InfoSheetContent = ({
   // own variant/size classes and the button renders as bare text.
   const action = actionLabel ? (
     <Button
-      size="lg"
+      size={actionSize}
       variant={actionVariant}
       isFullWidth
       isRounded

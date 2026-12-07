@@ -54,6 +54,7 @@ import { emitScreenViewed } from "helpers/metrics";
 import { scrubStrKeys } from "helpers/stellarStrKey";
 import { InputType } from "helpers/transaction";
 import {
+  POOL_DETAILS_SOURCE,
   trackEarnPercentAmountSelected,
   trackEarnPoolDetailsOpened,
   trackEarnSimulationFailed,
@@ -387,8 +388,9 @@ export const EarnAmount = ({
       // and it also feeds both earnings projections. Awaited with the simulation
       // so the sheet opens with a settled before-value rather than flipping
       // three rows under the user when the slower of the two lands. Still
-      // non-fatal: a failed lookup resolves to "0" instead of rejecting, so it
-      // can never block a deposit that is otherwise valid.
+      // non-fatal: a failed lookup resolves to null (unknown, shown as 0)
+      // instead of rejecting, so it can never block a deposit that is
+      // otherwise valid.
       const positionPromise = getBlendSuppliedTokens({
         publicKey: data.publicKey,
         poolId: destination,
@@ -396,7 +398,7 @@ export const EarnAmount = ({
         networkDetails: data.networkDetails,
       })
         .then((raw) => formatTokenAmount(new BigNumber(raw), decimals))
-        .catch(() => "0");
+        .catch(() => null);
 
       const [simulation, position] = await Promise.all([
         simulate({
@@ -726,7 +728,10 @@ export const EarnAmount = ({
               poolName={pool.name}
               apy={selectedAssetApy}
               onOpenDetails={() => {
-                trackEarnPoolDetailsOpened({ poolId: pool.id });
+                trackEarnPoolDetailsOpened({
+                  poolId: pool.id,
+                  source: POOL_DETAILS_SOURCE.EARN_AMOUNT,
+                });
                 setIsPoolSheetOpen(true);
               }}
             />
@@ -766,10 +771,11 @@ export const EarnAmount = ({
           amount={amountToShow}
           amountUsd={getUsdValue(amountToShow)}
           apy={selectedAssetApy}
-          currentPosition={currentPositionTokens}
+          // A before-balance that failed to load (null) shows as 0.
+          currentPosition={currentPositionTokens ?? "0"}
           currentPositionUsd={
             assetPrice
-              ? new BigNumber(currentPositionTokens)
+              ? new BigNumber(currentPositionTokens ?? "0")
                   .multipliedBy(assetPrice)
                   .toFixed(2)
               : null

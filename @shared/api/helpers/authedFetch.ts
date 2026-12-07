@@ -28,6 +28,8 @@ export interface AuthedFetchParams {
    * under a new iat and fail anyway.
    */
   retryOnUnauthorized?: boolean;
+  /** Aborts the request, and its one 401 retry, when it fires. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -44,6 +46,7 @@ export const authedFetch = async ({
   fetchImpl,
   now,
   retryOnUnauthorized = true,
+  signal,
 }: AuthedFetchParams): Promise<Response> => {
   const doFetch = fetchImpl ?? fetch;
   // Upper-case the method once and use it for BOTH the signed methodAndPath
@@ -80,6 +83,7 @@ export const authedFetch = async ({
       method: httpMethod,
       headers: { ...baseHeaders, Authorization: `Bearer ${jwt}` },
       body,
+      ...(signal ? { signal } : {}),
     });
   };
 

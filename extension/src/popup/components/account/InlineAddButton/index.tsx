@@ -9,6 +9,10 @@ import "./styles.scss";
 interface InlineAddButtonProps {
   label: string;
   route: ROUTES;
+  /** A query string for the route, e.g. "?source=positions_pill". */
+  search?: string;
+  /** Runs on the tap; `preventDefault()` keeps it from following the route. */
+  onClick?: React.MouseEventHandler<HTMLAnchorElement>;
   "data-testid"?: string;
 }
 
@@ -19,9 +23,16 @@ interface InlineAddButtonProps {
 export const InlineAddButton = ({
   label,
   route,
+  search,
+  onClick,
   "data-testid": dataTestId,
 }: InlineAddButtonProps) => (
-  <Link className="InlineAddButton" to={route} data-testid={dataTestId}>
+  <Link
+    className="InlineAddButton"
+    to={search ? { pathname: route, search } : route}
+    onClick={onClick}
+    data-testid={dataTestId}
+  >
     <Icon.Plus />
     <span>{label}</span>
   </Link>

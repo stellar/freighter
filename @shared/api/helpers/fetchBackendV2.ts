@@ -29,11 +29,17 @@ export const fetchBackendV2 = async ({
   method,
   path,
   body,
+  timeoutMs,
 }: {
   method: string;
   /** Path relative to INDEXER_V2_URL, INCLUDING any query string. */
   path: string;
   body?: string;
+  /**
+   * Has the background abort the request after this many milliseconds, which
+   * then rejects as a failed fetch does. No limit when omitted.
+   */
+  timeoutMs?: number;
 }): Promise<FetchBackendV2Result> => {
   const response = await sendMessageToBackground<
     FetchBackendV2Result | { error: string }
@@ -43,6 +49,7 @@ export const fetchBackendV2 = async ({
     method,
     path,
     body,
+    timeoutMs,
   });
 
   if (!response) {

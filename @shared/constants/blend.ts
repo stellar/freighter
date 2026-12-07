@@ -2,10 +2,13 @@ import { NETWORKS, NetworkDetails } from "@shared/constants/stellar";
 
 /**
  * The Blend v2.1 Fixed pool contract per network ("Fixed v2.1" on mainnet,
- * "Testnet v2.1" on testnet), on the v2.1 deployment's backstop. These mirror
- * the allowlist in freighter-backend-v2 `configs/earn-pools.json`, which is
- * what filters the `/protocols/blend/earn-options` response. Keep the two in
- * sync.
+ * "Testnet v2.1" on testnet), on the v2.1 deployment's backstop.
+ *
+ * This is the client's pool allowlist: the Blend clients in
+ * `@shared/api/helpers/blend` drop every other pool from earn options, the pool
+ * catalog and the account's positions, whatever the backend returns (see
+ * `isEarnSupportedPool`). It mirrors the allowlist in freighter-backend-v2
+ * `configs/earn-pools.json`; keep the two in sync.
  *
  * Networks absent from this map do not support Earn — see `isEarnSupportedNetwork`.
  */
@@ -25,3 +28,17 @@ export const getBlendPoolId = (networkDetails: NetworkDetails) =>
  */
 export const isEarnSupportedNetwork = (networkDetails: NetworkDetails) =>
   Boolean(getBlendPoolId(networkDetails));
+
+/**
+ * How long Earn waits on any one of its reads (the Blend backend routes,
+ * Horizon, a simulation, a Blockaid scan) before treating it as failed, so a
+ * request that never answers can't leave a screen loading forever. Mobile's
+ * backend client gives up after the same 15 seconds.
+ */
+export const EARN_REQUEST_TIMEOUT_MS = 15_000;
+
+/** Whether a pool is one Freighter supports on this network: the allowlist above. */
+export const isEarnSupportedPool = (
+  poolId: string,
+  networkDetails: NetworkDetails,
+) => poolId === getBlendPoolId(networkDetails);
