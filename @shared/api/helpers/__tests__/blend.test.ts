@@ -911,3 +911,47 @@ describe("Blend error reporting", () => {
     );
   });
 });
+
+// A pool reports each of its tokens' decimals itself, so the value is only as
+// sound as the pool. Only a scale a token can have is kept, as on mobile.
+describe("a supplied token's decimals", () => {
+  const supplyRowDecimals = async (decimals: unknown) => {
+    mockedSend.mockResolvedValue({
+      status: 200,
+      body: {
+        data: [
+          {
+            address: PUBLIC_KEY,
+            positions: [
+              {
+                protocol: "blend",
+                id: OTHER_POOL_ID,
+                blend: {
+                  supply: [{ asset_id: USDC_SAC, decimals, total_tokens: "1" }],
+                  borrow: [],
+                },
+              },
+            ],
+            backstop: [],
+          },
+        ],
+      },
+    });
+    const { positions } = await getBlendPositions({
+      publicKey: PUBLIC_KEY,
+      networkDetails,
+    });
+    return positions[0].blend!.supply[0].decimals;
+  };
+
+  it.each([0, 18, 70])("keeps a reported scale of %p", async (decimals) => {
+    expect(await supplyRowDecimals(decimals)).toBe(decimals);
+  });
+
+  it.each([100000, -1, 71, 7.5])(
+    "reads a reported scale of %p as unknown",
+    async (decimals) => {
+      expect(await supplyRowDecimals(decimals)).toBeNull();
+    },
+  );
+});

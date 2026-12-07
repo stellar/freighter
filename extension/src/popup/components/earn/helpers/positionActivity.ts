@@ -86,8 +86,31 @@ const BLEND_REQUEST_ACTIVITY: Partial<Record<number, PositionActivityType>> = {
 interface BlendRequest {
   address: string;
   amount: bigint;
-  request_type: number;
+  request_type: number | bigint;
 }
+
+/**
+ * Whether a decoded request has Blend's shape. Any contract can be listed as
+ * a pool, and its calls can reach the account's History, so its arguments
+ * decode to whatever it was sent: only an object with an address, an integer
+ * amount and a numeric type is read, as on mobile. Blend's type is a u32, but
+ * a 64-bit one reads the same, as `Number` converts it below.
+ */
+const isBlendRequest = (value: unknown): value is BlendRequest => {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+  const {
+    address,
+    amount,
+    request_type: requestType,
+  } = value as Partial<Record<keyof BlendRequest, unknown>>;
+  return (
+    typeof address === "string" &&
+    typeof amount === "bigint" &&
+    (typeof requestType === "number" || typeof requestType === "bigint")
+  );
+};
 
 /** The contract call an operation made, read from its transaction envelope. */
 const getInvocation = (
@@ -220,7 +243,11 @@ export const getBlendActivityFromHistory = ({
         return;
       }
       recipient = Address.fromScVal(toArg).toString();
-      requests = scValToNative(requestsArg) as BlendRequest[];
+      const decoded: unknown = scValToNative(requestsArg);
+      if (!Array.isArray(decoded)) {
+        return;
+      }
+      requests = decoded.filter(isBlendRequest);
     } catch {
       return;
     }

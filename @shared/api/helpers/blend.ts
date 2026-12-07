@@ -82,6 +82,26 @@ const fetchBlendData = async <T>({
   return parsed.data;
 };
 
+/**
+ * The most decimals a token's scale can have, as wallet-backend caps a
+ * token's own `decimals()`. No real token comes close: an i128 amount has at
+ * most 39 digits.
+ */
+const MAX_TOKEN_DECIMALS = 70;
+
+/**
+ * A supplied token's decimals as its pool reports them, kept only when a
+ * token can have that scale: a whole number from 0 to `MAX_TOKEN_DECIMALS`.
+ * Anything else reads as unknown, as a missing value does, as on mobile.
+ */
+const readTokenDecimals = (decimals: unknown): number | null =>
+  typeof decimals === "number" &&
+  Number.isInteger(decimals) &&
+  decimals >= 0 &&
+  decimals <= MAX_TOKEN_DECIMALS
+    ? decimals
+    : null;
+
 const mapEarnPool = (pool: ApiBlendEarnPool): BlendEarnPool => ({
   id: pool.id,
   name: pool.name,
@@ -135,7 +155,7 @@ const mapSupplyRow = (row: ApiBlendSupplyRow): BlendSupplyRow => ({
   assetId: row.asset_id,
   symbol: row.symbol,
   name: row.name,
-  decimals: row.decimals,
+  decimals: readTokenDecimals(row.decimals),
   suppliedTokens: row.supplied_tokens,
   collateralTokens: row.collateral_tokens,
   totalTokens: row.total_tokens,

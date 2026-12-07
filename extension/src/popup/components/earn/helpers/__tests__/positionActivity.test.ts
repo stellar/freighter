@@ -341,6 +341,93 @@ describe("getBlendActivityFromHistory", () => {
       ]),
     ).toEqual([]);
   });
+
+  // Any contract can be listed as a pool, and its calls can reach the
+  // account's History, so a "submit" call's request list can hold anything.
+  describe("a request list that isn't Blend's", () => {
+    const envelopeWithRequests = (requestsArg: xdr.ScVal) => {
+      const self = new Address(USER).toScVal();
+      return envelopeFor(
+        new Contract(POOL_ID).call("submit", self, self, self, requestsArg),
+      );
+    };
+
+    it.each([
+      ["nothing", xdr.ScVal.scvVoid()],
+      ["a string", nativeToScVal("requests")],
+      ["a map", nativeToScVal({ request_type: 0 })],
+      ["an empty entry", xdr.ScVal.scvVec([xdr.ScVal.scvVoid()])],
+      [
+        "a request without an amount",
+        xdr.ScVal.scvVec([
+          nativeToScVal({ address: USDC_SAC, request_type: 0 }),
+        ]),
+      ],
+      [
+        "a request whose amount isn't an integer",
+        xdr.ScVal.scvVec([
+          nativeToScVal({
+            address: USDC_SAC,
+            amount: "1e999999999",
+            request_type: BlendRequestType.SupplyCollateral,
+          }),
+        ]),
+      ],
+    ])("skips a call whose requests are %s", (_label, requestsArg) => {
+      expect(
+        decode([operation({ envelope: envelopeWithRequests(requestsArg) })]),
+      ).toEqual([]);
+    });
+
+    it("still reads a request whose type is a 64-bit number", () => {
+      const deposit = xdr.ScVal.scvMap([
+        new xdr.ScMapEntry({
+          key: xdr.ScVal.scvSymbol("address"),
+          val: new Address(USDC_SAC).toScVal(),
+        }),
+        new xdr.ScMapEntry({
+          key: xdr.ScVal.scvSymbol("amount"),
+          val: nativeToScVal(BigInt(5000000000), { type: "i128" }),
+        }),
+        new xdr.ScMapEntry({
+          key: xdr.ScVal.scvSymbol("request_type"),
+          val: nativeToScVal(BlendRequestType.SupplyCollateral, {
+            type: "u64",
+          }),
+        }),
+      ]);
+
+      expect(
+        decode([
+          operation({
+            envelope: envelopeWithRequests(xdr.ScVal.scvVec([deposit])),
+          }),
+        ]),
+      ).toMatchObject([
+        { type: PositionActivityType.DEPOSIT, amount: "5000000000" },
+      ]);
+    });
+
+    it("keeps the Blend requests of a list that also holds other values", () => {
+      const deposit = request(
+        USDC_SAC,
+        "5000000000",
+        BlendRequestType.SupplyCollateral,
+      );
+
+      expect(
+        decode([
+          operation({
+            envelope: envelopeWithRequests(
+              xdr.ScVal.scvVec([xdr.ScVal.scvVoid(), deposit]),
+            ),
+          }),
+        ]),
+      ).toMatchObject([
+        { type: PositionActivityType.DEPOSIT, amount: "5000000000" },
+      ]);
+    });
+  });
 });
 
 function xdrAddress(publicKey: string) {
