@@ -41,15 +41,25 @@
   }
 
   &__dot {
-    width: pxToRem(6px);
-    height: pxToRem(6px);
+    display: grid;
+    place-items: center;
+    width: pxToRem(24px);
+    height: pxToRem(24px);
     padding: 0;
     border: none;
     border-radius: 50%;
-    background: var(--sds-clr-gray-06);
+    background: transparent;
     cursor: pointer;
 
-    &--active {
+    &::before {
+      content: "";
+      width: pxToRem(6px);
+      height: pxToRem(6px);
+      border-radius: 50%;
+      background: var(--sds-clr-gray-06);
+    }
+
+    &--active::before {
       background: var(--sds-clr-gray-12);
     }
   }
