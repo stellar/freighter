@@ -15,6 +15,7 @@ import {
 } from "popup/ducks/accountServices";
 import { settingsNetworkDetailsSelector } from "popup/ducks/settings";
 import { clearHiddenAssetFlag } from "popup/helpers/useHiddenAssets";
+import { useCloseWhileShown } from "popup/helpers/useCloseWhileShown";
 
 type Params = {
   rejectToken: typeof rejectToken;
@@ -55,6 +56,7 @@ export const useSetupAddTokenFlow = ({
   const [submitError, setSubmitError] = useState("");
 
   const dispatch: AppDispatch = useDispatch();
+  const closeWhileShown = useCloseWhileShown();
   const hasPrivateKey = useSelector(hasPrivateKeySelector);
   // The token is added on the active network
   const { network } = useSelector(settingsNetworkDetailsSelector);
@@ -152,7 +154,7 @@ export const useSetupAddTokenFlow = ({
     if (hasPrivateKey) {
       if (await addTokenAndClose()) {
         await clearAddedTokenHiddenFlag();
-        window.close();
+        closeWhileShown();
       }
     } else {
       setIsPasswordRequired(true);
@@ -167,7 +169,7 @@ export const useSetupAddTokenFlow = ({
     if (confirmPassword.fulfilled.match(confirmPasswordResp)) {
       if (await addTokenAndClose()) {
         await clearAddedTokenHiddenFlag();
-        window.close();
+        closeWhileShown();
       }
     }
   };

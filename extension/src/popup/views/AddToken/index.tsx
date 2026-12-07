@@ -67,6 +67,7 @@ import { closeWindow, openTab } from "popup/helpers/navigate";
 import { reRouteOnboarding } from "popup/helpers/route";
 import { KeyIdenticon } from "popup/components/identicons/KeyIdenticon";
 import { useMarkQueueActive } from "popup/helpers/useMarkQueueActive";
+import { useCloseWhileShown } from "popup/helpers/useCloseWhileShown";
 
 import "./styles.scss";
 
@@ -88,6 +89,7 @@ export const AddToken = () => {
 
   // Mark this queue item as active to prevent TTL cleanup while popup is open
   useMarkQueueActive(uuid);
+  const closeWhileShown = useCloseWhileShown();
 
   const { t } = useTranslation();
   const store = useStore<AppState>();
@@ -233,7 +235,7 @@ export const AddToken = () => {
     }
 
     if (succeeded) {
-      window.close();
+      closeWhileShown();
       return;
     }
 
