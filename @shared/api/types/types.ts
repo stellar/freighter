@@ -141,6 +141,7 @@ export interface Response {
   hiddenCollectibles: Record<CollectibleKey, AssetVisibility>;
   isOverwritingAccount: boolean;
   isDismissed: boolean;
+  dismissedPromoBannerIds: string[];
   themePreference: ThemePreference;
   collectiblesList: CollectibleContract[];
   overriddenBlockaidResponse: string | null;

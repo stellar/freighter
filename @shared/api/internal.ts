@@ -2627,6 +2627,38 @@ export const dismissEthenaLaunchBanner = async (): Promise<{
   return { isDismissed: !!isDismissed };
 };
 
+// The ids of the remote banners the user has closed. Dismissal is per
+// wallet install, shared by every account and network.
+export const getDismissedPromoBannerIds = async (): Promise<string[]> => {
+  const { dismissedPromoBannerIds, error } = await sendMessageToBackground({
+    activePublicKey: null,
+    type: SERVICE_TYPES.GET_DISMISSED_PROMO_BANNERS,
+  });
+
+  if (error) {
+    throw new Error(error);
+  }
+
+  return dismissedPromoBannerIds ?? [];
+};
+
+// Records a banner as closed and returns the full list.
+export const dismissPromoBanner = async (
+  bannerId: string,
+): Promise<string[]> => {
+  const { dismissedPromoBannerIds, error } = await sendMessageToBackground({
+    activePublicKey: null,
+    type: SERVICE_TYPES.DISMISS_PROMO_BANNER,
+    bannerId,
+  });
+
+  if (error) {
+    throw new Error(error);
+  }
+
+  return dismissedPromoBannerIds ?? [];
+};
+
 export const saveThemePreference = async (
   themePreference: ThemePreference,
 ): Promise<ThemePreference> => {

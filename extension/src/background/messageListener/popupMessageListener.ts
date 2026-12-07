@@ -93,6 +93,10 @@ import { changeAssetVisibility } from "./handlers/changeAssetVisibility";
 import { getHiddenAssets } from "./handlers/getHiddenAssets";
 import { getEthenaLaunchBannerDismissed } from "./handlers/getEthenaLaunchBannerDismissed";
 import { dismissEthenaLaunchBanner } from "./handlers/dismissEthenaLaunchBanner";
+import {
+  dismissPromoBanner,
+  getDismissedPromoBanners,
+} from "./handlers/dismissedPromoBanners";
 import { saveThemePreference } from "./handlers/saveThemePreference";
 import { loadBackendSettings } from "./handlers/loadBackendSettings";
 import { saveBlockaidOverrideState } from "./handlers/saveDebugOverride";
@@ -608,6 +612,12 @@ export const popupMessageListener = (
       return dismissEthenaLaunchBanner({
         localStore,
       });
+    }
+    case SERVICE_TYPES.GET_DISMISSED_PROMO_BANNERS: {
+      return getDismissedPromoBanners({ localStore });
+    }
+    case SERVICE_TYPES.DISMISS_PROMO_BANNER: {
+      return dismissPromoBanner({ request, localStore });
     }
     case SERVICE_TYPES.SAVE_THEME_PREFERENCE: {
       return saveThemePreference({ request, localStore });
