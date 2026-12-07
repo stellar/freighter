@@ -6,6 +6,7 @@ import {
 } from "@reduxjs/toolkit";
 import type { Variant } from "@amplitude/experiment-js-client";
 
+import { DEV_EXTENSION } from "@shared/constants/services";
 import { getExperimentClient } from "helpers/experimentClient";
 import { BUNDLE_ID_USER_PROPERTY_KEY, getBundleId } from "helpers/analytics";
 import {
@@ -92,12 +93,14 @@ const initialState: RemoteConfigState = {
   // can flip it on to opt into the v2 account-balances endpoint without a
   // release.
   use_balances_v2: false,
-  // Earn's entry point on Home. OFF in every build until Amplitude turns it on,
-  // dev included, while the Blend backend is not deployed to production.
-  earn_deposit: false,
-  // Home's Positions tab, and the requests behind it. OFF in every build until
-  // Amplitude turns it on, like `earn_deposit`.
-  positions_enabled: false,
+  // Earn's entry point on Home. OFF in production until Amplitude turns it on.
+  // ON in dev builds for now, while the Positions PR is in review, then OFF in
+  // every build again before it merges: the Blend backend isn't deployed to
+  // production yet.
+  earn_deposit: DEV_EXTENSION,
+  // Home's Positions tab, and the requests behind it. Same defaults as
+  // `earn_deposit`, and back to OFF with it.
+  positions_enabled: DEV_EXTENSION,
   // Token price-history chart on AssetDetail. Ships ON — a kill switch, not
   // launch choreography (§11 of the token-price-graphs design).
   use_token_price_history: true,
@@ -262,17 +265,17 @@ export const tokenPriceHistoryEnabledSelector = killSwitchSelector(
 );
 
 /**
- * Whether the Earn deposit flow is exposed: off in every build (dev included)
- * until Amplitude turns it on. Read fail-closed, so the Home tile stays
- * hidden until the flags settle rather than flashing in before Amplitude has
- * answered.
+ * Whether the Earn deposit flow is exposed: off until Amplitude turns it on,
+ * except in dev builds for now (see its default above). Read fail-closed, so
+ * the Home tile stays hidden until the flags settle rather than flashing in
+ * before Amplitude has answered.
  */
 export const earnDepositSelector = killSwitchSelector("earn_deposit");
 
 /**
- * Whether Home shows the Positions tab and fetches what backs it: off in every
- * build (dev included) until Amplitude turns it on, like `earn_deposit`. Read
- * fail-closed too, so the tab never flashes in before the flags settle.
+ * Whether Home shows the Positions tab and fetches what backs it: off until
+ * Amplitude turns it on, except in dev builds for now, like `earn_deposit`.
+ * Read fail-closed too, so the tab never flashes in before the flags settle.
  */
 export const positionsEnabledSelector = killSwitchSelector("positions_enabled");
 
