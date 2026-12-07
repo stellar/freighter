@@ -3790,6 +3790,28 @@ export const stubMaintenanceBannerVariant = async (
 };
 
 /**
+ * Stubs Amplitude Experiment to return one `promo_banner_<id>` flag per
+ * banner, switched on, then reloads the popup so the banners are read.
+ *
+ * @param page - The extension popup page
+ * @param banners - Banner payloads keyed by banner id
+ */
+export const stubPromoBannerVariants = async (
+  page: Page,
+  banners: Record<string, unknown>,
+) => {
+  await stubExperimentVariants(
+    page,
+    Object.fromEntries(
+      Object.entries(banners).map(([id, payload]) => [
+        `promo_banner_${id}`,
+        { payload },
+      ]),
+    ),
+  );
+};
+
+/**
  * Stubs the asset-list endpoint so that the given contractId appears as a
  * verified token. This causes getVerifiedTokens() to return a non-empty array,
  * which sets isVerifiedToken=true in AddToken so the verification chip shows

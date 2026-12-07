@@ -112,7 +112,6 @@ export const METRIC_NAMES = {
   // carries token (USDe | sUSDe)
   ethenaLaunchReceiveTapped: "ethena_launch.receive_tapped",
   ethenaLaunchLearnMoreTapped: "ethena_launch.learn_more_tapped",
-  ethenaLaunchBannerDismissed: "ethena_launch.banner_dismissed",
   // carries preferred_theme, previous_preferred_theme (system | light | dark)
   themeChanged: "theme.changed",
 

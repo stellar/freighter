@@ -25,6 +25,7 @@ export enum ROUTES {
   unlockAccount = "/unlock-account",
   rebrandAnnouncement = "/rebrand-announcement",
   ethenaLaunch = "/ethena-launch",
+  promoBanner = "/promo-banner",
   verifyAccount = "/verify-account",
   accountCreator = "/account-creator",
   recoverAccount = "/recover-account",

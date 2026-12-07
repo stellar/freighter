@@ -20,6 +20,7 @@ import { AccountChip } from "popup/components/account/AccountChip";
 import { AccountSheet } from "popup/components/account/AccountSheet";
 import { ConnectedAppsSheet } from "popup/components/account/ConnectedAppsSheet";
 import { AccountTabs } from "popup/components/account/AccountTabs";
+import { PromoBanners } from "popup/components/account/PromoBanners";
 import { MaintenanceBanner } from "popup/components/MaintenanceBanner";
 
 import "./styles.scss";
@@ -150,6 +151,7 @@ export const AccountHeader = ({
               </NavLink>
             ))}
           </div>
+          <PromoBanners />
         </div>
         <AccountTabs />
       </View.Inset>
