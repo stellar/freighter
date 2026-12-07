@@ -91,11 +91,11 @@ export const SidebarSigningListener = () => {
         currentHash.startsWith(prefix),
       );
 
-      // Each request replaces the flag. The background sends closeWhenDone
-      // only to a sidebar it just opened, so a request that arrives during a
-      // review never has it, and the sidebar then stays open: closing it would
-      // reject the request left pending behind the interstitial.
-      closeWhenDoneRef.current = closeAfter === true;
+      // Each request replaces the flag. A request that arrives during a
+      // review never closes the sidebar, even with closeWhenDone: two requests
+      // sent before a new sidebar connects both carry it. Closing would reject
+      // the request left pending behind the interstitial.
+      closeWhenDoneRef.current = closeAfter === true && !isOnSigningRoute;
 
       if (isOnSigningRoute) {
         navigate(

@@ -153,6 +153,24 @@ describe("SidebarSigningListener closeWhenDone", () => {
     expect(currentPath).toBe(ROUTES.account);
   });
 
+  it("stays open when a second request with closeWhenDone arrives during the review", () => {
+    // Two requests sent before the sidebar connected both carry closeWhenDone.
+    receiveRequest({ closeWhenDone: true });
+    window.location.hash = `#${SIGN_MESSAGE_ROUTE}`;
+
+    receiveRequest({ closeWhenDone: true });
+    expect(currentPath).toBe(ROUTES.confirmSidebarRequest);
+
+    // The user continues to the second request and finishes it.
+    act(() => {
+      navigateTo(SIGN_MESSAGE_ROUTE);
+    });
+    finishRequest();
+
+    expect(nativeClose).not.toHaveBeenCalled();
+    expect(currentPath).toBe(ROUTES.account);
+  });
+
   it("ignores closeWhenDone values other than true", () => {
     receiveRequest({ closeWhenDone: "yes" });
 
