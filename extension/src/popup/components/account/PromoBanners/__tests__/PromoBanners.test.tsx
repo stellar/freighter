@@ -1,5 +1,11 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { captureException } from "@sentry/browser";
@@ -430,6 +436,31 @@ describe("PromoBanners", () => {
         "promo_banner.viewed",
         { banner_id: "only", position: 0, banner_count: 1 },
       ],
+    ]);
+  });
+
+  it("saves and reports a dismissal once when the button is clicked twice", async () => {
+    // The save has not come back when the second click lands.
+    let finishSave: (ids: string[]) => void = () => {};
+    const dismissSpy = jest
+      .spyOn(ApiInternal, "dismissPromoBanner")
+      .mockReturnValue(
+        new Promise<string[]>((resolve) => {
+          finishSave = resolve;
+        }),
+      );
+    renderBanners([makeBanner("only")]);
+    const button = await screen.findByTestId("promo-banner-dismiss-only");
+
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await act(async () => {
+      finishSave(["only"]);
+    });
+
+    expect(dismissSpy).toHaveBeenCalledTimes(1);
+    expect(eventsNamed("promo_banner.dismissed")).toEqual([
+      ["promo_banner.dismissed", { banner_id: "only" }],
     ]);
   });
 });
