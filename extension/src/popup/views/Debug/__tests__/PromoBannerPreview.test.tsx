@@ -134,7 +134,7 @@ describe("PromoBannerPreview", () => {
 
   it("says when a newer schema version would be skipped", () => {
     renderPreview();
-    paste("ethena", { ...validPayload, schema_version: 2 });
+    paste("ethena", { ...validPayload, schema_version: 3 });
     expect(
       screen.getByTestId("promo-banner-preview-unsupported"),
     ).toBeInTheDocument();

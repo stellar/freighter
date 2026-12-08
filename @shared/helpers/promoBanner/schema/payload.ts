@@ -3,11 +3,11 @@ import {
   boolean,
   describe,
   list,
-  literal,
   number,
   object,
   oneOf,
   optional,
+  schemaVersion,
   text,
   translations,
 } from "../spec";
@@ -24,10 +24,14 @@ export const card = object({
   theme: optional(theme),
 });
 
-// The whole payload of a `promo_banner_<id>` flag, version 1. validate.ts
-// adds the rules that compare one part with another.
+// Every schema version this build can draw. Version 2 added the fields
+// marked `since(2, ...)`: an amount and a recipient for the Send screen.
+export const SCHEMA_VERSIONS = [1, 2] as const;
+
+// The whole payload of a `promo_banner_<id>` flag. validate.ts adds the
+// rules that compare one part with another.
 export const payload = object({
-  schema_version: literal(1),
+  schema_version: schemaVersion(SCHEMA_VERSIONS),
   priority: optional(
     describe(number(), "Order in the carousel, highest first. Default 0."),
   ),

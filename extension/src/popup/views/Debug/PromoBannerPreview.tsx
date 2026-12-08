@@ -5,6 +5,7 @@ import { Button, Card, Text } from "@stellar/design-system";
 import { BannerAction, PromoBanner } from "@shared/helpers/promoBanner/types";
 import {
   BANNER_ID_ERROR,
+  SUPPORTED_SCHEMA_VERSIONS,
   validateBannerPayload,
 } from "@shared/helpers/promoBanner/validate";
 import { checkNode, createContext } from "@shared/helpers/promoBanner/check";
@@ -45,7 +46,18 @@ type PreviewResult =
 // walk, so a text field added to the schema is picked up with no change
 // here.
 export const collectBannerTexts = (payload: unknown): string[] => {
-  const ctx = createContext({ allowedImageHosts: PROMO_BANNER_IMAGE_HOSTS });
+  // Read as the version the payload declares, as the validator does. Only a
+  // payload the validator accepted reaches here, so the version is usable.
+  const declared =
+    typeof payload === "object" && payload !== null
+      ? (payload as { schema_version?: unknown }).schema_version
+      : undefined;
+  const ctx = createContext(
+    { allowedImageHosts: PROMO_BANNER_IMAGE_HOSTS },
+    typeof declared === "number"
+      ? declared
+      : Math.max(...SUPPORTED_SCHEMA_VERSIONS),
+  );
   checkNode(ctx, payloadShape, payload, "");
   return Array.from(ctx.texts);
 };
