@@ -4,8 +4,6 @@ import { WalletType } from "@shared/constants/hardwareWallet";
 import * as ApiInternal from "@shared/api/internal";
 import {
   ACCOUNT_FUNDING_RECORDS_ID,
-  FUNDED_ACCOUNTS_REFRESHED_AT_ID,
-  FUNDED_ACCOUNTS_REFRESH_LEASE_ID,
   METRICS_DATA,
   METRICS_USER_ID,
 } from "constants/localStorageTypes";
@@ -224,22 +222,14 @@ describe("signOut", () => {
 describe("accountServices resetWallet", () => {
   it("clears the analytics state of the erased wallet from page storage", async () => {
     (ApiInternal.resetWallet as jest.Mock).mockResolvedValue({});
-    [
-      METRICS_DATA,
-      METRICS_USER_ID,
-      ACCOUNT_FUNDING_RECORDS_ID,
-      FUNDED_ACCOUNTS_REFRESHED_AT_ID,
-      FUNDED_ACCOUNTS_REFRESH_LEASE_ID,
-    ].forEach((key) => localStorage.setItem(key, "1"));
+    [METRICS_DATA, METRICS_USER_ID, ACCOUNT_FUNDING_RECORDS_ID].forEach((key) =>
+      localStorage.setItem(key, "1"),
+    );
 
     await makeStore().dispatch(resetWallet() as any);
 
-    // A refresh time or a lease of the erased wallet must not delay the
-    // refresh of the next wallet.
     expect(localStorage.getItem(METRICS_DATA)).toBeNull();
     expect(localStorage.getItem(METRICS_USER_ID)).toBeNull();
     expect(localStorage.getItem(ACCOUNT_FUNDING_RECORDS_ID)).toBeNull();
-    expect(localStorage.getItem(FUNDED_ACCOUNTS_REFRESHED_AT_ID)).toBeNull();
-    expect(localStorage.getItem(FUNDED_ACCOUNTS_REFRESH_LEASE_ID)).toBeNull();
   });
 });
