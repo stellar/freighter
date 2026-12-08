@@ -1,5 +1,4 @@
 import {
-  Experiment,
   ExperimentClient,
   ExperimentConfig,
 } from "@amplitude/experiment-js-client";
@@ -38,11 +37,14 @@ const isRuntimeTestEnv = (): boolean => {
 };
 
 /**
- * Initializes the Amplitude Experiment client with no automatic identity
- * source. `initializeWithAmplitudeAnalytics` would copy the analytics SDK's
- * user_id and device_id into every flag fetch, which bypasses the
- * data-sharing setting (setOptOut only stops event upload). The identity is
- * instead passed explicitly, consent-gated, by `fetchFeatureFlags`.
+ * Initializes the Amplitude Experiment client with no automatic user context.
+ * `initializeWithAmplitudeAnalytics` would copy the analytics SDK's user_id
+ * and device_id into every flag fetch, bypassing the data-sharing setting
+ * (setOptOut only stops event upload). Both `Experiment` factories also wrap
+ * the client in a default user provider that sends the page's href as
+ * `landing_url`, which in a signing popup holds the dApp url and the
+ * transaction XDR. Constructing the client directly skips both; the only
+ * user fields sent are the ones `fetchFeatureFlags` passes.
  *
  * Silently skips initialization in development when no key is configured.
  */
@@ -61,7 +63,7 @@ export const initExperimentClient = (): void => {
   }
 
   try {
-    client = Experiment.initialize(deploymentKey, CONFIG);
+    client = new ExperimentClient(deploymentKey, CONFIG);
   } catch (e) {
     console.error(
       `${LOG_MESSAGES.EXPERIMENT_PREFIX} ${LOG_MESSAGES.INIT_FAILED}`,

@@ -133,12 +133,11 @@ export const fetchFeatureFlags = createAsyncThunk(
       return { ...initialState, isInitialized: true };
     }
 
-    // The Experiment client has no identity of its own (see
+    // The Experiment client adds no user fields of its own (see
     // initExperimentClient), so the analytics identity only reaches the flag
     // fetch when data sharing is on. With no id at all Amplitude serves the
     // segment default: fully rolled-out flags still evaluate, partial
-    // rollouts resolve to off. The SDK still attaches its browser context
-    // (user agent, language, first-seen time) either way.
+    // rollouts resolve to off.
     await client.fetch({
       ...(isDataSharingAllowed
         ? { user_id: getUserId(), device_id: amplitude.getDeviceId() }

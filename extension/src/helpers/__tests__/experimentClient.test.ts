@@ -3,34 +3,29 @@ jest.mock("constants/env", () => ({
 }));
 
 jest.mock("@amplitude/experiment-js-client", () => ({
+  ExperimentClient: jest.fn(),
   Experiment: {
-    initialize: jest.fn(() => ({ client: "plain" })),
-    initializeWithAmplitudeAnalytics: jest.fn(() => ({
-      client: "with-analytics",
-    })),
+    initialize: jest.fn(),
+    initializeWithAmplitudeAnalytics: jest.fn(),
   },
 }));
 
-import { Experiment } from "@amplitude/experiment-js-client";
+import { Experiment, ExperimentClient } from "@amplitude/experiment-js-client";
 import { getExperimentClient, initExperimentClient } from "../experimentClient";
 
 describe("initExperimentClient", () => {
-  it("initializes the client without the analytics identity integration", () => {
-    // initializeWithAmplitudeAnalytics copies user_id and device_id from the
-    // analytics SDK into every flag fetch, bypassing the data-sharing setting.
+  it("constructs the client directly, with no analytics integration or default user provider", () => {
     initExperimentClient();
 
-    expect(Experiment.initialize).toHaveBeenCalledWith(
-      "test-deployment-key",
-      // Retries are what refresh the stored flags for the next open when the
-      // popup's own fetch times out on a slow link.
-      expect.objectContaining({ fetchTimeoutMillis: 1500 }),
-    );
-    expect(Experiment.initialize).toHaveBeenCalledWith(
-      "test-deployment-key",
-      expect.not.objectContaining({ retryFetchOnFailure: false }),
-    );
+    expect(ExperimentClient).toHaveBeenCalledTimes(1);
+    const [key, config] = (ExperimentClient as unknown as jest.Mock).mock
+      .calls[0];
+    expect(key).toBe("test-deployment-key");
+    expect(config).toEqual({ fetchTimeoutMillis: 1500 });
+    expect(Experiment.initialize).not.toHaveBeenCalled();
     expect(Experiment.initializeWithAmplitudeAnalytics).not.toHaveBeenCalled();
-    expect(getExperimentClient()).toEqual({ client: "plain" });
+    expect(getExperimentClient()).toBe(
+      (ExperimentClient as unknown as jest.Mock).mock.instances[0],
+    );
   });
 });

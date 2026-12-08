@@ -42,6 +42,10 @@ import { configureStore } from "@reduxjs/toolkit";
 import { METRICS_USER_ID } from "constants/localStorageTypes";
 
 const SEED_DERIVED_ID = "ab".repeat(32);
+// The sign popup's href carries the dApp url and the transaction XDR.
+const SIGN_POPUP_PATH = `/index.html#/sign-transaction?${btoa(
+  JSON.stringify({ url: "https://dapp.example", transactionXdr: "AAAA" }),
+)}`;
 const originalFetch = global.fetch;
 
 type RecordedRequest = { url: string; headers: Record<string, string> };
@@ -70,6 +74,7 @@ const runFlagFetch = async (isDataSharingAllowed: boolean) => {
     } as Response;
   }) as unknown as typeof fetch;
   localStorage.setItem(METRICS_USER_ID, SEED_DERIVED_ID);
+  window.history.replaceState(null, "", SIGN_POPUP_PATH);
 
   // Fresh module registry per run: initAmplitude and the Experiment factory
   // are both once-only singletons.
@@ -108,15 +113,18 @@ const runFlagFetch = async (isDataSharingAllowed: boolean) => {
 describe("feature-flag fetch identity vs data-sharing consent", () => {
   afterEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
+    window.history.replaceState(null, "", "/");
     global.fetch = originalFetch;
   });
 
-  it("sends neither the user_id nor the analytics device_id when data sharing is off", async () => {
+  it("sends no ids and no page or browser context when data sharing is off", async () => {
     const { user, amplitude } = await runFlagFetch(false);
 
     expect(amplitude.getOptOut()).toBe(true);
-    expect(user).not.toHaveProperty("user_id");
-    expect(user).not.toHaveProperty("device_id");
+    // Nothing beyond the SDK version and the bundle id: no ids, and none of
+    // the page or browser context (landing_url is the popup's href).
+    expect(Object.keys(user).sort()).toEqual(["library", "user_properties"]);
     expect(user.user_properties).toEqual(
       expect.objectContaining({ "Bundle Id": "extension.development" }),
     );
@@ -128,5 +136,11 @@ describe("feature-flag fetch identity vs data-sharing consent", () => {
     expect(amplitude.getOptOut()).toBe(false);
     expect(user.user_id).toBe(SEED_DERIVED_ID);
     expect(user.device_id).toBe(amplitude.getDeviceId());
+    expect(Object.keys(user).sort()).toEqual([
+      "device_id",
+      "library",
+      "user_id",
+      "user_properties",
+    ]);
   });
 });

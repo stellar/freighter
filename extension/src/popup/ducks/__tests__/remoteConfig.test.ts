@@ -429,7 +429,7 @@ describe("remoteConfig selectors", () => {
       (getExperimentClient as jest.Mock).mockReturnValue(makeClient());
 
       const store = makeStore();
-      await store.dispatch(fetchFeatureFlags());
+      await store.dispatch(fetchFeatureFlags(OPTED_OUT));
       expect(earnDepositSelector(store.getState())).toBe(false);
     });
 
@@ -439,7 +439,7 @@ describe("remoteConfig selectors", () => {
       (getExperimentClient as jest.Mock).mockReturnValue(client);
 
       const store = makeStore();
-      await store.dispatch(fetchFeatureFlags());
+      await store.dispatch(fetchFeatureFlags(OPTED_OUT));
       expect(earnDepositSelector(store.getState())).toBe(false);
     });
 
@@ -449,7 +449,7 @@ describe("remoteConfig selectors", () => {
       );
 
       const store = makeStore();
-      await store.dispatch(fetchFeatureFlags());
+      await store.dispatch(fetchFeatureFlags(OPTED_OUT));
       expect(earnDepositSelector(store.getState())).toBe(true);
     });
   });
@@ -465,7 +465,7 @@ describe("remoteConfig selectors", () => {
       (getExperimentClient as jest.Mock).mockReturnValue(makeClient());
 
       const store = makeStore();
-      await store.dispatch(fetchFeatureFlags());
+      await store.dispatch(fetchFeatureFlags(OPTED_OUT));
       expect(positionsEnabledSelector(store.getState())).toBe(false);
     });
 
@@ -475,7 +475,7 @@ describe("remoteConfig selectors", () => {
       (getExperimentClient as jest.Mock).mockReturnValue(client);
 
       const store = makeStore();
-      await store.dispatch(fetchFeatureFlags());
+      await store.dispatch(fetchFeatureFlags(OPTED_OUT));
       expect(positionsEnabledSelector(store.getState())).toBe(false);
     });
 
@@ -485,7 +485,7 @@ describe("remoteConfig selectors", () => {
       );
 
       const store = makeStore();
-      await store.dispatch(fetchFeatureFlags());
+      await store.dispatch(fetchFeatureFlags(OPTED_OUT));
       expect(positionsEnabledSelector(store.getState())).toBe(true);
     });
   });
