@@ -2,6 +2,7 @@ import type { i18n as I18n } from "i18next";
 
 import {
   bannerNamespace,
+  missingBannerTranslations,
   registerBannerTranslations,
   removeBannerTranslations,
   syncBannerTranslations,
@@ -244,5 +245,14 @@ describe("banner translations", () => {
     expect(translateBannerText("ethena", TITLE, { instance })).toBe(
       "Conheça a Ethena na Stellar",
     );
+  });
+
+  it("lists the strings each language is missing", () => {
+    expect(
+      missingBannerTranslations(banner, [TITLE, SUBTITLE, UNTRANSLATED]),
+    ).toEqual({
+      pt: [UNTRANSLATED],
+      fr: [SUBTITLE, UNTRANSLATED],
+    });
   });
 });

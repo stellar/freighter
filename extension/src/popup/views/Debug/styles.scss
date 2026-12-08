@@ -145,4 +145,58 @@
     overflow-x: auto;
     color: var(--sds-clr-gray-11);
   }
+
+  // Remote banner preview
+  &__preview-field {
+    display: flex;
+    flex-direction: column;
+    gap: pxToRem(4px);
+    margin-bottom: pxToRem(12px);
+  }
+
+  &__preview-input {
+    width: 100%;
+    padding: pxToRem(8px);
+    background: var(--sds-clr-gray-02);
+    border: 1px solid var(--sds-clr-gray-06);
+    border-radius: pxToRem(8px);
+    color: var(--sds-clr-gray-12);
+    font-family: var(--sds-ff-monospace);
+    font-size: pxToRem(12px);
+
+    &--json {
+      min-height: pxToRem(200px);
+      resize: vertical;
+    }
+  }
+
+  &__preview-error {
+    color: var(--sds-clr-red-11);
+  }
+
+  &__preview-list {
+    margin: 0 0 pxToRem(12px);
+    padding-left: pxToRem(20px);
+    font-size: pxToRem(12px);
+    line-height: pxToRem(18px);
+    overflow-wrap: anywhere;
+  }
+
+  // The card at the popup's content width, and the page in a popup-sized
+  // frame, which it fills as it fills the popup.
+  &__preview-card {
+    width: pxToRem(312px);
+    margin-bottom: pxToRem(12px);
+  }
+
+  &__preview-page {
+    display: flex;
+    flex-direction: column;
+    width: pxToRem(360px);
+    height: pxToRem(600px);
+    margin-top: pxToRem(12px);
+    overflow: hidden;
+    border: 1px solid var(--sds-clr-gray-06);
+    border-radius: pxToRem(8px);
+  }
 }

@@ -12,3 +12,7 @@ export const parseImageHosts = (value: string | undefined): string[] =>
 export const PROMO_BANNER_IMAGE_HOSTS: readonly string[] = parseImageHosts(
   process.env.PROMO_BANNER_IMAGE_HOSTS,
 );
+
+// Amplitude documents no hard cap on a variant's payload and recommends
+// staying under 10 KB. The preview panel shows a payload's size against it.
+export const PROMO_BANNER_MAX_PAYLOAD_BYTES = 10 * 1024;
