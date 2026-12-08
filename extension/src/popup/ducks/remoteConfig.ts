@@ -292,6 +292,7 @@ export const tokenPriceHistoryEnabledSelector = killSwitchSelector(
 export const earnDepositSelector = killSwitchSelector("earn_deposit");
 
 const NO_PROMO_BANNERS: PromoBanner[] = [];
+const NO_REJECTED_PROMO_BANNERS: RejectedPromoBanner[] = [];
 
 /**
  * Every valid remote banner, whatever its networks. Read banners through
@@ -307,7 +308,7 @@ export const allPromoBannersSelector = createSelector(
 /** Banner flags that are switched on and were rejected. */
 export const rejectedPromoBannersSelector = createSelector(
   remoteConfigSelector,
-  (rc) => rc.rejectedPromoBanners,
+  (rc) => rc.rejectedPromoBanners ?? NO_REJECTED_PROMO_BANNERS,
 );
 
 /**
