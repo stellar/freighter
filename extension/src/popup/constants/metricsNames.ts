@@ -102,6 +102,16 @@ export const METRIC_NAMES = {
   // carries source (continue)
   rebrandAnnouncementDismissed: "rebrand.announcement_dismissed",
 
+  // Remote banners: generic events keyed by banner_id, with the same names
+  // and properties as the mobile app.
+  // carries position, banner_count
+  promoBannerViewed: "promo_banner.viewed",
+  promoBannerOpened: "promo_banner.opened",
+  // carries cta_id, action_type (url | screen), destination
+  promoBannerCtaTapped: "promo_banner.cta_tapped",
+  promoBannerDismissed: "promo_banner.dismissed",
+  // carries max_scroll_pct, duration_ms
+  promoBannerPageClosed: "promo_banner.page_closed",
   // carries preferred_theme, previous_preferred_theme (system | light | dark)
   themeChanged: "theme.changed",
 

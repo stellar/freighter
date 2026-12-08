@@ -24,6 +24,7 @@ import {
   SigningSource,
 } from "popup/metrics/signing";
 import { swapSourceProps } from "popup/metrics/swap";
+import { swapPromoBannerProps } from "popup/metrics/promoBanner";
 import {
   getAssetFromCanonical,
   getCanonicalFromAsset,
@@ -107,6 +108,7 @@ function useSubmitTxData({
       isCollectible,
       collectibleData,
       swapSource,
+      swapPromoBanner,
     },
     transactionSimulation,
   } = submission;
@@ -416,6 +418,8 @@ function useSubmitTxData({
                 : {}),
               ...sourceUsd.usdProps,
               ...swapSourceProps(swapSource),
+              // A swap started from a remote banner says which one.
+              ...swapPromoBannerProps(swapPromoBanner),
             });
             // Trustline added only once the combined changeTrust +
             // pathPaymentStrictSend transaction confirmed it. Gate on the
