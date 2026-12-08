@@ -131,6 +131,17 @@ describe("banner translations", () => {
     expect(translateBannerText("ethena", odd, { instance })).toBe(odd);
   });
 
+  it("does not expand a nested key or a placeholder in a translation", async () => {
+    const instance = await makeInstance("pt");
+    // A payload must not be able to read the wallet's own strings.
+    const hostile = "Olá $t(Learn more) $t(translation:Learn more) {{lng}}";
+    registerBannerTranslations(
+      { id: "hostile", translations: { pt: { [TITLE]: hostile } } },
+      instance,
+    );
+    expect(translateBannerText("hostile", TITLE, { instance })).toBe(hostile);
+  });
+
   it("keeps each banner's translations apart", async () => {
     const instance = await makeInstance("pt");
     registerBannerTranslations(banner, instance);
