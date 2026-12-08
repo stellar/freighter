@@ -12,7 +12,6 @@ import BigNumber from "bignumber.js";
 import { RequestState } from "constants/request";
 import { AppDataType } from "helpers/hooks/useGetAppData";
 import { Wrapper, getTestStore } from "popup/__testHelpers__";
-import { saveIsToken } from "popup/ducks/transactionSubmission";
 import { Swap } from "popup/views/Swap";
 import { emitMetric } from "helpers/metrics";
 import * as UseGetSwapAmountData from "popup/components/swap/SwapAmount/hooks/useGetSwapAmountData";
@@ -434,14 +433,11 @@ describe("Swap selectionType wiring", () => {
           error: null,
         },
       } as any);
-      // A contract source, as the source picker leaves it.
+      // A contract source, which the route marks as a token.
       renderSwap({}, [`/swap?source_asset=${TOKEN}`]);
       const selectors = await screen.findAllByTestId(
         "send-amount-edit-dest-asset",
       );
-      act(() => {
-        getTestStore()!.dispatch(saveIsToken(true));
-      });
       await act(async () => {
         fireEvent.click(selectors[1]);
       });
