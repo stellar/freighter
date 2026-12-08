@@ -212,6 +212,12 @@ export const ShowcasePage = ({
       onScrollRef.current?.(scrollerRef.current);
     }
   }, []);
+  // An image that failed is taken out of the page, which makes it shorter.
+  useEffect(() => {
+    if (failedImages.length > 0 && scrollerRef.current) {
+      onScrollRef.current?.(scrollerRef.current);
+    }
+  }, [failedImages]);
 
   const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
     setIsScrolled(event.currentTarget.scrollTop > 0);

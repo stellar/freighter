@@ -616,6 +616,35 @@ describe("PromoBanner page", () => {
     ]);
   });
 
+  it("measures again when an image fails and the page gets shorter", async () => {
+    renderPage();
+    const page = screen.getByTestId("promo-banner-page");
+    Object.defineProperty(page, "clientHeight", {
+      value: 600,
+      configurable: true,
+    });
+    Object.defineProperty(page, "scrollHeight", {
+      value: 2400,
+      configurable: true,
+    });
+    fireEvent.scroll(page);
+    // The hero image fails and is taken out, with nothing scrolled.
+    Object.defineProperty(page, "scrollHeight", {
+      value: 1200,
+      configurable: true,
+    });
+    fireEvent.error(screen.getByTestId("promo-banner-page-image"));
+
+    cleanup();
+
+    expect(eventsNamed("promo_banner.page_closed")).toEqual([
+      [
+        "promo_banner.page_closed",
+        expect.objectContaining({ max_scroll_pct: 50 }),
+      ],
+    ]);
+  });
+
   it("reports a tap on the footer link, and none on a disabled button", async () => {
     renderPage({ accountBalances: { balances: {}, isFunded: false } });
 
