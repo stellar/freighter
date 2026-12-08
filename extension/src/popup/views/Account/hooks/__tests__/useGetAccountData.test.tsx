@@ -12,6 +12,7 @@ import {
   initialState as earnInitialState,
 } from "popup/ducks/earn";
 import { AWAITED_DEPOSIT_POLL_MS } from "popup/components/earn/helpers/awaitedDeposit";
+import { getCachedEarnCatalog } from "popup/components/earn/helpers/earnCatalog";
 import { reducer as cacheReducer } from "popup/ducks/cache";
 import { AppDataType } from "helpers/hooks/useGetAppData";
 import { AccountBalances } from "helpers/hooks/useGetBalances";
@@ -107,8 +108,7 @@ jest.spyOn(GetCollectiblesHooks, "useGetCollectibles").mockReturnValue({
   fetchData: mockFetchCollectibles,
 } as any);
 
-// Zero positions (not an error) by default: it is what makes Home fetch the
-// earn options, for the empty state's "Earn up to" (see the tests below).
+// Zero positions (not an error) by default: the Positions tab's empty state.
 const mockFetchPositions = jest.fn(() => Promise.resolve(ZERO_POSITIONS));
 jest.spyOn(GetPositionsHooks, "useGetPositions").mockReturnValue({
   state: {} as any,
@@ -629,8 +629,7 @@ describe("useGetAccountData", () => {
   // the mainnet scanned-balances block, it spreads `payload`, and the reducer
   // fully replaces state per dispatch (helpers/request.ts), so a scan written
   // anywhere but `payload` would have `balances`/`isScanAppended` revert
-  // right after it lands. Affects every mainnet account with zero Blend
-  // positions (no error, empty list), the accounts Home fetches them for.
+  // right after it lands. Affects every mainnet account Home reads them for.
   it("keeps the Blockaid-scanned balances when the earn options land after them", async () => {
     let finishEarnOptions: () => void = () => undefined;
     getEarnOptionsSpy.mockImplementationOnce(
@@ -722,7 +721,7 @@ describe("useGetAccountData", () => {
     });
 
     await waitFor(() => expect(data()?.hasLoadedPositions).toBe(true));
-    // The empty state's earn options, which wait on positions alone.
+    // The empty state's earn options, which wait on nothing but the flags.
     await waitFor(() => expect(data().earnOptions).toEqual([]));
     await waitFor(() => expect(data().isScanAppended).toBe(true));
     expect(data().hasLoadedCollectibles).toBe(false);
@@ -906,8 +905,9 @@ describe("useGetAccountData", () => {
   });
 
   // Home's Earn tile checks the catalog for a frozen pool before opening Earn,
-  // so it is read wherever deposits are offered, tab or no tab.
-  it("fetches the pool catalog alone while only earn_deposit is on", async () => {
+  // so it is read wherever deposits are offered, tab or no tab, and Earn's
+  // token picker lists from both lists Home read.
+  it("fetches the pool catalog and earn options while only earn_deposit is on", async () => {
     const frozenPool = { id: POOL_ID, status: "FROZEN", reserves: [] };
     getPoolsSpy.mockResolvedValueOnce([frozenPool] as any);
     const { result } = renderHook(
@@ -920,10 +920,190 @@ describe("useGetAccountData", () => {
     });
 
     expect(getPoolsSpy).toHaveBeenCalledTimes(1);
-    expect(getEarnOptionsSpy).not.toHaveBeenCalled();
+    expect(getEarnOptionsSpy).toHaveBeenCalledTimes(1);
     // On Home's data, where the Earn tile reads the pool's status.
     await waitFor(() =>
       expect((result.current.state.data as any).pools).toEqual([frozenPool]),
     );
+  });
+
+  describe("Earn's catalog", () => {
+    const POOLS = [{ id: POOL_ID, name: "Fixed", reserves: [] }] as any;
+    const OPTIONS = [{ assetId: "CUSDC", symbol: "USDC", pools: [] }] as any;
+    const NEW_POOLS = [{ id: POOL_ID, name: "Fixed v2", reserves: [] }] as any;
+    const NEW_OPTIONS = [{ assetId: "CXLM", symbol: null, pools: [] }] as any;
+    const depositStore = (cache?: object) =>
+      makeDummyStore({
+        remoteConfig: { ...TEST_REMOTE_CONFIG, earn_deposit: true },
+        ...(cache
+          ? {
+              cache: { ...cacheReducer(undefined, { type: "init" }), ...cache },
+            }
+          : {}),
+      });
+
+    // So Earn's token picker can list without a spinner.
+    it("saves it to the session cache", async () => {
+      getPoolsSpy.mockResolvedValueOnce(POOLS);
+      getEarnOptionsSpy.mockResolvedValueOnce(OPTIONS);
+      const store = depositStore();
+      const { result } = renderWithStore(store);
+
+      await act(async () => {
+        await result.current.fetchData({ useAppDataCache: false });
+      });
+
+      await waitFor(() =>
+        expect(
+          getCachedEarnCatalog(store.getState(), MAINNET_NETWORK_DETAILS),
+        ).toEqual({ pools: POOLS, earnOptions: OPTIONS }),
+      );
+    });
+
+    // Back on Home from Earn, a frozen pool's badge and the Earn tile's check
+    // don't wait for the load's own read.
+    it("starts from the cached copy on load", async () => {
+      getPoolsSpy.mockImplementationOnce(() => new Promise(() => undefined));
+      getEarnOptionsSpy.mockImplementationOnce(
+        () => new Promise(() => undefined),
+      );
+      const store = depositStore({
+        earnPools: {
+          [NETWORKS.PUBLIC]: { pools: POOLS, updatedAt: Date.now() },
+        },
+        earnOptions: {
+          [NETWORKS.PUBLIC]: { options: OPTIONS, updatedAt: Date.now() },
+        },
+      });
+      const { result } = renderWithStore(store);
+
+      await act(async () => {
+        await result.current.fetchData({ useAppDataCache: false });
+      });
+
+      const data = result.current.state.data as any;
+      expect(data.pools).toEqual(POOLS);
+      expect(data.earnOptions).toEqual(OPTIONS);
+    });
+
+    it("re-reads it every 30 seconds", async () => {
+      jest.useFakeTimers();
+      getPoolsSpy.mockResolvedValueOnce(POOLS).mockResolvedValueOnce(NEW_POOLS);
+      getEarnOptionsSpy
+        .mockResolvedValueOnce(OPTIONS)
+        .mockResolvedValueOnce(NEW_OPTIONS);
+      const store = depositStore();
+      const { result } = renderWithStore(store);
+      const data = () => result.current.state.data as any;
+      await act(async () => {
+        await result.current.fetchData({ useAppDataCache: false });
+      });
+      await waitFor(() => expect(data().pools).toEqual(POOLS));
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(30_000);
+      });
+
+      await waitFor(() => expect(data().pools).toEqual(NEW_POOLS));
+      expect(data().earnOptions).toEqual(NEW_OPTIONS);
+      expect(
+        getCachedEarnCatalog(store.getState(), MAINNET_NETWORK_DETAILS),
+      ).toEqual({ pools: NEW_POOLS, earnOptions: NEW_OPTIONS });
+    });
+
+    it("keeps it on screen when a 30-second re-read fails", async () => {
+      jest.useFakeTimers();
+      getPoolsSpy
+        .mockResolvedValueOnce(POOLS)
+        .mockRejectedValueOnce(new Error("offline"));
+      getEarnOptionsSpy
+        .mockResolvedValueOnce(OPTIONS)
+        .mockRejectedValueOnce(new Error("offline"));
+      const store = depositStore();
+      const { result } = renderWithStore(store);
+      const data = () => result.current.state.data as any;
+      await act(async () => {
+        await result.current.fetchData({ useAppDataCache: false });
+      });
+      await waitFor(() => expect(data().earnOptions).toEqual(OPTIONS));
+
+      // Marks the poll's write landing.
+      mockFetchBalances.mockImplementationOnce(() =>
+        Promise.resolve(REFRESHED_BALANCES),
+      );
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(30_000);
+      });
+
+      await waitFor(() => expect(data().balances).toEqual(REFRESHED_BALANCES));
+      expect(getPoolsSpy).toHaveBeenCalledTimes(2);
+      expect(data().pools).toEqual(POOLS);
+      expect(data().earnOptions).toEqual(OPTIONS);
+    });
+
+    // A slow Earn backend doesn't hold up Home's balances.
+    it("refreshes the balances every 30 seconds without waiting for its re-read", async () => {
+      jest.useFakeTimers();
+      getPoolsSpy
+        .mockResolvedValueOnce(POOLS)
+        .mockImplementationOnce(() => new Promise(() => undefined));
+      getEarnOptionsSpy
+        .mockResolvedValueOnce(OPTIONS)
+        .mockImplementationOnce(() => new Promise(() => undefined));
+      const store = depositStore();
+      const { result } = renderWithStore(store);
+      const data = () => result.current.state.data as any;
+      await act(async () => {
+        await result.current.fetchData({ useAppDataCache: false });
+      });
+      await waitFor(() => expect(data().pools).toEqual(POOLS));
+
+      mockFetchBalances.mockImplementationOnce(() =>
+        Promise.resolve(REFRESHED_BALANCES),
+      );
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(30_000);
+      });
+
+      await waitFor(() => expect(data().balances).toEqual(REFRESHED_BALANCES));
+      expect(data().pools).toEqual(POOLS);
+      expect(data().earnOptions).toEqual(OPTIONS);
+    });
+
+    it("lands its 30-second re-read onto the refreshed balances", async () => {
+      jest.useFakeTimers();
+      let finishPools: () => void = () => undefined;
+      getPoolsSpy.mockResolvedValueOnce(POOLS).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishPools = () => resolve(NEW_POOLS);
+          }),
+      );
+      getEarnOptionsSpy
+        .mockResolvedValueOnce(OPTIONS)
+        .mockResolvedValueOnce(NEW_OPTIONS);
+      const store = depositStore();
+      const { result } = renderWithStore(store);
+      const data = () => result.current.state.data as any;
+      await act(async () => {
+        await result.current.fetchData({ useAppDataCache: false });
+      });
+      await waitFor(() => expect(data().pools).toEqual(POOLS));
+
+      mockFetchBalances.mockImplementationOnce(() =>
+        Promise.resolve(REFRESHED_BALANCES),
+      );
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(30_000);
+      });
+      await waitFor(() => expect(data().balances).toEqual(REFRESHED_BALANCES));
+      await act(async () => {
+        finishPools();
+      });
+
+      await waitFor(() => expect(data().pools).toEqual(NEW_POOLS));
+      expect(data().earnOptions).toEqual(NEW_OPTIONS);
+      expect(data().balances).toEqual(REFRESHED_BALANCES);
+    });
   });
 });

@@ -323,9 +323,8 @@ export const Account = () => {
     (!!resolvedData && !resolvedData.hasLoadedCollectibles) ||
     isHiddenCollectiblesLoading;
 
-  // Feeds the Positions tab's empty-state card. `earnOptions` is only ever
-  // fetched once positions land empty (useGetAccountData), so this is a no-op
-  // the rest of the time.
+  // Feeds the Positions tab's empty-state card, the only place it shows. Null
+  // until Home has read `earnOptions` (useGetAccountData).
   const projection = projectAnnualEarnings({
     options: resolvedData?.earnOptions ?? null,
     balances,

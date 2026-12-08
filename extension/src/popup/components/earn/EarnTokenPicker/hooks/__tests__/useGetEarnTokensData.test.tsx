@@ -7,7 +7,9 @@ import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { NETWORKS, TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { RequestState } from "constants/request";
 import { AppDataType } from "helpers/hooks/useGetAppData";
-import { Wrapper } from "popup/__testHelpers__";
+import { getTestStore, Wrapper } from "popup/__testHelpers__";
+import { reducer as cacheReducer } from "popup/ducks/cache";
+import { readEarnCatalog } from "popup/components/earn/helpers/earnCatalog";
 import {
   ResolvedEarnTokens,
   useGetEarnTokensData,
@@ -111,7 +113,7 @@ const deferred = <T,>() => {
   return { promise, resolve, reject };
 };
 
-const renderData = () =>
+const renderData = (cache: object = {}) =>
   renderHook(() => useGetEarnTokensData(), {
     wrapper: ({ children }: { children: React.ReactNode }) => (
       <Wrapper
@@ -122,7 +124,12 @@ const renderData = () =>
             assetsLists: {},
           },
           // Token lists already in the session, as Home leaves them.
-          cache: { icons: {}, tokenLists: [{ assets: [] }] },
+          cache: {
+            ...cacheReducer(undefined, { type: "init" }),
+            icons: {},
+            tokenLists: [{ assets: [] }],
+            ...cache,
+          },
         }}
       >
         {children}
@@ -390,6 +397,7 @@ describe("useGetEarnTokensData", () => {
               assetsLists: {},
             },
             cache: {
+              ...cacheReducer(undefined, { type: "init" }),
               icons: { [USDC_CANONICAL]: USDC_ICON },
               tokenLists: [{ assets: [] }],
             },
@@ -485,5 +493,102 @@ describe("useGetEarnTokensData", () => {
       "USDC",
     ]);
     expect(resolvedData(result).supported).toEqual([]);
+  });
+
+  // Home reads the catalog into the session cache, so the picker opens with
+  // no spinner, then reads it again for the latest rates.
+  describe("with the catalog Home read", () => {
+    const cachedCatalog = {
+      earnPools: { [NETWORKS.TESTNET]: { pools, updatedAt: 0 } },
+      earnOptions: {
+        [NETWORKS.TESTNET]: { options: earnOptions, updatedAt: 0 },
+      },
+    };
+    const withRate = (supplyApy: number) =>
+      earnOptions.map((option) => ({
+        ...option,
+        pools: [{ ...offer, supplyApy }],
+      }));
+    const usdcRow = (result: { current: { state: { data: unknown } } }) =>
+      resolvedData(result).supported.find((row) => row.code === "USDC")!;
+
+    it("lists it straight away", async () => {
+      mockGetBlendEarnOptions.mockReturnValue(deferred().promise);
+      const { result } = renderData(cachedCatalog);
+
+      await act(() => result.current.fetchData(true));
+
+      expect(result.current.state.state).toBe(RequestState.SUCCESS);
+      expect(usdcRow(result).apy).toBe(0.1);
+    });
+
+    it("updates the rates in place once its re-read lands", async () => {
+      const reread = deferred<unknown>();
+      mockGetBlendEarnOptions.mockReturnValue(reread.promise);
+      const { result } = renderData(cachedCatalog);
+      await act(() => result.current.fetchData(true));
+
+      await act(async () => reread.resolve(withRate(0.2)));
+
+      expect(result.current.state.state).toBe(RequestState.SUCCESS);
+      expect(usdcRow(result).apy).toBe(0.2);
+    });
+
+    it("keeps the list when its re-read fails", async () => {
+      const reread = deferred<unknown>();
+      mockGetBlendEarnOptions.mockReturnValue(reread.promise);
+      const { result } = renderData(cachedCatalog);
+      await act(() => result.current.fetchData(true));
+
+      await act(async () => reread.reject(new Error("backend down")));
+
+      expect(result.current.state.state).toBe(RequestState.SUCCESS);
+      expect(usdcRow(result).apy).toBe(0.1);
+    });
+
+    // An icon lookup that started with the cached rows must not put back
+    // their older rates when it lands.
+    it("fills icons onto the refreshed rows", async () => {
+      const firstIcons = deferred<Record<string, string | null>>();
+      mockResolveEarnAssetIcons
+        .mockReturnValueOnce(firstIcons.promise)
+        .mockReturnValueOnce(deferred().promise);
+      const reread = deferred<unknown>();
+      mockGetBlendEarnOptions.mockReturnValue(reread.promise);
+      const { result } = renderData(cachedCatalog);
+      await act(() => result.current.fetchData(true));
+
+      await act(async () => reread.resolve(withRate(0.2)));
+      await act(async () =>
+        firstIcons.resolve({ [USDC_CANONICAL]: USDC_ICON }),
+      );
+
+      expect(usdcRow(result).apy).toBe(0.2);
+      expect(usdcRow(result).iconUrl).toBe(USDC_ICON);
+    });
+  });
+
+  // Opened before Home's read landed: one request, not two.
+  it("waits on a catalog read already in flight instead of starting another", async () => {
+    const homeRead = deferred<unknown>();
+    mockGetBlendEarnOptions.mockReturnValue(homeRead.promise);
+    const { result } = renderData();
+    const homeCatalog = readEarnCatalog({
+      store: getTestStore()!,
+      networkDetails: TESTNET_NETWORK_DETAILS,
+    });
+
+    let load: Promise<unknown> = Promise.resolve();
+    act(() => {
+      load = result.current.fetchData(true);
+    });
+    await act(async () => {
+      homeRead.resolve(earnOptions);
+      await Promise.all([homeCatalog, load]);
+    });
+
+    expect(mockGetBlendEarnOptions).toHaveBeenCalledTimes(1);
+    expect(mockGetBlendPools).toHaveBeenCalledTimes(1);
+    expect(result.current.state.state).toBe(RequestState.SUCCESS);
   });
 });

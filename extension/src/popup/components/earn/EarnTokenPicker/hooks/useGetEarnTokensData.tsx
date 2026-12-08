@@ -1,11 +1,10 @@
 import { useReducer, useRef } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch, useSelector, useStore } from "react-redux";
 import { captureException } from "@sentry/browser";
 import BigNumber from "bignumber.js";
 
 import { ApiTokenPrices } from "@shared/api/types";
 import { NetworkDetails } from "@shared/constants/stellar";
-import { getBlendEarnOptions, getBlendPools } from "@shared/api/helpers/blend";
 import {
   BlendCatalogPool,
   BlendEarnAssetOption,
@@ -18,7 +17,12 @@ import {
   getCatalogIconKey,
   resolveEarnAssetIcons,
 } from "popup/components/earn/helpers/earnAssetIcons";
-import { AppDispatch } from "popup/App";
+import {
+  EarnCatalog,
+  getCachedEarnCatalog,
+  readEarnCatalog,
+} from "popup/components/earn/helpers/earnCatalog";
+import { AppDispatch, AppState } from "popup/App";
 import { settingsSelector } from "popup/ducks/settings";
 import {
   iconsSelector,
@@ -241,7 +245,11 @@ const buildEarnRows = ({
  * - `useCache` reads the account, settings, balances and token lists Home
  *   already loaded, as Swap's and Send's pickers do. A refresh after a swap
  *   passes `false` for fresh balances.
- * - The Blend catalog is fetched alongside the balances, not after them.
+ * - The Blend catalog comes from the session cache Home fills
+ *   (`earnCatalog`), so the list shows without waiting for it, and is read
+ *   again once it shows: the rows update in place with the latest rates, and
+ *   a failed read leaves them. With nothing cached, it is read alongside the
+ *   balances, not after them, joining Home's read if one is running.
  * - No icon lookup holds up the list: rows show the icons the session has
  *   already resolved, and the rest are looked up after the list shows and
  *   fill in when they arrive. The lookup can take seconds: for a token no
@@ -264,16 +272,26 @@ export function useGetEarnTokensData() {
     includeIcons: false,
   });
   const reduxDispatch = useDispatch<AppDispatch>();
+  const store = useStore<AppState>();
   const { assetsLists } = useSelector(settingsSelector);
   const cachedIcons = useSelector(iconsSelector);
   const cachedTokenLists = useSelector(tokensListsSelector);
-  // Numbers each fetch, so a slow icon lookup from an earlier one cannot put
-  // back the list a newer fetch replaced.
+  // Numbers each fetch, so a slow icon lookup or catalog re-read from an
+  // earlier one cannot put back the list a newer fetch replaced.
   const latestFetch = useRef(0);
+  // The rows on screen. Icons and the catalog's re-read land on their own, in
+  // either order, so each goes onto what the other left rather than onto the
+  // rows it started from.
+  const shownRows = useRef<ResolvedEarnTokens | null>(null);
 
   const hasRows =
     state.state === RequestState.SUCCESS &&
     state.data?.type === AppDataType.RESOLVED;
+
+  const showRows = (payload: ResolvedEarnTokens) => {
+    shownRows.current = payload;
+    dispatch({ type: "FETCH_DATA_SUCCESS", payload });
+  };
 
   /**
    * Icons for the rows that have none yet: token lists, then the issuer's
@@ -310,7 +328,8 @@ export function useGetEarnTokensData() {
       });
       reduxDispatch(saveIconsForBalances({ icons: fetchedIcons }));
 
-      if (fetchId !== latestFetch.current) {
+      const shown = shownRows.current;
+      if (fetchId !== latestFetch.current || !shown) {
         return;
       }
       const withIcon = (row: EarnTokenOption) =>
@@ -322,17 +341,53 @@ export function useGetEarnTokensData() {
                 fetchedIcons[getCanonicalFromAsset(row.code, row.issuer)] ||
                 undefined,
             };
-      dispatch({
-        type: "FETCH_DATA_SUCCESS",
-        payload: {
-          ...payload,
-          held: payload.held.map(withIcon),
-          supported: payload.supported.map(withIcon),
-        },
+      showRows({
+        ...shown,
+        held: shown.held.map(withIcon),
+        supported: shown.supported.map(withIcon),
       });
     } catch (error) {
       captureException(`Failed to look up Earn token icons - ${error}`);
     }
+  };
+
+  /**
+   * Reads the catalog again after the list showed from the cached copy, and
+   * rebuilds the rows on screen with it: the latest rates, in place. A failed
+   * read leaves the rows, and one that lands after a newer fetch is dropped.
+   */
+  const refreshCatalog = async (
+    fetchId: number,
+    payload: ResolvedEarnTokens,
+    tokenPrices: ApiTokenPrices | null,
+  ) => {
+    let catalog: EarnCatalog;
+    try {
+      catalog = await readEarnCatalog({
+        store,
+        networkDetails: payload.networkDetails,
+      });
+    } catch (error) {
+      captureException(`Failed to refresh Earn's catalog - ${error}`);
+      return;
+    }
+    if (fetchId !== latestFetch.current) {
+      return;
+    }
+    const refreshed: ResolvedEarnTokens = {
+      ...payload,
+      ...buildEarnRows({
+        earnOptions: catalog.earnOptions,
+        pools: catalog.pools,
+        balances: payload.balances,
+        tokenPrices,
+        networkDetails: payload.networkDetails,
+        // The session's icons as they are now, with any the lookup has added.
+        cachedIcons: iconsSelector(store.getState()),
+      }),
+    };
+    showRows(refreshed);
+    void fillMissingIcons(fetchId, refreshed);
   };
 
   const fetchData = async (useCache = false): Promise<EarnTokens | Error> => {
@@ -357,39 +412,49 @@ export function useGetEarnTokensData() {
       const publicKey = appData.account.publicKey;
       const networkDetails = appData.settings.networkDetails;
 
-      const [{ balances, tokenPrices }, earnOptions, pools] = await Promise.all(
-        [
-          fetchBalances(
-            publicKey,
-            isMainnet(networkDetails),
-            networkDetails,
-            useCache,
-          ).then(async (fetchedBalances) => {
-            if (isError<AccountBalances>(fetchedBalances)) {
-              return { balances: fetchedBalances, tokenPrices: null };
-            }
-            // Only for ordering the wallet's tokens: the prices Home already
-            // loaded, as Send's picker reads them. Read alongside the catalog,
-            // and a failure leaves them null, never failing the list.
-            const prices = await fetchTokenPrices({
-              publicKey,
-              balances:
-                fetchedBalances.unfilteredBalances ?? fetchedBalances.balances,
-              networkDetails,
-              useCache: true,
-            });
-            return {
-              balances: fetchedBalances,
-              tokenPrices: prices.tokenPrices,
-            };
-          }),
-          getBlendEarnOptions({ networkDetails }),
-          getBlendPools({ networkDetails }),
-        ],
+      // The copy Home read lists straight away, and the re-read below brings
+      // the latest rates. With none, the list waits on a read.
+      const isCatalogCached = Boolean(
+        getCachedEarnCatalog(store.getState(), networkDetails),
       );
+      const [{ balances, tokenPrices }, fetchedCatalog] = await Promise.all([
+        fetchBalances(
+          publicKey,
+          isMainnet(networkDetails),
+          networkDetails,
+          useCache,
+        ).then(async (fetchedBalances) => {
+          if (isError<AccountBalances>(fetchedBalances)) {
+            return { balances: fetchedBalances, tokenPrices: null };
+          }
+          // Only for ordering the wallet's tokens: the prices Home already
+          // loaded, as Send's picker reads them. Read alongside the catalog,
+          // and a failure leaves them null, never failing the list.
+          const prices = await fetchTokenPrices({
+            publicKey,
+            balances:
+              fetchedBalances.unfilteredBalances ?? fetchedBalances.balances,
+            networkDetails,
+            useCache: true,
+          });
+          return {
+            balances: fetchedBalances,
+            tokenPrices: prices.tokenPrices,
+          };
+        }),
+        isCatalogCached ? null : readEarnCatalog({ store, networkDetails }),
+      ]);
       if (isError<AccountBalances>(balances)) {
         throw new Error(balances.message);
       }
+
+      // The cached copy as it is now, which a read that landed while the
+      // balances loaded has brought up to date. Read again only if the cache
+      // was cleared meanwhile.
+      const catalog =
+        fetchedCatalog ??
+        getCachedEarnCatalog(store.getState(), networkDetails) ??
+        (await readEarnCatalog({ store, networkDetails }));
 
       const payload: ResolvedEarnTokens = {
         type: AppDataType.RESOLVED,
@@ -397,8 +462,8 @@ export function useGetEarnTokensData() {
         networkDetails,
         balances,
         ...buildEarnRows({
-          earnOptions,
-          pools,
+          earnOptions: catalog.earnOptions,
+          pools: catalog.pools,
           balances,
           tokenPrices,
           networkDetails,
@@ -409,8 +474,11 @@ export function useGetEarnTokensData() {
       if (fetchId !== latestFetch.current) {
         return payload;
       }
-      dispatch({ type: "FETCH_DATA_SUCCESS", payload });
+      showRows(payload);
       void fillMissingIcons(fetchId, payload);
+      if (!fetchedCatalog) {
+        void refreshCatalog(fetchId, payload, tokenPrices);
+      }
       return payload;
     } catch (error) {
       // A refresh that fails leaves the list it was refreshing.

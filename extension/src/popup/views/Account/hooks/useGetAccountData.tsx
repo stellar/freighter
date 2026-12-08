@@ -15,7 +15,6 @@ import {
 } from "helpers/hooks/useGetPositions";
 import { isMainnet } from "helpers/stellar";
 import { AllowList, ApiTokenPrices } from "@shared/api/types";
-import { getBlendEarnOptions, getBlendPools } from "@shared/api/helpers/blend";
 import {
   AccountPositions,
   BlendCatalogPool,
@@ -30,10 +29,13 @@ import { NetworkDetails } from "@shared/constants/stellar";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import { AppDispatch, AppState } from "popup/App";
+import { waitForEarnCatalogNeeded } from "popup/components/earn/helpers/positionsAvailability";
 import {
-  waitForEarnDepositAvailable,
-  waitForPositionsAvailable,
-} from "popup/components/earn/helpers/positionsAvailability";
+  getCachedEarnOptions,
+  getCachedEarnPools,
+  readEarnOptions,
+  readEarnPools,
+} from "popup/components/earn/helpers/earnCatalog";
 import { makeAccountActive } from "popup/ducks/accountServices";
 import { awaitedDepositSelector, saveAwaitedDeposit } from "popup/ducks/earn";
 import {
@@ -84,8 +86,10 @@ interface ResolvedAccountData {
    */
   hasPositionsError: boolean;
   /**
-   * Earn catalog, fetched only once positions land empty -- it exists purely to
-   * price the empty state's "you could earn up to" projection. Null otherwise.
+   * The tokens Earn takes, with their rates, read wherever Positions shows or
+   * Earn takes deposits (`waitForEarnCatalogNeeded`). Home prices the empty
+   * state's "you could earn up to" projection with them; the read also fills
+   * the session cache Earn's token picker lists from. Null until read.
    *
    * Fetched here rather than by the empty-state component because MultiPaneSlider
    * unmounts inactive panes, so a component-owned fetch would re-request on
@@ -93,10 +97,9 @@ interface ResolvedAccountData {
    */
   earnOptions: BlendEarnAssetOption[] | null;
   /**
-   * The full pool catalog, fetched wherever Positions shows or Earn takes
-   * deposits. It backs a position's Deposit and pool details, so unlike
-   * `earnOptions` it is needed when the account already holds positions too,
-   * and it says whether Earn's pool is frozen before Home opens Earn.
+   * The full pool catalog, read with `earnOptions`. It backs a position's
+   * Deposit and pool details, and says whether Earn's pool is frozen before
+   * Home opens Earn.
    */
   pools: BlendCatalogPool[];
 }
@@ -271,30 +274,30 @@ function useGetAccountData(options: {
       // `captureException` call there.
       positionsRequest.catch(() => {});
 
-      // Same treatment as positions: started before the balances await so its
-      // round trip overlaps balances/collectibles/positions instead of adding
-      // to the critical path in front of the Blockaid rescan below. Only
-      // fetched where Earn exists at all, and landed as soon as it arrives,
-      // after the first balances dispatch.
-      //
-      // The earn options below back only the Positions tab, so they wait on
-      // `positions_enabled`: with it off, Home makes none of the tab's
-      // requests. The catalog also says whether Earn's pool is frozen, which
-      // Home's Earn tile checks before opening Earn, so it is read wherever
-      // deposits are offered too. Both resolve once the flags settle, without
-      // holding up the requests started above.
-      const isPositionsEnabledRequest = waitForPositionsAvailable(
+      // Earn's catalog, the pools and the tokens they take: same treatment as
+      // positions, started before the balances await so its round trips
+      // overlap balances/collectibles/positions instead of adding to the
+      // critical path in front of the Blockaid rescan below. Read wherever
+      // Positions shows or Earn takes deposits, once the flags settle, without
+      // holding up the requests started above, and landed as each arrives,
+      // after the first balances dispatch. The pools say whether Earn's pool
+      // is frozen, which Home's Earn tile checks before opening Earn; the
+      // tokens price the empty state's "Earn up to". Both go to the session
+      // cache too, which Earn's token picker lists from, so it opens with no
+      // spinner. The copy cached there lands with the first balances, as
+      // positions' does.
+      const isCatalogNeededRequest = waitForEarnCatalogNeeded(
         store,
         networkDetails,
       );
-      const isPoolsNeededRequest = Promise.all([
-        isPositionsEnabledRequest,
-        waitForEarnDepositAvailable(store, networkDetails),
-      ]).then(([isPositions, isDeposit]) => isPositions || isDeposit);
-      const poolsRequest = isPoolsNeededRequest.then((isNeeded) =>
-        isNeeded ? getBlendPools({ networkDetails }) : null,
+      const poolsRequest = isCatalogNeededRequest.then((isNeeded) =>
+        isNeeded ? readEarnPools({ store, networkDetails }) : null,
       );
       poolsRequest.catch(() => {});
+      const earnOptionsRequest = isCatalogNeededRequest.then((isNeeded) =>
+        isNeeded ? readEarnOptions({ store, networkDetails }) : null,
+      );
+      earnOptionsRequest.catch(() => {});
 
       // let's fetch *just* the balances (without Blockaid scan results) to quickly be able to show the user their balances
       const balancesResult = await fetchBalances(
@@ -323,8 +326,8 @@ function useGetAccountData(options: {
         positions: cachedPositions,
         hasLoadedPositions: Boolean(cachedPositions),
         hasPositionsError: false,
-        earnOptions: null,
-        pools: [],
+        earnOptions: getCachedEarnOptions(store.getState(), networkDetails),
+        pools: getCachedEarnPools(store.getState(), networkDetails) ?? [],
       } as ResolvedAccountData;
 
       if (isMainnetNetwork) {
@@ -344,7 +347,7 @@ function useGetAccountData(options: {
 
       dispatchData(payload);
 
-      // The catalog lands as soon as it arrives rather than after the slower
+      // The pool catalog lands as soon as it arrives rather than after the slower
       // reads below: until it does, Home can't tell whether Earn's pool is
       // frozen, and its entries into Earn open Earn regardless. It goes onto
       // `payload` too, so the load's later writes keep it.
@@ -357,6 +360,21 @@ function useGetAccountData(options: {
         },
         (error) => {
           captureException(`Error fetching pools on Account - ${error}`);
+        },
+      );
+      // Not after the Blockaid rescan below either, which takes seconds for an
+      // account holding tokens.
+      earnOptionsRequest.then(
+        (earnOptions) => {
+          if (earnOptions) {
+            payload.earnOptions = earnOptions;
+            dispatchData({ ...payload });
+          }
+        },
+        (error) => {
+          // The empty state drops its "Earn up to" row, and Earn's token
+          // picker reads them itself.
+          captureException(`Error fetching earn options on Account - ${error}`);
         },
       );
 
@@ -401,31 +419,6 @@ function useGetAccountData(options: {
       // Dispatched rather than only assigned, for the reason spelled out on the
       // collectibles dispatch above: the reducer holds this very object.
       dispatchData({ ...payload });
-
-      // Only the empty state needs the earn options, and only to price its
-      // "Earn up to". Skipped entirely for an account that already has
-      // positions. They land as soon as they arrive, as the pool catalog does,
-      // not after the Blockaid rescan below, which takes seconds for an account
-      // holding tokens.
-      if (
-        (await isPositionsEnabledRequest) &&
-        !payload.hasPositionsError &&
-        !payload.positions?.positions.length
-      ) {
-        getBlendEarnOptions({ networkDetails }).then(
-          (earnOptions) => {
-            payload.earnOptions = earnOptions;
-            dispatchData({ ...payload });
-          },
-          (error) => {
-            // The empty state drops its "Earn up to" row; nothing else
-            // depends on this.
-            captureException(
-              `Error fetching earn options on Account - ${error}`,
-            );
-          },
-        );
-      }
 
       if (isMainnetNetwork) {
         // now that the UI has renderered, on Mainnet, let's make an additional call to fetch the balances with the Blockaid scan results included
@@ -704,6 +697,48 @@ function useGetAccountData(options: {
       try {
         const publicKey = resolvedData.publicKey;
         const networkDetails = resolvedData.networkDetails;
+        // Earn's catalog too, so the rates Earn's token picker opens with
+        // follow Home's ticks and a pool frozen meanwhile shows. It lands in
+        // a write of its own, onto the data on screen, so a slow Earn backend
+        // doesn't hold up the balances. A list whose read fails keeps the
+        // copy on screen.
+        const keepOnFailure = <T,>(request: Promise<T>, list: string) =>
+          request.catch((error) => {
+            captureException(`Error refreshing ${list} on Account - ${error}`);
+            return null;
+          });
+        waitForEarnCatalogNeeded(store, networkDetails)
+          .then((isNeeded) =>
+            isNeeded
+              ? Promise.all([
+                  keepOnFailure(
+                    readEarnPools({ store, networkDetails }),
+                    "pools",
+                  ),
+                  keepOnFailure(
+                    readEarnOptions({ store, networkDetails }),
+                    "earn options",
+                  ),
+                ])
+              : null,
+          )
+          .then((catalog) => {
+            const [refreshedPools, refreshedEarnOptions] = catalog ?? [];
+            const latest = sameAccountData(latestDataRef.current, resolvedData);
+            if (!latest || (!refreshedPools && !refreshedEarnOptions)) {
+              return;
+            }
+            dispatchData({
+              ...latest,
+              pools: refreshedPools ?? latest.pools,
+              earnOptions: refreshedEarnOptions ?? latest.earnOptions,
+            } as AccountData);
+          })
+          .catch((error) => {
+            captureException(
+              `Error refreshing Earn's catalog on Account - ${error}`,
+            );
+          });
         const balancesResult = await fetchBalances(
           publicKey,
           _isMainnet,
@@ -749,7 +784,14 @@ function useGetAccountData(options: {
       }
     }, 30000);
     return () => clearInterval(interval);
-  }, [_isMainnet, state.data, fetchBalances, readPositions, dispatchData]);
+  }, [
+    _isMainnet,
+    state.data,
+    fetchBalances,
+    readPositions,
+    dispatchData,
+    store,
+  ]);
 
   return {
     state,
