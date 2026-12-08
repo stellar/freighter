@@ -133,6 +133,10 @@ jest.mock("i18next", () => ({
     init: jest.fn().mockResolvedValue(undefined),
     changeLanguage: jest.fn().mockResolvedValue(undefined),
     t: (str: string) => str,
+    // Remote banners register their translations at runtime.
+    addResourceBundle: jest.fn(),
+    removeResourceBundle: jest.fn(),
+    hasResourceBundle: jest.fn().mockReturnValue(false),
     services: {
       languageDetector: {
         detect: jest.fn().mockReturnValue("en"),
