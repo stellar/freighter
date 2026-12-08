@@ -21,7 +21,6 @@ import { canShowPositionsSelector } from "popup/components/earn/helpers/position
 import { closeWindow, navigateTo, openTab } from "popup/helpers/navigate";
 import { isFullscreenMode } from "popup/helpers/isFullscreenMode";
 import { useSwapTopTokensPrewarm } from "popup/helpers/useSwapTopTokensPrewarm";
-import { useFundedAccountsRefresh } from "popup/helpers/useFundedAccountsRefresh";
 
 import { AccountAssets } from "popup/components/account/AccountAssets";
 import { AccountCollectibles } from "popup/components/account/AccountCollectibles";
@@ -124,9 +123,6 @@ export const Account = () => {
   // Warm the swap top-tokens cache in the background so the first Swap entry
   // paints Popular instantly; no-op on testnet / when already cached.
   useSwapTopTokensPrewarm();
-  // Refresh the funded state of every own account in the background, for the
-  // funded_account_count user property. No-op off mainnet or when fresh.
-  useFundedAccountsRefresh();
 
   const previousAccountBalancesRef = useRef<AccountBalances | null>(null);
   const sorobanErrorShownRef = useRef(false);

@@ -1,11 +1,10 @@
-// The real funding-record storage, with the emit and the Identify sync
-// replaced, so the tests can read what the detection does.
+// The real funding-record storage, with the emit replaced, so the tests can
+// read what the detection does.
 jest.mock("helpers/metrics", () => {
   const actual = jest.requireActual("helpers/metrics");
   return {
     ...actual,
     emitMetric: jest.fn(() => true),
-    syncIdentifyTraits: jest.fn(),
   };
 });
 jest.mock("popup/App", () => ({
@@ -13,7 +12,6 @@ jest.mock("popup/App", () => ({
 }));
 jest.mock("popup/ducks/accountServices", () => ({
   publicKeySelector: jest.fn(),
-  allAccountsSelector: jest.fn(() => []),
 }));
 jest.mock("popup/ducks/settings", () => ({
   settingsDataSharingSelector: jest.fn(() => true),
@@ -35,19 +33,10 @@ import {
 import {
   AccountValueInput,
   onAccountValue,
-  onListAccountValue,
   toFunded,
 } from "helpers/accountFunding";
-import {
-  emitMetric,
-  getFundedAccountCount,
-  getFundingRecord,
-  syncIdentifyTraits,
-} from "helpers/metrics";
-import {
-  allAccountsSelector,
-  publicKeySelector,
-} from "popup/ducks/accountServices";
+import { emitMetric, getFundingRecord } from "helpers/metrics";
+import { publicKeySelector } from "popup/ducks/accountServices";
 import { settingsNetworkDetailsSelector } from "popup/ducks/settings";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
 import { ACCOUNT_FUNDING_RECORDS_ID } from "constants/localStorageTypes";
@@ -110,18 +99,6 @@ const activeValue = (
   networkDetails = MAINNET_NETWORK_DETAILS,
 ) => onAccountValue({ publicKey, networkDetails, input: value });
 
-const listValue = (
-  value: AccountValueInput,
-  publicKey = KEY_B,
-  networkDetails = MAINNET_NETWORK_DETAILS,
-) =>
-  onListAccountValue({
-    publicKey,
-    networkDetails,
-    allAccounts: [{ publicKey: KEY_A }, { publicKey: KEY_B }] as never,
-    input: value,
-  });
-
 const fundedEvents = () =>
   (emitMetric as jest.Mock).mock.calls.filter(
     ([name]) => name === METRIC_NAMES.accountFunded,
@@ -131,10 +108,6 @@ beforeEach(() => {
   jest.clearAllMocks();
   localStorage.clear();
   (emitMetric as jest.Mock).mockReturnValue(true);
-  (allAccountsSelector as unknown as jest.Mock).mockReturnValue([
-    { publicKey: KEY_A },
-    { publicKey: KEY_B },
-  ]);
   setActive(KEY_A);
 });
 
@@ -216,24 +189,15 @@ describe("onAccountValue", () => {
     expect(fundedEvents()).toHaveLength(1);
     expect(getFundingRecord("PUBLIC", KEY_A)).toEqual({
       status: "funded",
-      funded: true,
     });
   });
 
-  it("emits no event for a funded result on first sight (VT-2, VT-21)", () => {
+  it("emits no event for a funded result on first sight (VT-2)", () => {
     activeValue(FUNDED);
     expect(fundedEvents()).toHaveLength(0);
     expect(getFundingRecord("PUBLIC", KEY_A)).toEqual({
       status: "funded",
-      funded: true,
     });
-    expect(
-      getFundedAccountCount(
-        [{ publicKey: KEY_A }] as never,
-        JSON.parse(localStorage.getItem(ACCOUNT_FUNDING_RECORDS_ID)!),
-      ),
-    ).toBe(1);
-    expect(syncIdentifyTraits).toHaveBeenCalled();
   });
 
   it("emits no second event for repeated funded results (VT-3)", () => {
@@ -251,7 +215,6 @@ describe("onAccountValue", () => {
     expect(fundedEvents()).toHaveLength(0);
     expect(getFundingRecord("PUBLIC", KEY_A)).toEqual({
       status: "funded",
-      funded: true,
     });
   });
 
@@ -264,7 +227,6 @@ describe("onAccountValue", () => {
     expect(fundedEvents()).toHaveLength(0);
     expect(getFundingRecord("PUBLIC", KEY_A)).toEqual({
       status: "unfunded",
-      funded: false,
     });
   });
 
@@ -274,7 +236,6 @@ describe("onAccountValue", () => {
     activeValue(FUNDED, KEY_A, TESTNET_NETWORK_DETAILS);
     expect(fundedEvents()).toHaveLength(0);
     expect(localStorage.getItem(ACCOUNT_FUNDING_RECORDS_ID)).toBeNull();
-    expect(syncIdentifyTraits).not.toHaveBeenCalled();
   });
 
   it("ignores data for an account that is not active (VT-12, VT-13)", () => {
@@ -285,7 +246,6 @@ describe("onAccountValue", () => {
     expect(fundedEvents()).toHaveLength(0);
     expect(getFundingRecord("PUBLIC", KEY_A)).toEqual({
       status: "unfunded",
-      funded: false,
     });
   });
 
@@ -328,68 +288,8 @@ describe("onAccountValue", () => {
 
   it("works for every account type (FR-17)", () => {
     // The detection does not read the account type.
-    (allAccountsSelector as unknown as jest.Mock).mockReturnValue([
-      { publicKey: KEY_A, hardwareWalletType: "Ledger" },
-    ]);
     activeValue(UNFUNDED);
     activeValue(FUNDED);
     expect(fundedEvents()).toHaveLength(1);
-  });
-});
-
-describe("onListAccountValue", () => {
-  it("changes funded, not status, and emits no event (VT-22)", () => {
-    listValue(UNFUNDED);
-    listValue(FUNDED);
-    expect(fundedEvents()).toHaveLength(0);
-    expect(getFundingRecord("PUBLIC", KEY_B)).toEqual({ funded: true });
-    expect(syncIdentifyTraits).toHaveBeenCalled();
-  });
-
-  it("keeps the status from the active-account fetch", () => {
-    setActive(KEY_B);
-    activeValue(UNFUNDED, KEY_B);
-    listValue(FUNDED);
-    expect(getFundingRecord("PUBLIC", KEY_B)).toEqual({
-      status: "unfunded",
-      funded: true,
-    });
-  });
-
-  it("emits no event when the user selects an account that the list saw first (VT-23)", () => {
-    listValue(UNFUNDED);
-    setActive(KEY_B);
-    activeValue(FUNDED, KEY_B);
-    expect(fundedEvents()).toHaveLength(0);
-    expect(getFundingRecord("PUBLIC", KEY_B)).toEqual({
-      status: "funded",
-      funded: true,
-    });
-  });
-
-  it("lowers the count when an account becomes unfunded (VT-24)", () => {
-    listValue(FUNDED, KEY_A);
-    listValue(FUNDED, KEY_B);
-    const count = () =>
-      getFundedAccountCount(
-        [{ publicKey: KEY_A }, { publicKey: KEY_B }] as never,
-        JSON.parse(localStorage.getItem(ACCOUNT_FUNDING_RECORDS_ID)!),
-      );
-    expect(count()).toBe(2);
-    listValue(UNFUNDED, KEY_B);
-    expect(count()).toBe(1);
-  });
-
-  it("changes no record for a result that is not definite (VT-27)", () => {
-    listValue(input({ hasBalanceError: true }));
-    listValue(input({ tokenPrices: null }));
-    expect(getFundingRecord("PUBLIC", KEY_B)).toBeUndefined();
-  });
-
-  it("ignores testnet results and accounts that are not own accounts (VT-28)", () => {
-    listValue(FUNDED, KEY_B, TESTNET_NETWORK_DETAILS);
-    const stranger = "GCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
-    listValue(FUNDED, stranger);
-    expect(localStorage.getItem(ACCOUNT_FUNDING_RECORDS_ID)).toBeNull();
   });
 });
