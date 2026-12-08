@@ -9,6 +9,7 @@ import {
 import {
   ACCOUNT_PROVENANCE_ID,
   ASSETS_LISTS_ID,
+  CACHED_ASSET_ICONS_ID,
   HAS_ACCOUNT_SUBSCRIPTION,
   KEY_ID,
   KEY_ID_LIST,
@@ -247,14 +248,14 @@ describe("Storage migrations", () => {
     expect(storedAccountSubs[HAS_ACCOUNT_SUBSCRIPTION]).toBeUndefined();
     expect(storedVersion[STORAGE_VERSION]).toEqual("5.53.0");
   });
-  it("removeAccountSubscriptions leaves storage alone at 5.53.0 and above", async () => {
+  it("removeAccountSubscriptions removes the retired key at 5.53.0 and above", async () => {
     await mockStorage.set({
       [STORAGE_VERSION]: "5.53.0",
       [HAS_ACCOUNT_SUBSCRIPTION]: {},
     });
     await DataStorage.removeAccountSubscriptions();
     const storedAccountSubs = await mockStorage.get(HAS_ACCOUNT_SUBSCRIPTION);
-    expect(storedAccountSubs[HAS_ACCOUNT_SUBSCRIPTION]).toEqual({});
+    expect(storedAccountSubs[HAS_ACCOUNT_SUBSCRIPTION]).toBeUndefined();
   });
   describe("markRebrandAnnouncementEligibility", () => {
     it("marks a wallet that pre-dates the Varial build as pending", async () => {
@@ -375,14 +376,38 @@ describe("Storage migrations", () => {
       "0.1": { type: "FREIGHTER", sourceId: "source-1" },
       "hw:GDEF": { type: "HW" },
     });
-    expect(storedVersion[STORAGE_VERSION]).toEqual("5.53.0");
+    expect(storedVersion[STORAGE_VERSION]).toEqual("5.53.1");
   });
   it("versionedMigration ends at the latest migration version", async () => {
     await mockStorage.set({ [STORAGE_VERSION]: "5.33.5" });
     await DataStorage.versionedMigration();
     const storedVersion = await mockStorage.get(STORAGE_VERSION);
-    expect(storedVersion[STORAGE_VERSION]).toEqual("5.53.0");
+    expect(storedVersion[STORAGE_VERSION]).toEqual("5.53.1");
   });
+  it.each(["5.33.5", "5.53.0"])(
+    "versionedMigration removes subscriptions and bounds icons from %s",
+    async (version) => {
+      await mockStorage.set({
+        [STORAGE_VERSION]: version,
+        [HAS_ACCOUNT_SUBSCRIPTION]: { "key-1": true },
+        [CACHED_ASSET_ICONS_ID]: { "USDC:GISSUER": "javascript:alert(1)" },
+      });
+
+      await DataStorage.versionedMigration();
+
+      expect(
+        (await mockStorage.get(HAS_ACCOUNT_SUBSCRIPTION))[
+          HAS_ACCOUNT_SUBSCRIPTION
+        ],
+      ).toBeUndefined();
+      expect(
+        (await mockStorage.get(CACHED_ASSET_ICONS_ID))[CACHED_ASSET_ICONS_ID],
+      ).toEqual({});
+      expect((await mockStorage.get(STORAGE_VERSION))[STORAGE_VERSION]).toEqual(
+        "5.53.1",
+      );
+    },
+  );
 
   describe("markEthenaLaunchPromoEligibility", () => {
     it("marks a wallet that exists when the launch build arrives as pending", async () => {
