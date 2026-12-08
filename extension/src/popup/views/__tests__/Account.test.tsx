@@ -68,7 +68,6 @@ import {
   TabsList,
 } from "../Account/contexts/activeTabContext";
 import { onAccountValue } from "helpers/accountFunding";
-import { useFundedAccountsRefresh } from "popup/helpers/useFundedAccountsRefresh";
 
 const mockHistoryOperations = {
   operations: [
@@ -290,13 +289,6 @@ jest.spyOn(ApiInternal, "loadBackendSettings").mockImplementation(() =>
 
 jest.mock("helpers/accountFunding", () => ({
   onAccountValue: jest.fn(),
-  onListAccountValue: jest.fn(),
-}));
-
-// The app-open refresh fetches every account in the background. These tests
-// count balance requests, so keep it out of them.
-jest.mock("popup/helpers/useFundedAccountsRefresh", () => ({
-  useFundedAccountsRefresh: jest.fn(),
 }));
 
 jest.mock("helpers/metrics", () => ({
@@ -1281,7 +1273,6 @@ describe("Account view", () => {
         }),
       );
     });
-    expect(useFundedAccountsRefresh).toHaveBeenCalled();
   });
 
   it("shows prices and deltas", async () => {
