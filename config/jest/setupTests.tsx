@@ -93,7 +93,6 @@ jest.mock("helpers/metrics", () => ({
     () => () => (next: any) => (action: any) => next(action),
   ),
   storeAccountMetricsData: () => {},
-  syncIdentifyTraits: () => {},
   FUNDING_NETWORK: "PUBLIC",
   getFundingRecord: () => undefined,
   saveFundingRecord: () => {},

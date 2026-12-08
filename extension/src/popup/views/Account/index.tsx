@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useContext } from "react";
-import { Navigate, useLocation } from "react-router-dom";
-import { useSelector } from "react-redux";
+import React, { useEffect, useRef, useContext, useState } from "react";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
 import { Notification } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
 import { isEqual } from "lodash";
@@ -16,13 +16,15 @@ import {
   accountNameSelector,
   publicKeySelector,
 } from "popup/ducks/accountServices";
-import { closeWindow, openTab } from "popup/helpers/navigate";
+import { resetSubmission } from "popup/ducks/transactionSubmission";
+import { canShowPositionsSelector } from "popup/components/earn/helpers/positionsAvailability";
+import { closeWindow, navigateTo, openTab } from "popup/helpers/navigate";
 import { isFullscreenMode } from "popup/helpers/isFullscreenMode";
 import { useSwapTopTokensPrewarm } from "popup/helpers/useSwapTopTokensPrewarm";
-import { useFundedAccountsRefresh } from "popup/helpers/useFundedAccountsRefresh";
 
 import { AccountAssets } from "popup/components/account/AccountAssets";
 import { AccountCollectibles } from "popup/components/account/AccountCollectibles";
+import { AccountPositions } from "popup/components/account/AccountPositions";
 import { AccountHeader } from "popup/components/account/AccountHeader";
 import { InlineAddButton } from "popup/components/account/InlineAddButton";
 import { useHiddenCollectibles } from "popup/components/account/hooks/useHiddenCollectibles";
@@ -33,11 +35,29 @@ import { isMainnet } from "helpers/stellar";
 import { onAccountValue } from "helpers/accountFunding";
 import { newTabHref } from "helpers/urls";
 import { getTotalUsd, getTotalUsdLabel } from "popup/helpers/balance";
+import { BlendCatalogPool } from "@shared/api/types/blend";
+import { projectAnnualEarnings } from "popup/components/earn/helpers/earnProjection";
+import { PositionTokenRow } from "popup/components/earn/helpers/positionRows";
+import { seedEarnDeposit } from "popup/components/earn/helpers/seedEarnDeposit";
 import { reRouteOnboarding } from "popup/helpers/route";
 import { ROUTES } from "popup/constants/routes";
 import { AppDataType } from "helpers/hooks/useGetAppData";
 import { AccountBalances } from "helpers/hooks/useGetBalances";
 import { MultiPaneSlider } from "popup/components/SlidingPaneSwitcher";
+import {
+  EARN_PREFILL_QUERY,
+  EARN_SOURCE,
+  EARN_SOURCE_KEY,
+} from "popup/constants/earn";
+import { trackPositionsEmptyCtaSelected } from "popup/metrics/positions";
+import {
+  POOL_FROZEN_INFO_SOURCE,
+  PoolFrozenInfoSource,
+  trackEarnPoolFrozenInfoOpened,
+} from "popup/metrics/earn";
+import { PoolFrozenSheet } from "popup/components/earn/PoolFrozen";
+import { isPoolFrozen } from "popup/components/earn/helpers/poolStatus";
+import { getBlendPoolId } from "@shared/constants/blend";
 
 import { useGetAccountData, RequestState } from "./hooks/useGetAccountData";
 import { useGetAccountHistoryData } from "./hooks/useGetAccountHistoryData";
@@ -53,6 +73,8 @@ import "./styles.scss";
 
 export const Account = () => {
   const { t } = useTranslation();
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
   const location = useLocation();
   const isSorobanSuported = useSelector(settingsSorobanSupportedSelector);
   const { userNotification } = useSelector(settingsSelector);
@@ -62,7 +84,20 @@ export const Account = () => {
   // account with a blank identicon (and a copy button holding "").
   const reduxPublicKey = useSelector(publicKeySelector);
   const networkDetails = useSelector(settingsNetworkDetailsSelector);
-  const { activeTab } = useContext(AccountTabsContext);
+  const { activeTab, setActiveTab } = useContext(AccountTabsContext);
+  const canShowPositions = useSelector(canShowPositionsSelector);
+  const [isDepositUnavailableOpen, setIsDepositUnavailableOpen] =
+    useState(false);
+
+  // The Positions button is hidden while its flag is off and where Earn is
+  // unsupported. Switching networks while that tab is active, or a `?tab=`
+  // link to it, would otherwise leave the pane on screen with no button to
+  // switch away from it.
+  useEffect(() => {
+    if (activeTab === TabsList.POSITIONS && !canShowPositions) {
+      setActiveTab(TabsList.TOKENS);
+    }
+  }, [activeTab, canShowPositions, setActiveTab]);
 
   const isFullscreenModeEnabled = isFullscreenMode();
   const {
@@ -87,12 +122,12 @@ export const Account = () => {
   // Warm the swap top-tokens cache in the background so the first Swap entry
   // paints Popular instantly; no-op on testnet / when already cached.
   useSwapTopTokensPrewarm();
-  // Refresh the funded state of every own account in the background, for the
-  // funded_account_count user property. No-op off mainnet or when fresh.
-  useFundedAccountsRefresh();
 
   const previousAccountBalancesRef = useRef<AccountBalances | null>(null);
   const sorobanErrorShownRef = useRef(false);
+  // Home renders again when the feature flags settle, which can land before
+  // the redirect below does: onboarding goes to one tab, not one per render.
+  const hasHandedOffRef = useRef(false);
 
   useEffect(() => {
     const getData = async () => {
@@ -212,7 +247,8 @@ export const Account = () => {
   const hasError = accountData.state === RequestState.ERROR;
 
   if (accountData.data?.type === AppDataType.REROUTE) {
-    if (accountData.data.shouldOpenTab) {
+    if (accountData.data.shouldOpenTab && !hasHandedOffRef.current) {
+      hasHandedOffRef.current = true;
       openTab(newTabHref(accountData.data.routeTarget));
       closeWindow();
     }
@@ -282,6 +318,49 @@ export const Account = () => {
     (!!resolvedData && !resolvedData.hasLoadedCollectibles) ||
     isHiddenCollectiblesLoading;
 
+  // Feeds the Positions tab's empty-state card. `earnOptions` is only ever
+  // fetched once positions land empty (useGetAccountData), so this is a no-op
+  // the rest of the time.
+  const projection = projectAnnualEarnings({
+    options: resolvedData?.earnOptions ?? null,
+    balances,
+    tokenPrices,
+    networkDetails,
+  });
+
+  // Earn's pool frozen: Home's entries into Earn say so here instead of
+  // opening Earn, which would have nothing to deposit into. Unset while the
+  // pool takes deposits, or its status isn't known yet.
+  const earnPool =
+    (resolvedData?.pools ?? []).find(
+      (pool) => pool.id === getBlendPoolId(networkDetails),
+    ) ?? null;
+  const onDepositUnavailable =
+    earnPool && isPoolFrozen(earnPool)
+      ? (source: PoolFrozenInfoSource) => {
+          setIsDepositUnavailableOpen(true);
+          trackEarnPoolFrozenInfoOpened({
+            poolId: earnPool.id,
+            poolStatus: earnPool.status,
+            source,
+          });
+        }
+      : undefined;
+
+  const onDepositFromPosition = (
+    row: PositionTokenRow,
+    pool: BlendCatalogPool,
+  ) => {
+    // A fresh submission, then the same seed the token picker uses.
+    dispatch(resetSubmission());
+    seedEarnDeposit(dispatch, { pool, token: row });
+    navigateTo(
+      ROUTES.earn,
+      navigate,
+      `${EARN_PREFILL_QUERY}&${EARN_SOURCE_KEY}=${EARN_SOURCE.POSITION_ROW}`,
+    );
+  };
+
   return (
     <>
       <AccountHeader
@@ -297,6 +376,11 @@ export const Account = () => {
           });
         }}
         roundedTotalBalanceUsd={roundedTotalBalanceUsd}
+        onEarnUnavailable={
+          onDepositUnavailable
+            ? () => onDepositUnavailable(POOL_FROZEN_INFO_SOURCE.HOME)
+            : undefined
+        }
       />
       <View.Content hasNoPadding>
         <div className="AccountView" data-testid="account-view">
@@ -387,6 +471,31 @@ export const Account = () => {
                   />
                 )
               ),
+              <div data-testid="account-positions-pane">
+                {canShowPositions && (
+                  <AccountPositions
+                    positions={resolvedData?.positions ?? null}
+                    isLoading={
+                      !!resolvedData && !resolvedData.hasLoadedPositions
+                    }
+                    // A failed account fetch (hasError) discards `resolvedData`
+                    // entirely (see helpers/request.ts), so hasPositionsError
+                    // alone would never see it -- and AccountPositions would
+                    // fall through to its empty state, telling the account it
+                    // holds nothing when the truth is "unknown". A position is
+                    // money; see that component's doc comment.
+                    hasError={hasError || !!resolvedData?.hasPositionsError}
+                    assetIcons={resolvedIcons}
+                    networkDetails={networkDetails}
+                    projectedUsd={projection.usd}
+                    bestApy={projection.bestApy}
+                    onStartEarning={trackPositionsEmptyCtaSelected}
+                    pools={resolvedData?.pools ?? []}
+                    onDeposit={onDepositFromPosition}
+                    onDepositUnavailable={onDepositUnavailable}
+                  />
+                )}
+              </div>,
               <div data-testid="account-collectibles">
                 <AccountCollectibles
                   collections={collections}
@@ -400,6 +509,12 @@ export const Account = () => {
           />
         </div>
       </View.Content>
+
+      <PoolFrozenSheet
+        isOpen={isDepositUnavailableOpen}
+        onClose={() => setIsDepositUnavailableOpen(false)}
+        title={t("Deposits temporarily limited")}
+      />
     </>
   );
 };

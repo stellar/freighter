@@ -124,8 +124,6 @@ export interface FundingRecord {
    *   to report
    */
   status?: "unfunded" | "pending" | "funded";
-  /** Last known funded state from any source. Feeds funded_account_count. */
-  funded?: boolean;
 }
 
 export type FundingRecords = Record<string, FundingRecord>;
@@ -402,27 +400,8 @@ export const FUNDING_NETWORK = "PUBLIC";
 export const getFundingRecordKey = (network: string, publicKey: string) =>
   `${network}:${getAccountIdHash(publicKey)}`;
 
-/**
- * The number of own accounts whose funding record on mainnet has
- * `funded: true`. An account without a `funded` value does not count. An
- * account that the user removed does not count, because only `allAccounts`
- * is read.
- */
-export const getFundedAccountCount = (
-  allAccounts: Account[],
-  fundingRecords: FundingRecords = {},
-): number =>
-  allAccounts.filter(
-    (acc) =>
-      fundingRecords[getFundingRecordKey(FUNDING_NETWORK, acc.publicKey)]
-        ?.funded === true,
-  ).length;
-
 /** Derives the durable Identify traits from the full account list. */
-export const deriveIdentifyTraits = (
-  allAccounts: Account[],
-  fundingRecords: FundingRecords = {},
-) => {
+export const deriveIdentifyTraits = (allAccounts: Account[]) => {
   let hasHardware = false;
   let hasImported = false;
   allAccounts.forEach((acc) => {
@@ -436,7 +415,6 @@ export const deriveIdentifyTraits = (
     wallet_count: allAccounts.length,
     has_hardware_wallet: hasHardware,
     has_imported_account: hasImported,
-    funded_account_count: getFundedAccountCount(allAccounts, fundingRecords),
   };
 };
 
@@ -445,16 +423,10 @@ let lastIdentifiedTraits: string | null = null;
 
 let lastIdentifiedThemePreference: ThemePreference | null = null;
 
-/**
- * Sends the Settings theme choice as the `preferred_theme` user property.
- * Unlike `color_scheme` (event-level, flips with the device), this only changes
- * when the user changes the setting. Same consent and dirty-check rules as
- * syncIdentifyTraits.
- *
- * `force` skips the dirty-check. The check only knows what this page sent,
- * while every open extension page shares one Amplitude profile, so a pick
- * must always send: another page may have changed the profile since.
- */
+// Extension's own name so it doesn't collide and overwrite mobile's
+const PREFERRED_THEME_USER_PROPERTY = "preferred_extension_theme";
+
+/** `force` resends an unchanged value, since another open extension page may have overwritten it. */
 export const syncPreferredThemeTrait = (
   preference: ThemePreference,
   { force = false }: { force?: boolean } = {},
@@ -465,7 +437,7 @@ export const syncPreferredThemeTrait = (
 
   try {
     const identify = new amplitude.Identify();
-    identify.set("preferred_theme", preference);
+    identify.set(PREFERRED_THEME_USER_PROPERTY, preference);
     amplitude.identify(identify);
     lastIdentifiedThemePreference = preference;
   } catch (e) {
@@ -478,7 +450,7 @@ export const syncPreferredThemeTrait = (
 
 /** Sends durable wallet-composition traits to Amplitude Identify (dirty-checked). */
 export const syncIdentifyTraits = (allAccounts: Account[]): void => {
-  const traits = deriveIdentifyTraits(allAccounts, getFundingRecords());
+  const traits = deriveIdentifyTraits(allAccounts);
   const fingerprint = JSON.stringify(traits);
   if (fingerprint === lastIdentifiedTraits) return;
 
@@ -500,7 +472,6 @@ export const syncIdentifyTraits = (allAccounts: Account[]): void => {
     identify.set("wallet_count", traits.wallet_count);
     identify.set("has_hardware_wallet", traits.has_hardware_wallet);
     identify.set("has_imported_account", traits.has_imported_account);
-    identify.set("funded_account_count", traits.funded_account_count);
     amplitude.identify(identify);
 
     lastIdentifiedTraits = fingerprint;
@@ -709,6 +680,7 @@ export type Flow =
   | "onboarding"
   | "send"
   | "swap"
+  | "earn"
   | "signing"
   | "assets"
   | "settings"

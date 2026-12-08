@@ -16,6 +16,7 @@ import {
 } from "popup/ducks/transactionSubmission";
 import { reducer as tokenPaymentSimulation } from "popup/ducks/token-payment";
 import { reducer as remoteConfig } from "popup/ducks/remoteConfig";
+import { reducer as earn } from "popup/ducks/earn";
 import { WalletType } from "@shared/constants/hardwareWallet";
 import { Account } from "@shared/api/types";
 
@@ -39,6 +40,7 @@ const rootReducer = combineReducers({
   tokenPaymentSimulation,
   cache,
   remoteConfig,
+  earn,
 });
 
 export const makeDummyStore = (state: any) =>
@@ -52,6 +54,18 @@ export const makeDummyStore = (state: any) =>
 let testStore: ReturnType<typeof makeDummyStore> | null = null;
 
 export const getTestStore = () => testStore;
+
+/** Loaded flags with every kill switch off: the Wrapper's default. Spread it
+ *  to turn one on, e.g. `{ ...TEST_REMOTE_CONFIG, positions_enabled: true }`. */
+export const TEST_REMOTE_CONFIG = {
+  isInitialized: true,
+  use_balances_v2: false,
+  use_token_price_history: false,
+  earn_deposit: false,
+  positions_enabled: false,
+  maintenance_banner: { enabled: false, payload: undefined },
+  maintenance_screen: { enabled: false, payload: undefined },
+};
 
 export const Wrapper: React.FunctionComponent<any> = ({
   children,
@@ -70,13 +84,7 @@ export const Wrapper: React.FunctionComponent<any> = ({
     },
     transactionSubmission: transactionSubmissionInitialState,
     // Loaded so balance fetches don't wait forever; kill switches stay off.
-    remoteConfig: {
-      isInitialized: true,
-      use_balances_v2: false,
-      use_token_price_history: false,
-      maintenance_banner: { enabled: false, payload: undefined },
-      maintenance_screen: { enabled: false, payload: undefined },
-    },
+    remoteConfig: TEST_REMOTE_CONFIG,
     ...state,
   });
   testStore = store;
