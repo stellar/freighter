@@ -9,6 +9,7 @@ import { isRemoteConfigInitializedSelector } from "popup/ducks/remoteConfig";
 import { useEscapeToClose } from "popup/helpers/hooks/useEscapeToClose";
 import { PROMO_BANNER_ID_PARAM } from "popup/helpers/promoBanner/constants";
 import { runBannerAction } from "popup/helpers/promoBanner/runBannerAction";
+import { useBannerActionAvailability } from "popup/helpers/promoBanner/useBannerActionAvailability";
 import { promoBannersSelector } from "popup/helpers/promoBanner/selectors";
 
 interface PromoBannerLocationState {
@@ -42,6 +43,8 @@ export const PromoBanner = () => {
     }
     navigate(-1);
   };
+
+  const getActionAvailability = useBannerActionAvailability();
 
   // Esc closes the page like the X does, and not the popup.
   useEscapeToClose(handleClose);
@@ -78,6 +81,7 @@ export const PromoBanner = () => {
       onClose={handleClose}
       onAction={handleAction}
       returnScrollTop={locationState.scrollTop}
+      getActionAvailability={getActionAvailability}
     />
   );
 };

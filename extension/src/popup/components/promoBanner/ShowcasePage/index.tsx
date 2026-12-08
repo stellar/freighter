@@ -11,6 +11,7 @@ import {
   ShowcasePage as ShowcasePageContent,
 } from "@shared/helpers/promoBanner/types";
 import { View } from "popup/basics/layout/View";
+import { BannerActionAvailability } from "popup/helpers/promoBanner/bannerActionAvailability";
 import {
   BannerText,
   useBannerText,
@@ -37,6 +38,8 @@ export interface BannerPageProps {
   // Set when the user comes back from a button's screen: the page opens
   // scrolled here and does not replay its entrance.
   returnScrollTop?: number;
+  // How to offer a button or the footer link. Without it all are usable.
+  getActionAvailability?: (action: BannerAction) => BannerActionAvailability;
 }
 
 interface ShowcasePageProps extends BannerPageProps {
@@ -49,9 +52,20 @@ interface ShowcaseButtonProps {
   button: BannerButton;
   text: BannerText;
   onPress: (button: BannerButton) => void;
+  availability?: BannerActionAvailability;
 }
 
-const ShowcaseButton = ({ button, text, onPress }: ShowcaseButtonProps) => {
+const ShowcaseButton = ({
+  button,
+  text,
+  onPress,
+  availability = "available",
+}: ShowcaseButtonProps) => {
+  if (availability === "hidden") {
+    return null;
+  }
+  // The account cannot use this screen yet.
+  const isDisabled = availability === "disabled";
   const icon = isLink(button.action) ? <Icon.ArrowUpRight /> : undefined;
   const testId = `promo-banner-button-${button.id}`;
 
@@ -62,6 +76,7 @@ const ShowcaseButton = ({ button, text, onPress }: ShowcaseButtonProps) => {
       <button
         type="button"
         className="ShowcasePage__text-button"
+        disabled={isDisabled}
         onClick={() => onPress(button)}
         data-testid={testId}
       >
@@ -79,6 +94,7 @@ const ShowcaseButton = ({ button, text, onPress }: ShowcaseButtonProps) => {
       isRounded
       icon={icon}
       iconPosition="right"
+      disabled={isDisabled}
       onClick={() => onPress(button)}
       data-testid={testId}
     >
@@ -91,9 +107,15 @@ interface ShowcaseItemRowProps {
   item: ShowcaseItem;
   text: BannerText;
   onPress: (button: BannerButton) => void;
+  getActionAvailability?: (action: BannerAction) => BannerActionAvailability;
 }
 
-const ShowcaseItemRow = ({ item, text, onPress }: ShowcaseItemRowProps) => (
+const ShowcaseItemRow = ({
+  item,
+  text,
+  onPress,
+  getActionAvailability,
+}: ShowcaseItemRowProps) => (
   <div className="ShowcasePage__item" data-testid="promo-banner-item">
     <div className="ShowcasePage__item__info">
       <div className="ShowcasePage__item__heading">
@@ -127,6 +149,7 @@ const ShowcaseItemRow = ({ item, text, onPress }: ShowcaseItemRowProps) => (
           button={button}
           text={text}
           onPress={onPress}
+          availability={getActionAvailability?.(button.action)}
         />
       ))}
     </div>
@@ -142,9 +165,13 @@ export const ShowcasePage = ({
   onClose,
   onAction,
   returnScrollTop,
+  getActionAvailability,
 }: ShowcasePageProps) => {
   const { t } = useTranslation();
   const text = useBannerText(banner);
+  const footerAvailability =
+    (page.footer_link && getActionAvailability?.(page.footer_link.action)) ??
+    "available";
   const theme = getBannerThemeProps(page.theme);
   const { hero } = page;
 
@@ -308,12 +335,14 @@ export const ShowcasePage = ({
                 item={item}
                 text={text}
                 onPress={(button) => handlePress(button.action, button.id)}
+                getActionAvailability={getActionAvailability}
               />
             ))}
-            {page.footer_link ? (
+            {page.footer_link && footerAvailability !== "hidden" ? (
               <button
                 type="button"
                 className="ShowcasePage__footer-link"
+                disabled={footerAvailability === "disabled"}
                 onClick={() =>
                   page.footer_link &&
                   handlePress(page.footer_link.action, page.footer_link.id)
