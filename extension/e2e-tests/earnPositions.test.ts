@@ -51,7 +51,7 @@
  *
  * Login lands on Testnet, but every test that opens the tab switches to
  * Mainnet, the network the fixture's ids belong to. Positions list every pool
- * the account holds tokens in, but Earn's own pool, its offers and catalog,
+ * the account supplies tokens to, but Earn's own pool, its offers and catalog,
  * and so Deposit, belong to the network's supported pool
  * (@shared/constants/blend): on Testnet the fixture's pool would list as a
  * pool Freighter doesn't support. The Activity test also needs Mainnet for the
@@ -483,8 +483,14 @@ test("a frozen pool says so on its card and screens, and keeps Home out of Earn"
   );
   await page.getByTestId(`pool-card-${POOL_ID}`).click();
 
+  // Above the pool's disabled Deposit, as on a token's screen.
   const poolScreen = page.getByTestId("pool-position-screen");
-  await poolScreen.getByTestId("earn-pool-frozen-notice").click();
+  const poolFooter = page.getByTestId("pool-position-footer");
+  await expect(poolFooter.getByTestId("pool-position-deposit")).toBeDisabled();
+  await expect(poolScreen.getByTestId("earn-pool-frozen-notice")).toHaveCount(
+    0,
+  );
+  await poolFooter.getByTestId("earn-pool-frozen-notice").click();
   await expect(openSheet).toContainText("Why can’t I deposit?");
   await expect(openSheetAction).toHaveText("Got it");
   await openSheetAction.click();
@@ -572,7 +578,7 @@ test("a long pool name fits in the popup", async ({
 }) => {
   test.slow();
   // Pool names are free-form, set on chain by whoever deployed the pool, and
-  // Positions lists every pool the account holds tokens in.
+  // Positions lists every pool the account supplies tokens to.
   const LONG_NAME = "Stellar Community Lending and Borrowing Collective";
 
   await stubAmplitudeFlags(context, {

@@ -634,7 +634,9 @@ describe("getBlendPositions", () => {
     expect((await call()).positions).toEqual([]);
   });
 
-  it("keeps a pool the account only borrows from", async () => {
+  // Positions show supplied tokens only, so a pool the account only borrows
+  // from would show nothing, as on mobile.
+  it("leaves out a pool the account only borrows from", async () => {
     mockedSend.mockResolvedValue({
       status: 200,
       body: {
@@ -657,14 +659,12 @@ describe("getBlendPositions", () => {
       },
     });
 
-    expect((await call()).positions.map((position) => position.id)).toEqual([
-      POOL_ID,
-    ]);
+    expect((await call()).positions).toEqual([]);
   });
 
-  // Positions list every pool the account holds tokens in; only deposits stay
-  // with the supported pool, and that is the screens' call.
-  it("keeps every pool the account holds tokens in, with their backstop rows", async () => {
+  // Positions list every pool the account supplies tokens to; only deposits
+  // stay with the supported pool, and that is the screens' call.
+  it("keeps every pool the account supplies tokens to, with their backstop rows", async () => {
     const supplied = {
       supply: [{ asset_id: USDC_SAC, total_tokens: "100" }],
       borrow: [],

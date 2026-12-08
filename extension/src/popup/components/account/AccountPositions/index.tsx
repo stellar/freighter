@@ -150,20 +150,21 @@ export const AccountPositions = ({
     poolRows.find((row) => row.assetId === selectedAssetId) ?? null;
   const selectedPool =
     pools.find((pool) => pool.id === selectedPosition?.id) ?? null;
-  // The tab lists every pool the account holds tokens in, but only the pool
+  // The tab lists every pool the account supplies tokens to, but only the pool
   // Freighter supports takes deposits and gets the token screen's Overview
   // tab, which is about depositing. Tied to the pool alone, so the tabs never
   // pop in or out while the flag or the catalog loads.
   const isSupportedPool =
     selectedPosition !== null &&
     isEarnSupportedPool(selectedPosition.id, networkDetails);
-  // Depositing prefills the pool, so it needs its catalog entry, and only the
-  // supported pool qualifies: the token picker lists that one pool alone, so
-  // these screens must not open deposits into a pool the flow hasn't vetted.
-  // The token screen's frozen notice follows it, since it explains a disabled
-  // Deposit; the pool screen's explains the card's badge, so it does not.
-  const canDepositIntoPool =
-    canDeposit && Boolean(selectedPool) && isSupportedPool;
+  // Only the supported pool takes deposits from these screens: the token
+  // picker lists that one pool alone, so they must not open deposits into a
+  // pool the flow hasn't vetted. The pool's Deposit opens the picker, which
+  // reads its own catalog, as the Deposit under the cards does, so it doesn't
+  // wait for this one, as on mobile. A token's prefills its pool from the
+  // catalog, so it waits for the pool's entry.
+  const canDepositFromPool = canDeposit && isSupportedPool;
+  const canDepositIntoPool = canDepositFromPool && Boolean(selectedPool);
   const isSelectedPoolFrozen = isPoolFrozen(selectedPool);
 
   const trackFrozenInfoOpened = (source: PoolFrozenInfoSource) => {
@@ -307,7 +308,7 @@ export const AccountPositions = ({
               position={selectedPosition}
               rows={poolRows}
               assetIcons={assetIcons}
-              canDeposit={canDepositIntoPool}
+              canDeposit={canDepositFromPool}
               isPoolFrozen={isSelectedPoolFrozen}
               onBack={closePool}
               onDeposit={onPoolDeposit}

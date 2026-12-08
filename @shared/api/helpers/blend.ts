@@ -44,7 +44,7 @@ import {
  *
  * Earn options and the pool catalog keep only the pool Freighter supports
  * (`isEarnSupportedPool`, the Fixed pool today), so Earn never offers a pool it
- * can't deposit into. Positions keep every pool the account holds tokens in:
+ * can't deposit into. Positions keep every pool the account supplies tokens to:
  * which of them take deposits is the screens' call.
  */
 
@@ -207,7 +207,7 @@ const mapPoolPosition = (position: ApiPoolPosition): PoolPosition => ({
   netApy: position.net_apy ?? null,
   // Left undefined rather than defaulted to empty arrays: absent detail is
   // unknown, while detail holding nothing is a pool the account has left
-  // (see holdsTokens).
+  // (see suppliesTokens).
   blend: position.blend
     ? {
         supply: (position.blend.supply || []).map(mapSupplyRow),
@@ -278,23 +278,22 @@ export const emptyAccountPositions = (address: string): AccountPositions => ({
 });
 
 /**
- * Whether a pool still holds any of the account's tokens. The indexer keeps a
- * pool the account has fully left, to carry the earnings it realized there,
- * and the backend drops its emptied rows but not the pool, so it arrives with
- * nothing supplied and nothing borrowed. A pool with no detail at all is kept:
- * what it holds is unknown, not nothing.
+ * Whether the account supplies any token to a pool. Positions show supplied
+ * tokens only, so a pool it supplies nothing to has nothing to show, as on
+ * mobile: one it only borrows from, or one it has fully left (the indexer
+ * keeps such a pool, to carry the earnings it realized there, and the backend
+ * drops its emptied rows but not the pool). A pool with no detail at all is
+ * kept: what it holds is unknown, not nothing.
  */
-const holdsTokens = (position: PoolPosition) =>
-  !position.blend ||
-  position.blend.supply.length > 0 ||
-  position.blend.borrow.length > 0;
+const suppliesTokens = (position: PoolPosition) =>
+  !position.blend || position.blend.supply.length > 0;
 
 /**
  * The account's Blend positions in every pool, leaving out the pools the
- * account has fully left. Rows from any other protocol are left out too: the
- * screens show every row as a Blend pool. Backstop rows are kept as they come.
- * Which pools take deposits is the screens' call (`isEarnSupportedPool`), not
- * this client's.
+ * account supplies nothing to. Rows from any other protocol are left out too:
+ * the screens show every row as a Blend pool. Backstop rows are kept as they
+ * come. Which pools take deposits is the screens' call (`isEarnSupportedPool`),
+ * not this client's.
  * The account-level `totalValueUsd` and `netApy` cover every pool the indexer
  * tracks; nothing reads them.
  *
@@ -332,7 +331,7 @@ export const getBlendPositions = async ({
     positions: (entry.positions || [])
       .filter((position) => position.protocol === "blend")
       .map(mapPoolPosition)
-      .filter(holdsTokens),
+      .filter(suppliesTokens),
     backstop: (entry.backstop || []).map(mapBackstopRow),
   };
 };
