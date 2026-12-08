@@ -21,8 +21,10 @@ import { PromoBanner } from "popup/views/PromoBanner";
 // banner through the real one, with the wallet in Portuguese.
 jest.mock("popup/helpers/localizationConfig", () => {
   const realI18next = jest.requireActual<typeof import("i18next")>("i18next");
+  const { initReactI18next } =
+    jest.requireActual<typeof import("react-i18next")>("react-i18next");
   const instance = realI18next.createInstance();
-  instance.init({
+  instance.use(initReactI18next).init({
     lng: "pt",
     fallbackLng: "en",
     initAsync: false,
@@ -33,6 +35,12 @@ jest.mock("popup/helpers/localizationConfig", () => {
   });
   return { __esModule: true, default: instance };
 });
+
+// The real hook, bound to the instance above, so a language change reaches
+// the components the way it does in the wallet.
+jest.mock("react-i18next", () =>
+  jest.requireActual<typeof import("react-i18next")>("react-i18next"),
+);
 
 const makeBanner = (changes: Partial<PromoBannerPayload> = {}) => {
   const result = validateBannerPayload(
@@ -72,9 +80,10 @@ const renderWith = (
   );
 
 describe("banner text in the wallet's language", () => {
-  afterEach(() => {
-    act(() => {
+  afterEach(async () => {
+    await act(async () => {
       removeBannerTranslations("ethena");
+      await i18n.changeLanguage("pt");
     });
   });
 
@@ -113,6 +122,29 @@ describe("banner text in the wallet's language", () => {
     expect(screen.getByText("Saiba mais")).toBeInTheDocument();
     // Left out of both, so it stays English while the rest is translated.
     expect(screen.getByText("Receive USDe")).toBeInTheDocument();
+  });
+
+  it("follows the wallet's language while the page is open", async () => {
+    renderWith(
+      [makeBanner()],
+      <Routes>
+        <Route path={ROUTES.promoBanner} element={<PromoBanner />} />
+      </Routes>,
+    );
+    expect(screen.getByText("Trocar para USDe")).toBeInTheDocument();
+
+    await act(async () => {
+      await i18n.changeLanguage("en");
+    });
+
+    expect(screen.getByText("Swap to USDe")).toBeInTheDocument();
+    expect(screen.queryByText("Trocar para USDe")).not.toBeInTheDocument();
+
+    await act(async () => {
+      await i18n.changeLanguage("pt");
+    });
+
+    expect(screen.getByText("Trocar para USDe")).toBeInTheDocument();
   });
 
   it("draws the Home card in Portuguese", () => {

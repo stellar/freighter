@@ -123,6 +123,7 @@ const lookUp = (
     // Banner text is plain: nothing in it is a placeholder or a nested key.
     skipInterpolation: true,
     nest: false,
+  });
   return typeof found === "string" ? found : "";
 };
 
