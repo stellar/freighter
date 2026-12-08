@@ -28,6 +28,7 @@ import {
   iconsSelector,
   saveIconsForBalances,
   saveTokenLists,
+  tokenPricesSelector,
   tokensListsSelector,
 } from "popup/ducks/cache";
 import { RequestState } from "constants/request";
@@ -237,6 +238,26 @@ const buildEarnRows = ({
 };
 
 /**
+ * The prices the session holds for the account, or null with none. They only
+ * order the wallet's tokens, so a copy past the cache's few minutes still
+ * serves until the fresh prices land.
+ */
+const getSessionPrices = (
+  state: AppState,
+  networkDetails: NetworkDetails,
+  publicKey: string,
+): ApiTokenPrices | null => {
+  const cached =
+    tokenPricesSelector(state)[networkDetails.networkPassphrase]?.[publicKey];
+  if (!cached) {
+    return null;
+  }
+  const prices: ApiTokenPrices & { updatedAt?: number } = { ...cached };
+  delete prices.updatedAt;
+  return prices;
+};
+
+/**
  * Loads the picker's rows: the pool's reserves, split by what the account
  * holds.
  *
@@ -250,6 +271,10 @@ const buildEarnRows = ({
  *   again once it shows: the rows update in place with the latest rates, and
  *   a failed read leaves them. With nothing cached, it is read alongside the
  *   balances, not after them, joining Home's read if one is running.
+ * - No price request holds it up either: prices only order the wallet's
+ *   tokens, so the list shows in the order the session's prices give (by
+ *   amount with none), and the wallet's tokens move into place when the
+ *   fetched ones land. A failed fetch leaves that order.
  * - No icon lookup holds up the list: rows show the icons the session has
  *   already resolved, and the rest are looked up after the list shows and
  *   fill in when they arrive. The lookup can take seconds: for a token no
@@ -276,13 +301,19 @@ export function useGetEarnTokensData() {
   const { assetsLists } = useSelector(settingsSelector);
   const cachedIcons = useSelector(iconsSelector);
   const cachedTokenLists = useSelector(tokensListsSelector);
-  // Numbers each fetch, so a slow icon lookup or catalog re-read from an
-  // earlier one cannot put back the list a newer fetch replaced.
+  // Numbers each fetch, so a slow icon lookup, price fetch or catalog re-read
+  // from an earlier one cannot put back the list a newer fetch replaced.
   const latestFetch = useRef(0);
-  // The rows on screen. Icons and the catalog's re-read land on their own, in
-  // either order, so each goes onto what the other left rather than onto the
-  // rows it started from.
+  // The rows on screen. Icons, prices and the catalog's re-read land on their
+  // own, in any order, so each goes onto what the others left rather than
+  // onto the rows it started from.
   const shownRows = useRef<ResolvedEarnTokens | null>(null);
+  // The catalog and prices the rows on screen were built from, so a rebuild
+  // for one keeps the latest of the other.
+  const shownSources = useRef<{
+    catalog: EarnCatalog;
+    tokenPrices: ApiTokenPrices | null;
+  } | null>(null);
 
   const hasRows =
     state.state === RequestState.SUCCESS &&
@@ -352,42 +383,86 @@ export function useGetEarnTokensData() {
   };
 
   /**
+   * Rebuilds the rows on screen with a newer catalog or newer prices, keeping
+   * the latest of the other. Returns the new rows, or null when a newer fetch
+   * has replaced the list.
+   */
+  const rebuildRows = (
+    fetchId: number,
+    update: { catalog: EarnCatalog } | { tokenPrices: ApiTokenPrices },
+  ) => {
+    const shown = shownRows.current;
+    const sources = shownSources.current;
+    if (fetchId !== latestFetch.current || !shown || !sources) {
+      return null;
+    }
+    const { catalog, tokenPrices } = { ...sources, ...update };
+    shownSources.current = { catalog, tokenPrices };
+    const rebuilt: ResolvedEarnTokens = {
+      ...shown,
+      ...buildEarnRows({
+        earnOptions: catalog.earnOptions,
+        pools: catalog.pools,
+        balances: shown.balances,
+        tokenPrices,
+        networkDetails: shown.networkDetails,
+        // The session's icons as they are now, with any the lookup has added.
+        cachedIcons: iconsSelector(store.getState()),
+      }),
+    };
+    showRows(rebuilt);
+    return rebuilt;
+  };
+
+  /**
    * Reads the catalog again after the list showed from the cached copy, and
    * rebuilds the rows on screen with it: the latest rates, in place. A failed
    * read leaves the rows, and one that lands after a newer fetch is dropped.
    */
   const refreshCatalog = async (
     fetchId: number,
-    payload: ResolvedEarnTokens,
-    tokenPrices: ApiTokenPrices | null,
+    networkDetails: NetworkDetails,
   ) => {
     let catalog: EarnCatalog;
     try {
-      catalog = await readEarnCatalog({
-        store,
-        networkDetails: payload.networkDetails,
-      });
+      catalog = await readEarnCatalog({ store, networkDetails });
     } catch (error) {
       captureException(`Failed to refresh Earn's catalog - ${error}`);
       return;
     }
-    if (fetchId !== latestFetch.current) {
-      return;
+    const refreshed = rebuildRows(fetchId, { catalog });
+    if (refreshed) {
+      // A reserve the cached copy didn't have may need its icon.
+      void fillMissingIcons(fetchId, refreshed);
     }
-    const refreshed: ResolvedEarnTokens = {
-      ...payload,
-      ...buildEarnRows({
-        earnOptions: catalog.earnOptions,
-        pools: catalog.pools,
-        balances: payload.balances,
-        tokenPrices,
+  };
+
+  /**
+   * Fetches the prices of what the account holds after the list showed, and
+   * moves the wallet's tokens into value order when they land. The session's
+   * copy answers at once while it is fresh and covers every token held; a
+   * token it has never priced, such as a hidden one, or a copy past its few
+   * minutes, takes a request. A failed fetch leaves the order, and one that
+   * lands after a newer fetch is dropped.
+   */
+  const refreshPrices = async (
+    fetchId: number,
+    payload: ResolvedEarnTokens,
+  ) => {
+    try {
+      const { tokenPrices } = await fetchTokenPrices({
+        publicKey: payload.publicKey,
+        balances:
+          payload.balances.unfilteredBalances ?? payload.balances.balances,
         networkDetails: payload.networkDetails,
-        // The session's icons as they are now, with any the lookup has added.
-        cachedIcons: iconsSelector(store.getState()),
-      }),
-    };
-    showRows(refreshed);
-    void fillMissingIcons(fetchId, refreshed);
+        useCache: true,
+      });
+      if (tokenPrices) {
+        rebuildRows(fetchId, { tokenPrices });
+      }
+    } catch (error) {
+      captureException(`Failed to fetch Earn token prices - ${error}`);
+    }
   };
 
   const fetchData = async (useCache = false): Promise<EarnTokens | Error> => {
@@ -417,31 +492,13 @@ export function useGetEarnTokensData() {
       const isCatalogCached = Boolean(
         getCachedEarnCatalog(store.getState(), networkDetails),
       );
-      const [{ balances, tokenPrices }, fetchedCatalog] = await Promise.all([
+      const [balances, fetchedCatalog] = await Promise.all([
         fetchBalances(
           publicKey,
           isMainnet(networkDetails),
           networkDetails,
           useCache,
-        ).then(async (fetchedBalances) => {
-          if (isError<AccountBalances>(fetchedBalances)) {
-            return { balances: fetchedBalances, tokenPrices: null };
-          }
-          // Only for ordering the wallet's tokens: the prices Home already
-          // loaded, as Send's picker reads them. Read alongside the catalog,
-          // and a failure leaves them null, never failing the list.
-          const prices = await fetchTokenPrices({
-            publicKey,
-            balances:
-              fetchedBalances.unfilteredBalances ?? fetchedBalances.balances,
-            networkDetails,
-            useCache: true,
-          });
-          return {
-            balances: fetchedBalances,
-            tokenPrices: prices.tokenPrices,
-          };
-        }),
+        ),
         isCatalogCached ? null : readEarnCatalog({ store, networkDetails }),
       ]);
       if (isError<AccountBalances>(balances)) {
@@ -455,6 +512,13 @@ export function useGetEarnTokensData() {
         fetchedCatalog ??
         getCachedEarnCatalog(store.getState(), networkDetails) ??
         (await readEarnCatalog({ store, networkDetails }));
+      // Only for ordering the wallet's tokens: whatever the session holds
+      // now, with the fetched prices landing after the list shows.
+      const tokenPrices = getSessionPrices(
+        store.getState(),
+        networkDetails,
+        publicKey,
+      );
 
       const payload: ResolvedEarnTokens = {
         type: AppDataType.RESOLVED,
@@ -474,10 +538,12 @@ export function useGetEarnTokensData() {
       if (fetchId !== latestFetch.current) {
         return payload;
       }
+      shownSources.current = { catalog, tokenPrices };
       showRows(payload);
       void fillMissingIcons(fetchId, payload);
+      void refreshPrices(fetchId, payload);
       if (!fetchedCatalog) {
-        void refreshCatalog(fetchId, payload, tokenPrices);
+        void refreshCatalog(fetchId, networkDetails);
       }
       return payload;
     } catch (error) {

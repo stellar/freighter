@@ -216,6 +216,76 @@ describe("useGetEarnTokensData", () => {
       ]);
     });
 
+    // The prices only order the list, so it never waits on them: on
+    // testnet the session's copy is fetched again every few minutes, and on
+    // mainnet a hidden token sends a request on every open.
+    it("lists the wallet's tokens before their prices land, then orders them by value", async () => {
+      const prices = deferred<object>();
+      mockFetchTokenPrices.mockReturnValue(prices.promise);
+      const { result } = renderData();
+
+      act(() => {
+        result.current.fetchData(true);
+      });
+
+      await waitFor(() =>
+        expect(result.current.state.state).toBe(RequestState.SUCCESS),
+      );
+      expect(resolvedData(result).held.map((row) => row.code)).toEqual([
+        "BAR",
+        "XLM",
+        "USDC",
+        "EURC",
+      ]);
+
+      await act(async () =>
+        prices.resolve({
+          type: AppDataType.RESOLVED,
+          tokenPrices: {
+            native: { currentPrice: "0.1" },
+            [USDC_CANONICAL]: { currentPrice: "1" },
+          },
+        }),
+      );
+
+      expect(resolvedData(result).held.map((row) => row.code)).toEqual([
+        "USDC",
+        "XLM",
+        "BAR",
+        "EURC",
+      ]);
+    });
+
+    it("orders the wallet's tokens by the prices the session holds while fresh ones load", async () => {
+      mockFetchTokenPrices.mockReturnValue(deferred().promise);
+      const { result } = renderData({
+        tokenPrices: {
+          [PASSPHRASE]: {
+            G123: {
+              native: { currentPrice: "0.1" },
+              [USDC_CANONICAL]: { currentPrice: "1" },
+              // Older than the cache's 3 minutes: it still orders the list.
+              updatedAt: 0,
+            },
+          },
+        },
+      });
+
+      act(() => {
+        result.current.fetchData(true);
+      });
+
+      await waitFor(() =>
+        expect(result.current.state.state).toBe(RequestState.SUCCESS),
+      );
+      expect(resolvedData(result).held.map((row) => row.code)).toEqual([
+        "USDC",
+        "XLM",
+        "BAR",
+        "EURC",
+      ]);
+    });
+
     it("prices the wallet's tokens from the prices Home already loaded", async () => {
       const { result } = renderData();
 
@@ -565,6 +635,70 @@ describe("useGetEarnTokensData", () => {
 
       expect(usdcRow(result).apy).toBe(0.2);
       expect(usdcRow(result).iconUrl).toBe(USDC_ICON);
+    });
+
+    // The prices and the re-read land on their own, in either order, and
+    // neither may undo the other.
+    describe("and the prices landing apart from its re-read", () => {
+      const heldCodes = (result: { current: { state: { data: unknown } } }) =>
+        resolvedData(result).held.map((row) => row.code);
+      const heldUsdc = (result: { current: { state: { data: unknown } } }) =>
+        resolvedData(result).held.find((row) => row.code === "USDC")!;
+      // 5 USDC at $100 is worth more than 100 XLM at $0.10.
+      const pricesLanded = {
+        type: AppDataType.RESOLVED,
+        tokenPrices: {
+          native: { currentPrice: "0.1" },
+          [USDC_CANONICAL]: { currentPrice: "100" },
+        },
+      };
+
+      let prices: ReturnType<typeof deferred<object>>;
+      let reread: ReturnType<typeof deferred<unknown>>;
+      beforeEach(() => {
+        prices = deferred<object>();
+        reread = deferred<unknown>();
+        mockFetchTokenPrices.mockReturnValue(prices.promise);
+        mockGetBlendEarnOptions.mockReturnValue(reread.promise);
+        mockFetchBalances.mockResolvedValue(
+          balancesOf(xlmBalance, usdcBalance),
+        );
+      });
+
+      const showList = async () => {
+        const rendered = renderData(cachedCatalog);
+        act(() => {
+          rendered.result.current.fetchData(true);
+        });
+        await waitFor(() =>
+          expect(rendered.result.current.state.state).toBe(
+            RequestState.SUCCESS,
+          ),
+        );
+        // By amount until the prices land.
+        expect(heldCodes(rendered.result)).toEqual(["XLM", "USDC"]);
+        return rendered.result;
+      };
+
+      it("keeps the latest rates when the prices land after the re-read", async () => {
+        const result = await showList();
+
+        await act(async () => reread.resolve(withRate(0.2)));
+        await act(async () => prices.resolve(pricesLanded));
+
+        expect(heldCodes(result)).toEqual(["USDC", "XLM"]);
+        expect(heldUsdc(result).apy).toBe(0.2);
+      });
+
+      it("keeps the value order when the re-read lands after the prices", async () => {
+        const result = await showList();
+
+        await act(async () => prices.resolve(pricesLanded));
+        await act(async () => reread.resolve(withRate(0.2)));
+
+        expect(heldCodes(result)).toEqual(["USDC", "XLM"]);
+        expect(heldUsdc(result).apy).toBe(0.2);
+      });
     });
   });
 
