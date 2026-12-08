@@ -1,7 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import { useNavigate, useLocation } from "react-router-dom";
-import { STEPS, SwapSource, isSwapSource } from "popup/constants/swap";
+import {
+  STEPS,
+  SWAP_BANNER_ID_PARAM,
+  SWAP_CTA_ID_PARAM,
+  SwapSource,
+  isSwapSource,
+} from "popup/constants/swap";
+import { ID_PATTERN } from "@shared/helpers/promoBanner/spec";
 import { emitMetric, emitScreenViewed } from "helpers/metrics";
 import { InputType } from "helpers/transaction";
 import { TransactionConfirm } from "popup/components/InternalTransaction/SubmitTransaction";
@@ -13,6 +20,7 @@ import { SWAP_SCREEN_BY_STEP, swapSourceProps } from "popup/metrics/swap";
 import { useSwapSubmitQuoteExpiry } from "popup/components/swap/hooks/useSwapSubmitQuoteExpiry";
 import { AppDispatch, AppState } from "popup/App";
 import {
+  DestinationTokenDetails,
   resetSubmission,
   saveAmount,
   saveAmountUsd,
@@ -21,9 +29,11 @@ import {
   saveDestinationTokenDetails,
   saveIsToken,
   saveSwapSource,
+  saveSwapPromoBanner,
   transactionSubmissionSelector,
 } from "popup/ducks/transactionSubmission";
 import { navigateTo } from "popup/helpers/navigate";
+import { isContractId } from "popup/helpers/soroban";
 import { ROUTES } from "popup/constants/routes";
 import { resetSimulation } from "popup/ducks/token-payment";
 import { settingsNetworkDetailsSelector } from "popup/ducks/settings";
@@ -32,7 +42,6 @@ import { isAssetVisible } from "popup/helpers/settings";
 import { swapIdentityKey } from "popup/helpers/swapQuote";
 import { readHiddenAssets } from "popup/helpers/useHiddenAssets";
 import { getAssetFromCanonical } from "helpers/stellar";
-import { isNativeAssetId } from "@shared/helpers/assetIdentity";
 import {
   DEFAULT_SWAP_DEST_CANONICAL,
   NETWORKS,
@@ -97,29 +106,57 @@ export const Swap = () => {
 
     // Pre-populate source asset if provided and valid, otherwise default to native
     let sourceAsset = "native";
+    let sourceIssuer = "";
     if (sourceAssetParam) {
       try {
-        getAssetFromCanonical(sourceAssetParam);
+        sourceIssuer = getAssetFromCanonical(sourceAssetParam).issuer ?? "";
         sourceAsset = sourceAssetParam;
       } catch {
         // Invalid source asset param, use default
       }
     }
     dispatch(saveAsset(sourceAsset));
-    if (isNativeAssetId(sourceAsset)) {
-      dispatch(saveIsToken(false));
-    }
+    // isToken is the sell side's contract-ness. The review reads it to find
+    // the contract of a Soroban token.
+    dispatch(saveIsToken(isContractId(sourceIssuer)));
 
     dispatch(saveSwapSource(swapSource));
+    // A swap opened by a banner button says which banner and button. Both
+    // are ids of a fixed shape, so no free text reaches analytics.
+    const bannerId = params.get(SWAP_BANNER_ID_PARAM);
+    const ctaId = params.get(SWAP_CTA_ID_PARAM);
+    dispatch(
+      saveSwapPromoBanner(
+        swapSource === SwapSource.PromoBanner &&
+          bannerId &&
+          ctaId &&
+          ID_PATTERN.test(bannerId) &&
+          ID_PATTERN.test(ctaId)
+          ? { bannerId, ctaId }
+          : null,
+      ),
+    );
 
     // Pre-populate destination asset if provided and valid; otherwise default
     // to the network's USDC — or to native when the flow starts from USDC
     // itself (e.g. the USDC asset-details screen), so the sides never collide.
     let destinationAsset = "";
+    // A destination from the URL never went through the picker, so it has no
+    // Blockaid verdict. Saving its code and issuer as details lets the amount
+    // screen scan it, and the review then warns on a flagged token.
+    let paramDestinationDetails: DestinationTokenDetails | null = null;
     if (destinationAssetParam) {
       try {
-        getAssetFromCanonical(destinationAssetParam);
+        const { code, issuer } = getAssetFromCanonical(destinationAssetParam);
         destinationAsset = destinationAssetParam;
+        if (issuer) {
+          paramDestinationDetails = {
+            tokenCode: code,
+            issuer,
+            // The amount screen works this out from the balances.
+            requiresTrustline: false,
+          };
+        }
       } catch {
         // Invalid destination asset param, ignore
       }
@@ -151,6 +188,9 @@ export const Swap = () => {
       }
       if (destinationAsset) {
         dispatch(saveDestinationAsset(destinationAsset));
+      }
+      if (paramDestinationDetails) {
+        dispatch(saveDestinationTokenDetails(paramDestinationDetails));
       }
       setAreDefaultsApplied(true);
     };

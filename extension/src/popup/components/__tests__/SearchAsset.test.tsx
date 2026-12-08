@@ -1,5 +1,11 @@
 import React from "react";
-import { render, waitFor, screen, fireEvent } from "@testing-library/react";
+import {
+  act,
+  render,
+  waitFor,
+  screen,
+  fireEvent,
+} from "@testing-library/react";
 
 import * as ApiInternal from "@shared/api/internal";
 
@@ -285,5 +291,133 @@ describe("SearchAsset", () => {
       );
       expect(screen.getByTestId("ManageAssetCode")).toHaveTextContent("XLM");
     });
+  });
+
+  it("runs the search it was opened with", async () => {
+    const { useLocation } = jest.requireMock("react-router-dom");
+    (useLocation as jest.Mock).mockReturnValue({
+      pathname: "/manage-assets/search-asset",
+      search: "?query=USDe",
+      hash: "",
+      state: null,
+      key: "test",
+    });
+    const searchSpy = jest
+      .spyOn(ApiInternal, "getStellarExpertAssets")
+      .mockResolvedValue({ _embedded: { records: [] } });
+    // The spy is shared with the tests above.
+    searchSpy.mockClear();
+    render(
+      <Wrapper
+        routes={[`${ROUTES.searchAsset}?query=USDe`]}
+        state={{
+          auth: {
+            error: null,
+            applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
+            publicKey: "G1",
+            hasPrivateKey: true,
+            allAccounts: mockAccounts,
+          },
+          settings: {
+            networkDetails: MAINNET_NETWORK_DETAILS,
+            networksList: DEFAULT_NETWORKS,
+            assetsLists: {
+              [NETWORKS.PUBLIC]: [],
+            },
+          },
+        }}
+      >
+        <SearchAsset />
+      </Wrapper>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("search-asset-input")).toHaveValue("USDe"),
+    );
+    await waitFor(
+      () =>
+        expect(searchSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ query: { search: "USDe" } }),
+        ),
+      { timeout: 2000 },
+    );
+    // The screen opened on a search, so it offers results and not the
+    // hidden tokens sheet.
+    expect(screen.queryByTestId("hidden-assets-btn")).not.toBeInTheDocument();
+    expect(searchSpy).toHaveBeenCalledTimes(1);
+    // A search that finds nothing says so, typed or not.
+    await waitFor(() =>
+      expect(screen.getByText(/Unable to find your asset/)).toBeInTheDocument(),
+    );
+
+    // Clearing the search brings back the hidden tokens button.
+    fireEvent.change(screen.getByTestId("search-asset-input"), {
+      target: { value: "" },
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("hidden-assets-btn")).toBeInTheDocument(),
+    );
+    searchSpy.mockRestore();
+  });
+
+  it("keeps what the user typed when the account data reloads", async () => {
+    const { useLocation } = jest.requireMock("react-router-dom");
+    (useLocation as jest.Mock).mockReturnValue({
+      pathname: "/manage-assets/search-asset",
+      search: "?query=USDe",
+      hash: "",
+      state: null,
+      key: "test",
+    });
+    const searchSpy = jest
+      .spyOn(ApiInternal, "getStellarExpertAssets")
+      .mockResolvedValue({ _embedded: { records: [] } });
+    render(
+      <Wrapper
+        routes={[`${ROUTES.searchAsset}?query=USDe`]}
+        state={{
+          auth: {
+            error: null,
+            applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
+            publicKey: "G1",
+            hasPrivateKey: true,
+            allAccounts: mockAccounts,
+          },
+          settings: {
+            networkDetails: MAINNET_NETWORK_DETAILS,
+            networksList: DEFAULT_NETWORKS,
+            assetsLists: {
+              [NETWORKS.PUBLIC]: [],
+            },
+          },
+        }}
+      >
+        <SearchAsset />
+      </Wrapper>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("search-asset-input")).toHaveValue("USDe"),
+    );
+    fireEvent.change(screen.getByTestId("search-asset-input"), {
+      target: { value: "AQUA" },
+    });
+
+    // New balances reload the account data, which takes the form down and
+    // puts it back.
+    await act(async () => {
+      getTestStore()!.dispatch(
+        saveBalancesForAccount({
+          publicKey: "G1",
+          balances: { ...mockBalances },
+          networkDetails: MAINNET_NETWORK_DETAILS,
+        } as any),
+      );
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId("search-asset-input")).toHaveValue("AQUA"),
+    );
+    searchSpy.mockRestore();
   });
 });

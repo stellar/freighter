@@ -31,7 +31,7 @@ import { NETWORKS, NetworkDetails } from "@shared/constants/stellar";
 import { ConfigurableWalletType } from "@shared/constants/hardwareWallet";
 import { isCustomNetwork } from "@shared/helpers/stellar";
 import { BlockaidWarning, SecurityLevel } from "popup/constants/blockaid";
-import { SwapSource } from "popup/constants/swap";
+import { SwapPromoBanner, SwapSource } from "popup/constants/swap";
 import { DEFAULT_TX_TIMEOUT } from "popup/constants/transaction";
 
 import { encodeSep53Message } from "helpers/stellar";
@@ -510,6 +510,8 @@ interface TransactionData {
   // Analytics-only: where the swap flow was entered from (`source` on
   // swap.completed). Reset with the rest of the submission on Swap mount.
   swapSource: SwapSource | null;
+  // Analytics-only: the banner and button a `promo_banner` swap came from.
+  swapPromoBanner: SwapPromoBanner | null;
   // The backend response behind `path`/`destinationAmount`; null on custom
   // networks and whenever the quote is cleared.
   swapQuotes: SwapQuotesResponse | null;
@@ -584,6 +586,7 @@ export const initialState: InitialState = {
     isSoroswap: false,
     manualTransactionFee: null,
     swapSource: null,
+    swapPromoBanner: null,
     swapQuotes: null,
     swapQuoteKey: null,
     swapLastQuotedFee: null,
@@ -676,6 +679,12 @@ const transactionSubmissionSlice = createSlice({
     },
     saveSwapSource: (state, action: PayloadAction<SwapSource | null>) => {
       state.transactionData.swapSource = action.payload;
+    },
+    saveSwapPromoBanner: (
+      state,
+      action: PayloadAction<SwapPromoBanner | null>,
+    ) => {
+      state.transactionData.swapPromoBanner = action.payload;
     },
     saveAllowedSlippage: (state, action) => {
       state.transactionData.allowedSlippage = action.payload;
@@ -865,6 +874,7 @@ export const {
   saveDestinationAsset,
   saveIsSoroswap,
   saveSwapSource,
+  saveSwapPromoBanner,
   saveAllowedSlippage,
   saveIsToken,
   saveIsCollectible,
