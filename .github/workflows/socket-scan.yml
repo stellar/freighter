@@ -39,6 +39,10 @@ env:
   # after 2026-06-16 (when Node 24 becomes the default and this becomes a no-op).
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+# This workflow does not use the Actions cache. Block all cache access to
+# prevent cache poisoning.
+cache-mode: none
+
 jobs:
   socket-scan:
     runs-on: ubuntu-latest

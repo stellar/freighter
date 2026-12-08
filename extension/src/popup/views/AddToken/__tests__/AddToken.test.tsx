@@ -316,6 +316,8 @@ const renderWithBalancesV2 = (useBalancesV2: boolean) =>
         remoteConfig: {
           isInitialized: true,
           use_balances_v2: useBalancesV2,
+          earn_deposit: false,
+          positions_enabled: false,
           maintenance_banner: { enabled: false, payload: undefined },
           maintenance_screen: { enabled: false, payload: undefined },
         },

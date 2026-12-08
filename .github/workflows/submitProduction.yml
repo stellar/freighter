@@ -14,9 +14,9 @@ on:
         default: ""
       firefox_channel:
         description:
-          AMO channel. "listed" goes live as soon as AMO approves it; AMO
-          cannot hold an approved version. "unlisted" uses up this version
-          number on AMO, so a later listed release needs a new version.
+          AMO channel. "listed" goes live as soon as AMO approves it; AMO cannot
+          hold an approved version. "unlisted" uses up this version number on
+          AMO, so a later listed release needs a new version.
         type: choice
         options:
           - none
@@ -33,6 +33,10 @@ on:
           - draft
           - publish
         default: draft
+# This workflow does not use the Actions cache. Block all cache access to
+# prevent cache poisoning.
+cache-mode: none
+
 jobs:
   bump-version:
     name: Bump Package Version and Submit Extension

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import * as ApiInternal from "@shared/api/internal";
 import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { ToggleTokenInternal } from "popup/components/manageAssets/ManageAssetRows/ToggleTokenInternal";
+import { emitMetric } from "helpers/metrics";
 import { Wrapper } from "popup/__testHelpers__";
 
 const mockFetchBalances = jest.fn();
@@ -39,22 +40,26 @@ const renderSheet = ({
   isTrustlineActive,
   onCancel,
   onSuccess,
+  name = "Test Token",
+  code = "TOK",
 }: {
   isTrustlineActive: boolean;
   onCancel: () => void;
   onSuccess: () => void;
+  name?: string;
+  code?: string;
 }) =>
   render(
     <Wrapper state={{}} routes={["/"]}>
       <ToggleTokenInternal
         asset={{
-          code: "TOK",
+          code,
           issuer: CONTRACT,
           image: null,
           isTrustlineActive,
           domain: null,
           contract: CONTRACT,
-          name: "Test Token",
+          name,
         }}
         networkDetails={TESTNET_NETWORK_DETAILS}
         publicKey={PUBLIC_KEY}
@@ -63,6 +68,10 @@ const renderSheet = ({
       />
     </Wrapper>,
   );
+
+const emitMetricMock = emitMetric as jest.Mock;
+const metricCalls = (name: string) =>
+  emitMetricMock.mock.calls.filter(([n]) => n === name).map(([, p]) => p);
 
 const toastTitle = (spy: jest.SpyInstance) =>
   (spy.mock.calls[0][0] as () => React.ReactElement<{ title: string }>)().props
@@ -105,6 +114,15 @@ describe("ToggleTokenInternal", () => {
       expect(toastSpy).toHaveBeenCalledTimes(1);
     });
     expect(toastTitle(toastSpy)).toBe("Unable to remove Test Token");
+    expect(metricCalls("asset.operation_failed")).toEqual([
+      {
+        operation: "remove",
+        reason_code: "unknown",
+        asset_code: "TOK",
+        asset_issuer: CONTRACT,
+      },
+    ]);
+    expect(metricCalls("asset.removed")).toEqual([]);
     expect(onSuccess).not.toHaveBeenCalled();
     expect(onCancel).not.toHaveBeenCalled();
     // The sheet is still mounted, so Confirm can be retried.
@@ -129,6 +147,44 @@ describe("ToggleTokenInternal", () => {
     });
     expect(toastSpy).not.toHaveBeenCalled();
     expect(mockFetchBalances).toHaveBeenCalledTimes(1);
+    expect(metricCalls("asset.removed")).toEqual([
+      { asset_code: "TOK", asset_issuer: CONTRACT },
+    ]);
+    expect(metricCalls("asset.operation_failed")).toEqual([]);
+  });
+
+  it("names an unnamed contract token by its code, not its contract id", async () => {
+    // Popular's records carry a code but no name.
+    renderSheet({
+      isTrustlineActive: false,
+      onCancel: jest.fn(),
+      onSuccess: jest.fn(),
+      name: "",
+    });
+
+    expect(screen.getByTestId("ToggleToken__asset-code")).toHaveTextContent(
+      /^TOK$/,
+    );
+  });
+
+  it("reports a code-less token's add by its full contract id", async () => {
+    jest
+      .spyOn(ApiInternal, "addTokenId")
+      .mockResolvedValue({ tokenIdList: [CONTRACT] } as any);
+    const onSuccess = jest.fn();
+    renderSheet({
+      isTrustlineActive: false,
+      onCancel: jest.fn(),
+      onSuccess,
+      name: "",
+      code: "CCXV…NGBJ",
+    });
+    await userEvent.click(screen.getByText("Confirm"));
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    expect(metricCalls("asset.added")).toEqual([
+      { asset_code: CONTRACT, asset_issuer: CONTRACT },
+    ]);
   });
 
   it("leaves the flow open and toasts when the add fails", async () => {
@@ -148,6 +204,15 @@ describe("ToggleTokenInternal", () => {
       expect(toastSpy).toHaveBeenCalledTimes(1);
     });
     expect(toastTitle(toastSpy)).toBe("Unable to add Test Token");
+    expect(metricCalls("asset.operation_failed")).toEqual([
+      {
+        operation: "add",
+        reason_code: "unknown",
+        asset_code: "TOK",
+        asset_issuer: CONTRACT,
+      },
+    ]);
+    expect(metricCalls("asset.added")).toEqual([]);
     expect(onSuccess).not.toHaveBeenCalled();
     expect(onCancel).not.toHaveBeenCalled();
     expect(mockFetchBalances).not.toHaveBeenCalled();
@@ -170,6 +235,9 @@ describe("ToggleTokenInternal", () => {
     await userEvent.click(screen.getByText("Confirm"));
 
     await waitFor(() => expect(changeVisibility).toHaveBeenCalledTimes(1));
+    expect(metricCalls("asset.added")).toEqual([
+      { asset_code: "TOK", asset_issuer: CONTRACT },
+    ]);
     expect(changeVisibility).toHaveBeenCalledWith({
       assetIssuer: CANONICAL,
       assetVisibility: "visible",

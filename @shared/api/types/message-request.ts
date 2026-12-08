@@ -471,6 +471,14 @@ export interface DismissDiscoverWelcomeMessage extends BaseMessage {
   type: SERVICE_TYPES.DISMISS_DISCOVER_WELCOME;
 }
 
+export interface GetEarnIntroSeenMessage extends BaseMessage {
+  type: SERVICE_TYPES.GET_EARN_INTRO_SEEN;
+}
+
+export interface DismissEarnIntroMessage extends BaseMessage {
+  type: SERVICE_TYPES.DISMISS_EARN_INTRO;
+}
+
 export interface ClaimRebrandAnnouncementMessage extends BaseMessage {
   type: SERVICE_TYPES.CLAIM_REBRAND_ANNOUNCEMENT;
 }
@@ -534,6 +542,8 @@ export interface FetchBackendV2Message {
   method: string;
   path: string;
   body?: string;
+  /** Aborts the request after this many milliseconds; none when omitted. */
+  timeoutMs?: number;
 }
 
 export interface GetAnalyticsUserIdMessage extends BaseMessage {
@@ -608,6 +618,8 @@ export type ServiceMessageRequest =
   | ClearRecentProtocolsMessage
   | GetDiscoverWelcomeSeenMessage
   | DismissDiscoverWelcomeMessage
+  | GetEarnIntroSeenMessage
+  | DismissEarnIntroMessage
   | ClaimRebrandAnnouncementMessage
   | ClaimEthenaLaunchPromoMessage
   | GetBlockaidDebugOverrideMessage

@@ -687,6 +687,28 @@ describe("useSubmitTxData terminal-event telemetry", () => {
       });
     });
 
+    it("names a code-less contract destination by its full contract id", async () => {
+      mockSigningFailure();
+      jest.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({});
+      const codeless =
+        "CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV";
+
+      const { result } = renderSubmitHook(
+        makeState({
+          asset: "native",
+          destinationAsset: `CBI7…IHRV:${codeless}`,
+          destinationAmount: "90",
+        }),
+      );
+      await act(async () => {
+        await result.current.fetchData({ isSwap: true });
+      });
+
+      expect(emitted(METRIC_NAMES.swapFailed)).toMatchObject({
+        to_asset_code: codeless,
+      });
+    });
+
     it("does not submit a classic payment whose signature failed", async () => {
       mockSigningFailure();
       const fetchSpy = jest.fn();

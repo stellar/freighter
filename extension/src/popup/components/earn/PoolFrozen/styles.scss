@@ -1,0 +1,31 @@
+@use "../../../styles/utils.scss" as *;
+
+// Figma: Varial 5131:158534 and 5131:158212: one line, as a link to its
+// sheet. The SDS amber scale carries the design's warning text token (#ad5700)
+// and its dark-theme pair.
+.PoolFrozenNotice {
+  display: inline-flex;
+  align-items: center;
+  gap: pxToRem(8);
+  padding: 0;
+  border: none;
+  background: none;
+  @include text(sm, medium);
+  color: var(--sds-clr-amber-11);
+  cursor: pointer;
+
+  svg {
+    flex-shrink: 0;
+    width: pxToRem(16);
+    height: pxToRem(16);
+    stroke: currentColor;
+  }
+}
+
+// Figma: Varial 5131:158622 and 5131:157573. Their header, grey body copy and
+// full-width button are InfoBottomSheet's.
+.PoolFrozenSheet {
+  display: flex;
+  flex-direction: column;
+  gap: pxToRem(8);
+}

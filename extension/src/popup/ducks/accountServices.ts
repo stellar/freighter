@@ -38,8 +38,6 @@ import { WalletType } from "@shared/constants/hardwareWallet";
 import { AppState } from "popup/App";
 import {
   ACCOUNT_FUNDING_RECORDS_ID,
-  FUNDED_ACCOUNTS_REFRESHED_AT_ID,
-  FUNDED_ACCOUNTS_REFRESH_LEASE_ID,
   METRICS_DATA,
   METRICS_USER_ID,
 } from "constants/localStorageTypes";
@@ -466,8 +464,6 @@ export const resetWallet = createAsyncThunk<
   localStorage.removeItem(METRICS_DATA);
   localStorage.removeItem(METRICS_USER_ID);
   localStorage.removeItem(ACCOUNT_FUNDING_RECORDS_ID);
-  localStorage.removeItem(FUNDED_ACCOUNTS_REFRESHED_AT_ID);
-  localStorage.removeItem(FUNDED_ACCOUNTS_REFRESH_LEASE_ID);
   return undefined;
 });
 
@@ -996,7 +992,9 @@ export const accountNameSelector = createSelector(
   publicKeySelector,
   allAccountsSelector,
   (publicKey, allAccounts) => {
-    const { name } = allAccounts.find(
+    // Tolerates an account saved without its list, so a screen that names the
+    // account (the Send and Swap reviews do) never fails on it.
+    const { name } = (allAccounts || []).find(
       ({ publicKey: accountPublicKey }) => accountPublicKey === publicKey,
     ) || { publicKey: "", name: "" };
 

@@ -35,6 +35,10 @@ concurrency:
   group: pr-preview-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+# This workflow does not use the Actions cache. Block all cache access to
+# prevent cache poisoning.
+cache-mode: none
+
 jobs:
   build-and-release:
     name: Build and Release PR Preview
@@ -287,7 +291,8 @@ jobs:
         # analytics cohort ("Bundle Id" user property), not production's.
         env:
           AMPLITUDE_KEY: ${{ secrets.AMPLITUDE_KEY }}
-          AMPLITUDE_EXPERIMENT_DEPLOYMENT_KEY: ${{ secrets.AMPLITUDE_EXPERIMENT_DEPLOYMENT_KEY }}
+          AMPLITUDE_EXPERIMENT_DEPLOYMENT_KEY:
+            ${{ secrets.AMPLITUDE_EXPERIMENT_DEPLOYMENT_KEY }}
         run: >
           yarn && yarn build:freighter-api && yarn build:extension:production
           --env AMPLITUDE_KEY="$AMPLITUDE_KEY"
