@@ -34,6 +34,7 @@ import {
   transactionSubmissionSelector,
 } from "popup/ducks/transactionSubmission";
 import { navigateTo } from "popup/helpers/navigate";
+import { isContractId } from "popup/helpers/soroban";
 import { ROUTES } from "popup/constants/routes";
 import { resetSimulation } from "popup/ducks/token-payment";
 import { settingsNetworkDetailsSelector } from "popup/ducks/settings";
@@ -42,7 +43,6 @@ import { isAssetVisible } from "popup/helpers/settings";
 import { swapIdentityKey } from "popup/helpers/swapQuote";
 import { readHiddenAssets } from "popup/helpers/useHiddenAssets";
 import { getAssetFromCanonical } from "helpers/stellar";
-import { isNativeAssetId } from "@shared/helpers/assetIdentity";
 import {
   DEFAULT_SWAP_DEST_CANONICAL,
   NETWORKS,
@@ -111,18 +111,19 @@ export const Swap = () => {
 
     // Pre-populate source asset if provided and valid, otherwise default to native
     let sourceAsset = "native";
+    let sourceIssuer = "";
     if (sourceAssetParam) {
       try {
-        getAssetFromCanonical(sourceAssetParam);
+        sourceIssuer = getAssetFromCanonical(sourceAssetParam).issuer ?? "";
         sourceAsset = sourceAssetParam;
       } catch {
         // Invalid source asset param, use default
       }
     }
     dispatch(saveAsset(sourceAsset));
-    if (isNativeAssetId(sourceAsset)) {
-      dispatch(saveIsToken(false));
-    }
+    // isToken is the sell side's contract-ness. The review reads it to find
+    // the contract of a Soroban token.
+    dispatch(saveIsToken(isContractId(sourceIssuer)));
 
     dispatch(saveSwapSource(swapSource));
     // A swap opened by a banner button says which banner and button. Both

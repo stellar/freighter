@@ -90,6 +90,10 @@ const getDestinationAsset = () =>
   (getTestStore()!.getState() as any).transactionSubmission.transactionData
     .destinationAsset;
 
+const getIsToken = () =>
+  (getTestStore()!.getState() as any).transactionSubmission.transactionData
+    .isToken;
+
 const getDestinationTokenDetails = () =>
   (getTestStore()!.getState() as any).transactionSubmission.transactionData
     .destinationTokenDetails;
@@ -241,6 +245,39 @@ describe("Swap destination default (USDC)", () => {
       expect(getDestinationAsset()).toBe(MAINNET_USDC);
     });
     expect(getDestinationTokenDetails()).toBeNull();
+  });
+
+  it("marks a contract source from the URL as a token", async () => {
+    const contract = "CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV";
+    const { unmount } = renderSwap({
+      networkDetails: TESTNET_NETWORK_DETAILS,
+      routes: [`/swap?source_asset=${encodeURIComponent(`TKN:${contract}`)}`],
+    });
+    // The review reads isToken to find a Soroban token's contract.
+    await waitFor(() => {
+      expect(getIsToken()).toBe(true);
+    });
+    unmount();
+
+    // A classic source, and one the route rejects, are not tokens.
+    const classic = renderSwap({
+      networkDetails: TESTNET_NETWORK_DETAILS,
+      routes: [`/swap?source_asset=${encodeURIComponent(TESTNET_USDC)}`],
+    });
+    await waitFor(() => {
+      expect(getDestinationAsset()).toBe("native");
+    });
+    expect(getIsToken()).toBe(false);
+    classic.unmount();
+
+    renderSwap({
+      networkDetails: TESTNET_NETWORK_DETAILS,
+      routes: ["/swap?source_asset=TKN%3ANOTANISSUER"],
+    });
+    await waitFor(() => {
+      expect(getDestinationAsset()).toBe(TESTNET_USDC);
+    });
+    expect(getIsToken()).toBe(false);
   });
 
   it("applies no default on networks without a configured USDC", async () => {
