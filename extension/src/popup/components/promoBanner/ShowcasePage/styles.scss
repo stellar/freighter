@@ -314,6 +314,16 @@ $header-fade-in: 200ms;
       background: color-mix(in srgb, var(--sds-clr-gray-12) 10%, transparent);
     }
 
+    // As the SDS Button draws its disabled state.
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+
+      &:hover {
+        background: none;
+      }
+    }
+
     svg {
       width: pxToRem(14px);
       height: pxToRem(14px);
@@ -337,6 +347,15 @@ $header-fade-in: 200ms;
 
     &:hover {
       color: var(--sds-clr-gray-11);
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+
+      &:hover {
+        color: var(--sds-clr-gray-09);
+      }
     }
 
     svg {
