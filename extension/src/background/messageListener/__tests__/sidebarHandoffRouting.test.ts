@@ -3,6 +3,7 @@ import { Store } from "redux";
 
 import {
   EXTERNAL_SERVICE_TYPES,
+  SIDEBAR_CLOSE,
   SIDEBAR_NAVIGATE,
 } from "@shared/constants/services";
 import { ExternalRequest } from "@shared/api/types";
@@ -13,7 +14,11 @@ import {
   setSidebarPort,
 } from "background/helpers/sidebarPort";
 import {
-  SIDEBAR_CONNECT_TIMEOUT_MS,
+  handleSidebarRequestDone,
+  resetSidebarCloseState,
+  SIDEBAR_CLOSE_DELAY_MS,
+} from "background/helpers/sidebarClose";
+import {
   clearPendingSidebarHandoffs,
   requestSidebarHandoff,
   shouldTrySidebarHandoff,
@@ -59,7 +64,21 @@ const mockShouldTry = shouldTrySidebarHandoff as jest.Mock;
 const mockRequestHandoff = requestSidebarHandoff as jest.Mock;
 const mockWindowsCreate = browser.windows.create as jest.Mock;
 const mockSidePanelOpen = jest.fn();
-(global as any).chrome = { sidePanel: { open: mockSidePanelOpen } };
+const panelClosedListeners = new Set<(info: { windowId: number }) => void>();
+(global as any).chrome = {
+  sidePanel: {
+    open: mockSidePanelOpen,
+    onClosed: {
+      addListener: (fn: (info: { windowId: number }) => void) =>
+        panelClosedListeners.add(fn),
+      removeListener: (fn: (info: { windowId: number }) => void) =>
+        panelClosedListeners.delete(fn),
+    },
+  },
+};
+// Chrome closes a window's side panel (chrome.sidePanel.onClosed).
+const closePanel = (windowId: number) =>
+  [...panelClosedListeners].forEach((fn) => fn({ windowId }));
 
 let uuidCounter = 0;
 Object.defineProperty(globalThis.crypto, "randomUUID", {
@@ -108,17 +127,21 @@ const connectSidebar = (windowId: number) => {
   return port;
 };
 
-// closeWhenDone tells the sidebar to close itself after the request, and is
-// sent only when the hand-off opened the sidebar for it.
-const expectSidebarNavigation = (
-  port: browser.Runtime.Port,
-  { closeWhenDone }: { closeWhenDone: boolean },
-) =>
+const expectSidebarNavigation = (port: browser.Runtime.Port) =>
   expect(port.postMessage).toHaveBeenCalledWith({
     type: SIDEBAR_NAVIGATE,
     route: expect.stringMatching(/^\/sign-message\?/),
-    ...(closeWhenDone ? { closeWhenDone: true } : {}),
   });
+
+// The user confirms or rejects: the request's screen unmounts, and the
+// sidebar reports it is done.
+const finishRequest = (port: browser.Runtime.Port, uuid: string) => {
+  sidebarQueueUuids.delete(uuid);
+  handleSidebarRequestDone(port);
+};
+
+const expectClosed = (port: browser.Runtime.Port) =>
+  expect(port.postMessage).toHaveBeenCalledWith({ type: SIDEBAR_CLOSE });
 
 describe("openSigningWindow with the sidebar hand-off", () => {
   beforeEach(() => {
@@ -127,6 +150,8 @@ describe("openSigningWindow with the sidebar hand-off", () => {
     clearSidebarPort();
     clearSidebarWindowId();
     clearPendingSidebarHandoffs();
+    resetSidebarCloseState();
+    panelClosedListeners.clear();
     sidebarQueueUuids.clear();
     blobQueue.length = 0;
     mockShouldTry.mockReturnValue(true);
@@ -154,7 +179,7 @@ describe("openSigningWindow with the sidebar hand-off", () => {
     });
   });
 
-  it("routes to the sidebar when it opens and connects in time", async () => {
+  it("routes to the sidebar when it opens and connects", async () => {
     mockRequestHandoff.mockResolvedValue({ status: "opened" });
     const uuid = sendSignMessage();
     await flushPromises();
@@ -165,17 +190,17 @@ describe("openSigningWindow with the sidebar hand-off", () => {
     const port = connectSidebar(WINDOW_ID);
     await flushPromises();
 
-    expectSidebarNavigation(port, { closeWhenDone: true });
+    expectSidebarNavigation(port);
     expect(sidebarQueueUuids.has(uuid)).toBe(true);
     expect(mockWindowsCreate).not.toHaveBeenCalled();
   });
 
-  it("opens the popup when the sidebar does not connect in time, and ignores a late connection", async () => {
+  it("opens the popup when the side panel closes before the sidebar connects, and ignores a later connection", async () => {
     mockRequestHandoff.mockResolvedValue({ status: "opened" });
     const uuid = sendSignMessage();
     await flushPromises();
 
-    jest.advanceTimersByTime(SIDEBAR_CONNECT_TIMEOUT_MS);
+    closePanel(WINDOW_ID);
     await flushPromises();
 
     expect(mockWindowsCreate).toHaveBeenCalledTimes(1);
@@ -186,7 +211,7 @@ describe("openSigningWindow with the sidebar hand-off", () => {
     );
     expect(sidebarQueueUuids.has(uuid)).toBe(false);
 
-    // The sidebar connects late: the request must not show there too.
+    // A sidebar connects later: the request must not show there too.
     const port = connectSidebar(WINDOW_ID);
     await flushPromises();
 
@@ -198,7 +223,6 @@ describe("openSigningWindow with the sidebar hand-off", () => {
     ["the sidebar fails to open", { status: "open_failed", error: "nope" }],
     ["the page has no recent click", { status: "no_user_activation" }],
     ["the tab has no content script", { status: "no_content_script" }],
-    ["the content script does not reply", { status: "timeout" }],
   ])("opens the popup at once when %s", async (_label, result) => {
     mockRequestHandoff.mockResolvedValue(result);
     const uuid = sendSignMessage();
@@ -218,7 +242,7 @@ describe("openSigningWindow with the sidebar hand-off", () => {
     // Still waiting for this window's sidebar.
     expect(mockWindowsCreate).not.toHaveBeenCalled();
 
-    jest.advanceTimersByTime(SIDEBAR_CONNECT_TIMEOUT_MS);
+    closePanel(WINDOW_ID);
     await flushPromises();
 
     expect(mockWindowsCreate).toHaveBeenCalledTimes(1);
@@ -227,8 +251,8 @@ describe("openSigningWindow with the sidebar hand-off", () => {
   });
 
   it.each([
-    ["the hand-off fails", { status: "no_user_activation" }],
-    ["the hand-off times out", { status: "timeout" }],
+    ["the page has no recent click", { status: "no_user_activation" }],
+    ["the sidebar fails to open", { status: "open_failed", error: "nope" }],
   ])(
     "opens the popup when %s and another window's sidebar connects meanwhile",
     async (_label, result) => {
@@ -267,9 +291,14 @@ describe("openSigningWindow with the sidebar hand-off", () => {
     settleHandoff({ status: "no_user_activation" });
     await flushPromises();
 
-    expectSidebarNavigation(port, { closeWhenDone: false });
+    expectSidebarNavigation(port);
     expect(sidebarQueueUuids.has(uuid)).toBe(true);
     expect(mockWindowsCreate).not.toHaveBeenCalled();
+
+    // The user opened it, so it stays open after the request.
+    finishRequest(port, uuid);
+    jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+    expect(port.postMessage).not.toHaveBeenCalledWith({ type: SIDEBAR_CLOSE });
   });
 
   it("skips the hand-off and uses a sidebar that is already connected", async () => {
@@ -278,7 +307,7 @@ describe("openSigningWindow with the sidebar hand-off", () => {
     await flushPromises();
 
     expect(mockRequestHandoff).not.toHaveBeenCalled();
-    expectSidebarNavigation(port, { closeWhenDone: false });
+    expectSidebarNavigation(port);
     expect(sidebarQueueUuids.has(uuid)).toBe(true);
     expect(mockWindowsCreate).not.toHaveBeenCalled();
   });
@@ -290,5 +319,88 @@ describe("openSigningWindow with the sidebar hand-off", () => {
 
     expect(mockRequestHandoff).not.toHaveBeenCalled();
     expect(mockWindowsCreate).toHaveBeenCalledTimes(1);
+  });
+  it("skips the hand-off when a sidebar port is connected but has not reported its window yet", async () => {
+    const port = { postMessage: jest.fn() } as unknown as browser.Runtime.Port;
+    setSidebarPort(port);
+    sendSignMessage();
+    await flushPromises();
+
+    // A connected port is an open sidebar: the hand-off would act on it.
+    expect(mockRequestHandoff).not.toHaveBeenCalled();
+    expect(mockWindowsCreate).toHaveBeenCalledTimes(1);
+  });
+
+  describe("closing a sidebar the hand-off opened", () => {
+    const openByHandoff = async () => {
+      mockRequestHandoff.mockResolvedValue({ status: "opened" });
+      const uuid = sendSignMessage();
+      await flushPromises();
+      const port = connectSidebar(WINDOW_ID);
+      await flushPromises();
+      return { port, uuid };
+    };
+
+    it("closes after the request when nothing more arrives", async () => {
+      const { port, uuid } = await openByHandoff();
+
+      finishRequest(port, uuid);
+      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS - 1);
+      expect(port.postMessage).not.toHaveBeenCalledWith({
+        type: SIDEBAR_CLOSE,
+      });
+      jest.advanceTimersByTime(1);
+      expectClosed(port);
+    });
+
+    it("stays open for a follow-up request, then closes after it", async () => {
+      const { port, uuid } = await openByHandoff();
+
+      finishRequest(port, uuid);
+      // The dApp sends its next request (connect, then sign).
+      const nextUuid = sendSignMessage();
+      await flushPromises();
+      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+
+      expect(mockRequestHandoff).toHaveBeenCalledTimes(1);
+      expect(sidebarQueueUuids.has(nextUuid)).toBe(true);
+      expect(port.postMessage).not.toHaveBeenCalledWith({
+        type: SIDEBAR_CLOSE,
+      });
+
+      finishRequest(port, nextUuid);
+      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+      expectClosed(port);
+    });
+
+    it("does not close while a request is still routed to it", async () => {
+      const { port, uuid } = await openByHandoff();
+
+      // A stale "done" while the request is still on screen.
+      handleSidebarRequestDone(port);
+      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+
+      expect(sidebarQueueUuids.has(uuid)).toBe(true);
+      expect(port.postMessage).not.toHaveBeenCalledWith({
+        type: SIDEBAR_CLOSE,
+      });
+    });
+
+    it("sends a request that arrives once closing has started to the popup", async () => {
+      const { port, uuid } = await openByHandoff();
+      finishRequest(port, uuid);
+      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+      expectClosed(port);
+      (port.postMessage as jest.Mock).mockClear();
+
+      const lateUuid = sendSignMessage();
+      await flushPromises();
+
+      expect(mockWindowsCreate).toHaveBeenCalledTimes(1);
+      expect(port.postMessage).not.toHaveBeenCalled();
+      expect(sidebarQueueUuids.has(lateUuid)).toBe(false);
+      // No second hand-off on a sidebar that is closing.
+      expect(mockRequestHandoff).toHaveBeenCalledTimes(1);
+    });
   });
 });

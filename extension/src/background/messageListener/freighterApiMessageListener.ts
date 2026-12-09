@@ -80,6 +80,11 @@ import {
 
 import { getSidebarPort } from "background/helpers/sidebarPort";
 import {
+  cancelSidebarClose,
+  isSidebarClosing,
+  markSidebarOpenedByHandoff,
+} from "background/helpers/sidebarClose";
+import {
   requestSidebarHandoff,
   shouldTrySidebarHandoff,
   waitForSidebarConnection,
@@ -102,21 +107,35 @@ const openSigningWindow = async (
   sender: browser.Runtime.MessageSender,
   width?: number,
 ) => {
+  const openPopupWindow = () =>
+    browser.windows.create({
+      url: browser.runtime.getURL(`/index.html#${hashRoute}`),
+      ...WINDOW_SETTINGS,
+      ...(width !== undefined ? { width } : {}),
+    });
+
+  // The sidebar is closing because the dApp sent nothing more in time (see
+  // helpers/sidebarClose.ts). It can't show this request, and the user's
+  // click was in the sidebar, so it can't be reopened either.
+  if (isSidebarClosing()) {
+    return openPopupWindow();
+  }
+
   // The user prefers the sidebar and none is open: try to open it from the
   // dApp tab's recent click (Chrome only, see helpers/sidebarHandoff.ts).
-  // If it opens and connects in time, the request goes to the sidebar below.
-  // Otherwise the popup window opens, as before. A sidebar that connects
-  // after the timeout does not get this request, so the request never shows
-  // in both places.
+  // If it opens and connects, the request goes to the sidebar below.
+  // Otherwise the popup window opens, as before.
   // Once the hand-off is tried, only the dApp tab's window's sidebar may get
   // this request. A sidebar can connect in another window while the hand-off
   // is in progress, whether or not the hand-off succeeds, and the request must
   // not go there.
   let expectedWindowId: number | null = null;
-  // True when the hand-off opened the sidebar for this request. The sidebar
-  // then closes itself after the user confirms or rejects, like the popup.
+  // True when the hand-off opened the sidebar for this request. The
+  // background then closes it once the dApp has no more requests for it.
   let openedByHandoff = false;
   if (
+    // A connected port is an open sidebar, even before it reports its window.
+    getSidebarPort() === null &&
     getSidebarWindowId() === null &&
     typeof sender.tab?.id === "number" &&
     typeof sender.tab.windowId === "number" &&
@@ -136,8 +155,15 @@ const openSigningWindow = async (
   const sidebarWindowId = getSidebarWindowId();
   if (
     sidebarWindowId !== null &&
-    (expectedWindowId === null || sidebarWindowId === expectedWindowId)
+    (expectedWindowId === null || sidebarWindowId === expectedWindowId) &&
+    !isSidebarClosing()
   ) {
+    if (openedByHandoff) {
+      markSidebarOpenedByHandoff();
+    }
+    // A request for the sidebar keeps it open.
+    cancelSidebarClose();
+
     // Track this UUID as sidebar-routed at routing time so it gets
     // cleaned up on sidebar disconnect, even if the signing view
     // hasn't mounted yet (e.g. ConfirmSidebarRequest interstitial).
@@ -150,7 +176,6 @@ const openSigningWindow = async (
       currentPort.postMessage({
         type: SIDEBAR_NAVIGATE,
         route: hashRoute,
-        ...(openedByHandoff ? { closeWhenDone: true } : {}),
       });
     }
     try {
@@ -166,11 +191,7 @@ const openSigningWindow = async (
     }
     return null;
   }
-  return browser.windows.create({
-    url: browser.runtime.getURL(`/index.html#${hashRoute}`),
-    ...WINDOW_SETTINGS,
-    ...(width !== undefined ? { width } : {}),
-  });
+  return openPopupWindow();
 };
 
 /** Reject the dapp's pending request when the popup window is closed. */

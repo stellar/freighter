@@ -18,6 +18,16 @@ import {
 } from "background/helpers/queueCleanup";
 import { initSidebarConnectionListener } from "background/index";
 import { SIDEBAR_PORT_NAME } from "popup/components/SidebarSigningListener";
+import {
+  SIDEBAR_CLOSE,
+  SIDEBAR_REQUEST_DONE,
+} from "@shared/constants/services";
+import {
+  isSidebarClosing,
+  markSidebarOpenedByHandoff,
+  resetSidebarCloseState,
+  SIDEBAR_CLOSE_DELAY_MS,
+} from "background/helpers/sidebarClose";
 
 // Mock browser API
 jest.mock("webextension-polyfill", () => ({
@@ -260,6 +270,51 @@ describe("initSidebarConnectionListener", () => {
 
       expect(mockResponse).not.toHaveBeenCalled();
       expect(responseQueue).toHaveLength(1);
+    });
+  });
+
+  describe("closing a sidebar the hand-off opened", () => {
+    afterEach(() => resetSidebarCloseState());
+
+    it("closes after SIDEBAR_REQUEST_DONE when nothing more is routed to it", () => {
+      const port = connectSidebarPort();
+      (port as any)._fireMessage({ windowId: 42 });
+      markSidebarOpenedByHandoff();
+
+      (port as any)._fireMessage({ type: SIDEBAR_REQUEST_DONE });
+      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+
+      expect(port.postMessage).toHaveBeenCalledWith({ type: SIDEBAR_CLOSE });
+      expect(isSidebarClosing()).toBe(true);
+    });
+
+    it("ignores SIDEBAR_REQUEST_DONE from a sidebar the user opened", () => {
+      const port = connectSidebarPort();
+      (port as any)._fireMessage({ windowId: 42 });
+
+      (port as any)._fireMessage({ type: SIDEBAR_REQUEST_DONE });
+      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+
+      expect(port.postMessage).not.toHaveBeenCalled();
+    });
+
+    it("forgets the hand-off and the close when the sidebar disconnects", () => {
+      const port = connectSidebarPort();
+      (port as any)._fireMessage({ windowId: 42 });
+      markSidebarOpenedByHandoff();
+      (port as any)._fireMessage({ type: SIDEBAR_REQUEST_DONE });
+      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+      expect(isSidebarClosing()).toBe(true);
+
+      (port as any)._fireDisconnect();
+      expect(isSidebarClosing()).toBe(false);
+
+      // The user opens a sidebar later: it was not opened by the hand-off.
+      const next = connectSidebarPort();
+      (next as any)._fireMessage({ windowId: 42 });
+      (next as any)._fireMessage({ type: SIDEBAR_REQUEST_DONE });
+      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+      expect(next.postMessage).not.toHaveBeenCalled();
     });
   });
 

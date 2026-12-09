@@ -4,6 +4,7 @@ import {
   EXTERNAL_SERVICE_TYPES,
   SERVICE_TYPES,
   SIDEBAR_HANDOFF_TYPES,
+  SIDEBAR_REQUEST_DONE,
 } from "@shared/constants/services";
 import { ExternalRequest, Response } from "@shared/api/types";
 import { buildStore } from "background/store";
@@ -25,6 +26,10 @@ import {
 } from "./helpers/sidebarPort";
 import { freighterApiMessageListener } from "./messageListener/freighterApiMessageListener";
 import { SIDEBAR_PORT_NAME } from "popup/components/SidebarSigningListener";
+import {
+  handleSidebarRequestDone,
+  resetSidebarCloseState,
+} from "./helpers/sidebarClose";
 import {
   handleSidebarHandoffMessage,
   setIsOpenSidebarByDefaultCache,
@@ -104,15 +109,19 @@ export const initSidebarConnectionListener = () => {
     // Store port reference so openSigningWindow can send messages directly
     setSidebarPort(port);
 
-    // Sidebar sends its window ID as first message
+    // Sidebar sends its window ID as first message, then SIDEBAR_REQUEST_DONE
+    // each time the user confirms or rejects a request.
     port.onMessage.addListener((msg: unknown) => {
+      if (typeof msg !== "object" || msg === null) return;
       if (
-        typeof msg === "object" &&
-        msg !== null &&
         "windowId" in msg &&
         typeof (msg as { windowId?: unknown }).windowId === "number"
       ) {
         setSidebarWindowId((msg as { windowId: number }).windowId);
+        return;
+      }
+      if ((msg as { type?: unknown }).type === SIDEBAR_REQUEST_DONE) {
+        handleSidebarRequestDone(port);
       }
     });
 
@@ -129,6 +138,7 @@ export const initSidebarConnectionListener = () => {
 
       clearSidebarPort();
       clearSidebarWindowId();
+      resetSidebarCloseState();
 
       pendingCleanup = setTimeout(() => {
         pendingCleanup = null;

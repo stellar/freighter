@@ -26,18 +26,22 @@ export const listenForSidebarHandoff = () => {
 
       const userActivation = navigator.userActivation?.isActive === true;
 
-      if (userActivation) {
-        // Send this before replying, while the page still has the gesture.
-        browser.runtime
-          .sendMessage({
-            type: SIDEBAR_HANDOFF_TYPES.CONTENT_OPEN_SIDEBAR,
-            nonce,
-          })
-          // The background handles the outcome; nothing to do here.
-          .catch(() => undefined);
+      if (!userActivation) {
+        return Promise.resolve({ userActivation });
       }
 
-      return Promise.resolve({ userActivation });
+      // Send this right away, while the page still has the gesture. Reply
+      // only once the background has handled it, so the background learns
+      // the outcome from this reply even if that message never got through.
+      return browser.runtime
+        .sendMessage({
+          type: SIDEBAR_HANDOFF_TYPES.CONTENT_OPEN_SIDEBAR,
+          nonce,
+        })
+        .then(
+          () => ({ userActivation }),
+          () => ({ userActivation }),
+        );
     },
   );
 };

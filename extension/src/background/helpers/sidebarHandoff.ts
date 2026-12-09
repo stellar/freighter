@@ -21,22 +21,15 @@ import { SIDEBAR_HANDOFF_TYPES } from "@shared/constants/services";
   for a hand-off it started.
 */
 
-// How long a nonce stays valid. Chrome counts a click as a user gesture for
-// about 5 seconds, so a later reply cannot open the sidebar anyway.
-export const SIDEBAR_HANDOFF_NONCE_TTL_MS = 5000;
-
 export type SidebarHandoffResult =
   | { status: "opened" }
   | { status: "open_failed"; error: string }
   | { status: "no_user_activation" }
-  | { status: "no_content_script"; error: string }
-  | { status: "timeout" };
+  | { status: "no_content_script"; error: string };
 
 interface PendingHandoff {
   tabId: number;
   frameId: number;
-  expiresAt: number;
-  timeoutId: ReturnType<typeof setTimeout>;
   resolve: (result: SidebarHandoffResult) => void;
 }
 
@@ -66,13 +59,17 @@ const settle = (nonce: string, result: SidebarHandoffResult) => {
   const pending = pendingHandoffs.get(nonce);
   if (!pending) return;
   pendingHandoffs.delete(nonce);
-  clearTimeout(pending.timeoutId);
   pending.resolve(result);
 };
 
 /**
  * Ask the dApp tab's content script to open the sidebar, if the page has a
  * recent click. Resolves with the outcome; never rejects.
+ *
+ * Every outcome is an event, with no timer: the content script's reply, or
+ * the failure to deliver the request to it. With a recent click, the content
+ * script replies only after the background has handled its
+ * CONTENT_OPEN_SIDEBAR, which settles the hand-off first.
  */
 export const requestSidebarHandoff = ({
   tabId,
@@ -83,17 +80,7 @@ export const requestSidebarHandoff = ({
 }): Promise<SidebarHandoffResult> =>
   new Promise((resolve) => {
     const nonce = crypto.randomUUID();
-    const timeoutId = setTimeout(
-      () => settle(nonce, { status: "timeout" }),
-      SIDEBAR_HANDOFF_NONCE_TTL_MS,
-    );
-    pendingHandoffs.set(nonce, {
-      tabId,
-      frameId,
-      expiresAt: Date.now() + SIDEBAR_HANDOFF_NONCE_TTL_MS,
-      timeoutId,
-      resolve,
-    });
+    pendingHandoffs.set(nonce, { tabId, frameId, resolve });
 
     browser.tabs
       .sendMessage(
@@ -102,14 +89,19 @@ export const requestSidebarHandoff = ({
         { frameId },
       )
       .then((response: unknown) => {
-        // The content script replies at once with whether the page had a
-        // recent click. If it did, the CONTENT_OPEN_SIDEBAR message settles
-        // the hand-off; if not, settle now instead of waiting for the timeout.
         const userActivation = (response as { userActivation?: unknown })
           ?.userActivation;
         if (userActivation !== true) {
           settle(nonce, { status: "no_user_activation" });
+          return;
         }
+        // The page had a recent click, and the content script has already
+        // heard back about its CONTENT_OPEN_SIDEBAR. If the hand-off is still
+        // pending, that message never reached handleSidebarHandoffMessage.
+        settle(nonce, {
+          status: "open_failed",
+          error: "Open message not handled",
+        });
       })
       .catch((e: unknown) => {
         // No content script in that tab (for example, a page that loaded
@@ -159,18 +151,15 @@ export const handleSidebarHandoffMessage = (
   const pending = pendingHandoffs.get(nonce);
   if (!pending) return reject("Unknown or used nonce");
 
+  // A message that fails these checks keeps the nonce, so it can't use up
+  // the real one. If our content script's own message failed them, its reply
+  // ends the hand-off (requestSidebarHandoff).
   if (!isFromOwnContentScript(sender)) return reject("Unauthorized sender");
   if (sender.tab?.id !== pending.tabId) return reject("Wrong tab");
   if ((sender.frameId ?? 0) !== pending.frameId) return reject("Wrong frame");
 
   // Use the nonce once, even if the open call below fails.
   pendingHandoffs.delete(nonce);
-  clearTimeout(pending.timeoutId);
-
-  if (Date.now() > pending.expiresAt) {
-    pending.resolve({ status: "timeout" });
-    return reject("Expired nonce");
-  }
 
   const windowId = sender.tab!.windowId;
   if (typeof windowId !== "number") {
@@ -199,9 +188,15 @@ export const handleSidebarHandoffMessage = (
   );
 };
 
-// How long to wait for a newly opened sidebar to load and connect before
-// using the popup window instead.
-export const SIDEBAR_CONNECT_TIMEOUT_MS = 2000;
+/*
+  After the hand-off opens the sidebar, the request waits for the sidebar page
+  to load and connect. The wait ends on an event: the connection, or Chrome
+  closing that window's side panel (chrome.sidePanel.onClosed, Chrome 142+),
+  for example because the user closed it before it loaded. Then the request
+  uses the popup window instead. Where onClosed doesn't exist, a timer stands
+  in for it.
+*/
+export const SIDEBAR_CONNECT_FALLBACK_TIMEOUT_MS = 10000;
 
 // Each waiter waits for the sidebar of one window.
 const connectionWaiters = new Map<(connected: boolean) => void, number>();
@@ -213,29 +208,41 @@ export const notifySidebarConnected = (windowId: number) => {
   });
 };
 
+const getSidePanelOnClosed = () =>
+  (
+    globalThis.chrome?.sidePanel as
+      | { onClosed?: typeof chrome.sidePanel.onClosed }
+      | undefined
+  )?.onClosed;
+
 /**
  * Resolves with true when the sidebar of the given window connects, or false
- * if it does not connect in time. A sidebar that connects in another window
- * does not count. Call it in the same tick as the check that this window's
- * sidebar is not connected, so a connection cannot happen in between.
+ * if that window's side panel closes first. A sidebar that connects in
+ * another window does not count. Call it in the same tick as the check that
+ * this window's sidebar is not connected, so a connection cannot happen in
+ * between.
  */
-export const waitForSidebarConnection = (
-  windowId: number,
-  timeoutMs: number = SIDEBAR_CONNECT_TIMEOUT_MS,
-): Promise<boolean> =>
+export const waitForSidebarConnection = (windowId: number): Promise<boolean> =>
   new Promise((resolve) => {
+    const onClosed = getSidePanelOnClosed();
+    const onPanelClosed = (info: { windowId: number }) => {
+      if (info.windowId === windowId) waiter(false);
+    };
+    const timeoutId = onClosed
+      ? null
+      : setTimeout(() => waiter(false), SIDEBAR_CONNECT_FALLBACK_TIMEOUT_MS);
     const waiter = (connected: boolean) => {
-      clearTimeout(timeoutId);
+      if (timeoutId !== null) clearTimeout(timeoutId);
+      onClosed?.removeListener(onPanelClosed);
       connectionWaiters.delete(waiter);
       resolve(connected);
     };
-    const timeoutId = setTimeout(() => waiter(false), timeoutMs);
+    onClosed?.addListener(onPanelClosed);
     connectionWaiters.set(waiter, windowId);
   });
 
 /** For tests. */
 export const clearPendingSidebarHandoffs = () => {
   connectionWaiters.clear();
-  pendingHandoffs.forEach(({ timeoutId }) => clearTimeout(timeoutId));
   pendingHandoffs.clear();
 };

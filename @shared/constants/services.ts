@@ -89,6 +89,10 @@ export enum SERVICE_TYPES {
 // only sent over the long-lived sidebar port, never through the standard
 // browser.runtime.onMessage routing that dispatches on SERVICE_TYPES/EXTERNAL_SERVICE_TYPES.
 export const SIDEBAR_NAVIGATE = "SIDEBAR_NAVIGATE";
+// sidebar -> background: the user confirmed or rejected the request on screen.
+export const SIDEBAR_REQUEST_DONE = "SIDEBAR_REQUEST_DONE";
+// background -> sidebar: close the panel (no more requests arrived).
+export const SIDEBAR_CLOSE = "SIDEBAR_CLOSE";
 
 // Messages for opening the sidebar when a dApp request arrives (Chrome only).
 // Chrome only lets sidePanel.open() run in response to a user gesture, so the
