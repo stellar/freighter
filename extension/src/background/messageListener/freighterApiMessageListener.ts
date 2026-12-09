@@ -80,6 +80,7 @@ import {
 
 import { getSidebarPort } from "background/helpers/sidebarPort";
 import {
+  beginRequestPreparation,
   cancelSidebarClose,
   isSidebarClosing,
   markSidebarOpenedByHandoff,
@@ -101,7 +102,17 @@ const makeSafeResolve = (resolve: (value: unknown) => void) => {
   };
 };
 
-const openSigningWindow = async (
+// Requests that can open a signing window.
+const WINDOW_REQUEST_TYPES = new Set<string>([
+  EXTERNAL_SERVICE_TYPES.REQUEST_ACCESS,
+  EXTERNAL_SERVICE_TYPES.SUBMIT_TOKEN,
+  EXTERNAL_SERVICE_TYPES.SUBMIT_TRANSACTION,
+  EXTERNAL_SERVICE_TYPES.SUBMIT_BLOB,
+  EXTERNAL_SERVICE_TYPES.SUBMIT_AUTH_ENTRY,
+  EXTERNAL_SERVICE_TYPES.SET_ALLOWED_STATUS,
+]);
+
+const openSigningWindowForRequest = async (
   hashRoute: string,
   uuid: string,
   sender: browser.Runtime.MessageSender,
@@ -230,6 +241,16 @@ export const freighterApiMessageListener = (
   sessionStore: Store,
   localStore: DataStorageAccess,
 ) => {
+  // Until this request is routed, a sidebar the hand-off opened stays open
+  // for it (helpers/sidebarClose.ts). Released once a window opens, or when
+  // the request ends without one.
+  const releasePreparation = WINDOW_REQUEST_TYPES.has(request.type)
+    ? beginRequestPreparation()
+    : () => undefined;
+  const openSigningWindow = (
+    ...args: Parameters<typeof openSigningWindowForRequest>
+  ) => openSigningWindowForRequest(...args).finally(releasePreparation);
+
   const requestAccess = async () => {
     const publicKey = publicKeySelector(sessionStore.getState());
 
@@ -983,5 +1004,7 @@ export const freighterApiMessageListener = (
     [EXTERNAL_SERVICE_TYPES.DISCONNECT]: disconnect,
   };
 
-  return messageResponder[request.type]();
+  return Promise.resolve(messageResponder[request.type]()).finally(
+    releasePreparation,
+  );
 };

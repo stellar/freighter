@@ -236,4 +236,33 @@ describe("SidebarRoutes", () => {
     expect(screen.getByTestId("home")).toBeInTheDocument();
     expect(getBackgroundLocation(currentState)?.pathname).toBe(ROUTES.account);
   });
+
+  it("reloads the base when a request switches the active account", () => {
+    const store = makeDummyStore({ auth: authState() });
+    render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={[requestOver(ROUTES.settings)]}>
+          <NavigateSpy />
+          <SidebarRoutes routes={routes} />
+        </MemoryRouter>
+      </Provider>,
+    );
+    expect(mounts.settings).toBe(1);
+
+    // The request signs with another account, and makes it active.
+    act(() => {
+      store.dispatch({
+        type: "auth/saveAccount",
+        payload: {
+          ...authState(),
+          publicKey: "G_OTHER_KEY",
+          allAccounts: [
+            { publicKey: "G_OTHER_KEY", hardwareWalletType: WalletType.NONE },
+          ],
+        },
+      });
+    });
+
+    expect(mounts.settings).toBe(2);
+  });
 });

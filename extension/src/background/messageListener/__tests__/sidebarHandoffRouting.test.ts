@@ -28,6 +28,7 @@ import {
   clearSidebarWindowId,
   setSidebarWindowId,
 } from "background/messageListener/popupMessageListener";
+import { getNetworkDetails } from "background/helpers/account";
 import { freighterApiMessageListener } from "../freighterApiMessageListener";
 
 // Tests for how openSigningWindow() routes a dApp request when the sidebar
@@ -56,11 +57,25 @@ jest.mock("background/helpers/sidebarHandoff", () => ({
   requestSidebarHandoff: jest.fn(),
 }));
 
+// Lets a test hold a request in preparation (requestAccess awaits these).
+jest.mock("background/helpers/account", () => {
+  const actual = jest.requireActual("background/helpers/account");
+  return {
+    ...actual,
+    getNetworkDetails: jest.fn((...args) => actual.getNetworkDetails(...args)),
+  };
+});
+jest.mock("background/helpers/allowListAuthorization", () => ({
+  ...jest.requireActual("background/helpers/allowListAuthorization"),
+  isSenderAllowed: jest.fn(() => false),
+}));
+
 jest.mock("@sentry/browser", () => ({
   captureException: jest.fn(),
 }));
 
 const mockShouldTry = shouldTrySidebarHandoff as jest.Mock;
+const mockGetNetworkDetails = getNetworkDetails as jest.Mock;
 const mockRequestHandoff = requestSidebarHandoff as jest.Mock;
 const mockWindowsCreate = browser.windows.create as jest.Mock;
 const mockSidePanelOpen = jest.fn();
@@ -111,6 +126,29 @@ const sendSignMessage = () => {
     {} as DataStorageAccess,
   );
   return `uuid-${uuidCounter}`;
+};
+
+// Send a requestAccess request whose preparation (a network lookup) stays
+// pending until the returned function is called.
+const sendRequestAccessHeldInPreparation = () => {
+  let finishPreparation: () => void = () => undefined;
+  mockGetNetworkDetails.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finishPreparation = () => resolve({ networkName: "Test" });
+      }),
+  );
+  void freighterApiMessageListener(
+    {
+      type: EXTERNAL_SERVICE_TYPES.REQUEST_ACCESS,
+    } as unknown as ExternalRequest,
+    sender,
+    { getState: () => ({ session: { publicKey: "" } }) } as unknown as Store,
+    {
+      getItem: jest.fn(() => Promise.resolve(undefined)),
+    } as unknown as DataStorageAccess,
+  );
+  return { uuid: () => `uuid-${uuidCounter}`, finishPreparation };
 };
 
 const flushPromises = async () => {
@@ -371,6 +409,28 @@ describe("openSigningWindow with the sidebar hand-off", () => {
       finishRequest(port, nextUuid);
       jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
       expectClosed(port);
+    });
+
+    it("stays open for a follow-up still being prepared when the delay runs out", async () => {
+      const { port, uuid } = await openByHandoff();
+
+      finishRequest(port, uuid);
+      // The next request has arrived, but the background is still preparing
+      // it when the delay runs out.
+      const next = sendRequestAccessHeldInPreparation();
+      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+      expect(port.postMessage).not.toHaveBeenCalledWith({
+        type: SIDEBAR_CLOSE,
+      });
+
+      next.finishPreparation();
+      await flushPromises();
+
+      expect(sidebarQueueUuids.has(next.uuid())).toBe(true);
+      expect(mockWindowsCreate).not.toHaveBeenCalled();
+      expect(port.postMessage).not.toHaveBeenCalledWith({
+        type: SIDEBAR_CLOSE,
+      });
     });
 
     it("does not close while a request is still routed to it", async () => {

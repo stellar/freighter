@@ -25,6 +25,43 @@ export const SIDEBAR_CLOSE_DELAY_MS = 500;
 let isOpenedByHandoff = false;
 let isClosing = false;
 let closeTimer: ReturnType<typeof setTimeout> | null = null;
+// dApp requests the background is still preparing (memo checks, network
+// lookups) before it routes them, and the port to close once they're done.
+let preparingRequests = 0;
+let deferredClosePort: browser.Runtime.Port | null = null;
+
+const closeIfIdle = (port: browser.Runtime.Port) => {
+  // A request is still on screen, or routed and not yet shown.
+  if (sidebarQueueUuids.size > 0) return;
+  if (getSidebarPort() !== port) return;
+  // A request on its way: decide once it has been routed.
+  if (preparingRequests > 0) {
+    deferredClosePort = port;
+    return;
+  }
+  isClosing = true;
+  port.postMessage({ type: SIDEBAR_CLOSE });
+};
+
+/**
+ * A dApp request that may open a window has arrived. Returns a release to
+ * call once it has been routed (or has ended without a window). Safe to call
+ * more than once.
+ */
+export const beginRequestPreparation = () => {
+  preparingRequests += 1;
+  let isReleased = false;
+  return () => {
+    if (isReleased) return;
+    isReleased = true;
+    preparingRequests -= 1;
+    if (preparingRequests === 0 && deferredClosePort) {
+      const port = deferredClosePort;
+      deferredClosePort = null;
+      if (isOpenedByHandoff && !isClosing) closeIfIdle(port);
+    }
+  };
+};
 
 /** The hand-off opened the connected sidebar. */
 export const markSidebarOpenedByHandoff = () => {
@@ -36,6 +73,7 @@ export const isSidebarClosing = () => isClosing;
 
 /** A request was routed to the sidebar: keep it open. */
 export const cancelSidebarClose = () => {
+  deferredClosePort = null;
   if (closeTimer !== null) {
     clearTimeout(closeTimer);
     closeTimer = null;
@@ -48,11 +86,7 @@ export const handleSidebarRequestDone = (port: browser.Runtime.Port) => {
   cancelSidebarClose();
   closeTimer = setTimeout(() => {
     closeTimer = null;
-    // A request is still on screen, or routed and not yet shown.
-    if (sidebarQueueUuids.size > 0) return;
-    if (getSidebarPort() !== port) return;
-    isClosing = true;
-    port.postMessage({ type: SIDEBAR_CLOSE });
+    closeIfIdle(port);
   }, SIDEBAR_CLOSE_DELAY_MS);
 };
 

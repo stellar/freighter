@@ -67,13 +67,24 @@ export const SidebarRoutes = ({ routes }: { routes: React.ReactNode }) => {
   wasOverlayRef.current = isOverlay;
   const isFreshHome = isOverlay && discardRef.current;
 
-  // Remount the base when it's discarded, even if it was home already.
+  // Remount the base when it's discarded, even if it was home already, and
+  // when a request switches the active account (to the one it signs with),
+  // so the base doesn't keep the previous account's data.
   const baseKeyRef = useRef(0);
   const wasFreshHomeRef = useRef(false);
+  const lastPublicKeyRef = useRef(publicKey);
   if (isFreshHome && !wasFreshHomeRef.current) {
     baseKeyRef.current += 1;
   }
+  if (
+    isOverlay &&
+    lastPublicKeyRef.current &&
+    publicKey !== lastPublicKeyRef.current
+  ) {
+    baseKeyRef.current += 1;
+  }
   wasFreshHomeRef.current = isFreshHome;
+  lastPublicKeyRef.current = publicKey;
 
   const backgroundLocation = getBackgroundLocation(location.state);
   const baseLocation = isOverlay
