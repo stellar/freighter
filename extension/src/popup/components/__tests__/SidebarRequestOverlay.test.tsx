@@ -48,6 +48,8 @@ const advance = (ms: number) =>
   act(() => {
     jest.advanceTimersByTime(ms);
   });
+// The sheet opens two animation frames after it mounts.
+const enter = () => advance(50);
 
 describe("SidebarRequestOverlay", () => {
   beforeEach(() => {
@@ -63,14 +65,35 @@ describe("SidebarRequestOverlay", () => {
     const { onShowsHomeChange } = renderLayers();
 
     expect(sheetState("request-sheet")).toContain("closed");
-    advance(0);
+    enter();
     expect(sheetState("request-sheet")).toContain("open");
     expect(onShowsHomeChange).toHaveBeenLastCalledWith(true);
   });
 
+  it("slides up a sheet that mounts once the request has loaded", () => {
+    const Request = ({ isLoaded }: { isLoaded: boolean }) =>
+      isLoaded ? <RequestSheet /> : <Loading />;
+    const view = render(
+      <SidebarRequestOverlay onShowsHomeChange={jest.fn()}>
+        <Request isLoaded={false} />
+      </SidebarRequestOverlay>,
+    );
+    advance(SIDEBAR_REQUEST_QUIET_LOADING_MS / 2);
+
+    view.rerender(
+      <SidebarRequestOverlay onShowsHomeChange={jest.fn()}>
+        <Request isLoaded />
+      </SidebarRequestOverlay>,
+    );
+
+    expect(sheetState("request-sheet")).toContain("closed");
+    enter();
+    expect(sheetState("request-sheet")).toContain("open");
+  });
+
   it("slides the request sheet down before leaving", () => {
     renderLayers();
-    advance(0);
+    enter();
     const onLeft = jest.fn();
 
     act(() => {
@@ -87,7 +110,7 @@ describe("SidebarRequestOverlay", () => {
     const { onShowsHomeChange } = renderLayers({
       request: <div data-testid="full-page">Loading</div>,
     });
-    advance(0);
+    enter();
     const onLeft = jest.fn();
 
     act(() => {
@@ -134,7 +157,7 @@ describe("SidebarRequestOverlay", () => {
 
   it("still finishes leaving if the request goes away during the slide-down", () => {
     const { view, Layers } = renderLayers();
-    advance(0);
+    enter();
     const onLeft = jest.fn();
 
     act(() => {

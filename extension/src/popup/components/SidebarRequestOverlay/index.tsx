@@ -19,7 +19,7 @@ import "./styles.scss";
   Holds a dApp request drawn over Home, in the sidebar
   (helpers/sidebarOverlay.ts).
 
-  - Entering: the request sheet mounts closed, then slides up.
+  - Entering: the request sheet mounts closed, then slides up (SlideupModal).
   - Leaving: the request sheet slides down before Home comes back.
 
   Home shows under a request sheet, and while the request loads (its
@@ -35,7 +35,6 @@ export const SidebarRequestOverlay = ({
   onShowsHomeChange: (showsHome: boolean) => void;
 }) => {
   const ref = useRef<HTMLDivElement>(null);
-  const [isEntering, setIsEntering] = useState(true);
   const [isLeaving, setIsLeaving] = useState(false);
   const [sheetCount, setSheetCount] = useState(0);
   const [loadingCount, setLoadingCount] = useState(0);
@@ -57,12 +56,6 @@ export const SidebarRequestOverlay = ({
   useLayoutEffect(() => () => onShowsHomeChange(false), [onShowsHomeChange]);
 
   useEffect(() => {
-    // Lets the sheet mount closed, so it slides up.
-    const timer = setTimeout(() => setIsEntering(false), 0);
-    return () => clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
     setSidebarRequestLeaveHandler((onLeft) => {
       const hasOpenSheet = ref.current?.querySelector(".SlideupModal.open");
       if (!hasOpenSheet) {
@@ -79,11 +72,11 @@ export const SidebarRequestOverlay = ({
 
   const visibility = useMemo(
     () => ({
-      isHidden: isEntering || isLeaving,
+      isHidden: isLeaving,
       registerRequestSheet,
       registerRequestLoading,
     }),
-    [isEntering, isLeaving, registerRequestSheet, registerRequestLoading],
+    [isLeaving, registerRequestSheet, registerRequestLoading],
   );
 
   return (

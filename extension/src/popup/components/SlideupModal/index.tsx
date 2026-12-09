@@ -52,7 +52,7 @@ export const SlideupModal = ({
   ariaLabel,
 }: SlideupModalProps) => {
   // In the sidebar, a dApp request's sheet is held down while the request
-  // enters and leaves (helpers/sidebarOverlay.ts). A hidden sheet slides out
+  // leaves (helpers/sidebarOverlay.ts). A hidden sheet slides out
   // like a closed one, but its parent still thinks it is open.
   const { isHidden, registerRequestSheet } = useContext(SheetVisibilityContext);
   // A request's own sheet, not a closed one inside a full-page request.
@@ -62,7 +62,17 @@ export const SlideupModal = ({
     () => (isOpenByParent ? registerRequestSheet?.() : undefined),
     [isOpenByParent, registerRequestSheet],
   );
-  const isModalOpen = isOpenByParent && !isHidden;
+  // A request sheet mounts after its request has loaded: it starts closed
+  // and opens once that has painted, so it slides up rather than appearing.
+  const [isEntering, setIsEntering] = useState(!!registerRequestSheet);
+  useEffect(() => {
+    if (!isEntering) return undefined;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setIsEntering(false));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isEntering]);
+  const isModalOpen = isOpenByParent && !isHidden && !isEntering;
   const slideupModalRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

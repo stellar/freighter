@@ -34,7 +34,7 @@ export const isSidebarOverlayPath = (pathname: string) =>
 
 /*
   Set by the request layer for the screens in it. `isHidden` holds a request
-  sheet down (it slides out like a closed one) while it enters and leaves.
+  sheet down (it slides out like a closed one) while it leaves.
   `registerRequestSheet` and `registerRequestLoading` tell the layer a sheet
   or a loading screen is up, so Home shows under it.
 */
