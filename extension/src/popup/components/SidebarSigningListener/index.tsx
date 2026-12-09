@@ -3,6 +3,13 @@ import { useLocation, useNavigate } from "react-router-dom";
 import browser from "webextension-polyfill";
 import { ROUTES } from "popup/constants/routes";
 import {
+  getBackgroundLocation,
+  isSidebarOverlayPath,
+  leaveSidebarRequest,
+  SIDEBAR_REQUEST_ROUTE_PREFIXES,
+  SidebarOverlayState,
+} from "popup/helpers/sidebarOverlay";
+import {
   forgetNativeWindowClose,
   rememberNativeWindowClose,
 } from "popup/helpers/navigate";
@@ -14,24 +21,6 @@ import {
 
 export const SIDEBAR_PORT_NAME = "sidebar";
 
-// Only allow navigation to known signing-related routes (defense-in-depth).
-const ALLOWED_NAV_PREFIXES = [
-  ROUTES.signTransaction,
-  ROUTES.signAuthEntry,
-  ROUTES.signMessage,
-  ROUTES.grantAccess,
-  ROUTES.addToken,
-  ROUTES.reviewAuthorization,
-];
-
-// Routes that represent active signing/approval flows.
-// When a new SIDEBAR_NAVIGATE arrives while the user is already on one of
-// these, we show an interstitial instead of silently swapping the screen.
-const SIGNING_ROUTE_PREFIXES = [
-  ...ALLOWED_NAV_PREFIXES,
-  ROUTES.confirmSidebarRequest,
-];
-
 export const SidebarSigningListener = () => {
   // Read through refs: react-router recreates `navigate` on every route
   // change, and the effect below must run once, so the sidebar keeps one
@@ -41,9 +30,22 @@ export const SidebarSigningListener = () => {
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
   // The current route, read when window.close() is called.
-  const { pathname } = useLocation();
-  const pathnameRef = useRef(pathname);
-  pathnameRef.current = pathname;
+  const location = useLocation();
+  const locationRef = useRef(location);
+  locationRef.current = location;
+
+  // The screen a request is drawn over (helpers/sidebarOverlay.ts): the one
+  // the user was on, or, from a request or the New Signing Request screen,
+  // the one under that. The ref may still hold the screen from before a
+  // request that has just been navigated to, which is the right base too.
+  const getBase = (): SidebarOverlayState["backgroundLocation"] | null => {
+    const { pathname, search, hash, state } = locationRef.current;
+    return isSidebarOverlayPath(pathname)
+      ? getBackgroundLocation(state)
+      : { pathname, search, hash, state };
+  };
+  const getBaseRef = useRef(getBase);
+  getBaseRef.current = getBase;
 
   useEffect(() => {
     // Open a long-lived port to the background.
@@ -56,21 +58,33 @@ export const SidebarSigningListener = () => {
     });
 
     // In sidebar mode, window.close() would collapse the panel. Navigate home
-    // instead. On a request screen, the user just confirmed or rejected: tell
-    // the background, which closes a sidebar the hand-off opened once the
-    // dApp sends nothing more (background/helpers/sidebarClose.ts).
+    // instead. On a request screen, the user just confirmed or rejected: the
+    // request sheet slides down to the screen under it, and the background
+    // closes a sidebar the hand-off opened once the dApp sends nothing more
+    // (background/helpers/sidebarClose.ts).
     const originalClose = window.close.bind(window);
     // closeWindow() uses the original, for callers that must collapse the panel.
     rememberNativeWindowClose(originalClose);
     window.close = () => {
       // The "New Signing Request" screen counts: its Reject calls window.close().
-      const isOnRequestRoute = SIGNING_ROUTE_PREFIXES.some((prefix) =>
-        pathnameRef.current.startsWith(prefix),
-      );
-      navigateRef.current(ROUTES.account);
-      if (isOnRequestRoute) {
-        port.postMessage({ type: SIDEBAR_REQUEST_DONE });
+      if (!isSidebarOverlayPath(locationRef.current.pathname)) {
+        navigateRef.current(ROUTES.account);
+        return;
       }
+      port.postMessage({ type: SIDEBAR_REQUEST_DONE });
+      const base = getBaseRef.current();
+      const leftFrom = window.location.hash;
+      leaveSidebarRequest(() => {
+        // A new request arrived while the sheet slid down: stay on it.
+        if (window.location.hash !== leftFrom) return;
+        const { pathname, search, hash, state } = base ?? {
+          pathname: ROUTES.account,
+        };
+        navigateRef.current(
+          { pathname, search, hash },
+          { replace: true, state },
+        );
+      });
     };
 
     // Listen for messages sent directly over the port from the background,
@@ -87,26 +101,33 @@ export const SidebarSigningListener = () => {
       if (type !== SIDEBAR_NAVIGATE || typeof route !== "string") return;
 
       // Only allow navigation to known signing routes
-      if (!ALLOWED_NAV_PREFIXES.some((prefix) => route.startsWith(prefix))) {
+      if (
+        !SIDEBAR_REQUEST_ROUTE_PREFIXES.some((prefix) =>
+          route.startsWith(prefix),
+        )
+      ) {
         return;
       }
 
       // If the user is already reviewing a signing request, show an
       // interstitial so they consciously acknowledge the new request
       // rather than having the screen silently swap underneath them.
-      // The hash, not pathnameRef: it changes as soon as navigate() runs,
+      // The hash, not locationRef: it changes as soon as navigate() runs,
       // before the next render, so two quick requests see each other.
       const currentHash = window.location.hash.replace("#", "");
-      const isOnSigningRoute = SIGNING_ROUTE_PREFIXES.some((prefix) =>
-        currentHash.startsWith(prefix),
-      );
+      const isOnSigningRoute = isSidebarOverlayPath(currentHash);
+      // Drawn over the screen the user was on.
+      const state: SidebarOverlayState = {
+        backgroundLocation: getBaseRef.current() ?? undefined,
+      };
 
       if (isOnSigningRoute) {
         navigateRef.current(
           `${ROUTES.confirmSidebarRequest}?next=${encodeURIComponent(route)}`,
+          { state },
         );
       } else {
-        navigateRef.current(route);
+        navigateRef.current(route, { state });
       }
     };
 

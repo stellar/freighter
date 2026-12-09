@@ -16,6 +16,10 @@ import {
   SIDEBAR_REQUEST_DONE,
 } from "@shared/constants/services";
 import { ROUTES } from "popup/constants/routes";
+import {
+  getBackgroundLocation,
+  setSidebarRequestLeaveHandler,
+} from "popup/helpers/sidebarOverlay";
 import { SidebarSigningListener } from "../SidebarSigningListener";
 
 // The sidebar keeps one port to the background. When the user confirms or
@@ -34,9 +38,12 @@ const jsdomClose = window.close;
 const SIGN_MESSAGE_ROUTE = `${ROUTES.signMessage}?abc`;
 
 let currentPath = "";
+let currentState: unknown = null;
 let navigateTo: NavigateFunction = () => undefined;
 const LocationSpy = () => {
-  currentPath = useLocation().pathname;
+  const location = useLocation();
+  currentPath = location.pathname;
+  currentState = location.state;
   navigateTo = useNavigate();
   return null;
 };
@@ -154,5 +161,88 @@ describe("SidebarSigningListener request done", () => {
     receive({ type: SIDEBAR_CLOSE });
 
     expect(nativeClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SidebarSigningListener drawing a request over the current screen", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    window.location.hash = "";
+    jest.spyOn(window, "close").mockImplementation(() => undefined);
+    renderListener();
+    act(() => {
+      navigateTo(`${ROUTES.settings}?tab=1`, { state: { from: "test" } });
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    setSidebarRequestLeaveHandler(null);
+    jest.restoreAllMocks();
+    window.close = jsdomClose;
+    window.location.hash = "";
+  });
+
+  it("draws the request over the screen the user was on", () => {
+    receiveRequest();
+
+    expect(getBackgroundLocation(currentState)).toEqual({
+      pathname: ROUTES.settings,
+      search: "?tab=1",
+      hash: "",
+      state: { from: "test" },
+    });
+  });
+
+  it("returns to that screen after the request", () => {
+    receiveRequest();
+
+    finishRequest();
+
+    expect(currentPath).toBe(ROUTES.settings);
+    expect(currentState).toEqual({ from: "test" });
+  });
+
+  it("keeps the same screen underneath when a second request arrives", () => {
+    receiveRequest();
+    window.location.hash = `#${SIGN_MESSAGE_ROUTE}`;
+    receiveRequest();
+    expect(currentPath).toBe(ROUTES.confirmSidebarRequest);
+    expect(getBackgroundLocation(currentState)?.pathname).toBe(ROUTES.settings);
+
+    finishRequest();
+
+    expect(currentPath).toBe(ROUTES.settings);
+  });
+
+  it("returns only once the request sheet has slid down", () => {
+    let onLeft = () => undefined as void;
+    setSidebarRequestLeaveHandler((callback) => {
+      onLeft = callback;
+    });
+    receiveRequest();
+
+    finishRequest();
+    expect(currentPath).toBe(ROUTES.signMessage);
+    expect(doneMessages()).toHaveLength(1);
+
+    act(() => onLeft());
+    expect(currentPath).toBe(ROUTES.settings);
+  });
+
+  it("stays on a request that arrives while the sheet slides down", () => {
+    let onLeft = () => undefined as void;
+    setSidebarRequestLeaveHandler((callback) => {
+      onLeft = callback;
+    });
+    receiveRequest();
+    window.location.hash = `#${SIGN_MESSAGE_ROUTE}`;
+    finishRequest();
+
+    receiveRequest();
+    window.location.hash = `#${ROUTES.confirmSidebarRequest}`;
+    act(() => onLeft());
+
+    expect(currentPath).toBe(ROUTES.confirmSidebarRequest);
   });
 });

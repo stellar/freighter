@@ -43,16 +43,16 @@ Settings → General shows a "Sidebar mode" row (test ID: `settings-sidebar-mode
 
 ### 1. Sidebar connects to background
 
-When `isSidebarMode()` returns true, `Router.tsx` mounts `<SidebarSigningListener />`.
+When `isSidebarMode()` returns true, `Router.tsx` mounts `<SidebarSigningListener />` and renders its routes through `<SidebarRoutes />` (see "Requests Drawn Over the Current Screen").
 
 **File:** `src/popup/components/SidebarSigningListener/index.tsx`
 
-On mount, the component:
+On mount, the component (once: it reads `navigate` and the location through refs, so it keeps one port for the sidebar's whole life):
 
 1. Opens a long-lived port to the background: `browser.runtime.connect({ name: "sidebar" })`
 2. Sends the window ID to the background: `port.postMessage({ windowId: win.id })`
-3. Overrides `window.close()` to navigate to the account route instead of closing the panel. The exception is a request sent with `closeWhenDone: true` (see "Opening the Sidebar for dApp Requests"): when its screen (or the interstitial's Reject) calls `window.close()` after Confirm or Reject, the panel closes.
-4. Listens for `SIDEBAR_NAVIGATE` messages on the port
+3. Overrides `window.close()` so it never closes the panel. Outside a request it goes to the account route. On a request screen or the interstitial (the user just confirmed or rejected), it posts `SIDEBAR_REQUEST_DONE` to the background, slides the request sheet down (`leaveSidebarRequest()`), and returns to the screen under the request. If a new request arrived while the sheet slid down, it stays on that request.
+4. Listens for `SIDEBAR_NAVIGATE` and `SIDEBAR_CLOSE` messages on the port. `SIDEBAR_CLOSE` calls the browser's own `window.close()`, which closes the panel (see "Closing a Sidebar the Hand-off Opened").
 
 ### 2. Background registers the sidebar
 
@@ -63,7 +63,8 @@ When the background receives a port connection named "sidebar":
 1. **Validates the sender** — rejects content scripts (`!port.sender?.tab` check ensures only extension pages connect)
 2. Stores the port via `setSidebarPort(port)` (in `src/background/helpers/sidebarPort.ts`)
 3. Stores the window ID via `setSidebarWindowId()` when the sidebar sends its first message
-4. On disconnect, clears state and schedules a 500ms deferred cleanup (to allow quick sidebar reloads without dropping requests)
+4. Handles `SIDEBAR_REQUEST_DONE` from the sidebar (`handleSidebarRequestDone()`)
+5. On disconnect, clears state (including the close state, `resetSidebarCloseState()`) and schedules a 500ms deferred cleanup (to allow quick sidebar reloads without dropping requests)
 
 ### 3. Signing request routing
 
@@ -71,9 +72,9 @@ When the background receives a port connection named "sidebar":
 
 When a dApp triggers a signing request:
 
-1. Checks `getSidebarWindowId()` — if not null, sidebar is active
-2. **Sidebar path:** Sends `{ type: SIDEBAR_NAVIGATE, route: hashRoute }` over the port, then calls `chrome.sidePanel.open()` to focus it. Returns `null` (no popup created).
-3. **Sidebar hand-off (Chrome only):** If no sidebar is open and "Open in sidebar by default" is on, tries to open the sidebar from the dApp tab's recent click. See "Opening the Sidebar for dApp Requests" below. If the sidebar opens and connects in time, the request takes the sidebar path above.
+1. Checks `getSidebarWindowId()` — if not null, sidebar is active. While a sidebar is closing (`isSidebarClosing()`), requests go to the popup window.
+2. **Sidebar path:** Cancels a pending close (`cancelSidebarClose()`), adds the UUID to `sidebarQueueUuids`, sends `{ type: SIDEBAR_NAVIGATE, route: hashRoute }` over the port, then calls `chrome.sidePanel.open()` to focus it. Returns `null` (no popup created).
+3. **Sidebar hand-off (Chrome only):** If no sidebar is open (no port and no window ID) and "Open in sidebar by default" is on, tries to open the sidebar from the dApp tab's recent click. See "Opening the Sidebar for dApp Requests" below. If the sidebar opens and connects in time, the request takes the sidebar path above.
 4. **Popup fallback:** Otherwise, creates a standalone popup window via `browser.windows.create()`
 
 ### 4. Sidebar handles navigation
@@ -81,8 +82,9 @@ When a dApp triggers a signing request:
 Back in `SidebarSigningListener`, the port handler receives the `SIDEBAR_NAVIGATE` message:
 
 1. **Route validation:** Only allows navigation to known signing routes (`signTransaction`, `signAuthEntry`, `signMessage`, `grantAccess`, `addToken`, `reviewAuthorization`)
-2. **Concurrent request handling:** If the user is already on a signing route, navigates to `ConfirmSidebarRequest` interstitial instead of silently swapping the screen
+2. **Concurrent request handling:** If the user is already on a signing route, navigates to `ConfirmSidebarRequest` interstitial instead of silently swapping the screen. The check reads `window.location.hash`, which changes as soon as `navigate()` runs, so two quick requests see each other.
 3. **Otherwise:** Navigates directly to the signing route via React Router
+4. Either way, the navigation carries `state.backgroundLocation`: the screen the user was on, or, from a request or the interstitial, the screen under that one.
 
 ### 5. Concurrent request interstitial
 
@@ -90,11 +92,27 @@ Back in `SidebarSigningListener`, the port handler receives the `SIDEBAR_NAVIGAT
 
 Shows "New Signing Request" with two options:
 
-- **Reject:** Extracts the UUID from the pending route's query string, calls `rejectSigningRequest()` to clean up all queues, then calls `window.close()` in sidebar mode, which goes to account (or closes the panel, see `closeWhenDone`). Outside sidebar mode it navigates to account.
+- **Reject:** Extracts the UUID from the pending route's query string, calls `rejectSigningRequest()` to clean up all queues (including `sidebarQueueUuids`, since that request's screen never mounted), then calls `window.close()` in sidebar mode, which returns to the screen under the request and reports `SIDEBAR_REQUEST_DONE`. Outside sidebar mode it navigates to account. A Reject after the screen has unmounted does nothing.
 
 The sidebar has no queue: the request the interstitial replaces is never shown again. Its view unmounts, so `useMarkQueueActive` removes it from `sidebarQueueUuids`, and the dApp gets a decline only when `QUEUE_ITEM_TTL_MS` expires.
 
-- **Continue to review:** Navigates to the new signing route (passed via `?next=` query param, validated against open redirect)
+- **Continue to review:** Navigates to the new signing route (passed via `?next=` query param, validated against open redirect), keeping `state.backgroundLocation`.
+
+The interstitial is a full page; making it a sheet is tracked in stellar/freighter#3177.
+
+## Requests Drawn Over the Current Screen
+
+**Files:** `src/popup/components/SidebarRoutes/index.tsx`, `src/popup/components/SidebarRequestOverlay/index.tsx`, `src/popup/helpers/sidebarOverlay.ts`
+
+In the sidebar, a request route (the signing routes, `grantAccess`, `addToken`, and the interstitial) is drawn over the screen the user was on, the "base", like a modal route:
+
+- `SidebarRoutes` renders the routes twice: a base layer at `state.backgroundLocation` (home if none), and the request in `SidebarRequestOverlay`, keyed on the location so each request enters fresh. The request always renders in the overlay, so it doesn't remount when the base appears. Off request routes, only the base layer renders, so leaving a request keeps the base mounted, as the user left it.
+- The base renders only when the wallet is unlocked and onboarded. Until then, the request sends the user to the unlock screen, and a base screen could redirect at the same time.
+- With a hardware wallet, the base is always a freshly loaded home (remounted on each request): a screen left underneath could react to the request's device signing, whose redux state is shared (stellar/freighter#3180).
+- Sheets: open sheets on the base (`SlideupModal` and the Radix `Sheet`) slide down without telling their screen (`SheetVisibilityContext`), then the request sheet slides up. When the user confirms or rejects, the request sheet slides down, then the base comes back and its sheets slide back up. A Radix sheet comes back at its first pane, since Radix unmounts closed content.
+- A request that isn't a sheet (loading, password, Add Token, the interstitial) hides the base (`visibility: hidden`) as a full page did before. A request sheet shows the base under its backdrop; only the sheet, its backdrop and the hardware wallet screen take clicks.
+
+The popup window and fullscreen are unchanged.
 
 ## Queue Tracking
 
@@ -106,11 +124,14 @@ When the sidebar disconnects (and doesn't reconnect within 500ms), only these UU
 
 ## Key Constants
 
-| Constant                       | Value                        | Location                           |
-| ------------------------------ | ---------------------------- | ---------------------------------- |
-| `SIDEBAR_PORT_NAME`            | `"sidebar"`                  | `SidebarSigningListener/index.tsx` |
-| `SIDEBAR_NAVIGATE`             | `"SIDEBAR_NAVIGATE"`         | `@shared/constants/services.ts`    |
-| `ROUTES.confirmSidebarRequest` | `"/confirm-sidebar-request"` | `popup/constants/routes.ts`        |
+| Constant                       | Value                        | Location                             |
+| ------------------------------ | ---------------------------- | ------------------------------------ |
+| `SIDEBAR_PORT_NAME`            | `"sidebar"`                  | `SidebarSigningListener/index.tsx`   |
+| `SIDEBAR_NAVIGATE`             | `"SIDEBAR_NAVIGATE"`         | `@shared/constants/services.ts`      |
+| `SIDEBAR_REQUEST_DONE`         | `"SIDEBAR_REQUEST_DONE"`     | `@shared/constants/services.ts`      |
+| `SIDEBAR_CLOSE`                | `"SIDEBAR_CLOSE"`            | `@shared/constants/services.ts`      |
+| `SIDEBAR_CLOSE_DELAY_MS`       | `500`                        | `background/helpers/sidebarClose.ts` |
+| `ROUTES.confirmSidebarRequest` | `"/confirm-sidebar-request"` | `popup/constants/routes.ts`          |
 
 ## "Open Sidebar Mode by Default" — Chrome Only
 
@@ -140,11 +161,25 @@ When "Open in sidebar by default" is on and no sidebar is open, a dApp request (
 Chrome only allows `chrome.sidePanel.open()` in response to a user gesture. The background loses the gesture while it awaits other work, so the open call goes through the dApp tab:
 
 1. `openSigningWindow()` calls `requestSidebarHandoff()`. It makes a one-time nonce for the dApp's tab and frame, and sends `SIDEBAR_HANDOFF_TYPES.REQUEST_OPEN_SIDEBAR` to that tab's content script.
-2. The content script checks `navigator.userActivation.isActive` (true for about 5 seconds after a click on the page). It replies at once with `{ userActivation }`. If the page had a click, it also sends `SIDEBAR_HANDOFF_TYPES.CONTENT_OPEN_SIDEBAR` with the nonce.
-3. `handleSidebarHandoffMessage()`, registered first in `public/background.ts` as its own listener, checks that the sender is Freighter's content script in the same tab and frame, and that the nonce is known, unused and not expired. Then it calls `chrome.sidePanel.open()` **with no `await` before it**. A check that fails does not use up the nonce.
-4. If the sidebar opened, `openSigningWindow()` waits up to `SIDEBAR_CONNECT_TIMEOUT_MS` (2 s) for the sidebar of the dApp tab's window to connect (`setSidebarWindowId()` calls `notifySidebarConnected()`). A sidebar that connects in another window does not count. If the right sidebar connects, the request takes the normal sidebar path: `SIDEBAR_NAVIGATE` plus `sidebarQueueUuids`. Once the hand-off is tried, whatever its result, the request goes only to the sidebar of the dApp tab's window. If the connected sidebar belongs to another window (for example, one that connected while the hand-off was in progress), the popup window opens instead.
-5. Otherwise the popup window opens. A sidebar that connects after the timeout does not get the request, so a request never shows in both places.
-6. A sidebar the hand-off opened closes itself when the user is done, as the popup window does. `openSigningWindow()` adds `closeWhenDone: true` to that request's `SIDEBAR_NAVIGATE` message. When the request screen calls `window.close()` after Confirm or Reject, `SidebarSigningListener` calls the browser's own `window.close()`, which closes the panel, instead of going to the account screen. This happens only on a request screen or the interstitial, and only once. A request that arrives during a review replaces the one on screen (see the interstitial), so it keeps the flag: the panel closes after the user confirms or rejects the last request, including Reject on the interstitial. A request that arrives outside a review sets the flag from its own `closeWhenDone`. A sidebar the user opened stays open, as before. Request screens that call `window.close()` after an await (signing, granting access, adding a token) use `useCloseWhileShown()`: in the sidebar, a newer request may have replaced the screen by then, and a late close would close the panel (rejecting the newer request) or leave its screen, so it does nothing once the screen has unmounted.
+2. The content script checks `navigator.userActivation.isActive` (true for about 5 seconds after a click on the page). With no click, it replies `{ userActivation: false }`. With a click, it sends `SIDEBAR_HANDOFF_TYPES.CONTENT_OPEN_SIDEBAR` with the nonce, and replies `{ userActivation: true }` only once the background has handled that message.
+3. `handleSidebarHandoffMessage()`, registered first in `public/background.ts` as its own listener, checks that the sender is Freighter's content script in the same tab and frame, and that the nonce is known and unused. Then it calls `chrome.sidePanel.open()` **with no `await` before it**. A check that fails does not use up the nonce.
+4. The hand-off has no timer: it ends with the open result, or, if the content script's reply arrives first (no click, or the open message never arrived or failed its checks), with that reply. If the sidebar opened, `openSigningWindow()` waits for the sidebar of the dApp tab's window to connect (`setSidebarWindowId()` calls `notifySidebarConnected()`). The wait ends if the user closes that panel first (`chrome.sidePanel.onClosed`, Chrome 142+); on older Chrome, a `SIDEBAR_CONNECT_FALLBACK_TIMEOUT_MS` (10 s) timer ends it instead. A sidebar that connects in another window does not count. If the right sidebar connects, the request takes the normal sidebar path: `SIDEBAR_NAVIGATE` plus `sidebarQueueUuids`. Once the hand-off is tried, whatever its result, the request goes only to the sidebar of the dApp tab's window. If the connected sidebar belongs to another window (for example, one that connected while the hand-off was in progress), the popup window opens instead.
+5. Otherwise the popup window opens. A sidebar that connects after the wait ends does not get the request, so a request never shows in both places.
+
+### Closing a Sidebar the Hand-off Opened
+
+**File:** `src/background/helpers/sidebarClose.ts`
+
+A sidebar the hand-off opened closes when the user is done, as the popup window does, but the background decides when, because a dApp often sends a second request right after the first (connect, then sign):
+
+1. The routed request marks the sidebar as opened by the hand-off (`markSidebarOpenedByHandoff()`).
+2. After Confirm or Reject, the sidebar returns to the screen under the request and posts `SIDEBAR_REQUEST_DONE`.
+3. The background waits `SIDEBAR_CLOSE_DELAY_MS` (500 ms). A request routed in that time cancels the close and shows in the open sidebar.
+4. Then, if no sidebar request is still pending (`sidebarQueueUuids` is empty) and the same port is connected, it sends `SIDEBAR_CLOSE` and the sidebar closes the panel. From then until the port disconnects, new requests go to the popup window.
+
+A connect-only dApp (one that asks for access to read the public key and sends nothing more) closes the sidebar too. A sidebar the user opened stays open. The close state resets when the sidebar disconnects.
+
+Request screens that call `window.close()` after an await (signing, granting access, adding a token) use `useCloseWhileShown()`: in the sidebar, a newer request may have replaced the screen by then, and a late close would leave its screen, so it does nothing once the screen has unmounted.
 
 Notes:
 
@@ -176,6 +211,10 @@ To properly E2E test sidebar signing flow, Playwright would need to support Chro
 | `src/popup/components/SidebarSigningListener/index.tsx`         | Port connection, navigation listener, window.close override                      |
 | `src/popup/views/ConfirmSidebarRequest/index.tsx`               | Concurrent request interstitial                                                  |
 | `src/popup/Router.tsx`                                          | Conditionally mounts SidebarSigningListener, defines confirmSidebarRequest route |
+| `src/popup/components/SidebarRoutes/index.tsx`                  | Base and request layers in the sidebar                                           |
+| `src/popup/components/SidebarRequestOverlay/index.tsx`          | Request layer: sheet entry and exit                                              |
+| `src/popup/helpers/sidebarOverlay.ts`                           | Request routes, background location, sheet hiding, leave handler                 |
+| `src/background/helpers/sidebarClose.ts`                        | Delayed close of a sidebar the hand-off opened                                   |
 | `src/popup/views/Settings/index.tsx`                            | "Sidebar mode" row in Settings → General                                         |
 | `src/background/index.ts`                                       | `initSidebarConnectionListener()` — port validation, state management, cleanup   |
 | `src/background/helpers/sidebarPort.ts`                         | Global sidebar port state                                                        |

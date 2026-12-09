@@ -1,0 +1,27 @@
+// The base screen and the request drawn over it (helpers/sidebarOverlay.ts).
+// No z-index here: the request sheet, its backdrop and warning screens keep
+// their usual stacking against the rest of the app.
+
+// A request screen that isn't a sheet (loading, password, Add Token, the New
+// Signing Request screen) covers the base, as a full page did before. The
+// base stays mounted, so it comes back as the user left it.
+.SidebarBaseLayer--hidden {
+  visibility: hidden;
+}
+
+.SidebarRequestOverlay {
+  position: fixed;
+  inset: 0;
+
+  // Over a visible base, only the sheet, its backdrop and the hardware wallet
+  // screen take clicks; the rest of the request layer is see-through.
+  &--sheet {
+    pointer-events: none;
+
+    .SlideupModal,
+    .LoadingBackground,
+    .HardwareSign__internal {
+      pointer-events: auto;
+    }
+  }
+}

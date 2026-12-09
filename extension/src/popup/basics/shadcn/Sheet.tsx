@@ -2,6 +2,11 @@ import * as React from "react";
 import * as SheetPrimitive from "@radix-ui/react-dialog";
 import classNames from "classnames";
 
+import {
+  registerCoveredOpenSheet,
+  SheetVisibilityContext,
+} from "popup/helpers/sidebarOverlay";
+
 /*
   Picking up the Sheet component from [shadcn](https://ui.shadcn.com/docs/components/sheet)
   with some slight modifications.
@@ -9,8 +14,33 @@ import classNames from "classnames";
   * Adding a screen reader only component to hide the title from the screen reader. @radix-ui/react-dialog requires a title to be passed in for screen reader accessibility, but we don't want to show it to the user.
 */
 
-function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />;
+// Matches `data-[state=closed]:duration-300` on SheetContent.
+const SHEET_EXIT_MS = 300;
+
+function Sheet({
+  open,
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof SheetPrimitive.Root>) {
+  // In the sidebar, a dApp request hides open sheets on the screen under it
+  // (helpers/sidebarOverlay.ts). Hide this one without telling its screen, so
+  // it comes back once the request is done. Radix unmounts closed content, so
+  // it comes back at its first pane.
+  const { isHidden, isCoveringBase } = React.useContext(SheetVisibilityContext);
+  React.useEffect(() => {
+    if (isCoveringBase && isHidden && open) {
+      return registerCoveredOpenSheet(SHEET_EXIT_MS);
+    }
+    return undefined;
+  }, [isCoveringBase, isHidden, open]);
+  return (
+    <SheetPrimitive.Root
+      data-slot="sheet"
+      open={open === undefined ? undefined : open && !isHidden}
+      onOpenChange={isHidden ? undefined : onOpenChange}
+      {...props}
+    />
+  );
 }
 
 function SheetTrigger({
