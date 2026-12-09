@@ -1,10 +1,23 @@
 import * as React from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 
+import { useIsCoveredBySidebarRequest } from "popup/helpers/sidebarOverlay";
+
 function Popover({
+  open,
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />;
+  // Closed while a sidebar dApp request covers its screen.
+  const isCovered = useIsCoveredBySidebarRequest();
+  return (
+    <PopoverPrimitive.Root
+      data-slot="popover"
+      open={isCovered ? false : open}
+      onOpenChange={isCovered ? undefined : onOpenChange}
+      {...props}
+    />
+  );
 }
 
 function PopoverTrigger({

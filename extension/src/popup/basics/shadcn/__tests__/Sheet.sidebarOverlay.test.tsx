@@ -1,7 +1,12 @@
 import React from "react";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 
 import { Sheet } from "popup/basics/shadcn/Sheet";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "popup/basics/shadcn/Popover";
 import {
   getOpenBaseRadixSheetCount,
   SheetVisibilityContext,
@@ -38,5 +43,33 @@ describe("Sheet in the sidebar's base screen", () => {
     render(<Sheet open onOpenChange={() => undefined} />);
 
     expect(getOpenBaseRadixSheetCount()).toBe(0);
+  });
+});
+
+describe("Popover under a sidebar request", () => {
+  afterEach(cleanup);
+
+  const BasePopover = ({ isCovered }: { isCovered: boolean }) => (
+    <SheetVisibilityContext.Provider
+      value={{ isHidden: isCovered, isCoveringBase: true }}
+    >
+      <Popover defaultOpen>
+        <PopoverTrigger>Options</PopoverTrigger>
+        <PopoverContent>
+          <div data-testid="popover-body">Copy address</div>
+        </PopoverContent>
+      </Popover>
+    </SheetVisibilityContext.Provider>
+  );
+
+  it("closes while covered, since it portals outside its screen, and comes back after", () => {
+    const view = render(<BasePopover isCovered={false} />);
+    expect(screen.getByTestId("popover-body")).toBeInTheDocument();
+
+    view.rerender(<BasePopover isCovered />);
+    expect(screen.queryByTestId("popover-body")).toBeNull();
+
+    view.rerender(<BasePopover isCovered={false} />);
+    expect(screen.getByTestId("popover-body")).toBeInTheDocument();
   });
 });

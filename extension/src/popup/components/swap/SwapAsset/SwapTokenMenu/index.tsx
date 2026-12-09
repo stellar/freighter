@@ -5,6 +5,7 @@ import { Icon, Tooltip } from "@stellar/design-system";
 
 import { openTab } from "popup/helpers/navigate";
 import { isContractId } from "popup/helpers/soroban";
+import { useIsCoveredBySidebarRequest } from "popup/helpers/sidebarOverlay";
 
 import "./styles.scss";
 
@@ -26,6 +27,7 @@ export const SwapTokenMenu = ({
 }: SwapTokenMenuProps) => {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
+  const isCovered = useIsCoveredBySidebarRequest();
 
   // Briefly show the "Copied" tooltip after a successful copy, then hide it.
   useEffect(() => {
@@ -53,7 +55,8 @@ export const SwapTokenMenu = ({
   };
 
   return (
-    <Popover.Root>
+    // Closed while a sidebar dApp request covers this screen.
+    <Popover.Root open={isCovered ? false : undefined}>
       <Popover.Trigger asChild>
         <button
           type="button"

@@ -1,4 +1,4 @@
-import { createContext } from "react";
+import { createContext, useContext } from "react";
 import { Location } from "react-router-dom";
 
 import { ROUTES } from "popup/constants/routes";
@@ -59,6 +59,17 @@ export const SheetVisibilityContext = createContext<SheetVisibility>({
   isHidden: false,
   isCoveringBase: false,
 });
+
+/*
+  Popovers and menus portal outside their screen, so `inert` on a covered
+  screen doesn't reach them, and they would sit over the request. While its
+  screen is covered, a popover passes `open={false}` (it comes back after, as
+  sheets do).
+*/
+export const useIsCoveredBySidebarRequest = () => {
+  const { isHidden, isCoveringBase } = useContext(SheetVisibilityContext);
+  return isCoveringBase && isHidden;
+};
 
 // Base sheets that were open when a request covered them, with how long each
 // takes to slide down.
