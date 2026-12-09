@@ -2,7 +2,7 @@ import BigNumber from "bignumber.js";
 import { captureException } from "@sentry/browser";
 
 import { store } from "popup/App";
-import { Account, ApiTokenPrices } from "@shared/api/types";
+import { ApiTokenPrices } from "@shared/api/types";
 import { AssetType } from "@shared/api/types/account-balance";
 import { AccountBalancesInterface } from "@shared/api/types/backend-api";
 import { isNativeBalance } from "@shared/helpers/assetIdentity";
@@ -13,14 +13,10 @@ import {
   FUNDING_NETWORK,
   getFundingRecord,
   saveFundingRecord,
-  syncIdentifyTraits,
 } from "helpers/metrics";
 import { getTotalInWholeUnits, getTotalUsd } from "popup/helpers/balance";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
-import {
-  allAccountsSelector,
-  publicKeySelector,
-} from "popup/ducks/accountServices";
+import { publicKeySelector } from "popup/ducks/accountServices";
 import { settingsNetworkDetailsSelector } from "popup/ducks/settings";
 
 /** The canonical id of XLM in the price map. */
@@ -84,15 +80,6 @@ export const toFunded = ({
   return new BigNumber(totalUsd).gt(0);
 };
 
-const syncFundedAccountCount = (allAccounts: Account[]) => {
-  // Without an account list, the wallet traits would be wrong. The next
-  // result or app data load syncs them.
-  if (!allAccounts.length) {
-    return;
-  }
-  syncIdentifyTraits(allAccounts);
-};
-
 /**
  * Processes a result of the active-account fetch. Updates the funding record
  * of the account, and emits `account.funded` when the account goes from
@@ -139,7 +126,6 @@ const processAccountValue = ({
   }
 
   const record = { ...getFundingRecord(FUNDING_NETWORK, publicKey) };
-  record.funded = funded;
   if (record.status === undefined) {
     // The first result sets the state and never emits.
     record.status = funded ? "funded" : "unfunded";
@@ -150,52 +136,4 @@ const processAccountValue = ({
     record.status = isSent ? "funded" : "pending";
   }
   saveFundingRecord(FUNDING_NETWORK, publicKey, record);
-  syncFundedAccountCount(allAccountsSelector(state) ?? []);
-};
-
-/**
- * Processes a result of the all-accounts fetch for one own account. Updates
- * only `funded`. It never changes `status`, so it never emits an event.
- */
-export const onListAccountValue = (params: {
-  publicKey: string;
-  networkDetails: NetworkDetails;
-  allAccounts: Account[];
-  input: AccountValueInput;
-}): void => {
-  try {
-    processListAccountValue(params);
-  } catch (e) {
-    // Analytics must never break the account list.
-    captureException(`Error processing funded_account_count update - ${e}`);
-  }
-};
-
-const processListAccountValue = ({
-  publicKey,
-  networkDetails,
-  allAccounts,
-  input,
-}: {
-  publicKey: string;
-  networkDetails: NetworkDetails;
-  allAccounts: Account[];
-  input: AccountValueInput;
-}): void => {
-  if (!isMainnet(networkDetails)) {
-    return;
-  }
-  if (!allAccounts.some((account) => account.publicKey === publicKey)) {
-    return;
-  }
-
-  const funded = toFunded(input);
-  if (funded === null) {
-    return;
-  }
-
-  const record = { ...getFundingRecord(FUNDING_NETWORK, publicKey) };
-  record.funded = funded;
-  saveFundingRecord(FUNDING_NETWORK, publicKey, record);
-  syncFundedAccountCount(allAccounts);
 };

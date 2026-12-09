@@ -45,7 +45,6 @@ import {
   emitMetric,
   getFundingRecord,
   getFundingRecordKey,
-  getFundedAccountCount,
   saveFundingRecord,
   storeAccountMetricsData,
 } from "helpers/metrics";
@@ -239,7 +238,6 @@ describe("deriveIdentifyTraits", () => {
       wallet_count: 3,
       has_hardware_wallet: true,
       has_imported_account: true,
-      funded_account_count: 0,
     });
   });
 
@@ -248,7 +246,6 @@ describe("deriveIdentifyTraits", () => {
       wallet_count: 0,
       has_hardware_wallet: false,
       has_imported_account: false,
-      funded_account_count: 0,
     });
   });
 
@@ -289,8 +286,6 @@ describe("deriveIdentifyTraits", () => {
 
 describe("funding records", () => {
   const KEY_A = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
-  const KEY_B = "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
-  const KEY_C = "GCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -298,14 +293,13 @@ describe("funding records", () => {
   });
 
   it("keys a record by network and account_id_hash, without the G address", () => {
-    saveFundingRecord("PUBLIC", KEY_A, { status: "unfunded", funded: false });
+    saveFundingRecord("PUBLIC", KEY_A, { status: "unfunded" });
     const raw = localStorage.getItem(ACCOUNT_FUNDING_RECORDS_ID)!;
     expect(raw).not.toContain(KEY_A);
     expect(raw).not.toContain(KEY_A.slice(0, 10));
     expect(JSON.parse(raw)).toEqual({
       [`PUBLIC:${getAccountIdHash(KEY_A)}`]: {
         status: "unfunded",
-        funded: false,
       },
     });
     expect(getFundingRecordKey("PUBLIC", KEY_A)).toBe(
@@ -313,7 +307,6 @@ describe("funding records", () => {
     );
     expect(getFundingRecord("PUBLIC", KEY_A)).toEqual({
       status: "unfunded",
-      funded: false,
     });
     expect(getFundingRecord("TESTNET", KEY_A)).toBeUndefined();
   });
@@ -344,95 +337,11 @@ describe("funding records", () => {
   });
 
   it("keeps the funding records when metricsData is written", () => {
-    saveFundingRecord("PUBLIC", KEY_A, { funded: true });
+    saveFundingRecord("PUBLIC", KEY_A, { status: "funded" });
     storeAccountMetricsData(KEY_A, [
       { publicKey: KEY_A, name: "A", imported: false },
     ] as never);
-    expect(getFundingRecord("PUBLIC", KEY_A)).toEqual({ funded: true });
-  });
-
-  it("counts own accounts with funded: true on PUBLIC only (VT-24, VT-28)", () => {
-    const accounts = [
-      { publicKey: KEY_A },
-      { publicKey: KEY_B },
-      { publicKey: KEY_C },
-    ] as never;
-    const records = {
-      [getFundingRecordKey("PUBLIC", KEY_A)]: { funded: true },
-      [getFundingRecordKey("PUBLIC", KEY_B)]: {
-        status: "funded" as const,
-        funded: false,
-      },
-      // A testnet record does not count.
-      [getFundingRecordKey("TESTNET", KEY_C)]: { funded: true },
-    };
-    expect(getFundedAccountCount(accounts, records)).toBe(1);
-    // A removed account does not count.
-    expect(
-      getFundedAccountCount([{ publicKey: KEY_B }] as never, records),
-    ).toBe(0);
-  });
-
-  it("adds funded_account_count to the Identify traits", () => {
-    const accounts = [{ publicKey: KEY_A }, { publicKey: KEY_B }] as never;
-    expect(
-      deriveIdentifyTraits(accounts, {
-        [getFundingRecordKey("PUBLIC", KEY_A)]: { funded: true },
-        [getFundingRecordKey("PUBLIC", KEY_B)]: { funded: true },
-      }).funded_account_count,
-    ).toBe(2);
-  });
-});
-
-describe("syncIdentifyTraits funded_account_count (VT-25, VT-26)", () => {
-  const KEY_A = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
-
-  it("sends a changed count one time, and an unchanged count never", async () => {
-    let mod: typeof import("helpers/metrics");
-    let settingsMod: { settingsDataSharingSelector: jest.Mock };
-    let amp: typeof amplitude;
-    jest.isolateModules(() => {
-      mod = require("helpers/metrics");
-      settingsMod = require("popup/ducks/settings");
-      amp = require("@amplitude/analytics-browser");
-    });
-    localStorage.clear();
-    const accounts = [{ publicKey: KEY_A }] as never;
-    settingsMod!.settingsDataSharingSelector.mockReturnValue(true);
-    await mod!.initAmplitude();
-    const identify = amp!.identify as jest.Mock;
-    const identifySet = jest.fn();
-    (amp!.Identify as unknown as jest.Mock).mockImplementation(() => ({
-      set: identifySet,
-    }));
-
-    identify.mockClear();
-    mod!.syncIdentifyTraits(accounts);
-    expect(identify).toHaveBeenCalledTimes(1);
-    expect(identifySet).toHaveBeenCalledWith("funded_account_count", 0);
-
-    // Unchanged: no new Identify.
-    mod!.syncIdentifyTraits(accounts);
-    expect(identify).toHaveBeenCalledTimes(1);
-
-    // Changed: one Identify with the new count.
-    mod!.saveFundingRecord("PUBLIC", KEY_A, { funded: true });
-    identifySet.mockClear();
-    mod!.syncIdentifyTraits(accounts);
-    expect(identify).toHaveBeenCalledTimes(2);
-    expect(identifySet).toHaveBeenCalledWith("funded_account_count", 1);
-
-    // Analytics disabled: no Identify. Enabled again: the next sync sends
-    // the current count.
-    mod!.saveFundingRecord("PUBLIC", KEY_A, { funded: false });
-    settingsMod!.settingsDataSharingSelector.mockReturnValue(false);
-    mod!.syncIdentifyTraits(accounts);
-    expect(identify).toHaveBeenCalledTimes(2);
-    settingsMod!.settingsDataSharingSelector.mockReturnValue(true);
-    identifySet.mockClear();
-    mod!.syncIdentifyTraits(accounts);
-    expect(identify).toHaveBeenCalledTimes(3);
-    expect(identifySet).toHaveBeenCalledWith("funded_account_count", 0);
+    expect(getFundingRecord("PUBLIC", KEY_A)).toEqual({ status: "funded" });
   });
 });
 
