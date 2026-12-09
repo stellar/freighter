@@ -10,7 +10,9 @@ jest.mock("popup/components/account/AccountAssets", () => ({
 describe("AssetListRow", () => {
   it("makes a clickable body reachable and operable from the keyboard", () => {
     const onClick = jest.fn();
-    render(<AssetListRow code="USDC" bodyTestId="row-body" onClick={onClick} />);
+    render(
+      <AssetListRow code="USDC" bodyTestId="row-body" onClick={onClick} />,
+    );
 
     const body = screen.getByTestId("row-body");
     expect(body.getAttribute("role")).toBe("button");

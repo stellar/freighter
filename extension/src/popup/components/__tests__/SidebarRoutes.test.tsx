@@ -15,7 +15,7 @@ import { SidebarRoutes } from "popup/components/SidebarRoutes";
 import { ROUTES } from "popup/constants/routes";
 
 // In the sidebar, a request route renders over Home, whatever screen the user
-// was on. Home remounts when a request starts.
+// was on. Home already on screen stays as it is.
 
 let mounts: Record<string, number> = {};
 const Screen = ({ name }: { name: string }) => {
@@ -96,26 +96,38 @@ describe("SidebarRoutes", () => {
     );
   });
 
-  it("remounts home when a request starts, and keeps it after", () => {
+  it("keeps home as it is when a request starts on it", () => {
     renderRoutes(ROUTES.account);
     expect(mounts.home).toBe(1);
 
     go(ROUTES.signMessage);
-    expect(mounts.home).toBe(2);
+    expect(mounts.home).toBe(1);
 
     go(ROUTES.account);
-    expect(mounts.home).toBe(2);
+    expect(mounts.home).toBe(1);
     expect(screen.queryByTestId("request")).toBeNull();
   });
 
+  it("mounts home fresh when a request starts over another screen", () => {
+    renderRoutes(ROUTES.settings);
+
+    go(ROUTES.signMessage);
+    expect(mounts.home).toBe(1);
+
+    go(ROUTES.account);
+    expect(mounts.home).toBe(1);
+  });
+
   it("keeps home mounted through back-to-back requests", () => {
-    renderRoutes(ROUTES.account);
+    renderRoutes(ROUTES.settings);
 
     go(ROUTES.signMessage);
     go(ROUTES.confirmSidebarRequest);
     go(`${ROUTES.signMessage}?next`);
+    go(ROUTES.account);
+    go(`${ROUTES.signMessage}?again`);
 
-    expect(mounts.home).toBe(2);
+    expect(mounts.home).toBe(1);
   });
 
   it("draws nothing underneath while the wallet is locked", () => {

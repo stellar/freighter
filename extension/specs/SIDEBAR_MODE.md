@@ -51,7 +51,7 @@ On mount, the component (once: it reads `navigate` and the location through refs
 
 1. Opens a long-lived port to the background: `browser.runtime.connect({ name: "sidebar" })`
 2. Sends the window ID to the background: `port.postMessage({ windowId: win.id })`. When the port ends, it reconnects at once and sends the window ID again: Chrome stops an idle background service worker, which ends the port, and the new service worker must know the sidebar is open. Without this, a request to an open sidebar went to a popup window (after the hand-off waited for a connection).
-3. Overrides `window.close()` so it never closes the panel. Outside a request it goes to the account route. On a request screen or the interstitial (the user just confirmed or rejected), it posts `SIDEBAR_REQUEST_DONE` to the background, slides the request sheet down (`leaveSidebarRequest()`), and returns to Home. A request that arrives while the sheet slides down replaces the finished one directly, without the interstitial, and the sidebar stays on it.
+3. Overrides `window.close()` so it never closes the panel. Outside a request it goes to the account route. On a request screen or the interstitial (the user just confirmed or rejected), it posts `SIDEBAR_REQUEST_DONE` to the background, slides the request sheet down (`leaveSidebarRequest()`), and returns to Home. A request that arrives while the sheet slides down waits for it to finish, then replaces the finished one directly, without the interstitial, so it visibly slides up as a new request. Any further request that arrived meanwhile goes through the interstitial.
 4. Listens for `SIDEBAR_NAVIGATE` and `SIDEBAR_CLOSE` messages on the port. `SIDEBAR_CLOSE` calls the browser's own `window.close()`, which closes the panel (see "Closing a Sidebar the Hand-off Opened").
 
 ### 2. Background registers the sidebar
@@ -82,7 +82,7 @@ When a dApp triggers a signing request:
 Back in `SidebarSigningListener`, the port handler receives the `SIDEBAR_NAVIGATE` message:
 
 1. **Route validation:** Only allows navigation to known signing routes (`signTransaction`, `signAuthEntry`, `signMessage`, `grantAccess`, `addToken`, `reviewAuthorization`)
-2. **Concurrent request handling:** If the user is already on a signing route, navigates to `ConfirmSidebarRequest` interstitial instead of silently swapping the screen. The check reads `window.location.hash`, which changes as soon as `navigate()` runs, so two quick requests see each other. A request the user has just confirmed or rejected (its sheet still sliding down) doesn't count.
+2. **Concurrent request handling:** If the user is already on a signing route, navigates to `ConfirmSidebarRequest` interstitial instead of silently swapping the screen. The check reads `window.location.hash`, which changes as soon as `navigate()` runs, so two quick requests see each other. A request that arrives while the previous one's sheet slides down is held until it finishes (see step 3 of "Sidebar connects to background").
 3. **Otherwise:** Navigates directly to the signing route via React Router
 
 ### 5. Concurrent request interstitial
@@ -106,12 +106,13 @@ The interstitial is a full page; making it a sheet is tracked in stellar/freight
 In the sidebar, a request route (the signing routes, `grantAccess`, `addToken`, and the interstitial) is drawn over Home, whatever screen the user was on, like a modal route. Afterwards the user is on Home. As before this mode existed, a request ends whatever the user was doing on another screen.
 
 - `SidebarRoutes` renders the routes twice: a base layer (Home while a request is on screen) and the request in `SidebarRequestOverlay`, keyed on the location so each request enters fresh. The request always renders in the overlay, so it doesn't remount when Home appears. Off request routes, only the base layer renders, so leaving a request keeps Home mounted.
-- Home remounts when a request starts, so nothing the user had open on it (a sheet, a menu) stays open under the request. It reads its data from the cache. It stays mounted through back-to-back requests and the interstitial.
+- If the user was on Home, Home stays as it is under the request, rather than remounting and flashing its loading screen; a sheet or menu open on it stays open (and inert) underneath. From any other screen, Home mounts fresh. It stays mounted through back-to-back requests and the interstitial.
 - Home renders only when the wallet is unlocked and onboarded (`publicKey`, `hasPrivateKey`, and `applicationState` past `APPLICATION_STARTED`; fetching app data sets `APPLICATION_LOADING` even from the cache, so that state counts). Until then, the request sends the user to the unlock screen, and Home could redirect at the same time.
 - When a request switches the active account (to the account it signs with), Home remounts, so it doesn't keep the previous account's data.
 - Under a request, Home is `inert` (no focus or clicks, so Tab can't leave the request) and isolated, so its header and tab bar stack beneath the request layer.
 - The request sheet mounts closed and slides up. When the user confirms or rejects, it slides down (`leaveSidebarRequest()`), then Home comes back. The request layer holds its sheet down through `SheetVisibilityContext`.
-- A request that isn't a sheet (loading, password, Add Token, the interstitial) hides Home (`visibility: hidden`) as a full page did before. A request sheet shows Home under its backdrop; only the sheet, its backdrop and the hardware wallet screen take clicks.
+- A request that isn't a sheet (password, Add Token, the interstitial) hides Home (`visibility: hidden`) as a full page did before. A request sheet shows Home under its backdrop; only the sheet, its backdrop and the hardware wallet screen take clicks.
+- While a request loads, its `<Loading />` draws nothing and Home stays visible, for up to `SIDEBAR_REQUEST_QUIET_LOADING_MS`; after that the spinner shows and hides Home. Sheets and loading screens register with the request layer before paint, so Home doesn't blink as one replaces the other.
 
 The popup window and fullscreen are unchanged.
 
@@ -125,14 +126,15 @@ When the sidebar disconnects (and doesn't reconnect within 500ms), only these UU
 
 ## Key Constants
 
-| Constant                       | Value                        | Location                             |
-| ------------------------------ | ---------------------------- | ------------------------------------ |
-| `SIDEBAR_PORT_NAME`            | `"sidebar"`                  | `SidebarSigningListener/index.tsx`   |
-| `SIDEBAR_NAVIGATE`             | `"SIDEBAR_NAVIGATE"`         | `@shared/constants/services.ts`      |
-| `SIDEBAR_REQUEST_DONE`         | `"SIDEBAR_REQUEST_DONE"`     | `@shared/constants/services.ts`      |
-| `SIDEBAR_CLOSE`                | `"SIDEBAR_CLOSE"`            | `@shared/constants/services.ts`      |
-| `SIDEBAR_CLOSE_DELAY_MS`       | `500`                        | `background/helpers/sidebarClose.ts` |
-| `ROUTES.confirmSidebarRequest` | `"/confirm-sidebar-request"` | `popup/constants/routes.ts`          |
+| Constant                           | Value                        | Location                             |
+| ---------------------------------- | ---------------------------- | ------------------------------------ |
+| `SIDEBAR_PORT_NAME`                | `"sidebar"`                  | `SidebarSigningListener/index.tsx`   |
+| `SIDEBAR_NAVIGATE`                 | `"SIDEBAR_NAVIGATE"`         | `@shared/constants/services.ts`      |
+| `SIDEBAR_REQUEST_DONE`             | `"SIDEBAR_REQUEST_DONE"`     | `@shared/constants/services.ts`      |
+| `SIDEBAR_CLOSE`                    | `"SIDEBAR_CLOSE"`            | `@shared/constants/services.ts`      |
+| `SIDEBAR_CLOSE_DELAY_MS`           | `500`                        | `background/helpers/sidebarClose.ts` |
+| `SIDEBAR_REQUEST_QUIET_LOADING_MS` | `500`                        | `popup/components/Loading/index.tsx` |
+| `ROUTES.confirmSidebarRequest`     | `"/confirm-sidebar-request"` | `popup/constants/routes.ts`          |
 
 ## "Open Sidebar Mode by Default" — Chrome Only
 

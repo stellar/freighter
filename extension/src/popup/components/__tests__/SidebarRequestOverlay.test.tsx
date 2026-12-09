@@ -6,6 +6,10 @@ import {
   SLIDEUP_MODAL_TRANSITION_MS,
   SlideupModal,
 } from "popup/components/SlideupModal";
+import {
+  Loading,
+  SIDEBAR_REQUEST_QUIET_LOADING_MS,
+} from "popup/components/Loading";
 import { leaveSidebarRequest } from "popup/helpers/sidebarOverlay";
 
 // In the sidebar, a request is drawn over Home. The request sheet slides up
@@ -25,11 +29,11 @@ const renderLayers = ({
 }: {
   request?: React.ReactNode;
 } = {}) => {
-  const onHasSheetChange = jest.fn();
+  const onShowsHomeChange = jest.fn();
   const Layers = ({ hasRequest }: { hasRequest: boolean }) => (
     <>
       {hasRequest && (
-        <SidebarRequestOverlay onHasSheetChange={onHasSheetChange}>
+        <SidebarRequestOverlay onShowsHomeChange={onShowsHomeChange}>
           {request}
         </SidebarRequestOverlay>
       )}
@@ -37,7 +41,7 @@ const renderLayers = ({
   );
   const view = render(<Layers hasRequest={false} />);
   view.rerender(<Layers hasRequest />);
-  return { onHasSheetChange };
+  return { onShowsHomeChange, view, Layers };
 };
 
 const advance = (ms: number) =>
@@ -56,12 +60,12 @@ describe("SidebarRequestOverlay", () => {
   });
 
   it("slides the request sheet up over home", () => {
-    const { onHasSheetChange } = renderLayers();
+    const { onShowsHomeChange } = renderLayers();
 
     expect(sheetState("request-sheet")).toContain("closed");
     advance(0);
     expect(sheetState("request-sheet")).toContain("open");
-    expect(onHasSheetChange).toHaveBeenLastCalledWith(true);
+    expect(onShowsHomeChange).toHaveBeenLastCalledWith(true);
   });
 
   it("slides the request sheet down before leaving", () => {
@@ -80,7 +84,7 @@ describe("SidebarRequestOverlay", () => {
   });
 
   it("covers home and leaves at once for a request that isn't a sheet", () => {
-    const { onHasSheetChange } = renderLayers({
+    const { onShowsHomeChange } = renderLayers({
       request: <div data-testid="full-page">Loading</div>,
     });
     advance(0);
@@ -91,10 +95,55 @@ describe("SidebarRequestOverlay", () => {
     });
 
     expect(onLeft).toHaveBeenCalledTimes(1);
-    expect(onHasSheetChange).not.toHaveBeenCalledWith(true);
+    expect(onShowsHomeChange).not.toHaveBeenCalledWith(true);
     expect(screen.getByTestId("SidebarRequestOverlay")).not.toHaveClass(
       "SidebarRequestOverlay--sheet",
     );
+  });
+
+  it("keeps home showing while the request loads, then shows a spinner", () => {
+    const { onShowsHomeChange } = renderLayers({ request: <Loading /> });
+
+    expect(onShowsHomeChange).toHaveBeenLastCalledWith(true);
+    expect(screen.queryByTestId("Loading")).toBeNull();
+    advance(SIDEBAR_REQUEST_QUIET_LOADING_MS);
+    expect(screen.getByTestId("Loading")).toBeInTheDocument();
+    expect(onShowsHomeChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("doesn't hide home between the loading screen and the sheet", () => {
+    const Request = ({ isLoaded }: { isLoaded: boolean }) =>
+      isLoaded ? <RequestSheet /> : <Loading />;
+    const onShowsHomeChange = jest.fn();
+    const view = render(
+      <SidebarRequestOverlay onShowsHomeChange={onShowsHomeChange}>
+        <Request isLoaded={false} />
+      </SidebarRequestOverlay>,
+    );
+    view.rerender(
+      <SidebarRequestOverlay onShowsHomeChange={onShowsHomeChange}>
+        <Request isLoaded />
+      </SidebarRequestOverlay>,
+    );
+
+    // The first call is from mount, before the loading screen registers;
+    // both land before paint.
+    const calls = onShowsHomeChange.mock.calls.map(([shows]) => shows);
+    expect(calls.slice(calls.indexOf(true))).toEqual([true]);
+  });
+
+  it("still finishes leaving if the request goes away during the slide-down", () => {
+    const { view, Layers } = renderLayers();
+    advance(0);
+    const onLeft = jest.fn();
+
+    act(() => {
+      leaveSidebarRequest(onLeft);
+    });
+    view.rerender(<Layers hasRequest={false} />);
+    advance(SLIDEUP_MODAL_TRANSITION_MS);
+
+    expect(onLeft).toHaveBeenCalledTimes(1);
   });
 
   it("lets clicks through to the sheet only, over a visible home", () => {

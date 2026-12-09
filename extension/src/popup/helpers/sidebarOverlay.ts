@@ -33,14 +33,15 @@ export const isSidebarOverlayPath = (pathname: string) =>
   SIDEBAR_OVERLAY_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 
 /*
-  Set by the request layer for the sheets in it. `isHidden` holds a request
+  Set by the request layer for the screens in it. `isHidden` holds a request
   sheet down (it slides out like a closed one) while it enters and leaves.
-  `registerRequestSheet` tells the layer a sheet is on screen, so Home shows
-  under its backdrop.
+  `registerRequestSheet` and `registerRequestLoading` tell the layer a sheet
+  or a loading screen is up, so Home shows under it.
 */
 interface RequestSheetVisibility {
   isHidden: boolean;
   registerRequestSheet?: () => () => void;
+  registerRequestLoading?: () => () => void;
 }
 export const SheetVisibilityContext = createContext<RequestSheetVisibility>({
   isHidden: false,

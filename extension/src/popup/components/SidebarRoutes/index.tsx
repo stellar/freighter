@@ -30,26 +30,25 @@ export const SidebarRoutes = ({ routes }: { routes: React.ReactNode }) => {
 
   const isOverlay = isSidebarOverlayPath(location.pathname);
 
-  /*
-    Home remounts when a request starts, so nothing the user had open on it
-    (a sheet, a menu) stays open under the request. It reads its data from
-    the cache. It also remounts when a request switches the active account
-    (to the one it signs with), so it doesn't keep the previous account's
-    data.
-  */
+  // The screen the user was on before the request. If it was Home, Home
+  // stays as it is under the request, rather than flashing its loading
+  // screen. Any other screen gives way to a fresh Home, so nothing the user
+  // had open there (a sheet, a menu) stays open under the request.
+  const lastScreenRef = useRef(location);
+  const wasOnHome = lastScreenRef.current.pathname === HOME_LOCATION.pathname;
+  if (!isOverlay) lastScreenRef.current = location;
+
+  // Home remounts when a request switches the active account (to the one it
+  // signs with), so it doesn't keep the previous account's data.
   const baseKeyRef = useRef(0);
-  const wasOverlayRef = useRef(false);
   const lastPublicKeyRef = useRef(publicKey);
-  if (isOverlay && !wasOverlayRef.current) {
-    baseKeyRef.current += 1;
-  } else if (
+  if (
     isOverlay &&
     lastPublicKeyRef.current &&
     publicKey !== lastPublicKeyRef.current
   ) {
     baseKeyRef.current += 1;
   }
-  wasOverlayRef.current = isOverlay;
   lastPublicKeyRef.current = publicKey;
 
   // Not "onboarded" by applicationState alone: fetching app data sets it to
@@ -61,14 +60,15 @@ export const SidebarRoutes = ({ routes }: { routes: React.ReactNode }) => {
     applicationState !== APPLICATION_STATE.APPLICATION_STARTED;
   const showBase = !isOverlay || isUnlocked;
 
-  // Home shows under a request sheet and hides behind a full-page request.
-  const [hasRequestSheet, setHasRequestSheet] = useState(false);
-  const isBaseHidden = isOverlay && !hasRequestSheet;
+  // Home shows under a request sheet and while the request loads, and hides
+  // behind a full-page request.
+  const [showsHome, setShowsHome] = useState(false);
+  const isBaseHidden = isOverlay && !showsHome;
 
-  const baseLocation = useMemo(
-    () => (isOverlay ? HOME_LOCATION : location),
-    [isOverlay, location],
-  );
+  const baseLocation = useMemo(() => {
+    if (!isOverlay) return location;
+    return wasOnHome ? lastScreenRef.current : HOME_LOCATION;
+  }, [isOverlay, location, wasOnHome]);
 
   return (
     <>
@@ -90,7 +90,7 @@ export const SidebarRoutes = ({ routes }: { routes: React.ReactNode }) => {
         <SidebarRequestOverlay
           // Each request has its own uuid in the route.
           key={`${location.pathname}${location.search}`}
-          onHasSheetChange={setHasRequestSheet}
+          onShowsHomeChange={setShowsHome}
         >
           <Routes>{routes}</Routes>
         </SidebarRequestOverlay>

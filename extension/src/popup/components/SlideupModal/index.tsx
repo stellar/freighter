@@ -2,6 +2,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -55,7 +56,9 @@ export const SlideupModal = ({
   // like a closed one, but its parent still thinks it is open.
   const { isHidden, registerRequestSheet } = useContext(SheetVisibilityContext);
   // A request's own sheet, not a closed one inside a full-page request.
-  useEffect(
+  // Before paint, so Home doesn't blink as the sheet replaces the request's
+  // loading screen.
+  useLayoutEffect(
     () => (isOpenByParent ? registerRequestSheet?.() : undefined),
     [isOpenByParent, registerRequestSheet],
   );

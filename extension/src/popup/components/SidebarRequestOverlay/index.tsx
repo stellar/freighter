@@ -22,32 +22,39 @@ import "./styles.scss";
   - Entering: the request sheet mounts closed, then slides up.
   - Leaving: the request sheet slides down before Home comes back.
 
-  A request screen that isn't a sheet (loading, password, Add Token) hides
-  Home; a sheet shows it under the backdrop.
+  Home shows under a request sheet, and while the request loads (its
+  loading screen draws nothing at first). A full-page request screen
+  (password, Add Token) hides it.
 */
 export const SidebarRequestOverlay = ({
   children,
-  onHasSheetChange,
+  onShowsHomeChange,
 }: {
   children: React.ReactNode;
-  // Whether the request is a sheet, so Home shows under it.
-  onHasSheetChange: (hasSheet: boolean) => void;
+  // Whether Home shows under the request.
+  onShowsHomeChange: (showsHome: boolean) => void;
 }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [isEntering, setIsEntering] = useState(true);
   const [isLeaving, setIsLeaving] = useState(false);
   const [sheetCount, setSheetCount] = useState(0);
+  const [loadingCount, setLoadingCount] = useState(0);
   const hasSheet = sheetCount > 0;
+  const showsHome = hasSheet || loadingCount > 0;
 
   const registerRequestSheet = useCallback(() => {
     setSheetCount((count) => count + 1);
     return () => setSheetCount((count) => count - 1);
   }, []);
+  const registerRequestLoading = useCallback(() => {
+    setLoadingCount((count) => count + 1);
+    return () => setLoadingCount((count) => count - 1);
+  }, []);
 
   useLayoutEffect(() => {
-    onHasSheetChange(hasSheet);
-  }, [hasSheet, onHasSheetChange]);
-  useLayoutEffect(() => () => onHasSheetChange(false), [onHasSheetChange]);
+    onShowsHomeChange(showsHome);
+  }, [showsHome, onShowsHomeChange]);
+  useLayoutEffect(() => () => onShowsHomeChange(false), [onShowsHomeChange]);
 
   useEffect(() => {
     // Lets the sheet mount closed, so it slides up.
@@ -56,7 +63,6 @@ export const SidebarRequestOverlay = ({
   }, []);
 
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
     setSidebarRequestLeaveHandler((onLeft) => {
       const hasOpenSheet = ref.current?.querySelector(".SlideupModal.open");
       if (!hasOpenSheet) {
@@ -64,20 +70,20 @@ export const SidebarRequestOverlay = ({
         return;
       }
       setIsLeaving(true);
-      timer = setTimeout(onLeft, SLIDEUP_MODAL_TRANSITION_MS);
+      setTimeout(onLeft, SLIDEUP_MODAL_TRANSITION_MS);
     });
-    return () => {
-      setSidebarRequestLeaveHandler(null);
-      clearTimeout(timer);
-    };
+    // A pending onLeft still runs if this unmounts first: a request that
+    // arrived during the slide-down waits for it.
+    return () => setSidebarRequestLeaveHandler(null);
   }, []);
 
   const visibility = useMemo(
     () => ({
       isHidden: isEntering || isLeaving,
       registerRequestSheet,
+      registerRequestLoading,
     }),
-    [isEntering, isLeaving, registerRequestSheet],
+    [isEntering, isLeaving, registerRequestSheet, registerRequestLoading],
   );
 
   return (

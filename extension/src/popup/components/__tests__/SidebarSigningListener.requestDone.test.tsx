@@ -253,20 +253,31 @@ describe("SidebarSigningListener leaving a request", () => {
     expect(currentPath).toBe(ROUTES.account);
   });
 
-  it("shows a request that arrives while the sheet slides down, without the New Signing Request screen", () => {
+  it("holds a request that arrives during the slide-down, then shows it without the New Signing Request screen", () => {
     receiveRequest();
     window.location.hash = `#${SIGN_MESSAGE_ROUTE}`;
     finishRequest();
 
     receive({ type: SIDEBAR_NAVIGATE, route: `${ROUTES.signMessage}?def` });
-    expect(currentPath).toBe(ROUTES.signMessage);
-    expect(currentSearch).toBe("?def");
+    // The done request is still sliding down.
+    expect(currentSearch).toBe("?abc");
 
-    // The done request's slide-down ends: stay on the new one.
-    window.location.hash = `#${ROUTES.signMessage}?def`;
     act(() => onLeft());
     expect(currentPath).toBe(ROUTES.signMessage);
     expect(currentSearch).toBe("?def");
+  });
+
+  it("shows further held requests through the New Signing Request screen", () => {
+    receiveRequest();
+    window.location.hash = `#${SIGN_MESSAGE_ROUTE}`;
+    finishRequest();
+    receive({ type: SIDEBAR_NAVIGATE, route: `${ROUTES.signMessage}?def` });
+    receive({ type: SIDEBAR_NAVIGATE, route: `${ROUTES.signMessage}?ghi` });
+
+    act(() => onLeft());
+
+    expect(currentPath).toBe(ROUTES.confirmSidebarRequest);
+    expect(currentSearch).toContain(encodeURIComponent("?ghi"));
   });
 
   it("asks with the New Signing Request screen once the next request is on screen", () => {
@@ -274,6 +285,7 @@ describe("SidebarSigningListener leaving a request", () => {
     window.location.hash = `#${SIGN_MESSAGE_ROUTE}`;
     finishRequest();
     receive({ type: SIDEBAR_NAVIGATE, route: `${ROUTES.signMessage}?def` });
+    act(() => onLeft());
     window.location.hash = `#${ROUTES.signMessage}?def`;
 
     receive({ type: SIDEBAR_NAVIGATE, route: `${ROUTES.signMessage}?ghi` });

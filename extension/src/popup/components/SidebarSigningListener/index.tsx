@@ -38,6 +38,9 @@ export const SidebarSigningListener = () => {
     // slides down. It is done, so a request arriving now replaces it rather
     // than asking for the New Signing Request screen.
     let leavingHash: string | null = null;
+    // Requests that arrived during the slide-down. They show once it ends,
+    // so the next request visibly slides up as a new one.
+    let heldRoutes: string[] = [];
 
     /*
       A long-lived port to the background, which registers this sidebar on
@@ -82,10 +85,24 @@ export const SidebarSigningListener = () => {
       const leftFrom = window.location.hash;
       leavingHash = leftFrom;
       leaveSidebarRequest(() => {
-        // A new request arrived while the sheet slid down: stay on it.
-        if (window.location.hash !== leftFrom) return;
+        if (isUnmounted || leavingHash !== leftFrom) return;
         leavingHash = null;
-        navigateRef.current(ROUTES.account, { replace: true });
+        const held = heldRoutes;
+        heldRoutes = [];
+        // Unless something else already moved the sidebar on.
+        if (window.location.hash !== leftFrom) {
+          held.forEach(showRequest);
+          return;
+        }
+        const [next, ...rest] = held;
+        if (!next) {
+          navigateRef.current(ROUTES.account, { replace: true });
+          return;
+        }
+        // Replaces the request that is done, so Back doesn't return to it.
+        navigateRef.current(next, { replace: true });
+        // Any more wait behind it, on the New Signing Request screen.
+        rest.forEach(askToReview);
       });
     };
 
@@ -111,24 +128,32 @@ export const SidebarSigningListener = () => {
         return;
       }
 
+      // The hash, not the router location: it changes as soon as navigate()
+      // runs, before the next render, so two quick requests see each other.
+      if (leavingHash !== null && window.location.hash === leavingHash) {
+        heldRoutes.push(route);
+        return;
+      }
+      showRequest(route);
+    }
+
+    function askToReview(route: string) {
+      navigateRef.current(
+        `${ROUTES.confirmSidebarRequest}?next=${encodeURIComponent(route)}`,
+      );
+    }
+
+    function showRequest(route: string) {
       // If the user is already reviewing a signing request, show an
       // interstitial so they consciously acknowledge the new request
       // rather than having the screen silently swap underneath them.
-      // The hash, not the router location: it changes as soon as navigate()
-      // runs, before the next render, so two quick requests see each other.
-      const currentHash = window.location.hash;
-      const isLeaving = currentHash === leavingHash;
-      leavingHash = null;
-      const isReviewing =
-        !isLeaving && isSidebarOverlayPath(currentHash.replace("#", ""));
-
+      const isReviewing = isSidebarOverlayPath(
+        window.location.hash.replace("#", ""),
+      );
       if (isReviewing) {
-        navigateRef.current(
-          `${ROUTES.confirmSidebarRequest}?next=${encodeURIComponent(route)}`,
-        );
+        askToReview(route);
       } else {
-        // Replaces a request that is done, so Back doesn't return to it.
-        navigateRef.current(route, { replace: isLeaving });
+        navigateRef.current(route);
       }
     }
 
