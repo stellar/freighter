@@ -13,6 +13,9 @@ export const COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 export const LANGUAGE_PATTERN = /^[a-z]{2}$/;
 // Shape only, no checksum: the screen the token is sent to validates it.
 export const TOKEN_PATTERN = /^(?:native|[a-zA-Z0-9]{1,12}:[GC][A-Z2-7]{55})$/;
+// A classic asset: a code and the G account that issues it. Shape only:
+// check.ts also checks the issuer's checksum.
+export const CLASSIC_ASSET_PATTERN = /^[a-zA-Z0-9]{1,12}:G[A-Z2-7]{55}$/;
 // Group 1 is the host. A user name before the host (`https://a@b/`) is
 // refused, since it makes the real host easy to misread. A port is refused
 // too: no banner needs one, and the image host check compares the host
@@ -49,6 +52,9 @@ export interface ImageUrlNode extends Base {
 }
 export interface TokenNode extends Base {
   kind: "token";
+  // Only a classic asset, `CODE:G...`: the kind an account holds through a
+  // trustline. XLM and contract tokens are refused.
+  classic?: boolean;
 }
 // An amount of a token, written as decimal text.
 export interface AmountNode extends Base {
@@ -121,6 +127,9 @@ export interface VariantNode<K extends string, C> extends Base {
   kind: "variant";
   key: K;
   cases: C;
+  // Cases added in a later schema version, by name. A payload that picks
+  // one must declare at least that version, as with `since` on a field.
+  since?: { [name: string]: number };
 }
 
 export type SpecNode =
@@ -157,7 +166,10 @@ export const text = (): TextNode => ({ kind: "text" });
 export const color = (): ColorNode => ({ kind: "color" });
 export const httpsUrl = (): HttpsUrlNode => ({ kind: "httpsUrl" });
 export const imageUrl = (): ImageUrlNode => ({ kind: "imageUrl" });
-export const token = (): TokenNode => ({ kind: "token" });
+export const token = (options: { classic?: boolean } = {}): TokenNode => ({
+  kind: "token",
+  ...options,
+});
 export const amount = (): AmountNode => ({ kind: "amount" });
 export const recipient = (): RecipientNode => ({ kind: "recipient" });
 export const id = (): IdNode => ({ kind: "id" });
@@ -201,7 +213,15 @@ export const object = <F extends Fields>(fields: F): ObjectNode<F> => ({
 export const variant = <K extends string, C extends Cases>(
   key: K,
   cases: C,
-): VariantNode<K, C> => ({ kind: "variant", key, cases });
+  options: { since?: { [Name in keyof C]?: number } } = {},
+): VariantNode<K, C> => ({
+  kind: "variant",
+  key,
+  cases,
+  ...(options.since
+    ? { since: options.since as { [name: string]: number } }
+    : {}),
+});
 export const describe = <N extends SpecNode>(
   node: N,
   description: string,

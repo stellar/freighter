@@ -3,12 +3,84 @@
 // One valid payload and a list of cases, each made by changing a value or
 // two in it. Both wallets' tests run every case, so the two copies of the
 // validator are held to the same behavior.
-import { PromoBannerPayload } from "./types";
+import { PromoBannerPayload, ShowcasePage } from "./types";
 
 export const FIXTURE_IMAGE_HOSTS = ["banners.example.org"];
 
 const CONTRACT = "CA6PUJLBYKZKUEKLZJMKBZLEKP2OTHANDEOWSFF44FTSYLKQPIICCJBE";
 const USDE = `USDe:${CONTRACT}`;
+
+// The sample's page, typed as its layout so tests can read its rows.
+export const validPage: ShowcasePage = {
+  type: "showcase",
+  theme: { type: "color", background_color: "#000000", text: "light" },
+  hero: {
+    backdrop_url: "https://banners.example.org/ethena/wave.png",
+    image_url: "https://banners.example.org/ethena/coins.png",
+    entrance: "rise",
+    title: "Meet Ethena on Stellar",
+    subtitle: "Discover USDe and sUSDe, now available on Stellar.",
+    scroll_cue: "Scroll to discover tokens",
+  },
+  items: [
+    {
+      icon_url: "https://banners.example.org/ethena/usde.svg",
+      title: "USDe",
+      subtitle: "Synthetic Dollar",
+      description: "A synthetic dollar designed to maintain a value of $1.",
+      buttons: [
+        {
+          id: "swap_usde",
+          style: "secondary",
+          label: "Swap to USDe",
+          action: {
+            type: "screen",
+            screen: "swap",
+            params: { from: "native", to: USDE },
+          },
+        },
+        {
+          id: "receive_usde",
+          style: "tertiary",
+          label: "Receive USDe",
+          action: { type: "screen", screen: "receive" },
+        },
+        {
+          id: "transfer_usde",
+          style: "text",
+          label: "Transfer to Stellar",
+          action: { type: "url", url: "https://stargate.finance/" },
+        },
+      ],
+    },
+    {
+      icon_url: "https://banners.example.org/ethena/susde.svg",
+      title: "sUSDe",
+      subtitle: "Staked USDe",
+      description:
+        "A staked version of USDe that accrues variable protocol rewards.",
+      buttons: [
+        {
+          id: "swap_susde",
+          style: "secondary",
+          label: "Swap to sUSDe",
+          action: { type: "url", url: "https://www.sushi.com/stellar/swap" },
+        },
+        {
+          id: "send_usde",
+          style: "tertiary",
+          label: "Send USDe",
+          action: { type: "screen", screen: "send", params: { asset: USDE } },
+        },
+      ],
+    },
+  ],
+  footer_link: {
+    id: "learn_more",
+    label: "Learn more about Ethena",
+    action: { type: "url", url: "https://docs.ethena.fi/" },
+  },
+};
 
 export const validPayload: PromoBannerPayload = {
   schema_version: 1,
@@ -25,76 +97,7 @@ export const validPayload: PromoBannerPayload = {
       text: "light",
     },
   },
-  page: {
-    type: "showcase",
-    theme: { type: "color", background_color: "#000000", text: "light" },
-    hero: {
-      backdrop_url: "https://banners.example.org/ethena/wave.png",
-      image_url: "https://banners.example.org/ethena/coins.png",
-      entrance: "rise",
-      title: "Meet Ethena on Stellar",
-      subtitle: "Discover USDe and sUSDe, now available on Stellar.",
-      scroll_cue: "Scroll to discover tokens",
-    },
-    items: [
-      {
-        icon_url: "https://banners.example.org/ethena/usde.svg",
-        title: "USDe",
-        subtitle: "Synthetic Dollar",
-        description: "A synthetic dollar designed to maintain a value of $1.",
-        buttons: [
-          {
-            id: "swap_usde",
-            style: "secondary",
-            label: "Swap to USDe",
-            action: {
-              type: "screen",
-              screen: "swap",
-              params: { from: "native", to: USDE },
-            },
-          },
-          {
-            id: "receive_usde",
-            style: "tertiary",
-            label: "Receive USDe",
-            action: { type: "screen", screen: "receive" },
-          },
-          {
-            id: "transfer_usde",
-            style: "text",
-            label: "Transfer to Stellar",
-            action: { type: "url", url: "https://stargate.finance/" },
-          },
-        ],
-      },
-      {
-        icon_url: "https://banners.example.org/ethena/susde.svg",
-        title: "sUSDe",
-        subtitle: "Staked USDe",
-        description:
-          "A staked version of USDe that accrues variable protocol rewards.",
-        buttons: [
-          {
-            id: "swap_susde",
-            style: "secondary",
-            label: "Swap to sUSDe",
-            action: { type: "url", url: "https://www.sushi.com/stellar/swap" },
-          },
-          {
-            id: "send_usde",
-            style: "tertiary",
-            label: "Send USDe",
-            action: { type: "screen", screen: "send", params: { asset: USDE } },
-          },
-        ],
-      },
-    ],
-    footer_link: {
-      id: "learn_more",
-      label: "Learn more about Ethena",
-      action: { type: "url", url: "https://docs.ethena.fi/" },
-    },
-  },
+  page: validPage,
   translations: {
     pt: {
       "Meet Ethena on Stellar": "Conheça a Ethena na Stellar",
@@ -171,6 +174,10 @@ const swapButton = (id: string) => ({
 });
 
 const PUBLIC_KEY = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
+// PUBLIC_KEY with its last character changed, so the checksum is wrong.
+const MISTYPED_KEY = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA4";
+// 56 base32 characters that start with G and decode to no key.
+const NOT_AN_ACCOUNT = `G${"A".repeat(55)}`;
 const CONTRACT_ADDRESS =
   "CCNOV6XVI2O5BSTA3232GIRUQULDEBV7IWGKM6QKI6II5OIIQTU24JJN";
 const prefilledSend = {
@@ -178,6 +185,65 @@ const prefilledSend = {
   screen: "send",
   params: { asset: "native", amount: "10.5", recipient: PUBLIC_KEY },
 };
+
+const closeButton = {
+  id: "later",
+  style: "secondary",
+  label: "Maybe later",
+  action: { type: "close" },
+};
+const spotlightPage = {
+  type: "spotlight",
+  theme: {
+    type: "color",
+    background_color: "#0B4FC4",
+    gradient: { to: "#000000", angle: 180 },
+    text: "light",
+  },
+  hero: {
+    image_url: "https://banners.example.org/usdc/networks.png",
+    entrance: "rise",
+    title: "Receive USDC across networks",
+    subtitle: "From Ethereum, Polygon, or Base to your Stellar wallet.",
+  },
+  buttons: [
+    {
+      id: "start",
+      style: "primary",
+      label: "Get started",
+      action: { type: "screen", screen: "receive" },
+    },
+    closeButton,
+  ],
+};
+const usdcRequirement = {
+  trustline: `USDC:${PUBLIC_KEY}`,
+  prompt: {
+    title: "Add USDC to receive it",
+    body: "You need to add USDC to your wallet before you can receive it.",
+    button: "Add USDC",
+  },
+};
+// A spotlight page whose first button needs the given requirement.
+const requiring = (requires: unknown) => ({
+  ...spotlightPage,
+  buttons: [
+    {
+      ...spotlightPage.buttons[0],
+      action: { type: "screen", screen: "receive", requires },
+    },
+    closeButton,
+  ],
+});
+const REQUIRES = "page.buttons[0].action.requires";
+
+// The sample with its page swapped for a spotlight one. The sample's
+// translations name the showcase page's text, so they go.
+const spotlight = (version: number, page: unknown = spotlightPage): Edit[] => [
+  [["schema_version"], version],
+  [["page"], page],
+  [["translations"], undefined],
+];
 
 const CARD_THEME: Step[] = ["card", "theme"];
 const PAGE_THEME: Step[] = ["page", "theme"];
@@ -244,7 +310,7 @@ export const fixtureCases: BannerFixtureCase[] = [
   // schema_version
   change(
     "a newer schema_version",
-    [[["schema_version"], 3]],
+    [[["schema_version"], 4]],
     "unsupported_version",
   ),
   change(
@@ -681,6 +747,124 @@ export const fixtureCases: BannerFixtureCase[] = [
       ],
     ],
     ["page.items[0].buttons[1].action.params.query"],
+  ),
+
+  // the spotlight page and the close action
+  change("a spotlight page", spotlight(3), "valid"),
+  change("a spotlight page below schema_version 3", spotlight(2), [
+    "page.type",
+  ]),
+  change(
+    "a spotlight page with three buttons",
+    spotlight(3, {
+      ...spotlightPage,
+      buttons: [...spotlightPage.buttons, swapButton("c")],
+    }),
+    ["page.buttons"],
+  ),
+  change(
+    "a spotlight page with no buttons",
+    spotlight(3, { ...spotlightPage, buttons: undefined }),
+    ["page.buttons"],
+  ),
+  change(
+    "a spotlight page with a showcase page's fields",
+    spotlight(3, {
+      ...spotlightPage,
+      hero: { ...spotlightPage.hero, scroll_cue: "Scroll" },
+      footer_link: { id: "more", label: "More", action: linkAction },
+    }),
+    ["page.footer_link", "page.hero.scroll_cue"],
+  ),
+  change(
+    "a close button on a showcase page",
+    [
+      [["schema_version"], 3],
+      [[...SECOND_BUTTON], { ...closeButton, id: "receive_usde" }],
+    ],
+    "valid",
+  ),
+  change(
+    "a close button below schema_version 3",
+    [[[...SECOND_BUTTON, "action"], { type: "close" }]],
+    ["page.items[0].buttons[1].action.type"],
+  ),
+  change(
+    "a close action with other fields",
+    [
+      [["schema_version"], 3],
+      [[...SECOND_BUTTON, "action"], { type: "close", url: "https://a.org/" }],
+    ],
+    ["page.items[0].buttons[1].action.url"],
+  ),
+  validatorOnly(
+    "close as the card's own action",
+    [
+      [["schema_version"], 3],
+      [["action"], { type: "close" }],
+    ],
+    ["action.type"],
+  ),
+
+  // what an action requires
+  change(
+    "a screen action that requires a trustline",
+    spotlight(3, requiring(usdcRequirement)),
+    "valid",
+  ),
+  change(
+    "a requirement below schema_version 3",
+    [[[...SECOND_BUTTON, "action", "requires"], usdcRequirement]],
+    ["page.items[0].buttons[1].action.requires"],
+  ),
+  change(
+    "a required trustline to XLM",
+    spotlight(3, requiring({ ...usdcRequirement, trustline: "native" })),
+    [`${REQUIRES}.trustline`],
+  ),
+  change(
+    "a required trustline to a contract token",
+    spotlight(3, requiring({ ...usdcRequirement, trustline: USDE })),
+    [`${REQUIRES}.trustline`],
+  ),
+  change(
+    "a required trustline whose issuer has a bad checksum",
+    spotlight(
+      3,
+      requiring({ ...usdcRequirement, trustline: `USDC:${MISTYPED_KEY}` }),
+    ),
+    [`${REQUIRES}.trustline`],
+  ),
+  change(
+    "a required trustline whose issuer is not an account key",
+    spotlight(
+      3,
+      requiring({ ...usdcRequirement, trustline: `USDC:${NOT_AN_ACCOUNT}` }),
+    ),
+    [`${REQUIRES}.trustline`],
+  ),
+  change(
+    "a requirement with no prompt",
+    spotlight(3, requiring({ trustline: usdcRequirement.trustline })),
+    [`${REQUIRES}.prompt`],
+  ),
+  change(
+    "a requirement that carries a transaction",
+    spotlight(3, requiring({ ...usdcRequirement, xdr: "AAAA" })),
+    [`${REQUIRES}.xdr`],
+  ),
+  change(
+    "a url action with a requirement",
+    spotlight(3, {
+      ...spotlightPage,
+      buttons: [
+        {
+          ...spotlightPage.buttons[0],
+          action: { ...linkAction, requires: usdcRequirement },
+        },
+      ],
+    }),
+    ["page.buttons[0].action.requires"],
   ),
 
   // images

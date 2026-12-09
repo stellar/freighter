@@ -26,7 +26,9 @@ export const card = object({
 
 // Every schema version this build can draw. Version 2 added the fields
 // marked `since(2, ...)`: an amount and a recipient for the Send screen.
-export const SCHEMA_VERSIONS = [1, 2] as const;
+// Version 3 added the `spotlight` page, the `close` action and `requires`
+// on a screen action.
+export const SCHEMA_VERSIONS = [1, 2, 3] as const;
 
 // The whole payload of a `promo_banner_<id>` flag. validate.ts adds the
 // rules that compare one part with another.

@@ -95,6 +95,8 @@ const makeBanner = (id: string, changes: Partial<PromoBannerPayload> = {}) => {
   return result.banner;
 };
 
+const ACCOUNT = "GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA";
+
 const PageStub = () => {
   const location = useLocation();
   return <div data-testid="promo-banner-page-stub">{location.search}</div>;
@@ -103,11 +105,23 @@ const PageStub = () => {
 const renderBanners = (
   promoBanners: ReturnType<typeof makeBanner>[],
   networkDetails = MAINNET_NETWORK_DETAILS,
+  // What Home last loaded for the account. Left out, nothing has loaded.
+  accountBalances?: { balances: object; isFunded: boolean },
 ) =>
   render(
     <Wrapper
       state={{
         settings: { networkDetails },
+        ...(accountBalances
+          ? {
+              auth: { publicKey: ACCOUNT },
+              cache: {
+                balanceData: {
+                  [networkDetails.network]: { [ACCOUNT]: accountBalances },
+                },
+              },
+            }
+          : {}),
         remoteConfig: { promoBanners, rejectedPromoBanners: [] },
       }}
       routes={[ROUTES.account]}
@@ -299,6 +313,85 @@ describe("PromoBanners", () => {
       ],
     ]);
     expect(screen.queryByTestId("promo-banner-page-stub")).toBeNull();
+  });
+
+  describe("a card whose action requires a trustline", () => {
+    const requirement = {
+      trustline:
+        "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      prompt: {
+        title: "Add USDC to receive it",
+        body: "You need to add USDC before you can receive it.",
+        button: "Add USDC",
+      },
+    };
+    const gatedCard = () =>
+      makeBanner("usdc", {
+        schema_version: 3,
+        page: undefined,
+        action: { type: "screen", screen: "receive", requires: requirement },
+        translations: undefined,
+      });
+
+    it("shows the prompt on Home and counts no tap yet", async () => {
+      renderBanners([gatedCard()], MAINNET_NETWORK_DETAILS, {
+        balances: { native: {} },
+        isFunded: true,
+      });
+
+      await userEvent.click(
+        await screen.findByTestId("promo-banner-open-usdc"),
+      );
+
+      expect(
+        screen.getByTestId("promo-banner-requirement-prompt"),
+      ).toHaveTextContent(requirement.prompt.title);
+      expect(eventsNamed("promo_banner.cta_tapped")).toEqual([]);
+    });
+
+    it("runs the action and counts the tap when the account holds the asset", async () => {
+      const navigateTo = jest
+        .spyOn(Navigate, "navigateTo")
+        .mockImplementation(() => {});
+      renderBanners([gatedCard()], MAINNET_NETWORK_DETAILS, {
+        balances: { native: {}, [requirement.trustline]: {} },
+        isFunded: true,
+      });
+
+      await userEvent.click(
+        await screen.findByTestId("promo-banner-open-usdc"),
+      );
+
+      expect(navigateTo).toHaveBeenCalledWith(
+        ROUTES.viewPublicKey,
+        expect.anything(),
+        "",
+      );
+      expect(eventsNamed("promo_banner.cta_tapped")).toHaveLength(1);
+      expect(
+        screen.queryByTestId("promo-banner-requirement-prompt"),
+      ).toBeNull();
+    });
+
+    it("does nothing on an account that is not funded", async () => {
+      const navigateTo = jest
+        .spyOn(Navigate, "navigateTo")
+        .mockImplementation(() => {});
+      renderBanners([gatedCard()], MAINNET_NETWORK_DETAILS, {
+        balances: {},
+        isFunded: false,
+      });
+
+      await userEvent.click(
+        await screen.findByTestId("promo-banner-open-usdc"),
+      );
+
+      expect(
+        screen.queryByTestId("promo-banner-requirement-prompt"),
+      ).toBeNull();
+      expect(navigateTo).not.toHaveBeenCalled();
+      expect(eventsNamed("promo_banner.cta_tapped")).toEqual([]);
+    });
   });
 
   it("marks the dot of the card that is scrolled to", async () => {

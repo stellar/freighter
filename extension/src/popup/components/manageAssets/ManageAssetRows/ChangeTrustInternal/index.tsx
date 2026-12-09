@@ -78,6 +78,11 @@ interface ChangeTrustInternalProps {
   // When rendered as a full popup view (the external Add Token flow) rather
   // than inside the content-sized in-app modal, fill the available height so
   // the action buttons / submit footer pin to the bottom instead of floating.
+  /** Told when the review moves to its submit step, and when it leaves it
+   * for the review again. From that step on a transaction may be on its
+   * way, so a host can stop its own ways of closing until a button here
+   * closes it. */
+  onSubmitStepChange?: (isOnSubmitStep: boolean) => void;
   /** Hides SubmitTx's "you can close this screen" hint, which only makes
    * sense in the standalone popup. */
   hideCloseTabHint?: boolean;
@@ -96,6 +101,7 @@ export const ChangeTrustInternal = ({
   onTransactionSuccess,
   onClose,
   initialFee,
+  onSubmitStepChange,
   hideCloseTabHint = false,
   isStandalone = false,
 }: ChangeTrustInternalProps) => {
@@ -124,6 +130,13 @@ export const ChangeTrustInternal = ({
     },
     [],
   );
+
+  const isOnSubmitStep = activeBodyContent === ActiveBodyContent.submitTx;
+  const onSubmitStepChangeRef = useRef(onSubmitStepChange);
+  onSubmitStepChangeRef.current = onSubmitStepChange;
+  useEffect(() => {
+    onSubmitStepChangeRef.current?.(isOnSubmitStep);
+  }, [isOnSubmitStep]);
 
   /**
    * Approves the review and moves to the submit step.

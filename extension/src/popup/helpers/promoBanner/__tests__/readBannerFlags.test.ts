@@ -74,7 +74,7 @@ describe("readBannerFlags", () => {
       read({
         promo_banner_future: {
           value: "on",
-          payload: { ...validPayload, schema_version: 3 },
+          payload: { ...validPayload, schema_version: 4 },
         },
       }),
     ).toEqual({ banners: [], rejected: [] });
