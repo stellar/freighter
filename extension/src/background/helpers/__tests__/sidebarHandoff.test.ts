@@ -337,6 +337,18 @@ describe("sidebarHandoff", () => {
       await expect(next).resolves.toBe(true);
     });
 
+    it("gives up when the page never connects, even with onClosed", async () => {
+      jest.useFakeTimers();
+      try {
+        const connected = waitForSidebarConnection(WINDOW_ID);
+        jest.advanceTimersByTime(SIDEBAR_CONNECT_FALLBACK_TIMEOUT_MS);
+        await expect(connected).resolves.toBe(false);
+        expect(listeners.size).toBe(0);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     describe("without chrome.sidePanel.onClosed", () => {
       beforeEach(() => {
         delete (global as any).chrome.sidePanel.onClosed;

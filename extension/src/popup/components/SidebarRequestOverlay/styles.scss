@@ -1,6 +1,12 @@
 // The base screen and the request drawn over it (helpers/sidebarOverlay.ts).
-// No z-index here: the request sheet, its backdrop and warning screens keep
-// their usual stacking against the rest of the app.
+// No z-index here: warning screens (#modal-root) still stack above the
+// request, as they did over a full-page request.
+
+// Under a request, the base's own layers (the header, the tab bar) stay
+// beneath the request layer, which comes later in the page.
+.SidebarBaseLayer--covered {
+  isolation: isolate;
+}
 
 // A request screen that isn't a sheet (loading, password, Add Token, the New
 // Signing Request screen) covers the base, as a full page did before. The

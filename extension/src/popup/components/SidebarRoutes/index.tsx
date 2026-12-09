@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
 import { useSelector } from "react-redux";
+import classNames from "classnames";
 import { Routes, useLocation } from "react-router-dom";
 
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
@@ -34,10 +35,15 @@ export const SidebarRoutes = ({ routes }: { routes: React.ReactNode }) => {
   const hardwareWalletType = useSelector(hardwareWalletTypeSelector);
 
   const isOverlay = isSidebarOverlayPath(location.pathname);
-  // With a hardware wallet, a screen left underneath could react to the
-  // request's device signing, whose state is shared, so the base is a freshly
-  // loaded home (stellar/freighter#3180).
-  const isFreshHome = isOverlay && !!hardwareWalletType;
+  // The base is a freshly loaded home when the request shares redux state a
+  // screen underneath could be using (stellar/freighter#3180):
+  // - With a hardware wallet, a screen could react to the request's device
+  //   signing.
+  // - Add Token's trustline flow resets the Send and Swap draft
+  //   (transactionSubmission) when it's done.
+  const isFreshHome =
+    isOverlay &&
+    (!!hardwareWalletType || location.pathname.startsWith(ROUTES.addToken));
   const baseKeyRef = useRef(0);
   const wasFreshHomeRef = useRef(false);
   if (isFreshHome && !wasFreshHomeRef.current) {
@@ -48,10 +54,13 @@ export const SidebarRoutes = ({ routes }: { routes: React.ReactNode }) => {
   const baseLocation = isOverlay
     ? (!isFreshHome && getBackgroundLocation(location.state)) || HOME_LOCATION
     : location;
+  // Not "onboarded" by applicationState alone: fetching app data sets it to
+  // APPLICATION_LOADING, even from the cache, and a request screen fetches on
+  // mount.
   const isUnlocked =
     !!publicKey &&
     hasPrivateKey &&
-    applicationState === APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED;
+    applicationState !== APPLICATION_STATE.APPLICATION_STARTED;
   const showBase = !isOverlay || isUnlocked;
 
   // The base shows under a request sheet and hides behind a full-page request.
@@ -67,9 +76,13 @@ export const SidebarRoutes = ({ routes }: { routes: React.ReactNode }) => {
     <>
       {showBase && (
         <div
-          className={`SidebarBaseLayer${
-            isBaseHidden ? " SidebarBaseLayer--hidden" : ""
-          }`}
+          className={classNames("SidebarBaseLayer", {
+            "SidebarBaseLayer--covered": isOverlay,
+            "SidebarBaseLayer--hidden": isBaseHidden,
+          })}
+          // Under a request, the base can't take focus or clicks, so Tab
+          // can't leave the request for a screen behind it.
+          inert={isOverlay}
           key={baseKeyRef.current}
         >
           <SheetVisibilityContext.Provider value={baseVisibility}>

@@ -36,6 +36,7 @@ const routes = (
     <Route index element={<Screen name="home" />} />
     <Route path={ROUTES.settings} element={<Screen name="settings" />} />
     <Route path={ROUTES.signMessage} element={<Screen name="request" />} />
+    <Route path={ROUTES.addToken} element={<Screen name="add-token" />} />
   </Route>
 );
 
@@ -57,7 +58,9 @@ const requestOver = (pathname: string) => ({
 });
 
 const renderRoutes = (
-  initialEntry: string | ReturnType<typeof requestOver>,
+  initialEntry:
+    | string
+    | { pathname: string; state: ReturnType<typeof requestOver>["state"] },
   auth = authState(),
 ) =>
   render(
@@ -141,5 +144,55 @@ describe("SidebarRoutes", () => {
     expect(screen.queryByTestId("settings")).toBeNull();
     expect(screen.getByTestId("home")).toBeInTheDocument();
     expect(mounts.home).toBe(2);
+  });
+
+  it("keeps the base while app data loads", () => {
+    // Fetching app data sets APPLICATION_LOADING, even from the cache.
+    renderRoutes(
+      requestOver(ROUTES.settings),
+      authState({ applicationState: APPLICATION_STATE.APPLICATION_LOADING }),
+    );
+
+    expect(screen.getByTestId("settings")).toBeInTheDocument();
+  });
+
+  it("draws nothing underneath before onboarding is done", () => {
+    renderRoutes(
+      requestOver(ROUTES.settings),
+      authState({ applicationState: APPLICATION_STATE.APPLICATION_STARTED }),
+    );
+
+    expect(screen.queryByTestId("settings")).toBeNull();
+  });
+
+  it("uses a freshly loaded home underneath Add Token", () => {
+    renderRoutes({
+      pathname: ROUTES.addToken,
+      state: requestOver(ROUTES.settings).state,
+    });
+
+    expect(screen.queryByTestId("settings")).toBeNull();
+    expect(screen.getByTestId("home")).toBeInTheDocument();
+  });
+
+  it("keeps the base out of reach under a request, and back after it", () => {
+    renderRoutes(ROUTES.settings);
+    const base = () =>
+      screen.getByTestId("settings").closest(".SidebarBaseLayer");
+    expect(base()).not.toHaveAttribute("inert");
+
+    act(() => {
+      navigateTo(ROUTES.signMessage, {
+        state: requestOver(ROUTES.settings).state,
+      });
+    });
+    expect(base()).toHaveAttribute("inert");
+    expect(base()).toHaveClass("SidebarBaseLayer--covered");
+
+    act(() => {
+      navigateTo(ROUTES.settings, { replace: true });
+    });
+    expect(base()).not.toHaveAttribute("inert");
+    expect(base()).not.toHaveClass("SidebarBaseLayer--covered");
   });
 });

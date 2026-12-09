@@ -193,8 +193,9 @@ export const handleSidebarHandoffMessage = (
   to load and connect. The wait ends on an event: the connection, or Chrome
   closing that window's side panel (chrome.sidePanel.onClosed, Chrome 142+),
   for example because the user closed it before it loaded. Then the request
-  uses the popup window instead. Where onClosed doesn't exist, a timer stands
-  in for it.
+  uses the popup window instead. A generous timer also ends it, so a panel
+  whose page never connects (or a Chrome without onClosed) can't leave the
+  request waiting forever.
 */
 export const SIDEBAR_CONNECT_FALLBACK_TIMEOUT_MS = 10000;
 
@@ -217,7 +218,7 @@ const getSidePanelOnClosed = () =>
 
 /**
  * Resolves with true when the sidebar of the given window connects, or false
- * if that window's side panel closes first. A sidebar that connects in
+ * if that window's side panel closes first or the timer runs out. A sidebar that connects in
  * another window does not count. Call it in the same tick as the check that
  * this window's sidebar is not connected, so a connection cannot happen in
  * between.
@@ -228,11 +229,12 @@ export const waitForSidebarConnection = (windowId: number): Promise<boolean> =>
     const onPanelClosed = (info: { windowId: number }) => {
       if (info.windowId === windowId) waiter(false);
     };
-    const timeoutId = onClosed
-      ? null
-      : setTimeout(() => waiter(false), SIDEBAR_CONNECT_FALLBACK_TIMEOUT_MS);
+    const timeoutId = setTimeout(
+      () => waiter(false),
+      SIDEBAR_CONNECT_FALLBACK_TIMEOUT_MS,
+    );
     const waiter = (connected: boolean) => {
-      if (timeoutId !== null) clearTimeout(timeoutId);
+      clearTimeout(timeoutId);
       onClosed?.removeListener(onPanelClosed);
       connectionWaiters.delete(waiter);
       resolve(connected);
