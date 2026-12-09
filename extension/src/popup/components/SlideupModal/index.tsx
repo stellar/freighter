@@ -7,10 +7,7 @@ import React, {
 } from "react";
 
 import { LoadingBackground } from "popup/basics/LoadingBackground";
-import {
-  registerCoveredOpenSheet,
-  SheetVisibilityContext,
-} from "popup/helpers/sidebarOverlay";
+import { SheetVisibilityContext } from "popup/helpers/sidebarOverlay";
 
 import "./styles.scss";
 
@@ -53,25 +50,16 @@ export const SlideupModal = ({
   setIsModalOpen,
   ariaLabel,
 }: SlideupModalProps) => {
-  // In the sidebar, a dApp request hides open sheets on the screen under it,
-  // and holds its own sheet while those slide down (helpers/sidebarOverlay.ts).
-  // A hidden sheet slides out like a closed one, but its parent still thinks
-  // it is open, so it slides back in, unchanged, once shown again.
-  const { isHidden, isCoveringBase, registerRequestSheet } = useContext(
-    SheetVisibilityContext,
-  );
+  // In the sidebar, a dApp request's sheet is held down while the request
+  // enters and leaves (helpers/sidebarOverlay.ts). A hidden sheet slides out
+  // like a closed one, but its parent still thinks it is open.
+  const { isHidden, registerRequestSheet } = useContext(SheetVisibilityContext);
   // A request's own sheet, not a closed one inside a full-page request.
   useEffect(
     () => (isOpenByParent ? registerRequestSheet?.() : undefined),
     [isOpenByParent, registerRequestSheet],
   );
   const isModalOpen = isOpenByParent && !isHidden;
-  useEffect(() => {
-    if (isCoveringBase && isHidden && isOpenByParent) {
-      return registerCoveredOpenSheet(SLIDEUP_MODAL_TRANSITION_MS);
-    }
-    return undefined;
-  }, [isCoveringBase, isHidden, isOpenByParent]);
   const slideupModalRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

@@ -1,16 +1,15 @@
-// The base screen and the request drawn over it (helpers/sidebarOverlay.ts).
+// Home and the request drawn over it (helpers/sidebarOverlay.ts).
 // No z-index here: warning screens (#modal-root) still stack above the
 // request, as they did over a full-page request.
 
-// Under a request, the base's own layers (the header, the tab bar) stay
+// Under a request, Home's own layers (the header, the tab bar) stay
 // beneath the request layer, which comes later in the page.
 .SidebarBaseLayer--covered {
   isolation: isolate;
 }
 
 // A request screen that isn't a sheet (loading, password, Add Token, the New
-// Signing Request screen) covers the base, as a full page did before. The
-// base stays mounted, so it comes back as the user left it.
+// Signing Request screen) covers Home, as a full page did before.
 .SidebarBaseLayer--hidden {
   visibility: hidden;
 }
@@ -19,7 +18,7 @@
   position: fixed;
   inset: 0;
 
-  // Over a visible base, only the sheet, its backdrop and the hardware wallet
+  // Over a visible Home, only the sheet, its backdrop and the hardware wallet
   // screen take clicks; the rest of the request layer is see-through.
   &--sheet {
     pointer-events: none;

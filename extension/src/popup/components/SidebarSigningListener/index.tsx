@@ -3,11 +3,9 @@ import { useLocation, useNavigate } from "react-router-dom";
 import browser from "webextension-polyfill";
 import { ROUTES } from "popup/constants/routes";
 import {
-  getBackgroundLocation,
   isSidebarOverlayPath,
   leaveSidebarRequest,
   SIDEBAR_REQUEST_ROUTE_PREFIXES,
-  SidebarOverlayState,
 } from "popup/helpers/sidebarOverlay";
 import {
   forgetNativeWindowClose,
@@ -23,9 +21,7 @@ export const SIDEBAR_PORT_NAME = "sidebar";
 
 export const SidebarSigningListener = () => {
   // Read through refs: react-router recreates `navigate` on every route
-  // change, and the effect below must run once, so the sidebar keeps one
-  // port to the background for its whole life. A reconnect would briefly
-  // leave the background thinking no sidebar is open.
+  // change, and the effect below must run once.
   const navigate = useNavigate();
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
@@ -34,33 +30,44 @@ export const SidebarSigningListener = () => {
   const locationRef = useRef(location);
   locationRef.current = location;
 
-  // The screen a request is drawn over (helpers/sidebarOverlay.ts): the one
-  // the user was on, or, from a request or the New Signing Request screen,
-  // the one under that. The ref may still hold the screen from before a
-  // request that has just been navigated to, which is the right base too.
-  const getBase = (): SidebarOverlayState["backgroundLocation"] | null => {
-    const { pathname, search, hash, state } = locationRef.current;
-    return isSidebarOverlayPath(pathname)
-      ? getBackgroundLocation(state)
-      : { pathname, search, hash, state };
-  };
-  const getBaseRef = useRef(getBase);
-  getBaseRef.current = getBase;
-
   useEffect(() => {
-    // Open a long-lived port to the background.
-    // The background uses onDisconnect to reliably clear sidebarWindowId when sidebar closes.
-    const port = browser.runtime.connect({ name: SIDEBAR_PORT_NAME });
+    let isUnmounted = false;
+    let port: browser.Runtime.Port;
 
-    // Send window ID so the background can register this sidebar
-    browser.windows.getCurrent().then((win) => {
-      port.postMessage({ windowId: win.id });
-    });
+    // The request route the user just confirmed or rejected, while its sheet
+    // slides down. It is done, so a request arriving now replaces it rather
+    // than asking for the New Signing Request screen.
+    let leavingHash: string | null = null;
 
-    // In sidebar mode, window.close() would collapse the panel. Navigate home
+    /*
+      A long-lived port to the background, which registers this sidebar on
+      it and uses onDisconnect to forget it. Chrome stops an idle background
+      service worker, which ends the port; reconnect at once, so the new
+      service worker knows a sidebar is open when the next request comes.
+      Without this, requests go to a popup window while the sidebar is open.
+    */
+    const connect = () => {
+      const newPort = browser.runtime.connect({ name: SIDEBAR_PORT_NAME });
+      port = newPort;
+      newPort.onMessage.addListener(portHandler);
+      newPort.onDisconnect.addListener(onDisconnect);
+      // Send window ID so the background can register this sidebar
+      browser.windows.getCurrent().then((win) => {
+        // Unless the port has already ended.
+        if (port === newPort && !isUnmounted)
+          newPort.postMessage({ windowId: win.id });
+      });
+    };
+    const onDisconnect = () => {
+      // The extension was reloaded or removed: there is nothing to reach.
+      if (isUnmounted || !browser.runtime?.id) return;
+      connect();
+    };
+
+    // In sidebar mode, window.close() would collapse the panel. Go home
     // instead. On a request screen, the user just confirmed or rejected: the
-    // request sheet slides down to the screen under it, and the background
-    // closes a sidebar the hand-off opened once the dApp sends nothing more
+    // request sheet slides down to Home, and the background closes a sidebar
+    // the hand-off opened once the dApp sends nothing more
     // (background/helpers/sidebarClose.ts).
     const originalClose = window.close.bind(window);
     // closeWindow() uses the original, for callers that must collapse the panel.
@@ -72,24 +79,19 @@ export const SidebarSigningListener = () => {
         return;
       }
       port.postMessage({ type: SIDEBAR_REQUEST_DONE });
-      const base = getBaseRef.current();
       const leftFrom = window.location.hash;
+      leavingHash = leftFrom;
       leaveSidebarRequest(() => {
         // A new request arrived while the sheet slid down: stay on it.
         if (window.location.hash !== leftFrom) return;
-        const { pathname, search, hash, state } = base ?? {
-          pathname: ROUTES.account,
-        };
-        navigateRef.current(
-          { pathname, search, hash },
-          { replace: true, state },
-        );
+        leavingHash = null;
+        navigateRef.current(ROUTES.account, { replace: true });
       });
     };
 
     // Listen for messages sent directly over the port from the background,
     // scoped to this sidebar only (no broadcast to other listeners).
-    const portHandler = (message: unknown) => {
+    function portHandler(message: unknown) {
       if (typeof message !== "object" || message === null) return;
       const { type, route } = message as Record<string, unknown>;
 
@@ -112,31 +114,32 @@ export const SidebarSigningListener = () => {
       // If the user is already reviewing a signing request, show an
       // interstitial so they consciously acknowledge the new request
       // rather than having the screen silently swap underneath them.
-      // The hash, not locationRef: it changes as soon as navigate() runs,
-      // before the next render, so two quick requests see each other.
-      const currentHash = window.location.hash.replace("#", "");
-      const isOnSigningRoute = isSidebarOverlayPath(currentHash);
-      // Drawn over the screen the user was on.
-      const state: SidebarOverlayState = {
-        backgroundLocation: getBaseRef.current() ?? undefined,
-      };
+      // The hash, not the router location: it changes as soon as navigate()
+      // runs, before the next render, so two quick requests see each other.
+      const currentHash = window.location.hash;
+      const isLeaving = currentHash === leavingHash;
+      leavingHash = null;
+      const isReviewing =
+        !isLeaving && isSidebarOverlayPath(currentHash.replace("#", ""));
 
-      if (isOnSigningRoute) {
+      if (isReviewing) {
         navigateRef.current(
           `${ROUTES.confirmSidebarRequest}?next=${encodeURIComponent(route)}`,
-          { state },
         );
       } else {
-        navigateRef.current(route, { state });
+        // Replaces a request that is done, so Back doesn't return to it.
+        navigateRef.current(route, { replace: isLeaving });
       }
-    };
+    }
 
-    port.onMessage.addListener(portHandler);
+    connect();
 
     return () => {
+      isUnmounted = true;
       window.close = originalClose;
       forgetNativeWindowClose();
       port.onMessage.removeListener(portHandler);
+      port.onDisconnect.removeListener(onDisconnect);
       port.disconnect();
     };
   }, []);

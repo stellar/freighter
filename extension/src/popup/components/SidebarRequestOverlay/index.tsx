@@ -9,7 +9,6 @@ import React, {
 
 import { SLIDEUP_MODAL_TRANSITION_MS } from "popup/components/SlideupModal";
 import {
-  getCoveredSheetsExitMs,
   setSidebarRequestLeaveHandler,
   SheetVisibilityContext,
 } from "popup/helpers/sidebarOverlay";
@@ -17,22 +16,21 @@ import {
 import "./styles.scss";
 
 /*
-  Holds a dApp request drawn over the screen the user was on, in the sidebar
+  Holds a dApp request drawn over Home, in the sidebar
   (helpers/sidebarOverlay.ts).
 
-  - Entering: the request sheet waits for the base's open sheets to slide down
-    first, then slides up.
-  - Leaving: the request sheet slides down before the base comes back.
+  - Entering: the request sheet mounts closed, then slides up.
+  - Leaving: the request sheet slides down before Home comes back.
 
   A request screen that isn't a sheet (loading, password, Add Token) hides
-  the base, which stays mounted; a sheet shows it under the backdrop.
+  Home; a sheet shows it under the backdrop.
 */
 export const SidebarRequestOverlay = ({
   children,
   onHasSheetChange,
 }: {
   children: React.ReactNode;
-  // Whether the request is a sheet, so the base shows under it.
+  // Whether the request is a sheet, so Home shows under it.
   onHasSheetChange: (hasSheet: boolean) => void;
 }) => {
   const ref = useRef<HTMLDivElement>(null);
@@ -52,13 +50,8 @@ export const SidebarRequestOverlay = ({
   useLayoutEffect(() => () => onHasSheetChange(false), [onHasSheetChange]);
 
   useEffect(() => {
-    // Runs after the base's effects in the same commit, so its covered
-    // sheets have registered. A zero delay still lets the sheet mount closed
-    // and slide up.
-    const timer = setTimeout(
-      () => setIsEntering(false),
-      getCoveredSheetsExitMs(),
-    );
+    // Lets the sheet mount closed, so it slides up.
+    const timer = setTimeout(() => setIsEntering(false), 0);
     return () => clearTimeout(timer);
   }, []);
 
@@ -82,7 +75,6 @@ export const SidebarRequestOverlay = ({
   const visibility = useMemo(
     () => ({
       isHidden: isEntering || isLeaving,
-      isCoveringBase: false,
       registerRequestSheet,
     }),
     [isEntering, isLeaving, registerRequestSheet],

@@ -16,10 +16,7 @@ import {
   SIDEBAR_REQUEST_DONE,
 } from "@shared/constants/services";
 import { ROUTES } from "popup/constants/routes";
-import {
-  getBackgroundLocation,
-  setSidebarRequestLeaveHandler,
-} from "popup/helpers/sidebarOverlay";
+import { setSidebarRequestLeaveHandler } from "popup/helpers/sidebarOverlay";
 import { SidebarSigningListener } from "../SidebarSigningListener";
 
 // The sidebar keeps one port to the background. When the user confirms or
@@ -29,6 +26,7 @@ import { SidebarSigningListener } from "../SidebarSigningListener";
 
 jest.mock("webextension-polyfill", () => ({
   runtime: {
+    id: "freighter",
     connect: jest.fn(),
   },
   windows: { getCurrent: jest.fn(() => Promise.resolve({ id: 1 })) },
@@ -38,31 +36,44 @@ const jsdomClose = window.close;
 const SIGN_MESSAGE_ROUTE = `${ROUTES.signMessage}?abc`;
 
 let currentPath = "";
-let currentState: unknown = null;
+let currentSearch = "";
 let navigateTo: NavigateFunction = () => undefined;
 const LocationSpy = () => {
   const location = useLocation();
   currentPath = location.pathname;
-  currentState = location.state;
+  currentSearch = location.search;
   navigateTo = useNavigate();
   return null;
 };
 
-let portHandler: (message: unknown) => void = () => undefined;
-const port = {
-  postMessage: jest.fn(),
-  disconnect: jest.fn(),
-  onMessage: {
-    addListener: (fn: (message: unknown) => void) => {
-      portHandler = fn;
+const makePort = () => {
+  const p = {
+    postMessage: jest.fn(),
+    disconnect: jest.fn(),
+    onMessage: {
+      handler: (() => undefined) as (message: unknown) => void,
+      addListener: (fn: (message: unknown) => void) => {
+        p.onMessage.handler = fn;
+      },
+      removeListener: jest.fn(),
     },
-    removeListener: jest.fn(),
-  },
+    onDisconnect: {
+      handler: () => undefined as void,
+      addListener: (fn: () => void) => {
+        p.onDisconnect.handler = fn;
+      },
+      removeListener: jest.fn(),
+    },
+  };
+  return p;
 };
+let port = makePort();
+const portHandler = (message: unknown) => port.onMessage.handler(message);
 
 const renderListener = () => {
-  (browser.runtime.connect as jest.Mock).mockReturnValue(port);
-  render(
+  port = makePort();
+  (browser.runtime.connect as jest.Mock).mockImplementation(() => port);
+  return render(
     <MemoryRouter initialEntries={[ROUTES.account]}>
       <SidebarSigningListener />
       <LocationSpy />
@@ -164,14 +175,62 @@ describe("SidebarSigningListener request done", () => {
   });
 });
 
-describe("SidebarSigningListener drawing a request over the current screen", () => {
+describe("SidebarSigningListener port", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    cleanup();
+    window.close = jsdomClose;
+  });
+
+  it("reconnects when the background ends the port", async () => {
+    renderListener();
+    const firstPort = port;
+    const secondPort = makePort();
+    (browser.runtime.connect as jest.Mock).mockImplementation(() => {
+      port = secondPort;
+      return secondPort;
+    });
+
+    // Chrome stopped the idle service worker.
+    act(() => firstPort.onDisconnect.handler());
+    await act(() => Promise.resolve());
+
+    expect(browser.runtime.connect).toHaveBeenCalledTimes(2);
+    // The new service worker learns which window the sidebar is in.
+    expect(secondPort.postMessage).toHaveBeenCalledWith({ windowId: 1 });
+
+    // Requests now arrive on the new port.
+    receiveRequest();
+    expect(currentPath).toBe(ROUTES.signMessage);
+  });
+
+  it("doesn't reconnect once unmounted", () => {
+    const { unmount } = renderListener();
+    const firstPort = port;
+
+    unmount();
+    firstPort.onDisconnect.handler();
+
+    expect(browser.runtime.connect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SidebarSigningListener leaving a request", () => {
+  let onLeft = () => undefined as void;
+
   beforeEach(() => {
     jest.clearAllMocks();
     window.location.hash = "";
     jest.spyOn(window, "close").mockImplementation(() => undefined);
+    setSidebarRequestLeaveHandler((callback) => {
+      onLeft = callback;
+    });
     renderListener();
     act(() => {
-      navigateTo(`${ROUTES.settings}?tab=1`, { state: { from: "test" } });
+      navigateTo(ROUTES.settings);
     });
   });
 
@@ -183,43 +242,7 @@ describe("SidebarSigningListener drawing a request over the current screen", () 
     window.location.hash = "";
   });
 
-  it("draws the request over the screen the user was on", () => {
-    receiveRequest();
-
-    expect(getBackgroundLocation(currentState)).toEqual({
-      pathname: ROUTES.settings,
-      search: "?tab=1",
-      hash: "",
-      state: { from: "test" },
-    });
-  });
-
-  it("returns to that screen after the request", () => {
-    receiveRequest();
-
-    finishRequest();
-
-    expect(currentPath).toBe(ROUTES.settings);
-    expect(currentState).toEqual({ from: "test" });
-  });
-
-  it("keeps the same screen underneath when a second request arrives", () => {
-    receiveRequest();
-    window.location.hash = `#${SIGN_MESSAGE_ROUTE}`;
-    receiveRequest();
-    expect(currentPath).toBe(ROUTES.confirmSidebarRequest);
-    expect(getBackgroundLocation(currentState)?.pathname).toBe(ROUTES.settings);
-
-    finishRequest();
-
-    expect(currentPath).toBe(ROUTES.settings);
-  });
-
-  it("returns only once the request sheet has slid down", () => {
-    let onLeft = () => undefined as void;
-    setSidebarRequestLeaveHandler((callback) => {
-      onLeft = callback;
-    });
+  it("goes home once the request sheet has slid down", () => {
     receiveRequest();
 
     finishRequest();
@@ -227,21 +250,33 @@ describe("SidebarSigningListener drawing a request over the current screen", () 
     expect(doneMessages()).toHaveLength(1);
 
     act(() => onLeft());
-    expect(currentPath).toBe(ROUTES.settings);
+    expect(currentPath).toBe(ROUTES.account);
   });
 
-  it("stays on a request that arrives while the sheet slides down", () => {
-    let onLeft = () => undefined as void;
-    setSidebarRequestLeaveHandler((callback) => {
-      onLeft = callback;
-    });
+  it("shows a request that arrives while the sheet slides down, without the New Signing Request screen", () => {
     receiveRequest();
     window.location.hash = `#${SIGN_MESSAGE_ROUTE}`;
     finishRequest();
 
-    receiveRequest();
-    window.location.hash = `#${ROUTES.confirmSidebarRequest}`;
+    receive({ type: SIDEBAR_NAVIGATE, route: `${ROUTES.signMessage}?def` });
+    expect(currentPath).toBe(ROUTES.signMessage);
+    expect(currentSearch).toBe("?def");
+
+    // The done request's slide-down ends: stay on the new one.
+    window.location.hash = `#${ROUTES.signMessage}?def`;
     act(() => onLeft());
+    expect(currentPath).toBe(ROUTES.signMessage);
+    expect(currentSearch).toBe("?def");
+  });
+
+  it("asks with the New Signing Request screen once the next request is on screen", () => {
+    receiveRequest();
+    window.location.hash = `#${SIGN_MESSAGE_ROUTE}`;
+    finishRequest();
+    receive({ type: SIDEBAR_NAVIGATE, route: `${ROUTES.signMessage}?def` });
+    window.location.hash = `#${ROUTES.signMessage}?def`;
+
+    receive({ type: SIDEBAR_NAVIGATE, route: `${ROUTES.signMessage}?ghi` });
 
     expect(currentPath).toBe(ROUTES.confirmSidebarRequest);
   });

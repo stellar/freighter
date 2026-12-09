@@ -43,15 +43,15 @@ Settings → General shows a "Sidebar mode" row (test ID: `settings-sidebar-mode
 
 ### 1. Sidebar connects to background
 
-When `isSidebarMode()` returns true, `Router.tsx` mounts `<SidebarSigningListener />` and renders its routes through `<SidebarRoutes />` (see "Requests Drawn Over the Current Screen").
+When `isSidebarMode()` returns true, `Router.tsx` mounts `<SidebarSigningListener />` and renders its routes through `<SidebarRoutes />` (see "Requests Drawn Over Home").
 
 **File:** `src/popup/components/SidebarSigningListener/index.tsx`
 
-On mount, the component (once: it reads `navigate` and the location through refs, so it keeps one port for the sidebar's whole life):
+On mount, the component (once: it reads `navigate` and the location through refs, so screen changes don't reconnect):
 
 1. Opens a long-lived port to the background: `browser.runtime.connect({ name: "sidebar" })`
-2. Sends the window ID to the background: `port.postMessage({ windowId: win.id })`
-3. Overrides `window.close()` so it never closes the panel. Outside a request it goes to the account route. On a request screen or the interstitial (the user just confirmed or rejected), it posts `SIDEBAR_REQUEST_DONE` to the background, slides the request sheet down (`leaveSidebarRequest()`), and returns to the screen under the request. If a new request arrived while the sheet slid down, it stays on that request.
+2. Sends the window ID to the background: `port.postMessage({ windowId: win.id })`. When the port ends, it reconnects at once and sends the window ID again: Chrome stops an idle background service worker, which ends the port, and the new service worker must know the sidebar is open. Without this, a request to an open sidebar went to a popup window (after the hand-off waited for a connection).
+3. Overrides `window.close()` so it never closes the panel. Outside a request it goes to the account route. On a request screen or the interstitial (the user just confirmed or rejected), it posts `SIDEBAR_REQUEST_DONE` to the background, slides the request sheet down (`leaveSidebarRequest()`), and returns to Home. A request that arrives while the sheet slides down replaces the finished one directly, without the interstitial, and the sidebar stays on it.
 4. Listens for `SIDEBAR_NAVIGATE` and `SIDEBAR_CLOSE` messages on the port. `SIDEBAR_CLOSE` calls the browser's own `window.close()`, which closes the panel (see "Closing a Sidebar the Hand-off Opened").
 
 ### 2. Background registers the sidebar
@@ -82,9 +82,8 @@ When a dApp triggers a signing request:
 Back in `SidebarSigningListener`, the port handler receives the `SIDEBAR_NAVIGATE` message:
 
 1. **Route validation:** Only allows navigation to known signing routes (`signTransaction`, `signAuthEntry`, `signMessage`, `grantAccess`, `addToken`, `reviewAuthorization`)
-2. **Concurrent request handling:** If the user is already on a signing route, navigates to `ConfirmSidebarRequest` interstitial instead of silently swapping the screen. The check reads `window.location.hash`, which changes as soon as `navigate()` runs, so two quick requests see each other.
+2. **Concurrent request handling:** If the user is already on a signing route, navigates to `ConfirmSidebarRequest` interstitial instead of silently swapping the screen. The check reads `window.location.hash`, which changes as soon as `navigate()` runs, so two quick requests see each other. A request the user has just confirmed or rejected (its sheet still sliding down) doesn't count.
 3. **Otherwise:** Navigates directly to the signing route via React Router
-4. Either way, the navigation carries `state.backgroundLocation`: the screen the user was on, or, from a request or the interstitial, the screen under that one.
 
 ### 5. Concurrent request interstitial
 
@@ -92,29 +91,27 @@ Back in `SidebarSigningListener`, the port handler receives the `SIDEBAR_NAVIGAT
 
 Shows "New Signing Request" with two options:
 
-- **Reject:** Extracts the UUID from the pending route's query string, calls `rejectSigningRequest()` to clean up all queues (including `sidebarQueueUuids`, since that request's screen never mounted), then calls `window.close()` in sidebar mode, which returns to the screen under the request and reports `SIDEBAR_REQUEST_DONE`. Outside sidebar mode it navigates to account. A Reject after the screen has unmounted does nothing.
+- **Reject:** Extracts the UUID from the pending route's query string, calls `rejectSigningRequest()` to clean up all queues (including `sidebarQueueUuids`, since that request's screen never mounted), then calls `window.close()` in sidebar mode, which returns to Home and reports `SIDEBAR_REQUEST_DONE`. Outside sidebar mode it navigates to account. A Reject after the screen has unmounted does nothing.
 
 The sidebar has no queue: the request the interstitial replaces is never shown again. Its view unmounts, so `useMarkQueueActive` removes it from `sidebarQueueUuids`, and the dApp gets a decline only when `QUEUE_ITEM_TTL_MS` expires.
 
-- **Continue to review:** Navigates to the new signing route (passed via `?next=` query param, validated against open redirect), keeping `state.backgroundLocation`.
+- **Continue to review:** Navigates to the new signing route (passed via `?next=` query param, validated against open redirect).
 
 The interstitial is a full page; making it a sheet is tracked in stellar/freighter#3177.
 
-## Requests Drawn Over the Current Screen
+## Requests Drawn Over Home
 
 **Files:** `src/popup/components/SidebarRoutes/index.tsx`, `src/popup/components/SidebarRequestOverlay/index.tsx`, `src/popup/helpers/sidebarOverlay.ts`
 
-In the sidebar, a request route (the signing routes, `grantAccess`, `addToken`, and the interstitial) is drawn over the screen the user was on, the "base", like a modal route:
+In the sidebar, a request route (the signing routes, `grantAccess`, `addToken`, and the interstitial) is drawn over Home, whatever screen the user was on, like a modal route. Afterwards the user is on Home. As before this mode existed, a request ends whatever the user was doing on another screen.
 
-- `SidebarRoutes` renders the routes twice: a base layer at `state.backgroundLocation` (home if none), and the request in `SidebarRequestOverlay`, keyed on the location so each request enters fresh. The request always renders in the overlay, so it doesn't remount when the base appears. Off request routes, only the base layer renders, so leaving a request keeps the base mounted, as the user left it.
-- The base renders only when the wallet is unlocked and onboarded (`publicKey`, `hasPrivateKey`, and `applicationState` past `APPLICATION_STARTED`; fetching app data sets `APPLICATION_LOADING` even from the cache, so that state counts). Until then, the request sends the user to the unlock screen, and a base screen could redirect at the same time.
-- The base is a freshly loaded home (remounted), not the screen the user was on, when that screen could be hurt by the request (stellar/freighter#3180): with a hardware wallet, a screen could react to the request's device signing; Add Token's trustline flow resets the Send and Swap draft (`transactionSubmission`) when done; and an open Radix sheet (Earn, asset details) can't be hidden without remounting its content, which could restart what it was doing, such as submitting a swap. This is decided when a request starts and recorded in `state.backgroundLocation`, so a replacing request and the return afterwards use home too.
-- When a request switches the active account (to the account it signs with), the base remounts, so it doesn't keep the previous account's data.
-- Screens' Esc handlers (`useEscapeToClose`) ignore Esc while a request covers them.
-- Popovers portal outside their screen, so `inert` doesn't reach them: they close while a request covers their screen (`useIsCoveredBySidebarRequest()`), and come back after.
-- Under a request, the base is `inert` (no focus or clicks, so Tab can't leave the request) and isolated, so its header and tab bar stack beneath the request layer.
-- Sheets: open `SlideupModal` sheets on the base slide down without telling their screen (`SheetVisibilityContext`), then the request sheet slides up. When the user confirms or rejects, the request sheet slides down, then the base comes back and its sheets slide back up, unchanged.
-- A request that isn't a sheet (loading, password, Add Token, the interstitial) hides the base (`visibility: hidden`) as a full page did before. A request sheet shows the base under its backdrop; only the sheet, its backdrop and the hardware wallet screen take clicks.
+- `SidebarRoutes` renders the routes twice: a base layer (Home while a request is on screen) and the request in `SidebarRequestOverlay`, keyed on the location so each request enters fresh. The request always renders in the overlay, so it doesn't remount when Home appears. Off request routes, only the base layer renders, so leaving a request keeps Home mounted.
+- Home remounts when a request starts, so nothing the user had open on it (a sheet, a menu) stays open under the request. It reads its data from the cache. It stays mounted through back-to-back requests and the interstitial.
+- Home renders only when the wallet is unlocked and onboarded (`publicKey`, `hasPrivateKey`, and `applicationState` past `APPLICATION_STARTED`; fetching app data sets `APPLICATION_LOADING` even from the cache, so that state counts). Until then, the request sends the user to the unlock screen, and Home could redirect at the same time.
+- When a request switches the active account (to the account it signs with), Home remounts, so it doesn't keep the previous account's data.
+- Under a request, Home is `inert` (no focus or clicks, so Tab can't leave the request) and isolated, so its header and tab bar stack beneath the request layer.
+- The request sheet mounts closed and slides up. When the user confirms or rejects, it slides down (`leaveSidebarRequest()`), then Home comes back. The request layer holds its sheet down through `SheetVisibilityContext`.
+- A request that isn't a sheet (loading, password, Add Token, the interstitial) hides Home (`visibility: hidden`) as a full page did before. A request sheet shows Home under its backdrop; only the sheet, its backdrop and the hardware wallet screen take clicks.
 
 The popup window and fullscreen are unchanged.
 
@@ -177,7 +174,7 @@ Chrome only allows `chrome.sidePanel.open()` in response to a user gesture. The 
 A sidebar the hand-off opened closes when the user is done, as the popup window does, but the background decides when, because a dApp often sends a second request right after the first (connect, then sign):
 
 1. The routed request marks the sidebar as opened by the hand-off (`markSidebarOpenedByHandoff()`).
-2. After Confirm or Reject, the sidebar returns to the screen under the request and posts `SIDEBAR_REQUEST_DONE`.
+2. After Confirm or Reject, the sidebar returns to Home and posts `SIDEBAR_REQUEST_DONE`.
 3. The background waits `SIDEBAR_CLOSE_DELAY_MS` (500 ms). A request routed in that time cancels the close and shows in the open sidebar.
 4. Then, if no sidebar request is still pending (`sidebarQueueUuids` is empty) and the same port is connected, it sends `SIDEBAR_CLOSE` and the sidebar closes the panel. A request the background is still preparing (memo checks, network lookups; counted from when the message arrives until a window opens or the request ends, `beginRequestPreparation()`) holds the close until it has been routed. From then until the port disconnects, new requests go to the popup window.
 
@@ -215,9 +212,9 @@ To properly E2E test sidebar signing flow, Playwright would need to support Chro
 | `src/popup/components/SidebarSigningListener/index.tsx`         | Port connection, navigation listener, window.close override                      |
 | `src/popup/views/ConfirmSidebarRequest/index.tsx`               | Concurrent request interstitial                                                  |
 | `src/popup/Router.tsx`                                          | Conditionally mounts SidebarSigningListener, defines confirmSidebarRequest route |
-| `src/popup/components/SidebarRoutes/index.tsx`                  | Base and request layers in the sidebar                                           |
+| `src/popup/components/SidebarRoutes/index.tsx`                  | Home and request layers in the sidebar                                           |
 | `src/popup/components/SidebarRequestOverlay/index.tsx`          | Request layer: sheet entry and exit                                              |
-| `src/popup/helpers/sidebarOverlay.ts`                           | Request routes, background location, sheet hiding, leave handler                 |
+| `src/popup/helpers/sidebarOverlay.ts`                           | Request routes, request sheet visibility, leave handler                          |
 | `src/background/helpers/sidebarClose.ts`                        | Delayed close of a sidebar the hand-off opened                                   |
 | `src/popup/views/Settings/index.tsx`                            | "Sidebar mode" row in Settings → General                                         |
 | `src/background/index.ts`                                       | `initSidebarConnectionListener()` — port validation, state management, cleanup   |

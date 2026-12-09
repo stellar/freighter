@@ -1,8 +1,5 @@
 import { fireEvent, renderHook } from "@testing-library/react";
 
-import React from "react";
-
-import { SheetVisibilityContext } from "popup/helpers/sidebarOverlay";
 import { useEscapeToClose } from "../useEscapeToClose";
 
 // fireEvent returns false when a listener called preventDefault().
@@ -61,21 +58,6 @@ describe("useEscapeToClose", () => {
     unmount();
     pressEscape();
 
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it("leaves Esc to a dApp request covering its screen in the sidebar", () => {
-    const onClose = jest.fn();
-    const covered = { isHidden: true, isCoveringBase: true };
-    const wrapper = ({ children }: { children: React.ReactNode }) =>
-      React.createElement(
-        SheetVisibilityContext.Provider,
-        { value: covered },
-        children,
-      );
-    renderHook(() => useEscapeToClose(onClose), { wrapper });
-
-    expect(pressEscape()).toBe(true);
     expect(onClose).not.toHaveBeenCalled();
   });
 });

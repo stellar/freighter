@@ -49,8 +49,7 @@ export const ConfirmSidebarRequest = () => {
   const safeNext = isValidNextRoute(next) ? next : ROUTES.account;
 
   const handleReview = () => {
-    // Keep the screen the request is drawn over (helpers/sidebarOverlay.ts).
-    navigate(safeNext, { state: location.state });
+    navigate(safeNext);
   };
   const handleReject = async () => {
     // Extract the UUID from the incoming request's encoded route and reject it
