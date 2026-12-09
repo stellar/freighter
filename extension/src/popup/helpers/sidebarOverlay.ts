@@ -74,6 +74,17 @@ export const registerCoveredOpenSheet = (exitMs: number) => {
 export const getCoveredSheetsExitMs = () =>
   Math.max(0, ...[...coveredOpenSheets].map(({ exitMs }) => exitMs));
 
+// Radix sheets open on the screen the user is on. A request that arrives
+// while one is open replaces that screen with home (SidebarRoutes).
+let openBaseRadixSheets = 0;
+export const registerOpenBaseRadixSheet = () => {
+  openBaseRadixSheets += 1;
+  return () => {
+    openBaseRadixSheets -= 1;
+  };
+};
+export const getOpenBaseRadixSheetCount = () => openBaseRadixSheets;
+
 /*
   The user confirmed or rejected: slide the request sheet down, then call
   onLeft to show the base again. The overlay registers the handler; with no

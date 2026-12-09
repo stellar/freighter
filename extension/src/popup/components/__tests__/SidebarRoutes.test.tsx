@@ -5,12 +5,15 @@ import {
   MemoryRouter,
   NavigateFunction,
   Route,
+  useLocation,
   useNavigate,
 } from "react-router-dom";
 
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import { WalletType } from "@shared/constants/hardwareWallet";
 import { makeDummyStore } from "popup/__testHelpers__";
+import { Sheet } from "popup/basics/shadcn/Sheet";
+import { getBackgroundLocation } from "popup/helpers/sidebarOverlay";
 import { SidebarRoutes } from "popup/components/SidebarRoutes";
 import { ROUTES } from "popup/constants/routes";
 
@@ -26,10 +29,20 @@ const Screen = ({ name }: { name: string }) => {
 };
 
 let navigateTo: NavigateFunction = () => undefined;
+let currentState: unknown = null;
 const NavigateSpy = () => {
   navigateTo = useNavigate();
+  currentState = useLocation().state;
   return null;
 };
+
+// A screen with an open Radix sheet, like Earn.
+const SheetScreen = () => (
+  <>
+    <Screen name="earn" />
+    <Sheet open onOpenChange={() => undefined} />
+  </>
+);
 
 const routes = (
   <Route path="/">
@@ -37,6 +50,7 @@ const routes = (
     <Route path={ROUTES.settings} element={<Screen name="settings" />} />
     <Route path={ROUTES.signMessage} element={<Screen name="request" />} />
     <Route path={ROUTES.addToken} element={<Screen name="add-token" />} />
+    <Route path={ROUTES.discover} element={<SheetScreen />} />
   </Route>
 );
 
@@ -194,5 +208,32 @@ describe("SidebarRoutes", () => {
     });
     expect(base()).not.toHaveAttribute("inert");
     expect(base()).not.toHaveClass("SidebarBaseLayer--covered");
+  });
+
+  it("records home underneath once the screen is discarded", () => {
+    renderRoutes({
+      pathname: ROUTES.addToken,
+      state: requestOver(ROUTES.settings).state,
+    });
+
+    // A replacing request and the return afterwards use home too.
+    expect(getBackgroundLocation(currentState)?.pathname).toBe(ROUTES.account);
+    // Recording it doesn't remount the request.
+    expect(mounts["add-token"]).toBe(1);
+  });
+
+  it("uses home underneath when a Radix sheet is open", () => {
+    renderRoutes(ROUTES.discover);
+    expect(screen.getByTestId("earn")).toBeInTheDocument();
+
+    act(() => {
+      navigateTo(ROUTES.signMessage, {
+        state: requestOver(ROUTES.discover).state,
+      });
+    });
+
+    expect(screen.queryByTestId("earn")).toBeNull();
+    expect(screen.getByTestId("home")).toBeInTheDocument();
+    expect(getBackgroundLocation(currentState)?.pathname).toBe(ROUTES.account);
   });
 });

@@ -1,7 +1,7 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import classNames from "classnames";
-import { Routes, useLocation } from "react-router-dom";
+import { Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import { ROUTES } from "popup/constants/routes";
@@ -13,6 +13,7 @@ import {
 } from "popup/ducks/accountServices";
 import {
   getBackgroundLocation,
+  getOpenBaseRadixSheetCount,
   isSidebarOverlayPath,
   SheetVisibilityContext,
 } from "popup/helpers/sidebarOverlay";
@@ -34,16 +35,39 @@ export const SidebarRoutes = ({ routes }: { routes: React.ReactNode }) => {
   const applicationState = useSelector(applicationStateSelector);
   const hardwareWalletType = useSelector(hardwareWalletTypeSelector);
 
+  const navigate = useNavigate();
   const isOverlay = isSidebarOverlayPath(location.pathname);
-  // The base is a freshly loaded home when the request shares redux state a
-  // screen underneath could be using (stellar/freighter#3180):
-  // - With a hardware wallet, a screen could react to the request's device
-  //   signing.
-  // - Add Token's trustline flow resets the Send and Swap draft
-  //   (transactionSubmission) when it's done.
-  const isFreshHome =
+
+  /*
+    The base is a freshly loaded home, not the screen the user was on, when
+    that screen could be hurt by the request (stellar/freighter#3180):
+    - With a hardware wallet, a screen could react to the request's device
+      signing, whose redux state is shared.
+    - Add Token's trustline flow resets the Send and Swap draft
+      (transactionSubmission) when it's done.
+    - An open Radix sheet (Earn, asset details) can't be hidden without
+      remounting its content, which could restart what it was doing, such as
+      submitting a swap.
+    Decided when a request starts, and kept until the requests end.
+  */
+  const discardRef = useRef(false);
+  const wasOverlayRef = useRef(false);
+  if (isOverlay && !wasOverlayRef.current) {
+    discardRef.current = getOpenBaseRadixSheetCount() > 0;
+  }
+  if (!isOverlay) {
+    discardRef.current = false;
+  }
+  if (
     isOverlay &&
-    (!!hardwareWalletType || location.pathname.startsWith(ROUTES.addToken));
+    (!!hardwareWalletType || location.pathname.startsWith(ROUTES.addToken))
+  ) {
+    discardRef.current = true;
+  }
+  wasOverlayRef.current = isOverlay;
+  const isFreshHome = isOverlay && discardRef.current;
+
+  // Remount the base when it's discarded, even if it was home already.
   const baseKeyRef = useRef(0);
   const wasFreshHomeRef = useRef(false);
   if (isFreshHome && !wasFreshHomeRef.current) {
@@ -51,9 +75,30 @@ export const SidebarRoutes = ({ routes }: { routes: React.ReactNode }) => {
   }
   wasFreshHomeRef.current = isFreshHome;
 
+  const backgroundLocation = getBackgroundLocation(location.state);
   const baseLocation = isOverlay
-    ? (!isFreshHome && getBackgroundLocation(location.state)) || HOME_LOCATION
+    ? (!isFreshHome && backgroundLocation) || HOME_LOCATION
     : location;
+
+  // Record the discard in the navigation state, so a replacing request and
+  // the return after the request use home too.
+  const needsHomeState =
+    isFreshHome && backgroundLocation?.pathname !== ROUTES.account;
+  useEffect(() => {
+    if (!needsHomeState) return;
+    const { pathname, search, hash, state } = location;
+    navigate(
+      { pathname, search, hash },
+      {
+        replace: true,
+        state: {
+          ...(state as object | null),
+          backgroundLocation: HOME_LOCATION,
+        },
+      },
+    );
+  }, [needsHomeState, location, navigate]);
+
   // Not "onboarded" by applicationState alone: fetching app data sets it to
   // APPLICATION_LOADING, even from the cache, and a request screen fetches on
   // mount.
@@ -92,7 +137,9 @@ export const SidebarRoutes = ({ routes }: { routes: React.ReactNode }) => {
       )}
       {isOverlay && (
         <SidebarRequestOverlay
-          key={location.key}
+          // Not location.key: recording a discard replaces the location, and
+          // the request mustn't remount. Each request has its own uuid.
+          key={`${location.pathname}${location.search}`}
           onHasSheetChange={setHasRequestSheet}
         >
           <Routes>{routes}</Routes>

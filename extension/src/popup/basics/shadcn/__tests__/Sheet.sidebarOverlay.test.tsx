@@ -1,58 +1,42 @@
 import React from "react";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 
+import { Sheet } from "popup/basics/shadcn/Sheet";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-} from "popup/basics/shadcn/Sheet";
-import {
-  getCoveredSheetsExitMs,
+  getOpenBaseRadixSheetCount,
   SheetVisibilityContext,
 } from "popup/helpers/sidebarOverlay";
 
-// A request in the sidebar hides open sheets on the screen under it without
-// telling that screen, so they come back when the request is done.
+// In the sidebar, a request that arrives while a Radix sheet is open on the
+// screen under it replaces that screen with home (SidebarRoutes), so the
+// sheet reports while it's open.
 
-const BaseSheet = ({
-  isCovered,
-  onOpenChange,
-}: {
-  isCovered: boolean;
-  onOpenChange: (open: boolean) => void;
-}) => (
+const BaseSheet = ({ open }: { open: boolean }) => (
   <SheetVisibilityContext.Provider
-    value={{ isHidden: isCovered, isCoveringBase: true }}
+    value={{ isHidden: false, isCoveringBase: true }}
   >
-    <Sheet open onOpenChange={onOpenChange}>
-      <SheetContent aria-describedby={undefined}>
-        <SheetTitle>Asset</SheetTitle>
-        <SheetDescription>Details</SheetDescription>
-        <div data-testid="sheet-body">Asset details</div>
-      </SheetContent>
-    </Sheet>
+    <Sheet open={open} onOpenChange={() => undefined} />
   </SheetVisibilityContext.Provider>
 );
 
-describe("Sheet under a sidebar request", () => {
+describe("Sheet in the sidebar's base screen", () => {
   afterEach(cleanup);
 
-  it("hides while covered and comes back afterwards, without telling its screen", () => {
-    const onOpenChange = jest.fn();
-    const view = render(
-      <BaseSheet isCovered={false} onOpenChange={onOpenChange} />,
-    );
-    expect(screen.getByTestId("sheet-body")).toBeInTheDocument();
+  it("counts itself as open only while open", () => {
+    const view = render(<BaseSheet open />);
+    expect(getOpenBaseRadixSheetCount()).toBe(1);
 
-    view.rerender(<BaseSheet isCovered onOpenChange={onOpenChange} />);
-    expect(screen.queryByTestId("sheet-body")).toBeNull();
-    // The request sheet waits for it to slide down.
-    expect(getCoveredSheetsExitMs()).toBe(300);
+    view.rerender(<BaseSheet open={false} />);
+    expect(getOpenBaseRadixSheetCount()).toBe(0);
 
-    view.rerender(<BaseSheet isCovered={false} onOpenChange={onOpenChange} />);
-    expect(screen.getByTestId("sheet-body")).toBeInTheDocument();
-    expect(onOpenChange).not.toHaveBeenCalled();
-    expect(getCoveredSheetsExitMs()).toBe(0);
+    view.rerender(<BaseSheet open />);
+    view.unmount();
+    expect(getOpenBaseRadixSheetCount()).toBe(0);
+  });
+
+  it("doesn't count outside the sidebar's base screen", () => {
+    render(<Sheet open onOpenChange={() => undefined} />);
+
+    expect(getOpenBaseRadixSheetCount()).toBe(0);
   });
 });
