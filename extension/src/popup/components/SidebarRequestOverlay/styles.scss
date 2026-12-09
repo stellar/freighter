@@ -26,6 +26,9 @@
 
     .SlideupModal,
     .LoadingBackground,
+    // The hardware wallet screen: dApp requests render .HardwareSign,
+    // in-extension flows .HardwareSign__internal.
+    .HardwareSign,
     .HardwareSign__internal {
       pointer-events: auto;
     }
