@@ -3931,6 +3931,127 @@ export const stubEarnSimulateTx = async (page: Page) => {
 };
 
 /**
+ * A Blend reserve's accounting, as a `get_reserve` simulation returns it: raw
+ * units, with the rates carrying 12 decimals. What a token's position can
+ * withdraw follows from it (`getAvailableLiquidity`, popup/helpers/blendLiquidity).
+ */
+export interface ReserveFixture {
+  bRate: string;
+  bSupply: string;
+  dRate: string;
+  dSupply: string;
+}
+
+/**
+ * The token a posted simulation reads, when its one operation is the pool's
+ * `get_reserve` (Positions' liquidity read); else null.
+ */
+const decodeGetReserveCall = (
+  body: unknown,
+): { envelope: string; assetId: string } | null => {
+  try {
+    const { xdr: envelope, network_passphrase: passphrase } = body as {
+      xdr: string;
+      network_passphrase: string;
+    };
+    const tx = TransactionBuilder.fromXDR(envelope, passphrase);
+    const operations = "operations" in tx ? tx.operations : [];
+    if (operations.length !== 1) {
+      return null;
+    }
+    const [op] = operations;
+    if (
+      op.type !== "invokeHostFunction" ||
+      op.func.type !== "hostFunctionTypeInvokeContract"
+    ) {
+      return null;
+    }
+    const call = xdr.expectUnionVariant(
+      op.func,
+      "hostFunctionTypeInvokeContract",
+    ).invokeContract;
+    if (call.functionName.toString() !== "get_reserve") {
+      return null;
+    }
+    return { envelope, assetId: Address.fromScVal(call.args[0]).toString() };
+  } catch {
+    return null;
+  }
+};
+
+const i128Entry = (symbol: string, value: string) => ({
+  key: { symbol },
+  val: { i128: value },
+});
+
+/**
+ * Answers Positions' liquidity reads: each `get_reserve` simulation on a
+ * Blend pool, with the reserve `reserves` gives for its token. `readIndex`
+ * counts that token's reads from 0, so a spec can change the answer between
+ * reads; "fail" answers as the backend does a rejected simulation (a 400
+ * with text). Every other simulation goes on to the routes registered before
+ * this one.
+ *
+ * /simulate-tx is a backend-v1 endpoint the popup fetches itself, so this is
+ * a PAGE route, registered after `stubAllExternalApis` (in
+ * `loginToTestAccount`'s `stubOverrides`) so it wins the match.
+ */
+export const stubBlendSimulateTx = async (
+  page: Page,
+  {
+    reserves,
+  }: {
+    reserves: (assetId: string, readIndex: number) => ReserveFixture | "fail";
+  },
+) => {
+  const readCounts = new Map<string, number>();
+  await page.route("**/simulate-tx**", async (route) => {
+    const call = decodeGetReserveCall(route.request().postDataJSON());
+    if (!call) {
+      await route.fallback();
+      return;
+    }
+    const readIndex = readCounts.get(call.assetId) ?? 0;
+    readCounts.set(call.assetId, readIndex + 1);
+    const reserve = reserves(call.assetId, readIndex);
+    if (reserve === "fail") {
+      await route.fulfill({
+        status: 400,
+        contentType: "text/plain",
+        body: "Error: simulation failed",
+      });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        preparedTransaction: call.envelope,
+        simulationResponse: {
+          result: {
+            retval: {
+              map: [
+                {
+                  key: { symbol: "data" },
+                  val: {
+                    map: [
+                      i128Entry("b_rate", reserve.bRate),
+                      i128Entry("b_supply", reserve.bSupply),
+                      i128Entry("d_rate", reserve.dRate),
+                      i128Entry("d_supply", reserve.dSupply),
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+          minResourceFee: "0",
+          latestLedger: 10000,
+        },
+      },
+    });
+  });
+};
+
+/**
  * Pins the given Amplitude boolean flags on or off, so the specs don't depend
  * on a flag's build default (dev builds, e2e's included, default the Earn
  * flags on) or on the real Experiment endpoint. Call it once, BEFORE

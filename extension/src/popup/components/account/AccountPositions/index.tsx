@@ -6,9 +6,11 @@ import { useTranslation } from "react-i18next";
 import {
   AccountPositions as AccountPositionsData,
   BlendCatalogPool,
+  PoolPosition,
 } from "@shared/api/types/blend";
 import { AssetIcons } from "@shared/api/types";
 import {
+  getBlendPoolId,
   isEarnSupportedNetwork,
   isEarnSupportedPool,
 } from "@shared/constants/blend";
@@ -19,6 +21,11 @@ import {
   toPositionTokenRows,
 } from "popup/components/earn/helpers/positionRows";
 import { sortPositionsByValue } from "popup/components/earn/helpers/poolPositionSummary";
+import { canWithdrawSelector } from "popup/components/earn/helpers/positionsAvailability";
+import {
+  getWithdrawTokenState,
+  useWithdrawLiquidity,
+} from "popup/components/earn/hooks/useWithdrawLiquidity";
 import {
   Sheet,
   SheetContent,
@@ -86,6 +93,14 @@ interface AccountPositionsProps {
    */
   onTokenPositionOpen: () => void;
   /**
+   * A pool's position screen is opening while Withdraw is offered: Home
+   * re-reads positions and History, as for a token's screen, since the pool's
+   * screen labels its tokens by what can be withdrawn of them.
+   */
+  onPoolPositionOpen?: () => void;
+  /** Withdraw tapped on a token's position screen. Without it, no Withdraw button shows. */
+  onWithdraw?: (row: PositionTokenRow, position: PoolPosition) => void;
+  /**
    * Set while Earn's pool is frozen: the tab's entries into Earn (the Deposit
    * button under the cards, the empty state's Start Earning) run it, with
    * their source, to say why instead of opening Earn.
@@ -118,12 +133,15 @@ export const AccountPositions = ({
   onDeposit,
   onPoolDeposit,
   onTokenPositionOpen,
+  onPoolPositionOpen,
+  onWithdraw,
   onDepositUnavailable,
 }: AccountPositionsProps) => {
   const { t } = useTranslation();
   const isEarnDepositEnabled = useSelector(earnDepositSelector);
   const canDeposit =
     isEarnDepositEnabled && isEarnSupportedNetwork(networkDetails);
+  const canWithdraw = useSelector(canWithdrawSelector);
   // Declared unconditionally, ahead of the early returns below, because Rules
   // of Hooks forbids a hook call that only some renders reach.
   const [selectedPoolId, setSelectedPoolId] = useState<string | null>(null);
@@ -166,6 +184,28 @@ export const AccountPositions = ({
   const canDepositFromPool = canDeposit && isSupportedPool;
   const canDepositIntoPool = canDepositFromPool && Boolean(selectedPool);
   const isSelectedPoolFrozen = isPoolFrozen(selectedPool);
+
+  // Earn's pool card says "Restricted" in place of "Frozen" once a read finds
+  // it can't pay out one of the account's tokens in full. Home reads only
+  // while that pool is frozen: an open pool restricts nothing.
+  const earnPoolId = getBlendPoolId(networkDetails) ?? null;
+  const earnPoolSupply =
+    poolPositions.find((position) => position.id === earnPoolId)?.blend
+      ?.supply ?? [];
+  const isEarnPoolFrozen = isPoolFrozen(
+    pools.find((pool) => pool.id === earnPoolId),
+  );
+  const { availableByAssetId: earnPoolAvailable } = useWithdrawLiquidity({
+    poolId: earnPoolId,
+    tokens: earnPoolSupply,
+    isEnabled: canWithdraw && isEarnPoolFrozen,
+  });
+  const isEarnPoolRestricted =
+    canWithdraw &&
+    isEarnPoolFrozen &&
+    earnPoolSupply.some(
+      (token) => getWithdrawTokenState(token, earnPoolAvailable) !== "normal",
+    );
 
   const trackFrozenInfoOpened = (source: PoolFrozenInfoSource) => {
     if (selectedPool) {
@@ -261,12 +301,16 @@ export const AccountPositions = ({
             isFrozen={isPoolFrozen(
               pools.find((pool) => pool.id === position.id),
             )}
+            isRestricted={position.id === earnPoolId && isEarnPoolRestricted}
             onClick={() => {
               trackPoolSelected({
                 poolId: position.id,
                 protocol: position.protocol,
               });
               setSelectedPoolId(position.id);
+              if (canWithdraw) {
+                onPoolPositionOpen?.();
+              }
             }}
           />
         ))}
@@ -310,6 +354,7 @@ export const AccountPositions = ({
               assetIcons={assetIcons}
               canDeposit={canDepositFromPool}
               isPoolFrozen={isSelectedPoolFrozen}
+              canWithdraw={canWithdraw}
               onBack={closePool}
               onDeposit={onPoolDeposit}
               onSelectToken={(row) => {
@@ -358,12 +403,18 @@ export const AccountPositions = ({
                   canDeposit={canDepositIntoPool}
                   hasPoolOverview={isSupportedPool}
                   isPoolFrozen={isSelectedPoolFrozen}
+                  canWithdraw={canWithdraw}
                   onClose={() => setSelectedAssetId(null)}
                   onDeposit={() => {
                     if (selectedPool) {
                       onDeposit(selectedRow, selectedPool);
                     }
                   }}
+                  onWithdraw={
+                    onWithdraw
+                      ? () => onWithdraw(selectedRow, selectedPosition)
+                      : undefined
+                  }
                   onTabChange={(tab) =>
                     trackEarnPoolDetailsTabSelected({
                       poolId: selectedPosition.id,

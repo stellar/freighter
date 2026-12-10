@@ -504,6 +504,7 @@ export const Account = () => {
                     onDeposit={onDepositFromPosition}
                     onPoolDeposit={onDepositFromPool}
                     onTokenPositionOpen={refreshPositionData}
+                    onPoolPositionOpen={refreshPositionData}
                     onDepositUnavailable={onDepositUnavailable}
                   />
                 )}

@@ -1,0 +1,22 @@
+@use "../../../styles/utils.scss" as *;
+
+// One line, as a link to its sheet. The SDS amber scale carries the design's
+// warning text token (#ad5700) and its dark-theme pair.
+.EarnNotice {
+  display: inline-flex;
+  align-items: center;
+  gap: pxToRem(8);
+  padding: 0;
+  border: none;
+  background: none;
+  @include text(sm, medium);
+  color: var(--sds-clr-amber-11);
+  cursor: pointer;
+
+  svg {
+    flex-shrink: 0;
+    width: pxToRem(16);
+    height: pxToRem(16);
+    stroke: currentColor;
+  }
+}

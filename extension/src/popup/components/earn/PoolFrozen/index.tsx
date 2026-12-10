@@ -1,8 +1,8 @@
 import React from "react";
-import { Icon } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
 
 import { InfoBottomSheet } from "popup/components/InfoBottomSheet";
+import { EarnNotice } from "popup/components/earn/EarnNotice";
 
 import "./styles.scss";
 
@@ -27,15 +27,11 @@ export const PoolFrozenNotice = ({ onOpen }: PoolFrozenNoticeProps) => {
   const { t } = useTranslation();
 
   return (
-    <button
-      type="button"
-      className="PoolFrozenNotice"
-      onClick={onOpen}
-      data-testid="earn-pool-frozen-notice"
-    >
-      <Icon.AlertCircle />
-      {t("Deposits temporarily limited")}
-    </button>
+    <EarnNotice
+      label={t("Deposits temporarily limited")}
+      onOpen={onOpen}
+      testId="earn-pool-frozen-notice"
+    />
   );
 };
 

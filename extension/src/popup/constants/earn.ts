@@ -14,6 +14,18 @@ export const EARN_PREFILL_QUERY = `?${EARN_PREFILL_KEY}=1`;
 /** The two tabs of a supplied token's position screen. */
 export type PoolDetailsTab = "your_position" | "overview";
 
+/**
+ * Which sheet explains a withdrawal: only part of a token can be withdrawn
+ * ("limited") or none of it ("unavailable"), or either of those in a frozen
+ * pool, which takes no deposits either ("restricted",
+ * "restricted_unavailable").
+ */
+export type WithdrawInfoSheetKind =
+  | "limited"
+  | "unavailable"
+  | "restricted"
+  | "restricted_unavailable";
+
 /** Did this Earn entry arrive prefilled? Takes a `location.search`. */
 export const isEarnPrefillSearch = (search: string) =>
   new URLSearchParams(search).get(EARN_PREFILL_KEY) === "1";

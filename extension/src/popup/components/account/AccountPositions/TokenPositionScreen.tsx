@@ -1,7 +1,6 @@
 import React, { useState } from "react";
-import { Button, Icon } from "@stellar/design-system";
+import { Icon } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
-import classnames from "classnames";
 
 import { AssetIcons } from "@shared/api/types";
 import { PoolPosition } from "@shared/api/types/blend";
@@ -11,11 +10,16 @@ import { SubviewHeader } from "popup/components/SubviewHeader";
 import { AssetIcon } from "popup/components/account/AccountAssets";
 import { PoolIcon } from "popup/components/earn/PoolIcon";
 import { PositionActivity } from "popup/components/earn/PositionActivity";
-import {
-  PoolFrozenNotice,
-  PoolFrozenSheet,
-} from "popup/components/earn/PoolFrozen";
+import { PoolFrozenSheet } from "popup/components/earn/PoolFrozen";
 import { StatRow } from "popup/components/earn/StatRow";
+import {
+  WithdrawAlert,
+  WithdrawInfoSheet,
+} from "popup/components/earn/WithdrawLiquidity";
+import {
+  getWithdrawTokenState,
+  useWithdrawLiquidity,
+} from "popup/components/earn/hooks/useWithdrawLiquidity";
 import { formatProjection } from "popup/components/earn/EarnReview/helpers/projectEarnings";
 import {
   formatAccountUsd,
@@ -23,14 +27,18 @@ import {
 } from "popup/components/earn/helpers/formatPoolStats";
 import { formatPoolName } from "popup/components/earn/helpers/formatPoolName";
 import { getGainPercent } from "popup/components/earn/helpers/poolPositionSummary";
-import { PositionTokenRow } from "popup/components/earn/helpers/positionRows";
+import {
+  PositionTokenRow,
+  toDisplayTokens,
+} from "popup/components/earn/helpers/positionRows";
 import { getPositionSummary } from "popup/components/earn/helpers/positionSummary";
-import { PoolDetailsTab } from "popup/constants/earn";
+import { PoolDetailsTab, WithdrawInfoSheetKind } from "popup/constants/earn";
 import { getBlendAppUrl } from "popup/constants/externalLinks";
 import {
   getStellarExpertUrl,
   isStellarExpertSupported,
 } from "popup/helpers/account";
+import { getWithdrawBuckets } from "popup/helpers/blendWithdraw";
 import { openTab } from "popup/helpers/navigate";
 
 import { NO_FIAT_VALUE } from "popup/helpers/formatters";
@@ -43,6 +51,11 @@ import {
   formatPositionTokens,
   getGainModifier,
 } from "./positionFigures";
+import {
+  hasTokenPositionFooter,
+  TokenPositionFooter,
+  TokenPositionFooterProps,
+} from "./TokenPositionFooter";
 
 interface TokenPositionScreenProps {
   position: PoolPosition;
@@ -67,8 +80,18 @@ interface TokenPositionScreenProps {
    * offered.
    */
   isPoolFrozen?: boolean;
+  /**
+   * Positions offers Withdraw: the screen reads the token's liquidity as it
+   * opens, and says when it can be withdrawn only in part or not at all.
+   */
+  canWithdraw: boolean;
   onClose: () => void;
   onDeposit: () => void;
+  /**
+   * Withdraw tapped. Without it there is no Withdraw button, but the
+   * liquidity line still shows while `canWithdraw`.
+   */
+  onWithdraw?: () => void;
   /** Fires on a tap that changes the tab, never on mount. */
   onTabChange: (tab: PoolDetailsTab) => void;
   /** Fires when the frozen notice's tap opens its sheet. */
@@ -82,8 +105,14 @@ interface TokenPositionScreenProps {
  * doesn't support gets no tabs: the "Your position" content alone.
  *
  * Deposits are principal and earnings are interest, so the two add up to the
- * balance at the top. Withdraw is not offered yet. A frozen pool's notice sits
- * above Deposit (Figma Varial 5131:158212).
+ * balance at the top. A frozen pool's notice sits above Deposit (Figma Varial
+ * 5131:158212).
+ *
+ * Where Positions offers Withdraw, the screen reads how much of the token the
+ * pool can pay out as it opens. A token it can pay out only in part, or not
+ * at all, gets a line above the buttons. In a frozen pool, where Deposit is
+ * disabled, an alert at the top says the pool is restricted instead, and
+ * takes the place of every line.
  */
 export const TokenPositionScreen = ({
   position,
@@ -93,8 +122,10 @@ export const TokenPositionScreen = ({
   canDeposit,
   hasPoolOverview = true,
   isPoolFrozen = false,
+  canWithdraw,
   onClose,
   onDeposit,
+  onWithdraw,
   onTabChange,
   onFrozenInfoOpen,
 }: TokenPositionScreenProps) => {
@@ -102,6 +133,8 @@ export const TokenPositionScreen = ({
   const [tab, setTab] = useState<PoolDetailsTab>("your_position");
   const activeTab = hasPoolOverview ? tab : "your_position";
   const [isFrozenSheetOpen, setIsFrozenSheetOpen] = useState(false);
+  const [withdrawSheet, setWithdrawSheet] =
+    useState<WithdrawInfoSheetKind | null>(null);
   const summary = getPositionSummary({
     position,
     focusedAssetId: row.assetId,
@@ -121,6 +154,99 @@ export const TokenPositionScreen = ({
     <AssetIcon assetIcons={assetIcons} code={row.code} issuerKey={row.issuer} />
   );
 
+  // The account's raw position in the token: what the liquidity read needs,
+  // and what Withdraw converts between display and raw units.
+  const supplyRow =
+    (position.blend?.supply ?? []).find(
+      (supply) => supply.assetId === row.assetId,
+    ) ?? null;
+  const { availableByAssetId } = useWithdrawLiquidity({
+    poolId: position.id,
+    tokens: supplyRow ? [supplyRow] : [],
+    isEnabled: canWithdraw,
+  });
+  const withdrawState =
+    canWithdraw && supplyRow
+      ? getWithdrawTokenState(supplyRow, availableByAssetId)
+      : "normal";
+  const available = supplyRow ? availableByAssetId[supplyRow.assetId] : null;
+  // Frozen, and so restricted, only where Deposit is offered: that's where
+  // the frozen notice has always explained a disabled Deposit.
+  const isFrozen = canDeposit && isPoolFrozen;
+  const isRestricted = isFrozen && withdrawState !== "normal";
+  // Without its decimals or its raw buckets, no amount can be converted.
+  const canConvert =
+    row.decimals !== null &&
+    supplyRow !== null &&
+    getWithdrawBuckets(supplyRow) !== null;
+
+  const getRestrictedAlert = () => {
+    if (!isRestricted) {
+      return null;
+    }
+    const isLimited = withdrawState === "limited";
+    return (
+      <WithdrawAlert
+        title={
+          isLimited
+            ? t("Deposits and withdrawals restrictions")
+            : t("Deposits and withdrawals unavailable")
+        }
+        body={
+          isLimited
+            ? t(
+                "Deposits are temporarily unavailable. Only partial withdrawals are available.",
+              )
+            : t(
+                "This pool is frozen and has insufficient liquidity for withdrawals.",
+              )
+        }
+        linkLabel={t("View details")}
+        onOpen={() =>
+          setWithdrawSheet(isLimited ? "restricted" : "restricted_unavailable")
+        }
+        testId="token-position-restricted-alert"
+      />
+    );
+  };
+
+  // In a frozen pool, the frozen notice or the restricted alert speaks.
+  const getWithdrawLine = () => {
+    if (isFrozen || withdrawState === "normal") {
+      return null;
+    }
+    const isLimited = withdrawState === "limited";
+    return {
+      label: isLimited
+        ? t("Withdrawals temporarily limited")
+        : t("Withdrawals temporarily unavailable"),
+      onOpen: () => setWithdrawSheet(isLimited ? "limited" : "unavailable"),
+      testId: "token-position-withdraw-line",
+    };
+  };
+
+  const footer: TokenPositionFooterProps = {
+    canDeposit,
+    isDepositDisabled: isPoolFrozen,
+    onDeposit,
+    frozenNotice:
+      isFrozen && !isRestricted
+        ? {
+            onOpen: () => {
+              setIsFrozenSheetOpen(true);
+              onFrozenInfoOpen?.();
+            },
+          }
+        : null,
+    withdraw: canWithdraw
+      ? {
+          onWithdraw,
+          isDisabled: !canConvert || withdrawState === "unavailable",
+          line: getWithdrawLine(),
+        }
+      : undefined,
+  };
+
   return (
     <View>
       {/* Floating, so what scrolls up under it fades out, as it fades out
@@ -134,33 +260,8 @@ export const TokenPositionScreen = ({
       <View.Content
         hasNoTopPadding
         contentFooter={
-          canDeposit ? (
-            <div
-              className={classnames("PositionScreen__footer", {
-                "PositionScreen__footer--frozen": isPoolFrozen,
-              })}
-              data-testid="token-position-footer"
-            >
-              {isPoolFrozen && (
-                <PoolFrozenNotice
-                  onOpen={() => {
-                    setIsFrozenSheetOpen(true);
-                    onFrozenInfoOpen?.();
-                  }}
-                />
-              )}
-              <Button
-                size="md"
-                variant="secondary"
-                isFullWidth
-                isRounded
-                onClick={onDeposit}
-                disabled={isPoolFrozen}
-                data-testid="token-position-deposit"
-              >
-                {t("Deposit")}
-              </Button>
-            </div>
+          hasTokenPositionFooter(footer) ? (
+            <TokenPositionFooter {...footer} />
           ) : undefined
         }
       >
@@ -171,6 +272,8 @@ export const TokenPositionScreen = ({
             gain={gain}
             testIdPrefix="token-position"
           />
+
+          {getRestrictedAlert()}
 
           {hasPoolOverview && (
             <PositionTabs
@@ -332,6 +435,19 @@ export const TokenPositionScreen = ({
         onClose={() => setIsFrozenSheetOpen(false)}
         title={t("Why can’t I deposit?")}
       />
+      {canWithdraw && (
+        <WithdrawInfoSheet
+          isOpen={withdrawSheet !== null}
+          // Closing keeps the copy it opened with while it slides out.
+          kind={withdrawSheet ?? "limited"}
+          totalText={formatPositionTokens(row.suppliedTokens, row.code)}
+          availableText={formatPositionTokens(
+            toDisplayTokens(available?.toString() ?? null, row.decimals),
+            row.code,
+          )}
+          onClose={() => setWithdrawSheet(null)}
+        />
+      )}
     </View>
   );
 };

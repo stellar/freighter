@@ -35,9 +35,10 @@ describe("PoolFrozenNotice", () => {
   it("says deposits are limited in one line, with the sheet closed", () => {
     renderHost();
 
-    expect(screen.getByTestId("earn-pool-frozen-notice")).toHaveTextContent(
-      "Deposits temporarily limited",
-    );
+    const notice = screen.getByTestId("earn-pool-frozen-notice");
+    expect(notice).toHaveTextContent("Deposits temporarily limited");
+    // The same line a token's limited withdrawals use.
+    expect(notice).toHaveClass("EarnNotice");
     expect(sheetModal()).toHaveClass("closed");
   });
 });
