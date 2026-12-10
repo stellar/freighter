@@ -13,6 +13,8 @@ import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import { WalletType } from "@shared/constants/hardwareWallet";
 import { makeDummyStore } from "popup/__testHelpers__";
 import { SidebarRoutes } from "popup/components/SidebarRoutes";
+import { Loading } from "popup/components/Loading";
+import { SlideupModal } from "popup/components/SlideupModal";
 import { ROUTES } from "popup/constants/routes";
 
 // In the sidebar, a request route renders over Home, whatever screen the user
@@ -231,5 +233,103 @@ describe("SidebarRoutes", () => {
     });
 
     expect(mounts.home).toBe(2);
+  });
+
+  describe("a request that opens the sidebar", () => {
+    // Home and the request each load; the test says when.
+    let setHomeLoaded: (isLoaded: boolean) => void = () => undefined;
+    let setRequestLoaded: (isLoaded: boolean) => void = () => undefined;
+    const LoadingHome = () => {
+      const [isLoaded, setIsLoaded] = React.useState(false);
+      setHomeLoaded = setIsLoaded;
+      return isLoaded ? <Screen name="home" /> : <Loading />;
+    };
+    const LoadingRequest = () => {
+      const [isLoaded, setIsLoaded] = React.useState(false);
+      setRequestLoaded = setIsLoaded;
+      return isLoaded ? (
+        <SlideupModal isModalOpen setIsModalOpen={() => undefined}>
+          <div data-testid="request-sheet">Confirm</div>
+        </SlideupModal>
+      ) : (
+        <Loading />
+      );
+    };
+    const loadingRoutes = (
+      <Route path="/">
+        <Route index element={<LoadingHome />} />
+        <Route path={ROUTES.signMessage} element={<LoadingRequest />} />
+      </Route>
+    );
+    const sheetClass = () =>
+      screen.getByTestId("request-sheet").closest(".SlideupModal")?.className;
+    const advance = (ms: number) =>
+      act(() => {
+        jest.advanceTimersByTime(ms);
+      });
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it("shows one loading state, then home with the sheet sliding up", () => {
+      // Opened by the request: the account isn't loaded yet.
+      const store = makeDummyStore({ auth: authState({ publicKey: "" }) });
+      render(
+        <Provider store={store}>
+          <MemoryRouter initialEntries={[ROUTES.account]}>
+            <NavigateSpy />
+            <SidebarRoutes routes={loadingRoutes} />
+          </MemoryRouter>
+        </Provider>,
+      );
+      const spinners = () => screen.queryAllByTestId("Loading");
+      expect(spinners()).toHaveLength(1);
+
+      go(ROUTES.signMessage);
+      expect(spinners()).toHaveLength(1);
+
+      // The account loads: home mounts, still loading.
+      act(() => {
+        store.dispatch({ type: "auth/saveAccount", payload: authState() });
+      });
+      expect(spinners()).toHaveLength(1);
+
+      // The request is ready first: its sheet waits for home.
+      act(() => setRequestLoaded(true));
+      advance(1000);
+      expect(spinners()).toHaveLength(1);
+      expect(sheetClass()).toContain("closed");
+
+      act(() => setHomeLoaded(true));
+      expect(spinners()).toHaveLength(0);
+      expect(screen.getByTestId("home")).toBeInTheDocument();
+      expect(sheetClass()).toContain("open");
+    });
+
+    it("slides the sheet up over home that has already loaded", () => {
+      render(
+        <Provider store={makeDummyStore({ auth: authState() })}>
+          <MemoryRouter initialEntries={[ROUTES.account]}>
+            <NavigateSpy />
+            <SidebarRoutes routes={loadingRoutes} />
+          </MemoryRouter>
+        </Provider>,
+      );
+      act(() => setHomeLoaded(true));
+
+      go(ROUTES.signMessage);
+      advance(5000);
+      // Home stays; the request loads without a spinner.
+      expect(screen.queryAllByTestId("Loading")).toHaveLength(0);
+      expect(screen.getByTestId("home")).toBeInTheDocument();
+
+      act(() => setRequestLoaded(true));
+      advance(50);
+      expect(sheetClass()).toContain("open");
+    });
   });
 });

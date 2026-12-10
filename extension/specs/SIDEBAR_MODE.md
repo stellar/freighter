@@ -112,7 +112,11 @@ In the sidebar, a request route (the signing routes, `grantAccess`, `addToken`, 
 - Under a request, Home is `inert` (no focus or clicks, so Tab can't leave the request) and isolated, so its header and tab bar stack beneath the request layer.
 - The request sheet mounts closed and slides up, once its request has loaded (`SlideupModal` holds a request sheet closed for its first paint). When the user confirms or rejects, it slides down (`leaveSidebarRequest()`), then Home comes back. The request layer holds its sheet down through `SheetVisibilityContext`.
 - A request that isn't a sheet (password, Add Token, the interstitial) hides Home (`visibility: hidden`) as a full page did before. A request sheet shows Home under its backdrop; only the sheet, its backdrop and the hardware wallet screen take clicks.
-- While a request loads, its `<Loading />` draws nothing and Home stays visible, for up to `SIDEBAR_REQUEST_QUIET_LOADING_MS`; after that a spinner shows over Home, dimmed as under a sheet. Home is never swapped for the spinner: when a request opens the sidebar, Home has often only just loaded, and swapping it out read as Home loading twice. Sheets and loading screens register with the request layer before paint, so Home doesn't blink as one replaces the other.
+- Home and the request show one loading state between them:
+  - While the request loads, its `<Loading />` draws nothing and Home stays visible, however long it takes: Home itself, or Home's own loading screen.
+  - While Home is loading (a request that opens the sidebar arrives as Home loads), the request sheet waits, held down, and slides up once Home has loaded. `SidebarRoutes` knows Home is loading from its `<Loading />` registering (`SidebarBaseLoadingContext`).
+  - Only with no Home rendered (the wallet isn't known to be unlocked yet) does the request's `<Loading />` show the spinner, in the same place as Home's.
+  - Sheets and loading screens register with the request layer before paint, so Home doesn't blink as one replaces the other.
 
 The popup window and fullscreen are unchanged.
 
@@ -126,15 +130,14 @@ When the sidebar disconnects (and doesn't reconnect within 500ms), only these UU
 
 ## Key Constants
 
-| Constant                           | Value                        | Location                             |
-| ---------------------------------- | ---------------------------- | ------------------------------------ |
-| `SIDEBAR_PORT_NAME`                | `"sidebar"`                  | `SidebarSigningListener/index.tsx`   |
-| `SIDEBAR_NAVIGATE`                 | `"SIDEBAR_NAVIGATE"`         | `@shared/constants/services.ts`      |
-| `SIDEBAR_REQUEST_DONE`             | `"SIDEBAR_REQUEST_DONE"`     | `@shared/constants/services.ts`      |
-| `SIDEBAR_CLOSE`                    | `"SIDEBAR_CLOSE"`            | `@shared/constants/services.ts`      |
-| `SIDEBAR_CLOSE_DELAY_MS`           | `500`                        | `background/helpers/sidebarClose.ts` |
-| `SIDEBAR_REQUEST_QUIET_LOADING_MS` | `500`                        | `popup/components/Loading/index.tsx` |
-| `ROUTES.confirmSidebarRequest`     | `"/confirm-sidebar-request"` | `popup/constants/routes.ts`          |
+| Constant                       | Value                        | Location                             |
+| ------------------------------ | ---------------------------- | ------------------------------------ |
+| `SIDEBAR_PORT_NAME`            | `"sidebar"`                  | `SidebarSigningListener/index.tsx`   |
+| `SIDEBAR_NAVIGATE`             | `"SIDEBAR_NAVIGATE"`         | `@shared/constants/services.ts`      |
+| `SIDEBAR_REQUEST_DONE`         | `"SIDEBAR_REQUEST_DONE"`     | `@shared/constants/services.ts`      |
+| `SIDEBAR_CLOSE`                | `"SIDEBAR_CLOSE"`            | `@shared/constants/services.ts`      |
+| `SIDEBAR_CLOSE_DELAY_MS`       | `500`                        | `background/helpers/sidebarClose.ts` |
+| `ROUTES.confirmSidebarRequest` | `"/confirm-sidebar-request"` | `popup/constants/routes.ts`          |
 
 ## "Open Sidebar Mode by Default" — Chrome Only
 

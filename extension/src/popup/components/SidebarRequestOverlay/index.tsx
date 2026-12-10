@@ -11,6 +11,7 @@ import { SLIDEUP_MODAL_TRANSITION_MS } from "popup/components/SlideupModal";
 import {
   setSidebarRequestLeaveHandler,
   SheetVisibilityContext,
+  SidebarHomeState,
 } from "popup/helpers/sidebarOverlay";
 
 import "./styles.scss";
@@ -23,16 +24,19 @@ import "./styles.scss";
   - Leaving: the request sheet slides down before Home comes back.
 
   Home shows under a request sheet, and while the request loads (its
-  loading screen draws nothing at first). A full-page request screen
-  (password, Add Token) hides it.
+  loading screen draws nothing). A full-page request screen (password, Add
+  Token) hides it. While Home itself is loading, the sheet waits, so there
+  is one loading state: Home's, then Home with the sheet sliding up.
 */
 export const SidebarRequestOverlay = ({
   children,
   onShowsHomeChange,
+  homeState = "ready",
 }: {
   children: React.ReactNode;
   // Whether Home shows under the request.
   onShowsHomeChange: (showsHome: boolean) => void;
+  homeState?: SidebarHomeState;
 }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [isLeaving, setIsLeaving] = useState(false);
@@ -72,11 +76,12 @@ export const SidebarRequestOverlay = ({
 
   const visibility = useMemo(
     () => ({
-      isHidden: isLeaving,
+      isHidden: isLeaving || homeState === "loading",
       registerRequestSheet,
       registerRequestLoading,
+      homeState,
     }),
-    [isLeaving, registerRequestSheet, registerRequestLoading],
+    [isLeaving, homeState, registerRequestSheet, registerRequestLoading],
   );
 
   return (

@@ -1,13 +1,13 @@
-import React, { useContext, useEffect, useLayoutEffect, useState } from "react";
+import React, { useContext, useLayoutEffect } from "react";
 import { Loader } from "@stellar/design-system";
 import { View } from "popup/basics/layout/View";
-import { SheetVisibilityContext } from "popup/helpers/sidebarOverlay";
+import {
+  SheetVisibilityContext,
+  SidebarBaseLoadingContext,
+  SidebarHomeState,
+} from "popup/helpers/sidebarOverlay";
 
 import "./styles.scss";
-
-// How long a dApp request in the sidebar loads over Home before the spinner
-// shows. Most requests load sooner, so their sheet slides up over Home.
-export const SIDEBAR_REQUEST_QUIET_LOADING_MS = 500;
 
 const Spinner = () => (
   <View.Content>
@@ -18,39 +18,50 @@ const Spinner = () => (
 );
 
 /*
-  A dApp request loading in the sidebar (helpers/sidebarOverlay.ts) keeps
-  Home showing, instead of swapping Home for a spinner. It draws nothing at
-  first; if it takes longer, a spinner shows over Home, dimmed as under the
-  request sheet. Swapping Home out read as Home loading again, notably when a
-  request opens the sidebar and Home has only just loaded.
+  In the sidebar, Home and a dApp request drawn over it show one loading
+  state between them (helpers/sidebarOverlay.ts):
+  - A request loading over Home draws nothing and leaves Home showing:
+    Home itself, or Home's own loading screen.
+  - Only with no Home rendered (the wallet isn't known to be unlocked yet)
+    does the request show the spinner, in the same place as Home's.
 */
 const SidebarRequestLoading = ({
   register,
+  homeState,
 }: {
   register: () => () => void;
+  homeState: SidebarHomeState;
 }) => {
-  const [isQuiet, setIsQuiet] = useState(true);
+  const hasHome = homeState !== "none";
   // Before paint, so Home isn't hidden for a frame.
-  useLayoutEffect(() => register(), [register]);
-  useEffect(() => {
-    const timer = setTimeout(
-      () => setIsQuiet(false),
-      SIDEBAR_REQUEST_QUIET_LOADING_MS,
-    );
-    return () => clearTimeout(timer);
-  }, []);
-  return isQuiet ? null : (
-    <div className="Loading Loading--overHome" data-testid="Loading">
-      <Loader size="5rem" />
-    </div>
+  useLayoutEffect(
+    () => (hasHome ? register() : undefined),
+    [hasHome, register],
   );
+  return hasHome ? null : <Spinner />;
+};
+
+// Home's loading screen, under a request.
+const SidebarBaseLoading = ({ register }: { register: () => () => void }) => {
+  useLayoutEffect(() => register(), [register]);
+  return <Spinner />;
 };
 
 export const Loading = () => {
-  const { registerRequestLoading } = useContext(SheetVisibilityContext);
-  return registerRequestLoading ? (
-    <SidebarRequestLoading register={registerRequestLoading} />
-  ) : (
-    <Spinner />
+  const { registerRequestLoading, homeState = "none" } = useContext(
+    SheetVisibilityContext,
   );
+  const registerBaseLoading = useContext(SidebarBaseLoadingContext);
+  if (registerRequestLoading) {
+    return (
+      <SidebarRequestLoading
+        register={registerRequestLoading}
+        homeState={homeState}
+      />
+    );
+  }
+  if (registerBaseLoading) {
+    return <SidebarBaseLoading register={registerBaseLoading} />;
+  }
+  return <Spinner />;
 };

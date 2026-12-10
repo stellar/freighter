@@ -41,19 +41,35 @@ export const hasOpenModal = () =>
   );
 
 /*
-  Set by the request layer for the screens in it. `isHidden` holds a request
-  sheet down (it slides out like a closed one) while it leaves.
-  `registerRequestSheet` and `registerRequestLoading` tell the layer a sheet
-  or a loading screen is up, so Home shows under it.
+  Home, under a request: not rendered (the wallet isn't known to be unlocked
+  yet), still loading (its loading screen shows), or ready.
+*/
+export type SidebarHomeState = "none" | "loading" | "ready";
+
+/*
+  Set by the request layer for the screens in it.
+  - `isHidden` holds a request sheet down (it slides out like a closed one):
+    while it leaves, and while Home is still loading, so the sheet slides up
+    once Home shows rather than over Home's loading screen.
+  - `registerRequestSheet` and `registerRequestLoading` tell the layer a
+    sheet or a loading screen is up, so Home shows under it.
+  - `homeState`: whether Home is there to show.
 */
 interface RequestSheetVisibility {
   isHidden: boolean;
   registerRequestSheet?: () => () => void;
   registerRequestLoading?: () => () => void;
+  homeState?: SidebarHomeState;
 }
 export const SheetVisibilityContext = createContext<RequestSheetVisibility>({
   isHidden: false,
 });
+
+// Set by the layer Home renders in, under a request: a loading screen there
+// registers, so the request layer knows Home is still loading.
+export const SidebarBaseLoadingContext = createContext<
+  (() => () => void) | null
+>(null);
 
 /*
   The user confirmed or rejected: slide the request sheet down, then call

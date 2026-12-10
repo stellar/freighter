@@ -6,11 +6,11 @@ import {
   SLIDEUP_MODAL_TRANSITION_MS,
   SlideupModal,
 } from "popup/components/SlideupModal";
+import { Loading } from "popup/components/Loading";
 import {
-  Loading,
-  SIDEBAR_REQUEST_QUIET_LOADING_MS,
-} from "popup/components/Loading";
-import { leaveSidebarRequest } from "popup/helpers/sidebarOverlay";
+  leaveSidebarRequest,
+  SidebarHomeState,
+} from "popup/helpers/sidebarOverlay";
 
 // In the sidebar, a request is drawn over Home. The request sheet slides up
 // over it, and slides down before Home shows again.
@@ -78,7 +78,7 @@ describe("SidebarRequestOverlay", () => {
         <Request isLoaded={false} />
       </SidebarRequestOverlay>,
     );
-    advance(SIDEBAR_REQUEST_QUIET_LOADING_MS / 2);
+    advance(250);
 
     view.rerender(
       <SidebarRequestOverlay onShowsHomeChange={jest.fn()}>
@@ -124,17 +124,48 @@ describe("SidebarRequestOverlay", () => {
     );
   });
 
-  it("keeps home showing while the request loads, then shows a spinner over it", () => {
+  it("keeps home showing while the request loads, with no spinner of its own", () => {
     const { onShowsHomeChange } = renderLayers({ request: <Loading /> });
 
     expect(onShowsHomeChange).toHaveBeenLastCalledWith(true);
+    // However long it takes: a spinner after home has shown would be a
+    // second loading state.
+    advance(5000);
     expect(screen.queryByTestId("Loading")).toBeNull();
-    advance(SIDEBAR_REQUEST_QUIET_LOADING_MS);
-    expect(screen.getByTestId("Loading")).toHaveClass("Loading--overHome");
-    // Hiding home for the spinner read as home loading a second time.
-    // The first call is from mount, before the loading screen registers.
-    const calls = onShowsHomeChange.mock.calls.map(([shows]) => shows);
-    expect(calls.slice(calls.indexOf(true))).toEqual([true]);
+    expect(onShowsHomeChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it("shows the only spinner while home isn't rendered", () => {
+    const onShowsHomeChange = jest.fn();
+    render(
+      <SidebarRequestOverlay
+        onShowsHomeChange={onShowsHomeChange}
+        homeState="none"
+      >
+        <Loading />
+      </SidebarRequestOverlay>,
+    );
+
+    expect(screen.getByTestId("Loading")).toBeInTheDocument();
+    expect(onShowsHomeChange).not.toHaveBeenCalledWith(true);
+  });
+
+  it("holds the sheet down while home loads, then slides it up", () => {
+    const Layer = ({ homeState }: { homeState: SidebarHomeState }) => (
+      <SidebarRequestOverlay
+        onShowsHomeChange={jest.fn()}
+        homeState={homeState}
+      >
+        <RequestSheet />
+      </SidebarRequestOverlay>
+    );
+    const view = render(<Layer homeState="loading" />);
+    enter();
+    advance(SLIDEUP_MODAL_TRANSITION_MS);
+    expect(sheetState("request-sheet")).toContain("closed");
+
+    view.rerender(<Layer homeState="ready" />);
+    expect(sheetState("request-sheet")).toContain("open");
   });
 
   it("doesn't hide home between the loading screen and the sheet", () => {

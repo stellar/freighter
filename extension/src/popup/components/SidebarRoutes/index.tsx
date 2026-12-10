@@ -1,4 +1,10 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useSelector } from "react-redux";
 import classNames from "classnames";
 import { Routes, useLocation } from "react-router-dom";
@@ -13,10 +19,29 @@ import {
 import {
   hasOpenModal,
   isSidebarOverlayPath,
+  SidebarBaseLoadingContext,
+  SidebarHomeState,
 } from "popup/helpers/sidebarOverlay";
 import { SidebarRequestOverlay } from "popup/components/SidebarRequestOverlay";
 
 const HOME_LOCATION = { pathname: ROUTES.account, search: "", hash: "" };
+
+// Tells SidebarRoutes which mount of the base layer is on screen. A sibling
+// after the routes: its layout effect runs after theirs, so a loading screen
+// in them has registered by then.
+const BaseLayerMounted = ({
+  mountKey,
+  onMountChange,
+}: {
+  mountKey: number;
+  onMountChange: (mountKey: number | null) => void;
+}) => {
+  useLayoutEffect(() => {
+    onMountChange(mountKey);
+    return () => onMountChange(null);
+  }, [mountKey, onMountChange]);
+  return null;
+};
 
 /*
   In the sidebar, a dApp request is drawn over Home (helpers/sidebarOverlay.ts),
@@ -79,6 +104,24 @@ export const SidebarRoutes = ({ routes }: { routes: React.ReactNode }) => {
   const [showsHome, setShowsHome] = useState(false);
   const isBaseHidden = isOverlay && !showsHome;
 
+  // Whether Home, under a request, is still loading. Only Home's loading
+  // screen shows then: the request sheet waits for Home (one loading state,
+  // not Home's then the request's).
+  const [baseLoadingCount, setBaseLoadingCount] = useState(0);
+  const registerBaseLoading = useCallback(() => {
+    setBaseLoadingCount((count) => count + 1);
+    return () => setBaseLoadingCount((count) => count - 1);
+  }, []);
+  // A base layer that has just mounted counts as loading until it has
+  // committed, as its loading screen registers in that same commit.
+  const [mountedBaseKey, setMountedBaseKey] = useState<number | null>(null);
+  let homeState: SidebarHomeState = "ready";
+  if (!showBase) {
+    homeState = "none";
+  } else if (mountedBaseKey !== baseKeyRef.current || baseLoadingCount > 0) {
+    homeState = "loading";
+  }
+
   const keepsHome = keepsHomeRef.current;
   const baseLocation = useMemo(() => {
     if (!isOverlay) return location;
@@ -98,7 +141,13 @@ export const SidebarRoutes = ({ routes }: { routes: React.ReactNode }) => {
           inert={isOverlay}
           key={baseKeyRef.current}
         >
-          <Routes location={baseLocation}>{routes}</Routes>
+          <SidebarBaseLoadingContext.Provider value={registerBaseLoading}>
+            <Routes location={baseLocation}>{routes}</Routes>
+          </SidebarBaseLoadingContext.Provider>
+          <BaseLayerMounted
+            mountKey={baseKeyRef.current}
+            onMountChange={setMountedBaseKey}
+          />
         </div>
       )}
       {isOverlay && (
@@ -106,6 +155,7 @@ export const SidebarRoutes = ({ routes }: { routes: React.ReactNode }) => {
           // Each request has its own uuid in the route.
           key={`${location.pathname}${location.search}`}
           onShowsHomeChange={setShowsHome}
+          homeState={homeState}
         >
           <Routes>{routes}</Routes>
         </SidebarRequestOverlay>
