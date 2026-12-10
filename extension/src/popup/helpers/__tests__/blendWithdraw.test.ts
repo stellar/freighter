@@ -100,6 +100,13 @@ describe("getWithdrawRequests", () => {
     ]);
   });
 
+  it("counts the bucket sum even when the shown total is higher", () => {
+    // Total 400 shown, buckets sum to 300: asking 300 is everything.
+    expect(getWithdrawRequests(buckets(300, 0, 300, 400))).toEqual([
+      req(WC, 302),
+    ]);
+  });
+
   it("asks for nothing when the amount is 0", () => {
     expect(getWithdrawRequests(buckets(300, 200, 0))).toEqual([]);
   });
@@ -429,10 +436,8 @@ describe("isExpectedWithdrawTransaction", () => {
   });
 
   it("refuses a single operation that is not a host function call", () => {
-    const payment = new TransactionBuilder(new Account(PUBLIC_KEY, "1"), {
-      fee: "100",
-      networkPassphrase: PASSPHRASE,
-    })
+    const payment = TransactionBuilder.cloneFrom(built, { fee: "100" })
+      .clearOperations()
       .addOperation(
         Operation.payment({
           destination: OTHER_KEY,
@@ -440,7 +445,6 @@ describe("isExpectedWithdrawTransaction", () => {
           amount: "1",
         }),
       )
-      .setTimeout(180)
       .build();
     expect(accepts(payment)).toBe(false);
   });
@@ -539,12 +543,13 @@ describe("buildAndSimulateBlendWithdraw", () => {
       expect(scValToNative(arg)).toBe(PUBLIC_KEY),
     );
     const decoded = scValToNative(requests) as {
+      address: string;
       request_type: number;
       amount: bigint;
     }[];
-    expect(decoded.map((r) => [r.request_type, r.amount])).toEqual([
-      [3, big(300)],
-      [1, big(100)],
+    expect(decoded.map((r) => [r.address, r.request_type, r.amount])).toEqual([
+      [ASSET_ID, 3, big(300)],
+      [ASSET_ID, 1, big(100)],
     ]);
   });
 
@@ -554,9 +559,11 @@ describe("buildAndSimulateBlendWithdraw", () => {
     const result = await buildAndSimulateBlendWithdraw(params);
 
     expect(result.simulationResponse).toEqual({ minResourceFee: "100" });
-    expect(
-      TransactionBuilder.fromXDR(result.preparedTransaction, PASSPHRASE),
-    ).toBeDefined();
+    const { response } = await (simulateTransaction as jest.Mock).mock
+      .results[0].value;
+    const sentXdr = (simulateTransaction as jest.Mock).mock.calls[0][0].xdr;
+    expect(result.preparedTransaction).toBe(response.preparedTransaction);
+    expect(result.preparedTransaction).not.toBe(sentXdr);
   });
 
   it("throws the first host-error line of a failed simulation", async () => {
@@ -569,7 +576,7 @@ describe("buildAndSimulateBlendWithdraw", () => {
     });
 
     await expect(buildAndSimulateBlendWithdraw(params)).rejects.toThrow(
-      "HostError: Error(Contract, #1207)",
+      /^HostError: Error\(Contract, #1207\)$/,
     );
   });
 
