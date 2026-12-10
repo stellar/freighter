@@ -30,6 +30,8 @@ jest.mock("webextension-polyfill", () => ({
     connect: jest.fn(),
   },
   windows: { getCurrent: jest.fn(() => Promise.resolve({ id: 1 })) },
+  // A side panel is not a tab.
+  tabs: { getCurrent: jest.fn(() => Promise.resolve(undefined)) },
 }));
 
 const jsdomClose = window.close;
@@ -175,6 +177,10 @@ describe("SidebarSigningListener request done", () => {
   });
 });
 
+const flushPromises = async () => {
+  for (let i = 0; i < 5; i += 1) await Promise.resolve();
+};
+
 describe("SidebarSigningListener port", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -196,7 +202,7 @@ describe("SidebarSigningListener port", () => {
 
     // Chrome stopped the idle service worker.
     act(() => firstPort.onDisconnect.handler());
-    await act(() => Promise.resolve());
+    await act(flushPromises);
 
     expect(browser.runtime.connect).toHaveBeenCalledTimes(2);
     // The new service worker learns which window the sidebar is in.
@@ -205,6 +211,16 @@ describe("SidebarSigningListener port", () => {
     // Requests now arrive on the new port.
     receiveRequest();
     expect(currentPath).toBe(ROUTES.signMessage);
+  });
+
+  it("doesn't reconnect in a tab, where the background turns it away", async () => {
+    (browser.tabs.getCurrent as jest.Mock).mockResolvedValueOnce({ id: 7 });
+    renderListener();
+
+    act(() => port.onDisconnect.handler());
+    await act(flushPromises);
+
+    expect(browser.runtime.connect).toHaveBeenCalledTimes(1);
   });
 
   it("doesn't reconnect once unmounted", () => {

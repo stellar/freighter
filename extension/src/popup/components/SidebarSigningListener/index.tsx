@@ -64,7 +64,14 @@ export const SidebarSigningListener = () => {
     const onDisconnect = () => {
       // The extension was reloaded or removed: there is nothing to reach.
       if (isUnmounted || !browser.runtime?.id) return;
-      connect();
+      // The background turns away sidebar pages opened in a tab, so retrying
+      // there would loop. A side panel is not a tab.
+      browser.tabs
+        .getCurrent()
+        .catch(() => undefined)
+        .then((tab) => {
+          if (!tab && !isUnmounted) connect();
+        });
     };
 
     // In sidebar mode, window.close() would collapse the panel. Go home

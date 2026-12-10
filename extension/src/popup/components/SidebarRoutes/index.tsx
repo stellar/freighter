@@ -10,7 +10,10 @@ import {
   hasPrivateKeySelector,
   publicKeySelector,
 } from "popup/ducks/accountServices";
-import { isSidebarOverlayPath } from "popup/helpers/sidebarOverlay";
+import {
+  hasOpenModal,
+  isSidebarOverlayPath,
+} from "popup/helpers/sidebarOverlay";
 import { SidebarRequestOverlay } from "popup/components/SidebarRequestOverlay";
 
 const HOME_LOCATION = { pathname: ROUTES.account, search: "", hash: "" };
@@ -38,9 +41,17 @@ export const SidebarRoutes = ({ routes }: { routes: React.ReactNode }) => {
   const wasOnHome = lastScreenRef.current.pathname === HOME_LOCATION.pathname;
   if (!isOverlay) lastScreenRef.current = location;
 
+  const baseKeyRef = useRef(0);
+  // Home also remounts if a request starts while something is open on it
+  // (a token's details, a menu), which closes it.
+  const wasOverlayRef = useRef(isOverlay);
+  if (isOverlay && !wasOverlayRef.current && wasOnHome && hasOpenModal()) {
+    baseKeyRef.current += 1;
+  }
+  wasOverlayRef.current = isOverlay;
+
   // Home remounts when a request switches the active account (to the one it
   // signs with), so it doesn't keep the previous account's data.
-  const baseKeyRef = useRef(0);
   const lastPublicKeyRef = useRef(publicKey);
   if (
     isOverlay &&

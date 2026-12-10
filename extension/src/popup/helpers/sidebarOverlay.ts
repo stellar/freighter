@@ -32,6 +32,14 @@ export const SIDEBAR_OVERLAY_ROUTE_PREFIXES = [
 export const isSidebarOverlayPath = (pathname: string) =>
   SIDEBAR_OVERLAY_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 
+// Whether a dialog or menu is open. Radix draws these in a portal on
+// <body>, outside the sidebar's layers, so one open on Home would sit over a
+// request and keep its focus trap.
+export const hasOpenModal = () =>
+  !!document.querySelector(
+    '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"]',
+  );
+
 /*
   Set by the request layer for the screens in it. `isHidden` holds a request
   sheet down (it slides out like a closed one) while it leaves.

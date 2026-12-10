@@ -108,6 +108,20 @@ describe("SidebarRoutes", () => {
     expect(screen.queryByTestId("request")).toBeNull();
   });
 
+  it("mounts home fresh when a request starts while a dialog is open on it", () => {
+    renderRoutes(ROUTES.account);
+    // Like a token's details: Radix draws it in a portal on <body>.
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("data-state", "open");
+    document.body.appendChild(dialog);
+
+    go(ROUTES.signMessage);
+    dialog.remove();
+
+    expect(mounts.home).toBe(2);
+  });
+
   it("mounts home fresh when a request starts over another screen", () => {
     renderRoutes(ROUTES.settings);
 
