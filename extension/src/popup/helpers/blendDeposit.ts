@@ -1,4 +1,4 @@
-import { rpc as SorobanRpc } from "stellar-sdk";
+import { rpc as SorobanRpc, xdr } from "stellar-sdk";
 
 import { EARN_REQUEST_TIMEOUT_MS } from "@shared/constants/blend";
 import { NetworkDetails } from "@shared/constants/stellar";
@@ -53,6 +53,108 @@ export const getSimulateTxFailureReason = (reply: string): string => {
   return message;
 };
 
+interface BuildAndSimulateBlendSubmitParams {
+  publicKey: string;
+  /**
+   * The pool to submit to: the one the flow chose and shows on Review, never
+   * re-derived here, so the transaction can't touch a pool other than the one
+   * the user was shown.
+   */
+  poolId: string;
+  requests: xdr.ScVal[];
+  networkDetails: NetworkDetails;
+  /** Inclusion fee in XLM; the resource fee is added by assembleTransaction. */
+  transactionFee: string;
+  transactionTimeout: number;
+  /** "Earn deposit" | "Earn withdraw": prefixes the withTimeout labels. */
+  label: string;
+}
+
+/**
+ * Builds and simulates a Blend `pool.submit` with the given requests.
+ *
+ * Returns the prepared (assembled) XDR ready to sign, the raw simulation so
+ * callers can read `minResourceFee` for the fee breakdown, and the envelope as
+ * built (before simulation), which a signing guard compares against.
+ *
+ * The account is loaded from Horizon rather than soroban-rpc: the popup cannot
+ * reach a mainnet RPC directly, which is why simulation goes through the v1
+ * backend's `/simulate-tx` proxy. Same shape as `buildAndSimulateSoroswapTx`.
+ */
+export const buildAndSimulateBlendSubmit = async ({
+  publicKey,
+  poolId,
+  requests,
+  networkDetails,
+  transactionFee,
+  transactionTimeout,
+  label,
+}: BuildAndSimulateBlendSubmitParams): Promise<{
+  preparedTransaction: string;
+  simulationResponse: SorobanRpc.Api.SimulateTransactionSuccessResponse;
+  builtTransaction: string;
+}> => {
+  if (!poolId) {
+    throw new Error(i18n.t("Earn is not supported on this network"));
+  }
+
+  const Sdk = getSdk(networkDetails.networkPassphrase);
+  const server = stellarSdkServer(
+    networkDetails.networkUrl,
+    networkDetails.networkPassphrase,
+  );
+  // Each read is capped, so a Horizon or backend that never answers fails the
+  // build, which the amount screen reports, rather than leaving it loading.
+  const account = await withTimeout(
+    server.loadAccount(publicKey),
+    EARN_REQUEST_TIMEOUT_MS,
+    `${label} account load`,
+  );
+
+  const builtTx = new Sdk.TransactionBuilder(account, {
+    // Inclusion fee only — assembleTransaction adds the resource fee on top
+    // once simulation reports it.
+    fee: xlmToStroop(transactionFee).toFixed(),
+    networkPassphrase: networkDetails.networkPassphrase,
+  })
+    .addOperation(
+      buildBlendSubmitOp({
+        poolId,
+        publicKey,
+        requests,
+        networkPassphrase: networkDetails.networkPassphrase,
+      }),
+    )
+    // A finite timeout, unlike the token-transfer helpers' TimeoutInfinite: a
+    // transaction priced against live data should expire rather than sit signable.
+    .setTimeout(transactionTimeout)
+    .build();
+  const builtTransaction = builtTx.toXDR();
+
+  const { ok, response } = await withTimeout(
+    simulateTransaction({
+      xdr: builtTransaction,
+      networkDetails,
+    }),
+    EARN_REQUEST_TIMEOUT_MS,
+    `${label} simulation`,
+  );
+
+  if (!ok) {
+    throw new Error(
+      typeof response === "string"
+        ? getSimulateTxFailureReason(response) || response
+        : JSON.stringify(response),
+    );
+  }
+
+  return {
+    preparedTransaction: response.preparedTransaction,
+    simulationResponse: response.simulationResponse,
+    builtTransaction,
+  };
+};
+
 interface BuildAndSimulateBlendDepositParams {
   publicKey: string;
   /**
@@ -73,15 +175,11 @@ interface BuildAndSimulateBlendDepositParams {
 }
 
 /**
- * Builds and simulates a Blend deposit — `pool.submit` with one
+ * Builds and simulates a Blend deposit: `pool.submit` with one
  * SupplyCollateral request.
  *
  * Returns the prepared (assembled) XDR ready to sign, plus the raw simulation
  * so callers can read `minResourceFee` for the fee breakdown.
- *
- * The account is loaded from Horizon rather than soroban-rpc: the popup cannot
- * reach a mainnet RPC directly, which is why simulation goes through the v1
- * backend's `/simulate-tx` proxy. Same shape as `buildAndSimulateSoroswapTx`.
  */
 export const buildAndSimulateBlendDeposit = async ({
   publicKey,
@@ -96,23 +194,6 @@ export const buildAndSimulateBlendDeposit = async ({
   preparedTransaction: string;
   simulationResponse: SorobanRpc.Api.SimulateTransactionSuccessResponse;
 }> => {
-  if (!poolId) {
-    throw new Error(i18n.t("Earn is not supported on this network"));
-  }
-
-  const Sdk = getSdk(networkDetails.networkPassphrase);
-  const server = stellarSdkServer(
-    networkDetails.networkUrl,
-    networkDetails.networkPassphrase,
-  );
-  // Each read is capped, so a Horizon or backend that never answers fails the
-  // build, which the amount screen reports, rather than leaving it loading.
-  const account = await withTimeout(
-    server.loadAccount(publicKey),
-    EARN_REQUEST_TIMEOUT_MS,
-    "Earn deposit account load",
-  );
-
   const request = buildBlendRequestScVal({
     assetId,
     // Blend takes the amount in the asset's smallest unit. toFixed(0) because
@@ -125,44 +206,15 @@ export const buildAndSimulateBlendDeposit = async ({
     networkPassphrase: networkDetails.networkPassphrase,
   });
 
-  const builtTx = new Sdk.TransactionBuilder(account, {
-    // Inclusion fee only — assembleTransaction adds the resource fee on top
-    // once simulation reports it.
-    fee: xlmToStroop(transactionFee).toFixed(),
-    networkPassphrase: networkDetails.networkPassphrase,
-  })
-    .addOperation(
-      buildBlendSubmitOp({
-        poolId,
-        publicKey,
-        requests: [request],
-        networkPassphrase: networkDetails.networkPassphrase,
-      }),
-    )
-    // A finite timeout, unlike the token-transfer helpers' TimeoutInfinite: a
-    // deposit priced against a live APY should expire rather than sit signable.
-    .setTimeout(transactionTimeout)
-    .build();
-
-  const { ok, response } = await withTimeout(
-    simulateTransaction({
-      xdr: builtTx.toXDR(),
+  const { preparedTransaction, simulationResponse } =
+    await buildAndSimulateBlendSubmit({
+      publicKey,
+      poolId,
+      requests: [request],
       networkDetails,
-    }),
-    EARN_REQUEST_TIMEOUT_MS,
-    "Earn deposit simulation",
-  );
-
-  if (!ok) {
-    throw new Error(
-      typeof response === "string"
-        ? getSimulateTxFailureReason(response) || response
-        : JSON.stringify(response),
-    );
-  }
-
-  return {
-    preparedTransaction: response.preparedTransaction,
-    simulationResponse: response.simulationResponse,
-  };
+      transactionFee,
+      transactionTimeout,
+      label: "Earn deposit",
+    });
+  return { preparedTransaction, simulationResponse };
 };

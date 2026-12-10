@@ -1,4 +1,12 @@
-import { Account, Asset, Keypair, Networks } from "stellar-sdk";
+import {
+  Account,
+  Asset,
+  Keypair,
+  Networks,
+  Transaction,
+  TransactionBuilder,
+  xdr,
+} from "stellar-sdk";
 
 import {
   BLEND_FIXED_POOL_IDS,
@@ -8,7 +16,10 @@ import { MAINNET_NETWORK_DETAILS, NETWORKS } from "@shared/constants/stellar";
 import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
 import { simulateTransaction } from "@shared/api/internal";
 
-import { buildAndSimulateBlendDeposit } from "../blendDeposit";
+import {
+  buildAndSimulateBlendDeposit,
+  buildAndSimulateBlendSubmit,
+} from "../blendDeposit";
 import { TimeoutError } from "../withTimeout";
 
 jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
@@ -58,6 +69,30 @@ describe("buildAndSimulateBlendDeposit", () => {
       preparedTransaction: "PREPARED",
       simulationResponse: { minResourceFee: "100" },
     });
+  });
+
+  it("hands back the envelope as built, before simulation", async () => {
+    mockHorizon(() => Promise.resolve(new Account(PUBLIC_KEY, "1")));
+    (simulateTransaction as jest.Mock).mockResolvedValue({
+      ok: true,
+      response: { preparedTransaction: "PREPARED", simulationResponse: {} },
+    });
+
+    const { builtTransaction } = await buildAndSimulateBlendSubmit({
+      publicKey: PUBLIC_KEY,
+      poolId: BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!,
+      requests: [xdr.ScVal.scvU32(1)],
+      networkDetails: MAINNET_NETWORK_DETAILS,
+      transactionFee: "0.00001",
+      transactionTimeout: 180,
+      label: "Earn withdraw",
+    });
+
+    const submitted = (simulateTransaction as jest.Mock).mock.calls[0][0].xdr;
+    expect(builtTransaction).toBe(submitted);
+    expect(
+      TransactionBuilder.fromXDR(builtTransaction, Networks.PUBLIC),
+    ).toBeInstanceOf(Transaction);
   });
 
   // Each read is capped, so the amount screen reports a failure instead of
