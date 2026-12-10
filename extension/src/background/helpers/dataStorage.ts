@@ -14,6 +14,7 @@ import {
   IS_HIDE_DUST_ENABLED_ID,
   ALLOWLIST_ID,
   LAST_USED_ACCOUNT,
+  KEY_ID,
   KEY_ID_LIST,
   REBRAND_ANNOUNCEMENT_STATUS_ID,
   ETHENA_LAUNCH_PROMO_STATUS_ID,
@@ -38,9 +39,15 @@ import {
   DataStorageAccess,
 } from "./dataStorageAccess";
 import { boundAssetIconMap } from "./assetIconCache";
+import { migratePreV2Storage } from "./pre-v2-migration";
 
 // Session Storage Feature Flag - turn on when storage.session is supported
 export const SESSION_STORAGE_ENABLED = true;
+
+// A key-manager id such as "0.8123" parses as a number, which is what the old
+// load-time `keyId` repair existed to undo. `keyIdList` still needs parsing
+// when a legacy build stored it as a JSON string; its quoted ids stay strings.
+const NON_NORMALIZED_KEYS = new Set([KEY_ID]);
 
 export const normalizeMigratedData = async () => {
   const localStore = dataStorageAccess(browserLocalStorage);
@@ -57,6 +64,9 @@ export const normalizeMigratedData = async () => {
 
   for (let i = 0; i < localStorageEntries.length; i++) {
     const [key, value] = localStorageEntries[i];
+    if (NON_NORMALIZED_KEYS.has(key)) {
+      continue;
+    }
     try {
       if (typeof value === "string") {
         const parsedValue = JSON.parse(value);
@@ -411,6 +421,35 @@ export const markRebrandAnnouncementEligibility = async () => {
   );
 };
 
+// Pre-V2 -> multi-source model. Not deferrable: it runs on the first
+// start after upgrade with no password. See `pre-v2-migration.ts` for the two
+// passes and the rollback posture. The install pass is idempotent and runs on
+// every upgrade, not only below 5.50.0, so accounts a downgraded build added
+// without provenance are picked up when the wallet upgrades again.
+export const migrateToMultiSourceModel = async () => {
+  const localStore = dataStorageAccess(browserLocalStorage);
+  const storageVersion = (await localStore.getItem(STORAGE_VERSION)) as string;
+  const migrated = await migratePreV2Storage({ localStore });
+
+  if (
+    migrated &&
+    shouldRunMigration({ storageVersion, migrationVersion: "5.50.0" })
+  ) {
+    await migrateDataStorageVersion("5.50.0");
+  }
+};
+
+// The account subscription is gone, so nothing reads this key anymore.
+export const removeAccountSubscriptions = async () => {
+  const localStore = dataStorageAccess(browserLocalStorage);
+  const storageVersion = (await localStore.getItem(STORAGE_VERSION)) as string;
+
+  await localStore.remove(HAS_ACCOUNT_SUBSCRIPTION);
+  if (shouldRunMigration({ storageVersion, migrationVersion: "5.53.0" })) {
+    await migrateDataStorageVersion("5.53.0");
+  }
+};
+
 /**
  * Same once-per-install decision as the rebrand announcement, for the
  * one-time Ethena launch promo: a wallet that already exists when the launch
@@ -443,17 +482,18 @@ export const migrateAssetIconCache = async (
 ) => {
   const storageVersion = (await localStore.getItem(STORAGE_VERSION)) as string;
 
-  if (shouldRunMigration({ storageVersion, migrationVersion: "5.53.0" })) {
+  // The retired subscription migration also used 5.53.0.
+  if (shouldRunMigration({ storageVersion, migrationVersion: "5.53.1" })) {
     try {
       const stored = (await localStore.getItem(CACHED_ASSET_ICONS_ID)) || {};
       await localStore.setItem(
         CACHED_ASSET_ICONS_ID,
         boundAssetIconMap(stored),
       );
-      await migrateDataStorageVersion("5.53.0", localStore);
+      await migrateDataStorageVersion("5.53.1", localStore);
     } catch (error) {
       // Version not bumped, so the next onInstalled retries it, until a
-      // later migration moves STORAGE_VERSION past 5.53.0.
+      // later migration moves STORAGE_VERSION past 5.53.1.
       console.error(error);
     }
   }
@@ -474,6 +514,8 @@ export const versionedMigration = async () => {
   await removeStellarExpertData();
   await migrateAllowlistToKeyNetworkSchema();
   await migratePubnetRpcUrl();
+  await migrateToMultiSourceModel();
+  await removeAccountSubscriptions();
   await migrateAssetIconCache();
 };
 

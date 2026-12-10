@@ -7,12 +7,16 @@ import {
   MAINNET_NETWORK_DETAILS,
 } from "@shared/constants/stellar";
 import {
+  ACCOUNT_PROVENANCE_ID,
   ASSETS_LISTS_ID,
+  CACHED_ASSET_ICONS_ID,
   HAS_ACCOUNT_SUBSCRIPTION,
+  KEY_ID,
+  KEY_ID_LIST,
+  PENDING_ATTRIBUTION_ID,
   NETWORK_ID,
   NETWORKS_LIST_ID,
   STORAGE_VERSION,
-  KEY_ID_LIST,
   REBRAND_ANNOUNCEMENT_STATUS_ID,
   ETHENA_LAUNCH_PROMO_STATUS_ID,
   TOKEN_ID_LIST,
@@ -36,6 +40,11 @@ class MockStorage {
       this.storage[key] = {
         [key]: params[key],
       };
+    }
+  };
+  remove = async (keys: string | string[]) => {
+    for (const key of Array.isArray(keys) ? keys : [keys]) {
+      delete this.storage[key];
     }
   };
   clear = async () => {
@@ -228,6 +237,26 @@ describe("Storage migrations", () => {
     expect(storedAssetList[ASSETS_LISTS_ID]).toEqual(DEFAULT_ASSETS_LISTS);
     expect(storedVersion[STORAGE_VERSION]).toEqual("4.1.0");
   });
+  it("removeAccountSubscriptions removes the retired key below 5.53.0", async () => {
+    await mockStorage.set({
+      [STORAGE_VERSION]: "5.50.0",
+      [HAS_ACCOUNT_SUBSCRIPTION]: { "key-1": true },
+    });
+    await DataStorage.removeAccountSubscriptions();
+    const storedAccountSubs = await mockStorage.get(HAS_ACCOUNT_SUBSCRIPTION);
+    const storedVersion = await mockStorage.get(STORAGE_VERSION);
+    expect(storedAccountSubs[HAS_ACCOUNT_SUBSCRIPTION]).toBeUndefined();
+    expect(storedVersion[STORAGE_VERSION]).toEqual("5.53.0");
+  });
+  it("removeAccountSubscriptions removes the retired key at 5.53.0 and above", async () => {
+    await mockStorage.set({
+      [STORAGE_VERSION]: "5.53.0",
+      [HAS_ACCOUNT_SUBSCRIPTION]: {},
+    });
+    await DataStorage.removeAccountSubscriptions();
+    const storedAccountSubs = await mockStorage.get(HAS_ACCOUNT_SUBSCRIPTION);
+    expect(storedAccountSubs[HAS_ACCOUNT_SUBSCRIPTION]).toBeUndefined();
+  });
   describe("markRebrandAnnouncementEligibility", () => {
     it("marks a wallet that pre-dates the Varial build as pending", async () => {
       await mockStorage.set({ [KEY_ID_LIST]: ["key-1"] });
@@ -263,6 +292,123 @@ describe("Storage migrations", () => {
       );
     });
   });
+  it("migrateToMultiSourceModel runs the pre-V2 install pass below 5.50.0", async () => {
+    await mockStorage.set({
+      [STORAGE_VERSION]: "5.33.5",
+      [KEY_ID]: "0.1",
+      [KEY_ID_LIST]: ["0.1", "hw:GABC"],
+    });
+    await DataStorage.migrateToMultiSourceModel();
+    const pending = await mockStorage.get(PENDING_ATTRIBUTION_ID);
+    const provenance = await mockStorage.get(ACCOUNT_PROVENANCE_ID);
+    const storedVersion = await mockStorage.get(STORAGE_VERSION);
+    expect(pending[PENDING_ATTRIBUTION_ID]).toEqual(["0.1"]);
+    expect(provenance[ACCOUNT_PROVENANCE_ID]).toEqual({
+      "hw:GABC": { type: "HW" },
+    });
+    expect(storedVersion[STORAGE_VERSION]).toEqual("5.50.0");
+  });
+  it("migrateToMultiSourceModel leaves the version unadvanced for a non-array keyIdList", async () => {
+    await mockStorage.set({
+      [STORAGE_VERSION]: "5.33.5",
+      [KEY_ID]: "0.1",
+      [KEY_ID_LIST]: '["0.1"]',
+    });
+    await DataStorage.migrateToMultiSourceModel();
+    const pending = await mockStorage.get(PENDING_ATTRIBUTION_ID);
+    const storedVersion = await mockStorage.get(STORAGE_VERSION);
+    expect(pending[PENDING_ATTRIBUTION_ID]).toBeUndefined();
+    expect(storedVersion[STORAGE_VERSION]).toEqual("5.33.5");
+  });
+  it("migrateToMultiSourceModel still runs the install pass at 5.50.0", async () => {
+    await mockStorage.set({
+      [STORAGE_VERSION]: "5.50.0",
+      [KEY_ID]: "0.1",
+      [KEY_ID_LIST]: ["0.1", "0.2"],
+      [ACCOUNT_PROVENANCE_ID]: {
+        "0.1": { type: "FREIGHTER", sourceId: "source-1" },
+      },
+    });
+    await DataStorage.migrateToMultiSourceModel();
+    const pending = await mockStorage.get(PENDING_ATTRIBUTION_ID);
+    const storedVersion = await mockStorage.get(STORAGE_VERSION);
+    expect(pending[PENDING_ATTRIBUTION_ID]).toEqual(["0.2"]);
+    expect(storedVersion[STORAGE_VERSION]).toEqual("5.50.0");
+  });
+  it("migrateToMultiSourceModel never lowers a later storage version", async () => {
+    await mockStorage.set({
+      [STORAGE_VERSION]: "5.60.0",
+      [KEY_ID]: "0.1",
+      [KEY_ID_LIST]: ["0.1"],
+    });
+    await DataStorage.migrateToMultiSourceModel();
+    const storedVersion = await mockStorage.get(STORAGE_VERSION);
+    expect(storedVersion[STORAGE_VERSION]).toEqual("5.60.0");
+  });
+  it("versionedMigration queues accounts a downgraded build added after the migration", async () => {
+    await mockStorage.set({
+      [STORAGE_VERSION]: "5.33.5",
+      [KEY_ID]: "0.1",
+      [KEY_ID_LIST]: ["0.1"],
+    });
+    await DataStorage.versionedMigration();
+
+    // The unlock pass attributes the original account.
+    await mockStorage.set({
+      [PENDING_ATTRIBUTION_ID]: [],
+      [ACCOUNT_PROVENANCE_ID]: {
+        "0.1": { type: "FREIGHTER", sourceId: "source-1" },
+      },
+    });
+
+    // A downgraded build keeps the 5.50.0 storage version and adds accounts
+    // without provenance.
+    await mockStorage.set({
+      [KEY_ID_LIST]: ["0.1", "0.2", "hw:GDEF"],
+    });
+
+    await DataStorage.versionedMigration();
+    const pending = await mockStorage.get(PENDING_ATTRIBUTION_ID);
+    const provenance = await mockStorage.get(ACCOUNT_PROVENANCE_ID);
+    const storedVersion = await mockStorage.get(STORAGE_VERSION);
+    expect(pending[PENDING_ATTRIBUTION_ID]).toEqual(["0.2"]);
+    expect(provenance[ACCOUNT_PROVENANCE_ID]).toEqual({
+      "0.1": { type: "FREIGHTER", sourceId: "source-1" },
+      "hw:GDEF": { type: "HW" },
+    });
+    expect(storedVersion[STORAGE_VERSION]).toEqual("5.53.1");
+  });
+  it("versionedMigration ends at the latest migration version", async () => {
+    await mockStorage.set({ [STORAGE_VERSION]: "5.33.5" });
+    await DataStorage.versionedMigration();
+    const storedVersion = await mockStorage.get(STORAGE_VERSION);
+    expect(storedVersion[STORAGE_VERSION]).toEqual("5.53.1");
+  });
+  it.each(["5.33.5", "5.53.0"])(
+    "versionedMigration removes subscriptions and bounds icons from %s",
+    async (version) => {
+      await mockStorage.set({
+        [STORAGE_VERSION]: version,
+        [HAS_ACCOUNT_SUBSCRIPTION]: { "key-1": true },
+        [CACHED_ASSET_ICONS_ID]: { "USDC:GISSUER": "javascript:alert(1)" },
+      });
+
+      await DataStorage.versionedMigration();
+
+      expect(
+        (await mockStorage.get(HAS_ACCOUNT_SUBSCRIPTION))[
+          HAS_ACCOUNT_SUBSCRIPTION
+        ],
+      ).toBeUndefined();
+      expect(
+        (await mockStorage.get(CACHED_ASSET_ICONS_ID))[CACHED_ASSET_ICONS_ID],
+      ).toEqual({});
+      expect((await mockStorage.get(STORAGE_VERSION))[STORAGE_VERSION]).toEqual(
+        "5.53.1",
+      );
+    },
+  );
+
   describe("markEthenaLaunchPromoEligibility", () => {
     it("marks a wallet that exists when the launch build arrives as pending", async () => {
       await mockStorage.set({ [KEY_ID_LIST]: ["key-1"] });

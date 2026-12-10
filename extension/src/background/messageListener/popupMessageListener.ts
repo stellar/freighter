@@ -51,7 +51,9 @@ import { getMnemonicPhrase } from "./handlers/getMnemonicPhrase";
 import { confirmMnemonicPhrase } from "./handlers/confirmMnemonicPhrase";
 import { confirmMigratedMnemonicPhrase } from "./handlers/confirmMigratedMnemonicPhrase";
 import { recoverAccount } from "./handlers/recoverAccount";
+import { recoverAccountFromSecretKey } from "./handlers/recoverAccountFromSecretKey";
 import { showBackupPhrase } from "./handlers/showBackupPhrase";
+import { revealSecretKey } from "./handlers/revealSecretKey";
 import { confirmPassword } from "./handlers/confirmPassword";
 import { grantAccess } from "./handlers/grantAccess";
 import { rejectAccess } from "./handlers/rejectAccess";
@@ -85,6 +87,11 @@ import { getTokenIds } from "./handlers/getTokenIds";
 import { removeTokenId } from "./handlers/removeTokenId";
 import { getMigratableAccounts } from "./handlers/getMigratableAccounts";
 import { getMigratedMnemonicPhrase } from "./handlers/getMigratedMnemonicPhrase";
+import { generateRecoveryPhrase } from "./handlers/generateRecoveryPhrase";
+import { clearPendingRecoveryPhrase } from "./handlers/clearPendingRecoveryPhrase";
+import { addRecoveryPhraseSource } from "./handlers/addRecoveryPhraseSource";
+import { importRecoveryPhrase } from "./handlers/importRecoveryPhrase";
+import { discoverPhraseAccounts } from "./handlers/discoverPhraseAccounts";
 import { migrateAccounts } from "./handlers/migrateAccounts";
 import { addAssetsList } from "./handlers/addAssetsList";
 import { modifyAssetsList } from "./handlers/modifyAssetsList";
@@ -115,6 +122,7 @@ import { getCachedSwapTopTokens } from "./handlers/getCachedSwapTopTokens";
 import { cacheSwapTopTokens } from "./handlers/cacheSwapTopTokens";
 
 const numOfPublicKeysToCheck = 5;
+const phraseImportDiscoveryDepth = 50;
 
 let sidebarWindowId: number | null = null;
 
@@ -150,6 +158,27 @@ startQueueCleanup({
   blobQueue,
   authEntryQueue,
 });
+
+/*
+  Messages that skip the active-key mismatch check. None of them act on the
+  active key: signing out is safe whichever account is active, and the rest
+  target an explicit account id, source or new key. Account-changing messages
+  run one at a time, so one queued behind an import or switch from another
+  surface sees the new active key, and refusing it would only drop the
+  request (a refused sign-out leaves the wallet unlocked).
+*/
+const ACTIVE_KEY_INDEPENDENT_SERVICE_TYPES: ReadonlySet<SERVICE_TYPES> =
+  new Set([
+    SERVICE_TYPES.GET_IS_ACCOUNT_MISMATCH,
+    SERVICE_TYPES.SIGN_OUT,
+    SERVICE_TYPES.UPDATE_ACCOUNT_NAME,
+    SERVICE_TYPES.MAKE_ACCOUNT_ACTIVE,
+    SERVICE_TYPES.ADD_ACCOUNT,
+    SERVICE_TYPES.IMPORT_ACCOUNT,
+    SERVICE_TYPES.IMPORT_HARDWARE_WALLET,
+    SERVICE_TYPES.ADD_RECOVERY_PHRASE_SOURCE,
+    SERVICE_TYPES.IMPORT_RECOVERY_PHRASE,
+  ]);
 
 export const popupMessageListener = (
   request: ServiceMessageRequest,
@@ -196,7 +225,7 @@ export const popupMessageListener = (
   if (
     request.activePublicKey &&
     request.activePublicKey !== publicKey &&
-    request.type !== SERVICE_TYPES.GET_IS_ACCOUNT_MISMATCH
+    !ACTIVE_KEY_INDEPENDENT_SERVICE_TYPES.has(request.type)
   ) {
     return { error: "Public key does not match active public key" };
   }
@@ -206,6 +235,12 @@ export const popupMessageListener = (
       return fundAccount({ request, localStore });
     }
     case SERVICE_TYPES.CREATE_ACCOUNT: {
+      // With `isOverwritingAccount` this clears the wallet without a password,
+      // so only our own pages may send it: dev builds forward any type from
+      // any page (see `isFromDevServer` above).
+      if (!isFromExtensionPage && !isFromDevServer) {
+        return { error: "Unauthorized" };
+      }
       return createAccount({
         request,
         localStore,
@@ -221,6 +256,60 @@ export const popupMessageListener = (
         sessionStore,
         keyManager,
         sessionTimer,
+      });
+    }
+    case SERVICE_TYPES.GENERATE_RECOVERY_PHRASE: {
+      // A new phrase is generated and held only for our own pages (and the
+      // dev-server popup, which relays through the content script).
+      if (!isFromExtensionPage && !isFromDevServer) {
+        return { error: "Unauthorized" };
+      }
+      return generateRecoveryPhrase({ sessionStore });
+    }
+    case SERVICE_TYPES.ADD_RECOVERY_PHRASE_SOURCE: {
+      // Same gate as GENERATE_RECOVERY_PHRASE.
+      if (!isFromExtensionPage && !isFromDevServer) {
+        return { error: "Unauthorized" };
+      }
+      return addRecoveryPhraseSource({
+        request,
+        localStore,
+        sessionStore,
+        keyManager,
+        sessionTimer,
+      });
+    }
+    case SERVICE_TYPES.CLEAR_PENDING_RECOVERY_PHRASE: {
+      // Same gate as GENERATE_RECOVERY_PHRASE.
+      if (!isFromExtensionPage && !isFromDevServer) {
+        return { error: "Unauthorized" };
+      }
+      return clearPendingRecoveryPhrase({ request, sessionStore });
+    }
+    case SERVICE_TYPES.DISCOVER_PHRASE_ACCOUNTS: {
+      // Off the lock and read-only, but it fans out to Horizon, so only our
+      // own pages may start it.
+      if (!isFromExtensionPage && !isFromDevServer) {
+        return { error: "Unauthorized" };
+      }
+      return discoverPhraseAccounts({
+        request,
+        localStore,
+        discoveryDepth: phraseImportDiscoveryDepth,
+      });
+    }
+    case SERVICE_TYPES.IMPORT_RECOVERY_PHRASE: {
+      // Same gate as GENERATE_RECOVERY_PHRASE.
+      if (!isFromExtensionPage && !isFromDevServer) {
+        return { error: "Unauthorized" };
+      }
+      return importRecoveryPhrase({
+        request,
+        localStore,
+        sessionStore,
+        keyManager,
+        sessionTimer,
+        discoveryDepth: phraseImportDiscoveryDepth,
       });
     }
     case SERVICE_TYPES.IMPORT_ACCOUNT: {
@@ -276,7 +365,6 @@ export const popupMessageListener = (
       return changeNetwork({
         request,
         localStore,
-        sessionStore,
       });
     }
     case SERVICE_TYPES.LOAD_ACCOUNT: {
@@ -307,6 +395,12 @@ export const popupMessageListener = (
       });
     }
     case SERVICE_TYPES.RECOVER_ACCOUNT: {
+      // Recovery replaces the whole wallet and has no password to verify, so
+      // only our own pages may send it: dev builds forward any type from any
+      // page (see `isFromDevServer` above).
+      if (!isFromExtensionPage && !isFromDevServer) {
+        return { error: "Unauthorized" };
+      }
       return recoverAccount({
         request,
         sessionStore,
@@ -316,13 +410,44 @@ export const popupMessageListener = (
         numOfPublicKeysToCheck,
       });
     }
+    case SERVICE_TYPES.RECOVER_ACCOUNT_FROM_SECRET_KEY: {
+      // Same as RECOVER_ACCOUNT: this replaces the wallet with the submitted
+      // key and has no password to verify.
+      if (!isFromExtensionPage && !isFromDevServer) {
+        return { error: "Unauthorized" };
+      }
+      return recoverAccountFromSecretKey({
+        request,
+        sessionStore,
+        localStore,
+        keyManager,
+        sessionTimer,
+      });
+    }
     case SERVICE_TYPES.SHOW_BACKUP_PHRASE: {
+      // The recovery phrase leaves the background only for our own pages
+      // (and the dev-server popup, which relays through the content script).
+      if (!isFromExtensionPage && !isFromDevServer) {
+        return { error: "Unauthorized" };
+      }
       return showBackupPhrase({
         request,
         sessionStore,
         localStore,
         keyManager,
         sessionTimer,
+      });
+    }
+    case SERVICE_TYPES.REVEAL_SECRET_KEY: {
+      // A secret key leaves the background only for our own pages
+      // (and the dev-server popup, which relays through the content script).
+      if (!isFromExtensionPage && !isFromDevServer) {
+        return { error: "Unauthorized" };
+      }
+      return revealSecretKey({
+        request,
+        localStore,
+        keyManager,
       });
     }
     case SERVICE_TYPES.CONFIRM_PASSWORD: {
@@ -554,6 +679,12 @@ export const popupMessageListener = (
       });
     }
     case SERVICE_TYPES.GET_MIGRATED_MNEMONIC_PHRASE: {
+      // The migrated recovery phrase leaves the background only for our own
+      // pages (and the dev-server popup, which relays through the content
+      // script).
+      if (!isFromExtensionPage && !isFromDevServer) {
+        return { error: "Unauthorized" };
+      }
       return getMigratedMnemonicPhrase({
         sessionStore,
       });
@@ -737,13 +868,7 @@ export const popupMessageListener = (
       // for the webpack dev-server popup relay.
       if (!isFromExtensionPage && !isFromDevServer)
         return { error: "Unauthorized" };
-      return (async () => {
-        const analyticsUserId = await getAnalyticsUserId(
-          sessionStore,
-          localStore,
-        );
-        return { analyticsUserId };
-      })();
+      return getAnalyticsUserId(sessionStore, localStore);
     }
 
     default:

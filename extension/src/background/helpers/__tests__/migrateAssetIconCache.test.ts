@@ -43,7 +43,7 @@ describe("migrateAssetIconCache", () => {
     expect(localStore.data[CACHED_ASSET_ICONS_ID]).toEqual({
       [USDC]: USDC_ICON,
     });
-    expect(localStore.data[STORAGE_VERSION]).toBe("5.53.0");
+    expect(localStore.data[STORAGE_VERSION]).toBe("5.53.1");
   });
 
   it("evicts the oldest entries past the cap", async () => {
@@ -66,13 +66,27 @@ describe("migrateAssetIconCache", () => {
 
   it("runs once", async () => {
     const localStore = makeLocalStore({
-      [STORAGE_VERSION]: "5.53.0",
+      [STORAGE_VERSION]: "5.53.1",
       [CACHED_ASSET_ICONS_ID]: { [USDT0]: null },
     });
 
     await migrateAssetIconCache(localStore);
 
     expect(localStore.setItem).not.toHaveBeenCalled();
+  });
+
+  it("migrates a wallet already at the subscription migration version", async () => {
+    const localStore = makeLocalStore({
+      [STORAGE_VERSION]: "5.53.0",
+      [CACHED_ASSET_ICONS_ID]: { [USDT0]: null, [USDC]: USDC_ICON },
+    });
+
+    await migrateAssetIconCache(localStore);
+
+    expect(localStore.data[CACHED_ASSET_ICONS_ID]).toEqual({
+      [USDC]: USDC_ICON,
+    });
+    expect(localStore.data[STORAGE_VERSION]).toBe("5.53.1");
   });
 
   it("leaves the version alone when the rewrite fails, so the next update retries", async () => {

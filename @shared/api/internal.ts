@@ -49,6 +49,7 @@ import {
 } from "./helpers/soroban";
 import {
   Account,
+  SecretSource,
   AllowList,
   BalanceToMigrate,
   MigratableAccount,
@@ -85,6 +86,7 @@ import {
   PASSPHRASE_TO_PRICE_NETWORK,
 } from "../constants/stellar";
 import { SERVICE_TYPES } from "../constants/services";
+import { AccountRef } from "./types/message-request";
 import { isDev } from "../helpers/dev";
 import { SorobanRpcNotSupportedError } from "../constants/errors";
 import { APPLICATION_STATE } from "../constants/applicationState";
@@ -133,16 +135,18 @@ export const createAccount = async ({
   isOverwritingAccount: boolean;
 }): Promise<{
   publicKey: string;
+  activeAccountId: string;
   allAccounts: Array<Account>;
   hasPrivateKey: boolean;
 }> => {
   let publicKey = "";
+  let activeAccountId = "";
   let allAccounts = [] as Array<Account>;
   let hasPrivateKey = false;
   let error = "";
 
   try {
-    ({ allAccounts, publicKey, hasPrivateKey, error } =
+    ({ allAccounts, publicKey, activeAccountId, hasPrivateKey, error } =
       await sendMessageToBackground({
         activePublicKey: null,
         password,
@@ -157,7 +161,7 @@ export const createAccount = async ({
     throw new Error(error);
   }
 
-  return { allAccounts, publicKey, hasPrivateKey };
+  return { allAccounts, publicKey, activeAccountId, hasPrivateKey };
 };
 
 export const fundAccount = async ({
@@ -181,35 +185,224 @@ export const fundAccount = async ({
 export const addAccount = async ({
   activePublicKey,
   password,
+  sourceId,
+  accountName,
 }: {
   activePublicKey: string;
   password: string;
+  /** The phrase source to derive from; see `AddAccountMessage`. */
+  sourceId?: string;
+  /** The new account's name; see `AddAccountMessage`. */
+  accountName?: string;
 }): Promise<{
   publicKey: string;
+  activeAccountId: string;
   allAccounts: Array<Account>;
   hasPrivateKey: boolean;
+  secretSources: SecretSource[];
 }> => {
   let error = "";
   let publicKey = "";
+  let activeAccountId = "";
   let allAccounts = [] as Array<Account>;
   let hasPrivateKey = false;
+  let secretSources = [] as SecretSource[];
 
   try {
-    ({ allAccounts, error, publicKey, hasPrivateKey } =
-      await sendMessageToBackground({
-        activePublicKey,
-        password,
-        type: SERVICE_TYPES.ADD_ACCOUNT,
-      }));
+    ({
+      allAccounts,
+      error,
+      publicKey,
+      activeAccountId,
+      hasPrivateKey,
+      secretSources,
+    } = await sendMessageToBackground({
+      activePublicKey,
+      password,
+      sourceId,
+      accountName,
+      type: SERVICE_TYPES.ADD_ACCOUNT,
+    }));
   } catch (e) {
     console.error(e);
+    throw e;
   }
 
   if (error) {
     throw new Error(error);
   }
 
-  return { allAccounts, publicKey, hasPrivateKey };
+  return {
+    allAccounts,
+    publicKey,
+    activeAccountId,
+    hasPrivateKey,
+    secretSources: secretSources || [],
+  };
+};
+
+/** Generates the phrase for a new source; see `GenerateRecoveryPhraseMessage`. */
+export const generateRecoveryPhrase = async (): Promise<{
+  mnemonicPhrase: string;
+  pendingPhraseId: string;
+}> => {
+  let response = { mnemonicPhrase: "", pendingPhraseId: "" };
+
+  try {
+    response = await sendMessageToBackground({
+      activePublicKey: null,
+      type: SERVICE_TYPES.GENERATE_RECOVERY_PHRASE,
+    });
+  } catch (e) {
+    console.error(e);
+  }
+
+  if (!response?.mnemonicPhrase || !response?.pendingPhraseId) {
+    throw new Error("Unable to generate a recovery phrase");
+  }
+
+  return response;
+};
+
+/**
+ * Drops a generated phrase the user backed out of; see
+ * `ClearPendingRecoveryPhraseMessage`. Best effort: it runs from cleanup, so it
+ * never throws.
+ */
+export const clearPendingRecoveryPhrase = async (
+  pendingPhraseId: string,
+): Promise<void> => {
+  try {
+    await sendMessageToBackground({
+      activePublicKey: null,
+      pendingPhraseId,
+      type: SERVICE_TYPES.CLEAR_PENDING_RECOVERY_PHRASE,
+    });
+  } catch (e) {
+    console.error(e);
+  }
+};
+
+/** Stores the generated phrase; see `AddRecoveryPhraseSourceMessage`. */
+export const addRecoveryPhraseSource = async ({
+  activePublicKey,
+  password,
+  accountName,
+  pendingPhraseId,
+}: {
+  activePublicKey: string;
+  password: string;
+  accountName?: string;
+  pendingPhraseId: string;
+}): Promise<{
+  publicKey: string;
+  activeAccountId: string;
+  allAccounts: Array<Account>;
+  hasPrivateKey: boolean;
+  secretSources: SecretSource[];
+}> => {
+  let response = {
+    error: "",
+    publicKey: "",
+    activeAccountId: "",
+    allAccounts: [] as Array<Account>,
+    hasPrivateKey: false,
+    secretSources: [] as SecretSource[],
+  };
+
+  try {
+    response = await sendMessageToBackground({
+      activePublicKey,
+      password,
+      accountName,
+      pendingPhraseId,
+      type: SERVICE_TYPES.ADD_RECOVERY_PHRASE_SOURCE,
+    });
+  } catch (e) {
+    console.error(e);
+    throw e;
+  }
+
+  const { error, ...result } = response;
+  if (error) {
+    throw new Error(error);
+  }
+
+  return result;
+};
+
+/** Finds a phrase's funded indices ahead of `importRecoveryPhrase`. */
+export const discoverPhraseAccounts = async ({
+  mnemonicPhrase,
+}: {
+  mnemonicPhrase: string;
+}): Promise<number[]> => {
+  let response = { error: "", fundedIndices: [] as number[] };
+
+  try {
+    response = await sendMessageToBackground({
+      activePublicKey: null,
+      mnemonicPhrase,
+      type: SERVICE_TYPES.DISCOVER_PHRASE_ACCOUNTS,
+    });
+  } catch (e) {
+    console.error(e);
+    throw e;
+  }
+
+  if (response.error) {
+    throw new Error(response.error);
+  }
+
+  return response.fundedIndices;
+};
+
+/** Imports a further recovery phrase; see `ImportRecoveryPhraseMessage`. */
+export const importRecoveryPhrase = async ({
+  activePublicKey,
+  password,
+  mnemonicPhrase,
+  fundedIndices,
+}: {
+  activePublicKey: string;
+  password: string;
+  mnemonicPhrase: string;
+  fundedIndices: number[];
+}): Promise<{
+  publicKey: string;
+  activeAccountId: string;
+  allAccounts: Array<Account>;
+  hasPrivateKey: boolean;
+  secretSources: SecretSource[];
+}> => {
+  let response = {
+    error: "",
+    publicKey: "",
+    activeAccountId: "",
+    allAccounts: [] as Array<Account>,
+    hasPrivateKey: false,
+    secretSources: [] as SecretSource[],
+  };
+
+  try {
+    response = await sendMessageToBackground({
+      activePublicKey,
+      password,
+      mnemonicPhrase,
+      fundedIndices,
+      type: SERVICE_TYPES.IMPORT_RECOVERY_PHRASE,
+    });
+  } catch (e) {
+    console.error(e);
+    throw e;
+  }
+
+  const { error, ...result } = response;
+  if (error) {
+    throw new Error(error);
+  }
+
+  return result;
 };
 
 export const importAccount = async ({
@@ -222,16 +415,18 @@ export const importAccount = async ({
   activePublicKey: string;
 }): Promise<{
   publicKey: string;
+  activeAccountId: string;
   allAccounts: Array<Account>;
   hasPrivateKey: boolean;
 }> => {
   let error = "";
   let publicKey = "";
+  let activeAccountId = "";
   let allAccounts = [] as Array<Account>;
   let hasPrivateKey = false;
 
   try {
-    ({ allAccounts, publicKey, error, hasPrivateKey } =
+    ({ allAccounts, publicKey, activeAccountId, error, hasPrivateKey } =
       await sendMessageToBackground({
         activePublicKey,
         password,
@@ -247,7 +442,7 @@ export const importAccount = async ({
     throw new Error(error);
   }
 
-  return { allAccounts, publicKey, hasPrivateKey };
+  return { allAccounts, publicKey, activeAccountId, hasPrivateKey };
 };
 
 export const importHardwareWallet = async ({
@@ -262,15 +457,19 @@ export const importHardwareWallet = async ({
   bipPath: string;
 }) => {
   let _publicKey = "";
+  let activeAccountId = "";
   let allAccounts = [] as Array<Account>;
   let hasPrivateKey = false;
   let _bipPath = "";
+  let error = "";
   try {
     ({
       publicKey: _publicKey,
+      activeAccountId,
       allAccounts,
       hasPrivateKey,
       bipPath: _bipPath,
+      error,
     } = await sendMessageToBackground({
       activePublicKey,
       publicKey,
@@ -281,9 +480,15 @@ export const importHardwareWallet = async ({
   } catch (e) {
     console.log({ e });
   }
+
+  if (error) {
+    throw new Error(error);
+  }
+
   return {
     allAccounts,
     publicKey: _publicKey,
+    activeAccountId,
     hasPrivateKey,
     bipPath: _bipPath,
   };
@@ -291,40 +496,50 @@ export const importHardwareWallet = async ({
 
 export const makeAccountActive = ({
   activePublicKey,
-  publicKey,
+  account,
 }: {
   activePublicKey: string;
+  account: AccountRef;
+}): Promise<{
   publicKey: string;
-}): Promise<{ publicKey: string; hasPrivateKey: boolean; bipPath: string }> =>
+  activeAccountId: string;
+  hasPrivateKey: boolean;
+  bipPath: string;
+}> =>
   sendMessageToBackground({
     activePublicKey,
-    publicKey,
+    ...account,
     type: SERVICE_TYPES.MAKE_ACCOUNT_ACTIVE,
   });
 
 export const updateAccountName = ({
   activePublicKey,
   accountName,
-  publicKey,
+  id,
 }: {
   activePublicKey: string;
   accountName: string;
-  publicKey: string;
+  id: string;
 }): Promise<{ allAccounts: Array<Account> }> =>
   sendMessageToBackground({
     activePublicKey,
     accountName,
-    publicKey,
+    id,
     type: SERVICE_TYPES.UPDATE_ACCOUNT_NAME,
   });
 
 export const loadAccount = (): Promise<{
   hasPrivateKey: boolean;
   publicKey: string;
+  activeAccountId: string;
   applicationState: APPLICATION_STATE;
   allAccounts: Array<Account>;
   bipPath: string;
   tokenIdList: string[];
+  /** Source ids another user owns, from /user/link. */
+  linkConflicts?: string[];
+  /** The wallet's phrases and imported keys, oldest first. */
+  secretSources?: SecretSource[];
 }> =>
   sendMessageToBackground({
     activePublicKey: null,
@@ -417,17 +632,19 @@ export const recoverAccount = async ({
   isOverwritingAccount: boolean;
 }): Promise<{
   publicKey: string;
+  activeAccountId: string;
   allAccounts: Array<Account>;
   hasPrivateKey: boolean;
   error: string;
 }> => {
   let publicKey = "";
+  let activeAccountId = "";
   let allAccounts = [] as Array<Account>;
   let hasPrivateKey = false;
   let error = "";
 
   try {
-    ({ allAccounts, publicKey, hasPrivateKey, error } =
+    ({ allAccounts, publicKey, activeAccountId, hasPrivateKey, error } =
       await sendMessageToBackground({
         activePublicKey: null,
         password,
@@ -439,24 +656,67 @@ export const recoverAccount = async ({
     console.error(e);
   }
 
-  return { allAccounts, publicKey, hasPrivateKey, error };
+  return { allAccounts, publicKey, activeAccountId, hasPrivateKey, error };
+};
+
+export const recoverAccountFromSecretKey = async ({
+  password,
+  secretKey,
+  isOverwritingAccount = false,
+}: {
+  password: string;
+  secretKey: string;
+  isOverwritingAccount: boolean;
+}): Promise<{
+  publicKey: string;
+  activeAccountId: string;
+  allAccounts: Array<Account>;
+  hasPrivateKey: boolean;
+  error: string;
+}> => {
+  let publicKey = "";
+  let activeAccountId = "";
+  let allAccounts = [] as Array<Account>;
+  let hasPrivateKey = false;
+  let error = "";
+
+  try {
+    ({ allAccounts, publicKey, activeAccountId, hasPrivateKey, error } =
+      await sendMessageToBackground({
+        activePublicKey: null,
+        password,
+        secretKey,
+        isOverwritingAccount,
+        type: SERVICE_TYPES.RECOVER_ACCOUNT_FROM_SECRET_KEY,
+      }));
+  } catch (e) {
+    console.error("Failed to recover account from secret key");
+  }
+
+  return { allAccounts, publicKey, activeAccountId, hasPrivateKey, error };
 };
 
 export const confirmPassword = async (
   password: string,
 ): Promise<{
   publicKey: string;
+  activeAccountId: string;
   hasPrivateKey: boolean;
   applicationState: APPLICATION_STATE;
   allAccounts: Array<Account>;
   bipPath: string;
+  linkConflicts: string[];
+  secretSources: SecretSource[];
 }> => {
   let response = {
     publicKey: "",
+    activeAccountId: "",
     hasPrivateKey: false,
     applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
     allAccounts: [] as Array<Account>,
     bipPath: "",
+    linkConflicts: [] as string[],
+    secretSources: [] as SecretSource[],
   };
   try {
     response = await sendMessageToBackground({
@@ -514,24 +774,32 @@ export const getMigratableAccounts = async () => {
 };
 
 /**
- * Fetches the seed-derived analytics user id from the background. Returns
- * `null` when locked (no active session) or if the message fails.
+ * Fetches the analytics user id from the background. `isConfirmed` is true
+ * when it is the server's canonical id, false when it is the pinned source
+ * id standing in until the first link. The id is `null` when locked with
+ * nothing cached, or if the message fails.
  */
 export const getAnalyticsUserId = async (): Promise<{
   analyticsUserId: string | null;
+  isConfirmed: boolean;
 }> => {
   let analyticsUserId: string | null = null;
+  let isConfirmed = false;
 
   try {
-    ({ analyticsUserId } = await sendMessageToBackground({
-      activePublicKey: null,
-      type: SERVICE_TYPES.GET_ANALYTICS_USER_ID,
-    }));
+    ({ analyticsUserId = null, isConfirmed = false } =
+      await sendMessageToBackground<{
+        analyticsUserId?: string | null;
+        isConfirmed?: boolean;
+      }>({
+        activePublicKey: null,
+        type: SERVICE_TYPES.GET_ANALYTICS_USER_ID,
+      }));
   } catch (e) {
     console.error(e);
   }
 
-  return { analyticsUserId };
+  return { analyticsUserId, isConfirmed };
 };
 
 export const migrateAccounts = async ({
@@ -544,31 +812,46 @@ export const migrateAccounts = async ({
   recommendedFee: string;
 }): Promise<{
   publicKey: string;
+  activeAccountId: string;
   migratedAccounts: Array<MigratedAccount>;
   allAccounts: Array<Account>;
   hasPrivateKey: boolean;
   error: string;
 }> => {
   let publicKey = "";
+  let activeAccountId = "";
   let migratedAccounts = [] as Array<MigratedAccount>;
   let allAccounts = [] as Array<Account>;
   let hasPrivateKey = false;
   let error = "";
 
   try {
-    ({ migratedAccounts, allAccounts, publicKey, hasPrivateKey, error } =
-      await sendMessageToBackground({
-        activePublicKey: null,
-        balancesToMigrate,
-        isMergeSelected,
-        recommendedFee,
-        type: SERVICE_TYPES.MIGRATE_ACCOUNTS,
-      }));
+    ({
+      migratedAccounts,
+      allAccounts,
+      publicKey,
+      activeAccountId,
+      hasPrivateKey,
+      error,
+    } = await sendMessageToBackground({
+      activePublicKey: null,
+      balancesToMigrate,
+      isMergeSelected,
+      recommendedFee,
+      type: SERVICE_TYPES.MIGRATE_ACCOUNTS,
+    }));
   } catch (e) {
     console.error(e);
   }
 
-  return { migratedAccounts, allAccounts, publicKey, hasPrivateKey, error };
+  return {
+    migratedAccounts,
+    allAccounts,
+    publicKey,
+    activeAccountId,
+    hasPrivateKey,
+    error,
+  };
 };
 
 export const getAccountIndexerBalances = async ({
@@ -2190,28 +2473,32 @@ export const loadLastUsedAccount = async (): Promise<{
   });
 };
 
+type SignOutResponse =
+  | { publicKey: string; applicationState: APPLICATION_STATE }
+  | { error: string };
+
+/**
+ * Locks the wallet. Never rejects: resolves the background's reply when one
+ * arrives, and `{ error }` when sending throws or no reply arrives at all
+ * (`runtime.sendMessage` resolves `undefined` if the port closes first). Only
+ * the background's own reply with an empty `publicKey` means the session is
+ * locked, so there is no default that could read as one.
+ */
 export const signOut = async ({
   activePublicKey,
 }: {
   activePublicKey: string;
-}): Promise<{
-  publicKey: string;
-  applicationState: APPLICATION_STATE;
-}> => {
-  let response = {
-    publicKey: "",
-    applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
-  };
+}): Promise<SignOutResponse> => {
   try {
-    response = await sendMessageToBackground({
+    const response = await sendMessageToBackground<SignOutResponse>({
       activePublicKey,
       type: SERVICE_TYPES.SIGN_OUT,
     });
+    return response ?? { error: "No response from background" };
   } catch (e) {
     console.error(e);
+    return { error: e instanceof Error ? e.message : String(e) };
   }
-
-  return response;
 };
 
 /**
@@ -2239,16 +2526,45 @@ export const resetWallet = async (): Promise<{ error?: string }> => {
 export const showBackupPhrase = async ({
   activePublicKey,
   password,
+  sourceId,
 }: {
   activePublicKey: string | null;
   password: string;
+  /** The phrase to reveal; the wallet's default phrase when omitted. */
+  sourceId?: string;
 }): Promise<{ mnemonicPhrase: string; error: string }> => {
   let response = { mnemonicPhrase: "", error: "" };
   try {
     response = await sendMessageToBackground({
       activePublicKey,
       password,
+      sourceId,
       type: SERVICE_TYPES.SHOW_BACKUP_PHRASE,
+    });
+  } catch (e) {
+    console.error(e);
+  }
+
+  return response;
+};
+
+export const revealSecretKey = async ({
+  activePublicKey,
+  accountId,
+  password,
+}: {
+  activePublicKey: string | null;
+  /** `Account.id`: two accounts can share a public key. */
+  accountId: string;
+  password: string;
+}): Promise<{ secretKey: string; error: string }> => {
+  let response = { secretKey: "", error: "" };
+  try {
+    response = await sendMessageToBackground({
+      activePublicKey,
+      accountId,
+      password,
+      type: SERVICE_TYPES.REVEAL_SECRET_KEY,
     });
   } catch (e) {
     console.error(e);
