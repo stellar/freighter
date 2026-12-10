@@ -112,7 +112,7 @@ In the sidebar, a request route (the signing routes, `grantAccess`, `addToken`, 
 - Under a request, Home is `inert` (no focus or clicks, so Tab can't leave the request) and isolated, so its header and tab bar stack beneath the request layer.
 - The request sheet mounts closed and slides up, once its request has loaded (`SlideupModal` holds a request sheet closed for its first paint). When the user confirms or rejects, it slides down (`leaveSidebarRequest()`), then Home comes back. The request layer holds its sheet down through `SheetVisibilityContext`.
 - A request that isn't a sheet (password, Add Token, the interstitial) hides Home (`visibility: hidden`) as a full page did before. A request sheet shows Home under its backdrop; only the sheet, its backdrop and the hardware wallet screen take clicks.
-- While a request loads, its `<Loading />` draws nothing and Home stays visible, for up to `SIDEBAR_REQUEST_QUIET_LOADING_MS`; after that the spinner shows and hides Home. Sheets and loading screens register with the request layer before paint, so Home doesn't blink as one replaces the other.
+- While a request loads, its `<Loading />` draws nothing and Home stays visible, for up to `SIDEBAR_REQUEST_QUIET_LOADING_MS`; after that a spinner shows over Home, dimmed as under a sheet. Home is never swapped for the spinner: when a request opens the sidebar, Home has often only just loaded, and swapping it out read as Home loading twice. Sheets and loading screens register with the request layer before paint, so Home doesn't blink as one replaces the other.
 
 The popup window and fullscreen are unchanged.
 

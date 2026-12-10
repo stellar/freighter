@@ -18,9 +18,11 @@ const Spinner = () => (
 );
 
 /*
-  A dApp request loading in the sidebar (helpers/sidebarOverlay.ts) draws
-  nothing at first and keeps Home showing, instead of swapping Home for a
-  spinner for a moment. If it takes longer, the spinner shows as usual.
+  A dApp request loading in the sidebar (helpers/sidebarOverlay.ts) keeps
+  Home showing, instead of swapping Home for a spinner. It draws nothing at
+  first; if it takes longer, a spinner shows over Home, dimmed as under the
+  request sheet. Swapping Home out read as Home loading again, notably when a
+  request opens the sidebar and Home has only just loaded.
 */
 const SidebarRequestLoading = ({
   register,
@@ -29,10 +31,7 @@ const SidebarRequestLoading = ({
 }) => {
   const [isQuiet, setIsQuiet] = useState(true);
   // Before paint, so Home isn't hidden for a frame.
-  useLayoutEffect(
-    () => (isQuiet ? register() : undefined),
-    [isQuiet, register],
-  );
+  useLayoutEffect(() => register(), [register]);
   useEffect(() => {
     const timer = setTimeout(
       () => setIsQuiet(false),
@@ -40,7 +39,11 @@ const SidebarRequestLoading = ({
     );
     return () => clearTimeout(timer);
   }, []);
-  return isQuiet ? null : <Spinner />;
+  return isQuiet ? null : (
+    <div className="Loading Loading--overHome" data-testid="Loading">
+      <Loader size="5rem" />
+    </div>
+  );
 };
 
 export const Loading = () => {

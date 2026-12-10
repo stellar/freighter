@@ -124,14 +124,17 @@ describe("SidebarRequestOverlay", () => {
     );
   });
 
-  it("keeps home showing while the request loads, then shows a spinner", () => {
+  it("keeps home showing while the request loads, then shows a spinner over it", () => {
     const { onShowsHomeChange } = renderLayers({ request: <Loading /> });
 
     expect(onShowsHomeChange).toHaveBeenLastCalledWith(true);
     expect(screen.queryByTestId("Loading")).toBeNull();
     advance(SIDEBAR_REQUEST_QUIET_LOADING_MS);
-    expect(screen.getByTestId("Loading")).toBeInTheDocument();
-    expect(onShowsHomeChange).toHaveBeenLastCalledWith(false);
+    expect(screen.getByTestId("Loading")).toHaveClass("Loading--overHome");
+    // Hiding home for the spinner read as home loading a second time.
+    // The first call is from mount, before the loading screen registers.
+    const calls = onShowsHomeChange.mock.calls.map(([shows]) => shows);
+    expect(calls.slice(calls.indexOf(true))).toEqual([true]);
   });
 
   it("doesn't hide home between the loading screen and the sheet", () => {

@@ -11,3 +11,16 @@
   min-width: 6rem;
   overflow: hidden;
 }
+
+// A dApp request still loading in the sidebar, over Home.
+.Loading--overHome {
+  position: fixed;
+  background-color: rgba(var(--color-shadow-rgb), 0.6);
+  animation: Loading--overHome-in var(--dropdown-animation);
+}
+
+@keyframes Loading--overHome-in {
+  from {
+    opacity: 0;
+  }
+}
