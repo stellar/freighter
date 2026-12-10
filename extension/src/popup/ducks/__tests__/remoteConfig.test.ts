@@ -7,6 +7,7 @@ import {
   isRemoteConfigInitializedSelector,
   balancesV2Selector,
   earnDepositSelector,
+  earnWithdrawSelector,
   positionsEnabledSelector,
   tokenPriceHistoryEnabledSelector,
   reducer,
@@ -522,6 +523,54 @@ describe("remoteConfig selectors", () => {
       );
       await onStore.dispatch(duck.fetchFeatureFlags());
       expect(duck.positionsEnabledSelector(onStore.getState())).toBe(true);
+    });
+  });
+
+  // Gates Withdraw on Positions: off in every build until the variant turns it on.
+  describe("earnWithdrawSelector (off in every build)", () => {
+    it("is false before the flags settle, and false by default", () => {
+      const store = makeStore();
+      expect(getState(store).earn_withdraw).toBe(false);
+      expect(earnWithdrawSelector(store.getState())).toBe(false);
+    });
+
+    it("stays off once the flags settle with the flag omitted", async () => {
+      (getExperimentClient as jest.Mock).mockReturnValue(makeClient());
+
+      const store = makeStore();
+      await store.dispatch(fetchFeatureFlags());
+      expect(earnWithdrawSelector(store.getState())).toBe(false);
+    });
+
+    it("stays off when the flag fetch rejects", async () => {
+      const client = makeClient();
+      client.fetch.mockRejectedValue(new Error("Amplitude unreachable"));
+      (getExperimentClient as jest.Mock).mockReturnValue(client);
+
+      const store = makeStore();
+      await store.dispatch(fetchFeatureFlags());
+      expect(earnWithdrawSelector(store.getState())).toBe(false);
+    });
+
+    it("is false when the variant is off", async () => {
+      (getExperimentClient as jest.Mock).mockReturnValue(
+        makeClient({ earn_withdraw: { value: "off" } }),
+      );
+
+      const store = makeStore();
+      await store.dispatch(fetchFeatureFlags());
+      expect(earnWithdrawSelector(store.getState())).toBe(false);
+    });
+
+    it("is true only when the variant is on and the flags have settled", async () => {
+      (getExperimentClient as jest.Mock).mockReturnValue(
+        makeClient({ earn_withdraw: { value: "on" } }),
+      );
+
+      const store = makeStore();
+      expect(earnWithdrawSelector(store.getState())).toBe(false);
+      await store.dispatch(fetchFeatureFlags());
+      expect(earnWithdrawSelector(store.getState())).toBe(true);
     });
   });
 

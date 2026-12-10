@@ -63,6 +63,7 @@ export const TEST_REMOTE_CONFIG = {
   use_token_price_history: false,
   earn_deposit: false,
   positions_enabled: false,
+  earn_withdraw: false,
   maintenance_banner: { enabled: false, payload: undefined },
   maintenance_screen: { enabled: false, payload: undefined },
 };
