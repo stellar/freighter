@@ -6,7 +6,7 @@ import { Button, Heading, Icon, Text } from "@stellar/design-system";
 import { ROUTES } from "popup/constants/routes";
 import { View } from "popup/basics/layout/View";
 import { rejectSigningRequest } from "@shared/api/internal";
-import { parsedSearchParam } from "helpers/urls";
+import { getSidebarRequestUuid } from "popup/helpers/sidebarOverlay";
 import { isSidebarMode } from "popup/helpers/isSidebarMode";
 
 import "./styles.scss";
@@ -57,13 +57,9 @@ export const ConfirmSidebarRequest = () => {
     // transactionQueue, blobQueue, authEntryQueue, tokenQueue) so the dapp's
     // promise resolves immediately instead of hanging until the TTL fires.
     try {
-      const nextRoute = isValidNextRoute(next) ? next : "";
-      const queryString = nextRoute.split("?")[1] || "";
-      if (queryString) {
-        const parsed = parsedSearchParam(queryString);
-        if (parsed.uuid) {
-          await rejectSigningRequest({ uuid: parsed.uuid });
-        }
+      const uuid = isValidNextRoute(next) ? getSidebarRequestUuid(next) : "";
+      if (uuid) {
+        await rejectSigningRequest({ uuid });
       }
     } catch {
       // Best-effort — leave this screen regardless

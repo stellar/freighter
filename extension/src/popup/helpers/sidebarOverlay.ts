@@ -1,6 +1,7 @@
 import { createContext } from "react";
 
 import { ROUTES } from "popup/constants/routes";
+import { parsedSearchParam } from "helpers/urls";
 
 /*
   In the sidebar, a dApp request is drawn over Home, instead of replacing the
@@ -32,12 +33,26 @@ export const SIDEBAR_OVERLAY_ROUTE_PREFIXES = [
 export const isSidebarOverlayPath = (pathname: string) =>
   SIDEBAR_OVERLAY_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 
-// Whether a dialog or menu is open. Radix draws these in a portal on
-// <body>, outside the sidebar's layers, so one open on Home would sit over a
-// request and keep its focus trap.
+// The uuid a request route carries in its encoded query, or "".
+export const getSidebarRequestUuid = (route: string) => {
+  const query = route.split("?")[1];
+  if (!query) return "";
+  try {
+    const { uuid } = parsedSearchParam(query) as { uuid?: unknown };
+    return typeof uuid === "string" ? uuid : "";
+  } catch {
+    return "";
+  }
+};
+
+// Whether a dialog, menu or sheet is open. Radix draws dialogs and menus in
+// a portal on <body>, outside the sidebar's layers, so one open on Home would
+// sit over a request and keep its focus trap. A SlideupModal sheet (Wallets,
+// Connected apps) stays in Home, but would still be open after the request,
+// and its Escape handler listens on the document.
 export const hasOpenModal = () =>
   !!document.querySelector(
-    '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"]',
+    '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"], .SlideupModal.open',
   );
 
 /*

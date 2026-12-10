@@ -28,6 +28,7 @@ import {
 import {
   EXTERNAL_SERVICE_TYPES,
   SIDEBAR_NAVIGATE,
+  SIDEBAR_OPENED_BY_HANDOFF,
 } from "@shared/constants/services";
 import {
   MAINNET_NETWORK_DETAILS,
@@ -171,6 +172,8 @@ const openSigningWindowForRequest = async (
   ) {
     if (openedByHandoff) {
       markSidebarOpenedByHandoff();
+      // The sidebar keeps this, and sends it back if it reconnects.
+      getSidebarPort()?.postMessage({ type: SIDEBAR_OPENED_BY_HANDOFF });
     }
     // A request for the sidebar keeps it open.
     cancelSidebarClose();

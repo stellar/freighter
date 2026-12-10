@@ -5,6 +5,7 @@ import {
   EXTERNAL_SERVICE_TYPES,
   SIDEBAR_CLOSE,
   SIDEBAR_NAVIGATE,
+  SIDEBAR_OPENED_BY_HANDOFF,
 } from "@shared/constants/services";
 import { ExternalRequest } from "@shared/api/types";
 import { DataStorageAccess } from "background/helpers/dataStorageAccess";
@@ -231,6 +232,10 @@ describe("openSigningWindow with the sidebar hand-off", () => {
     expectSidebarNavigation(port);
     expect(sidebarQueueUuids.has(uuid)).toBe(true);
     expect(mockWindowsCreate).not.toHaveBeenCalled();
+    // The sidebar keeps this, for a background that restarts.
+    expect(port.postMessage).toHaveBeenCalledWith({
+      type: SIDEBAR_OPENED_BY_HANDOFF,
+    });
   });
 
   it("opens the popup when the side panel closes before the sidebar connects, and ignores a later connection", async () => {
@@ -333,6 +338,9 @@ describe("openSigningWindow with the sidebar hand-off", () => {
     expect(sidebarQueueUuids.has(uuid)).toBe(true);
     expect(mockWindowsCreate).not.toHaveBeenCalled();
 
+    expect(port.postMessage).not.toHaveBeenCalledWith({
+      type: SIDEBAR_OPENED_BY_HANDOFF,
+    });
     // The user opened it, so it stays open after the request.
     finishRequest(port, uuid);
     jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);

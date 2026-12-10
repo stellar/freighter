@@ -3,10 +3,12 @@ import { useLocation, useNavigate } from "react-router-dom";
 import browser from "webextension-polyfill";
 import { ROUTES } from "popup/constants/routes";
 import {
+  getSidebarRequestUuid,
   isSidebarOverlayPath,
   leaveSidebarRequest,
   SIDEBAR_REQUEST_ROUTE_PREFIXES,
 } from "popup/helpers/sidebarOverlay";
+import { rejectSigningRequest } from "@shared/api/internal";
 import {
   forgetNativeWindowClose,
   rememberNativeWindowClose,
@@ -14,6 +16,7 @@ import {
 import {
   SIDEBAR_CLOSE,
   SIDEBAR_NAVIGATE,
+  SIDEBAR_OPENED_BY_HANDOFF,
   SIDEBAR_REQUEST_DONE,
 } from "@shared/constants/services";
 
@@ -41,6 +44,10 @@ export const SidebarSigningListener = () => {
     // Requests that arrived during the slide-down. They show once it ends,
     // so the next request visibly slides up as a new one.
     let heldRoutes: string[] = [];
+    // The hand-off opened this sidebar, so the background closes it after the
+    // last request. Sent back on reconnect: the background forgets it when
+    // the port drops or its service worker restarts.
+    let isOpenedByHandoff = false;
 
     /*
       A long-lived port to the background, which registers this sidebar on
@@ -58,7 +65,10 @@ export const SidebarSigningListener = () => {
       browser.windows.getCurrent().then((win) => {
         // Unless the port has already ended.
         if (port === newPort && !isUnmounted)
-          newPort.postMessage({ windowId: win.id });
+          newPort.postMessage({
+            windowId: win.id,
+            ...(isOpenedByHandoff ? { openedByHandoff: true } : {}),
+          });
       });
     };
     const onDisconnect = () => {
@@ -124,6 +134,11 @@ export const SidebarSigningListener = () => {
         return;
       }
 
+      if (type === SIDEBAR_OPENED_BY_HANDOFF) {
+        isOpenedByHandoff = true;
+        return;
+      }
+
       if (type !== SIDEBAR_NAVIGATE || typeof route !== "string") return;
 
       // Only allow navigation to known signing routes
@@ -145,6 +160,19 @@ export const SidebarSigningListener = () => {
     }
 
     function askToReview(route: string) {
+      // The screen shows one request. One it already shows, which the user
+      // hasn't opened, is rejected rather than left waiting, unseen: the
+      // dApp gets an answer, and the background can close the sidebar.
+      const currentHash = window.location.hash.replace("#", "");
+      if (currentHash.startsWith(ROUTES.confirmSidebarRequest)) {
+        const replaced = new URLSearchParams(currentHash.split("?")[1]).get(
+          "next",
+        );
+        const uuid = replaced ? getSidebarRequestUuid(replaced) : "";
+        if (uuid) {
+          rejectSigningRequest({ uuid }).catch(() => undefined);
+        }
+      }
       navigateRef.current(
         `${ROUTES.confirmSidebarRequest}?next=${encodeURIComponent(route)}`,
       );

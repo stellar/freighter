@@ -298,6 +298,18 @@ describe("initSidebarConnectionListener", () => {
       expect(port.postMessage).not.toHaveBeenCalled();
     });
 
+    it("still closes a sidebar the hand-off opened after it reconnects", () => {
+      // The port dropped, or the service worker restarted: the sidebar says
+      // the hand-off opened it.
+      const port = connectSidebarPort();
+      (port as any)._fireMessage({ windowId: 42, openedByHandoff: true });
+
+      (port as any)._fireMessage({ type: SIDEBAR_REQUEST_DONE });
+      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+
+      expect(port.postMessage).toHaveBeenCalledWith({ type: SIDEBAR_CLOSE });
+    });
+
     it("forgets the hand-off and the close when the sidebar disconnects", () => {
       const port = connectSidebarPort();
       (port as any)._fireMessage({ windowId: 42 });

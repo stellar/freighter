@@ -13,8 +13,11 @@ import browser from "webextension-polyfill";
 import {
   SIDEBAR_CLOSE,
   SIDEBAR_NAVIGATE,
+  SIDEBAR_OPENED_BY_HANDOFF,
   SIDEBAR_REQUEST_DONE,
 } from "@shared/constants/services";
+import { rejectSigningRequest } from "@shared/api/internal";
+import { encodeObject } from "helpers/urls";
 import { ROUTES } from "popup/constants/routes";
 import { setSidebarRequestLeaveHandler } from "popup/helpers/sidebarOverlay";
 import { SidebarSigningListener } from "../SidebarSigningListener";
@@ -32,6 +35,10 @@ jest.mock("webextension-polyfill", () => ({
   windows: { getCurrent: jest.fn(() => Promise.resolve({ id: 1 })) },
   // A side panel is not a tab.
   tabs: { getCurrent: jest.fn(() => Promise.resolve(undefined)) },
+}));
+
+jest.mock("@shared/api/internal", () => ({
+  rejectSigningRequest: jest.fn(() => Promise.resolve({})),
 }));
 
 const jsdomClose = window.close;
@@ -213,6 +220,26 @@ describe("SidebarSigningListener port", () => {
     expect(currentPath).toBe(ROUTES.signMessage);
   });
 
+  it("tells a new background that the hand-off opened it", async () => {
+    renderListener();
+    const firstPort = port;
+    receive({ type: SIDEBAR_OPENED_BY_HANDOFF });
+    const secondPort = makePort();
+    (browser.runtime.connect as jest.Mock).mockImplementation(() => {
+      port = secondPort;
+      return secondPort;
+    });
+
+    act(() => firstPort.onDisconnect.handler());
+    await act(flushPromises);
+
+    // So the background still closes it after the last request.
+    expect(secondPort.postMessage).toHaveBeenCalledWith({
+      windowId: 1,
+      openedByHandoff: true,
+    });
+  });
+
   it("doesn't reconnect in a tab, where the background turns it away", async () => {
     (browser.tabs.getCurrent as jest.Mock).mockResolvedValueOnce({ id: 7 });
     renderListener();
@@ -307,5 +334,37 @@ describe("SidebarSigningListener leaving a request", () => {
     receive({ type: SIDEBAR_NAVIGATE, route: `${ROUTES.signMessage}?ghi` });
 
     expect(currentPath).toBe(ROUTES.confirmSidebarRequest);
+  });
+});
+
+describe("SidebarSigningListener New Signing Request screen", () => {
+  const route = (uuid: string) =>
+    `${ROUTES.signMessage}?${encodeObject({ uuid })}`;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    renderListener();
+  });
+
+  afterEach(() => {
+    cleanup();
+    window.close = jsdomClose;
+    window.location.hash = "";
+  });
+
+  it("rejects a request a newer one replaces there, unseen", () => {
+    // A is on screen; B waits on the New Signing Request screen.
+    window.location.hash = `#${route("a")}`;
+    receive({ type: SIDEBAR_NAVIGATE, route: route("b") });
+    expect(currentPath).toBe(ROUTES.confirmSidebarRequest);
+    expect(rejectSigningRequest).not.toHaveBeenCalled();
+    window.location.hash = `#${ROUTES.confirmSidebarRequest}${currentSearch}`;
+
+    // C replaces B there.
+    receive({ type: SIDEBAR_NAVIGATE, route: route("c") });
+
+    expect(rejectSigningRequest).toHaveBeenCalledTimes(1);
+    expect(rejectSigningRequest).toHaveBeenCalledWith({ uuid: "b" });
+    expect(currentSearch).toContain(encodeURIComponent(route("c")));
   });
 });

@@ -130,6 +130,19 @@ describe("SidebarRoutes", () => {
     expect(mounts.home).toBe(2);
   });
 
+  it("mounts home fresh when a request starts while one of its sheets is open", () => {
+    renderRoutes(ROUTES.account);
+    // Like Wallets or Connected apps: a SlideupModal, drawn in Home.
+    const sheet = document.createElement("div");
+    sheet.className = "SlideupModal open";
+    document.body.append(sheet);
+
+    go(ROUTES.signMessage);
+    sheet.remove();
+
+    expect(mounts.home).toBe(2);
+  });
+
   it("mounts home without the URL that opened its dialog", () => {
     // Back from Send, Home's URL opens a token's details.
     renderRoutes(`${ROUTES.account}?asset_detail=XLM`);

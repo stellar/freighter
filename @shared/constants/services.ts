@@ -93,6 +93,9 @@ export const SIDEBAR_NAVIGATE = "SIDEBAR_NAVIGATE";
 export const SIDEBAR_REQUEST_DONE = "SIDEBAR_REQUEST_DONE";
 // background -> sidebar: close the panel (no more requests arrived).
 export const SIDEBAR_CLOSE = "SIDEBAR_CLOSE";
+// background -> sidebar: the hand-off opened this sidebar. The sidebar sends
+// it back when it reconnects, as a new or restarted background has lost it.
+export const SIDEBAR_OPENED_BY_HANDOFF = "SIDEBAR_OPENED_BY_HANDOFF";
 
 // Messages for opening the sidebar when a dApp request arrives (Chrome only).
 // Chrome only lets sidePanel.open() run in response to a user gesture, so the

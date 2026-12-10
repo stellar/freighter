@@ -3,7 +3,6 @@ import {
   Badge,
   Button,
   Icon,
-  Loader,
   Notification,
   Text,
 } from "@stellar/design-system";
@@ -44,6 +43,7 @@ import {
 } from "popup/components/TokenVerificationSheets";
 import { VerifyAccount } from "popup/views/VerifyAccount";
 import { View } from "popup/basics/layout/View";
+import { Loading } from "popup/components/Loading";
 import { ManageAssetCurrency } from "popup/components/manageAssets/ManageAssetRows";
 import { useTokenLookup } from "popup/helpers/useTokenLookup";
 import { isContractId, isAssetSac } from "popup/helpers/soroban";
@@ -476,15 +476,7 @@ export const AddToken = () => {
     state.state === RequestState.IDLE ||
     state.state === RequestState.LOADING
   ) {
-    return (
-      <React.Fragment>
-        <View.Content>
-          <div className="AddToken__loader">
-            <Loader size="5rem" />
-          </div>
-        </View.Content>
-      </React.Fragment>
-    );
+    return <Loading />;
   }
 
   if (state.state === RequestState.ERROR) {
@@ -582,15 +574,7 @@ export const AddToken = () => {
   }
 
   if (isLoading) {
-    return (
-      <React.Fragment>
-        <View.Content>
-          <div className="AddToken__loader">
-            <Loader size="5rem" />
-          </div>
-        </View.Content>
-      </React.Fragment>
-    );
+    return <Loading />;
   }
 
   if (showTrustlineReview && isSac && assetCurrency) {

@@ -28,6 +28,7 @@ import { freighterApiMessageListener } from "./messageListener/freighterApiMessa
 import { SIDEBAR_PORT_NAME } from "popup/components/SidebarSigningListener";
 import {
   handleSidebarRequestDone,
+  markSidebarOpenedByHandoff,
   resetSidebarCloseState,
 } from "./helpers/sidebarClose";
 import {
@@ -118,6 +119,11 @@ export const initSidebarConnectionListener = () => {
         typeof (msg as { windowId?: unknown }).windowId === "number"
       ) {
         setSidebarWindowId((msg as { windowId: number }).windowId);
+        // A sidebar the hand-off opened, reconnecting (the port dropped, or
+        // the service worker restarted): it is still the hand-off's to close.
+        if ((msg as { openedByHandoff?: unknown }).openedByHandoff === true) {
+          markSidebarOpenedByHandoff();
+        }
         return;
       }
       if ((msg as { type?: unknown }).type === SIDEBAR_REQUEST_DONE) {

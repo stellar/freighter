@@ -93,7 +93,7 @@ Shows "New Signing Request" with two options:
 
 - **Reject:** Extracts the UUID from the pending route's query string, calls `rejectSigningRequest()` to clean up all queues (including `sidebarQueueUuids`, since that request's screen never mounted), then calls `window.close()` in sidebar mode, which returns to Home and reports `SIDEBAR_REQUEST_DONE`. Outside sidebar mode it navigates to account. A Reject after the screen has unmounted does nothing.
 
-The sidebar has no queue: the request the interstitial replaces is never shown again. Its view unmounts, so `useMarkQueueActive` removes it from `sidebarQueueUuids`, and the dApp gets a decline only when `QUEUE_ITEM_TTL_MS` expires.
+The sidebar has no queue: the request the interstitial replaces is never shown again. Its view unmounts, so `useMarkQueueActive` removes it from `sidebarQueueUuids`, and the dApp gets a decline only when `QUEUE_ITEM_TTL_MS` expires. A request the interstitial itself showed, which a newer one replaces before the user opens it, never mounted a view: the sidebar rejects it (`rejectSigningRequest`), so the dApp gets an answer and the background can close the sidebar.
 
 - **Continue to review:** Navigates to the new signing route (passed via `?next=` query param, validated against open redirect).
 
@@ -106,7 +106,7 @@ The interstitial is a full page; making it a sheet is tracked in stellar/freight
 In the sidebar, a request route (the signing routes, `grantAccess`, `addToken`, and the interstitial) is drawn over Home, whatever screen the user was on, like a modal route. Afterwards the user is on Home. As before this mode existed, a request ends whatever the user was doing on another screen.
 
 - `SidebarRoutes` renders the routes twice: a base layer (Home while a request is on screen) and the request in `SidebarRequestOverlay`, keyed on the location so each request enters fresh. The request always renders in the overlay, so it doesn't remount when Home appears. Off request routes, only the base layer renders, so leaving a request keeps Home mounted.
-- If the user was on Home, Home stays as it is under the request, rather than remounting and flashing its loading screen. If a dialog or menu is open on it (a token's details, say), Home remounts instead, without the URL that may have opened it (`?asset_detail=`), which closes it: Radix draws these in a portal on `<body>`, outside the inert base layer, so one would sit over the request and keep its focus trap. From any other screen, Home mounts fresh. It stays mounted through back-to-back requests and the interstitial.
+- If the user was on Home, Home stays as it is under the request, rather than remounting and flashing its loading screen. If a dialog, menu or sheet is open on it (a token's details, Wallets, say), Home remounts instead, without the URL that may have opened it (`?asset_detail=`), which closes it: Radix draws dialogs and menus in a portal on `<body>`, outside the inert base layer, so one would sit over the request and keep its focus trap, and a `SlideupModal` sheet would still be open after the request, its Escape handler listening meanwhile. From any other screen, Home mounts fresh. It stays mounted through back-to-back requests and the interstitial.
 - Home renders only when the wallet is unlocked and onboarded (`publicKey`, `hasPrivateKey`, and `applicationState` past `APPLICATION_STARTED`; fetching app data sets `APPLICATION_LOADING` even from the cache, so that state counts). Until then, the request sends the user to the unlock screen, and Home could redirect at the same time.
 - When a request switches the active account (to the account it signs with), Home remounts, so it doesn't keep the previous account's data.
 - Under a request, Home is `inert` (no focus or clicks, so Tab can't leave the request) and isolated, so its header and tab bar stack beneath the request layer.
@@ -178,7 +178,7 @@ Chrome only allows `chrome.sidePanel.open()` in response to a user gesture. The 
 
 A sidebar the hand-off opened closes when the user is done, as the popup window does, but the background decides when, because a dApp often sends a second request right after the first (connect, then sign):
 
-1. The routed request marks the sidebar as opened by the hand-off (`markSidebarOpenedByHandoff()`).
+1. The routed request marks the sidebar as opened by the hand-off (`markSidebarOpenedByHandoff()`), and tells the sidebar (`SIDEBAR_OPENED_BY_HANDOFF`). The background forgets the mark when the port drops or its service worker restarts, so a reconnecting sidebar sends it back with its window ID (`{ windowId, openedByHandoff: true }`).
 2. After Confirm or Reject, the sidebar returns to Home and posts `SIDEBAR_REQUEST_DONE`.
 3. The background waits `SIDEBAR_CLOSE_DELAY_MS` (500 ms). A request routed in that time cancels the close and shows in the open sidebar.
 4. Then, if no sidebar request is still pending (`sidebarQueueUuids` is empty) and the same port is connected, it sends `SIDEBAR_CLOSE` and the sidebar closes the panel. A request the background is still preparing (memo checks, network lookups; counted from when the message arrives until a window opens or the request ends, `beginRequestPreparation()`) holds the close until it has been routed. From then until the port disconnects, new requests go to the popup window.
