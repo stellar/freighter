@@ -42,11 +42,14 @@ export const SidebarRoutes = ({ routes }: { routes: React.ReactNode }) => {
   if (!isOverlay) lastScreenRef.current = location;
 
   const baseKeyRef = useRef(0);
-  // Home also remounts if a request starts while something is open on it
-  // (a token's details, a menu), which closes it.
+  // Home also remounts, without the URL that opened it, if a request starts
+  // while something is open on it (a token's details, a menu), which closes
+  // it.
   const wasOverlayRef = useRef(isOverlay);
-  if (isOverlay && !wasOverlayRef.current && wasOnHome && hasOpenModal()) {
-    baseKeyRef.current += 1;
+  const keepsHomeRef = useRef(false);
+  if (isOverlay && !wasOverlayRef.current) {
+    keepsHomeRef.current = wasOnHome && !hasOpenModal();
+    if (wasOnHome && !keepsHomeRef.current) baseKeyRef.current += 1;
   }
   wasOverlayRef.current = isOverlay;
 
@@ -76,10 +79,11 @@ export const SidebarRoutes = ({ routes }: { routes: React.ReactNode }) => {
   const [showsHome, setShowsHome] = useState(false);
   const isBaseHidden = isOverlay && !showsHome;
 
+  const keepsHome = keepsHomeRef.current;
   const baseLocation = useMemo(() => {
     if (!isOverlay) return location;
-    return wasOnHome ? lastScreenRef.current : HOME_LOCATION;
-  }, [isOverlay, location, wasOnHome]);
+    return keepsHome ? lastScreenRef.current : HOME_LOCATION;
+  }, [isOverlay, location, keepsHome]);
 
   return (
     <>

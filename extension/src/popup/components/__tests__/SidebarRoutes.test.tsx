@@ -5,6 +5,7 @@ import {
   MemoryRouter,
   NavigateFunction,
   Route,
+  useLocation,
   useNavigate,
 } from "react-router-dom";
 
@@ -22,7 +23,12 @@ const Screen = ({ name }: { name: string }) => {
   useEffect(() => {
     mounts[name] = (mounts[name] ?? 0) + 1;
   }, [name]);
-  return <div data-testid={name}>{name}</div>;
+  const { search } = useLocation();
+  return (
+    <div data-testid={name} data-search={search}>
+      {name}
+    </div>
+  );
 };
 
 let navigateTo: NavigateFunction = () => undefined;
@@ -120,6 +126,28 @@ describe("SidebarRoutes", () => {
     dialog.remove();
 
     expect(mounts.home).toBe(2);
+  });
+
+  it("mounts home without the URL that opened its dialog", () => {
+    // Back from Send, Home's URL opens a token's details.
+    renderRoutes(`${ROUTES.account}?asset_detail=XLM`);
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("data-state", "open");
+    document.body.appendChild(dialog);
+
+    go(ROUTES.signMessage);
+    dialog.remove();
+
+    expect(screen.getByTestId("home").dataset.search).toBe("");
+  });
+
+  it("keeps home's URL when it stays as it is", () => {
+    renderRoutes(`${ROUTES.account}?tab=collectibles`);
+
+    go(ROUTES.signMessage);
+
+    expect(screen.getByTestId("home").dataset.search).toBe("?tab=collectibles");
   });
 
   it("mounts home fresh when a request starts over another screen", () => {

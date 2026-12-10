@@ -85,7 +85,8 @@ function useGetAppData() {
       // If the active account changed meanwhile, this answer may predate the
       // switch: keep the newer account rather than switch back to it.
       const activePublicKey = publicKeySelector(store.getState() as never);
-      const isStale = !!startPublicKey && activePublicKey !== startPublicKey;
+      // Also from no account (a cold sidebar loading Home as a request comes).
+      const isStale = activePublicKey !== startPublicKey;
       const activeAccount = accountSelector(store.getState() as never);
       const account = isStale
         ? {
