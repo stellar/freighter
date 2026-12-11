@@ -398,6 +398,25 @@ describe("remoteConfig selectors", () => {
     expect(balancesV2Selector(store.getState())).toBe(false);
   });
 
+  // DEV_EXTENSION is read when the duck loads, so load a copy built as
+  // production, with its own instance of the mocked experiment client.
+  const loadProductionDuck = () => {
+    let duck!: typeof import("../remoteConfig");
+    let experiment!: typeof import("helpers/experimentClient");
+    jest.isolateModules(() => {
+      jest.doMock("@shared/constants/services", () => ({
+        ...jest.requireActual("@shared/constants/services"),
+        DEV_EXTENSION: false,
+      }));
+      duck = require("../remoteConfig");
+      experiment = require("helpers/experimentClient");
+    });
+    const store = configureStore({
+      reducer: { remoteConfig: duck.reducer },
+    });
+    return { duck, experiment, store };
+  };
+
   describe("earnDepositSelector in a dev build (defaults on, fails closed)", () => {
     it("is false before the flags settle, although the flag defaults to true", () => {
       const store = makeStore();
@@ -425,25 +444,6 @@ describe("remoteConfig selectors", () => {
   });
 
   describe("earnDepositSelector in a production build (defaults off)", () => {
-    // DEV_EXTENSION is read when the duck loads, so load a copy built as
-    // production, with its own instance of the mocked experiment client.
-    const loadProductionDuck = () => {
-      let duck!: typeof import("../remoteConfig");
-      let experiment!: typeof import("helpers/experimentClient");
-      jest.isolateModules(() => {
-        jest.doMock("@shared/constants/services", () => ({
-          ...jest.requireActual("@shared/constants/services"),
-          DEV_EXTENSION: false,
-        }));
-        duck = require("../remoteConfig");
-        experiment = require("helpers/experimentClient");
-      });
-      const store = configureStore({
-        reducer: { remoteConfig: duck.reducer },
-      });
-      return { duck, experiment, store };
-    };
-
     it("stays off once the flags settle with the flag omitted", async () => {
       const { duck, experiment, store } = loadProductionDuck();
       (experiment.getExperimentClient as jest.Mock).mockReturnValue(
@@ -526,30 +526,20 @@ describe("remoteConfig selectors", () => {
     });
   });
 
-  // Gates Withdraw on Positions: off in every build until the variant turns it on.
-  describe("earnWithdrawSelector (off in every build)", () => {
-    it("is false before the flags settle, and false by default", () => {
+  // Gates Withdraw on Positions: the same shape as `earn_deposit`.
+  describe("earnWithdrawSelector in a dev build (defaults on, fails closed)", () => {
+    it("is false before the flags settle, although the flag defaults to true", () => {
       const store = makeStore();
-      expect(getState(store).earn_withdraw).toBe(false);
+      expect(getState(store).earn_withdraw).toBe(true);
       expect(earnWithdrawSelector(store.getState())).toBe(false);
     });
 
-    it("stays off once the flags settle with the flag omitted", async () => {
+    it("is true once the flags settle with the flag omitted", async () => {
       (getExperimentClient as jest.Mock).mockReturnValue(makeClient());
 
       const store = makeStore();
       await store.dispatch(fetchFeatureFlags());
-      expect(earnWithdrawSelector(store.getState())).toBe(false);
-    });
-
-    it("stays off when the flag fetch rejects", async () => {
-      const client = makeClient();
-      client.fetch.mockRejectedValue(new Error("Amplitude unreachable"));
-      (getExperimentClient as jest.Mock).mockReturnValue(client);
-
-      const store = makeStore();
-      await store.dispatch(fetchFeatureFlags());
-      expect(earnWithdrawSelector(store.getState())).toBe(false);
+      expect(earnWithdrawSelector(store.getState())).toBe(true);
     });
 
     it("is false when the variant is off", async () => {
@@ -561,16 +551,29 @@ describe("remoteConfig selectors", () => {
       await store.dispatch(fetchFeatureFlags());
       expect(earnWithdrawSelector(store.getState())).toBe(false);
     });
+  });
 
-    it("is true only when the variant is on and the flags have settled", async () => {
-      (getExperimentClient as jest.Mock).mockReturnValue(
+  describe("earnWithdrawSelector in a production build (defaults off)", () => {
+    it("stays off once the flags settle with the flag omitted", async () => {
+      const { duck, experiment, store } = loadProductionDuck();
+      (experiment.getExperimentClient as jest.Mock).mockReturnValue(
+        makeClient(),
+      );
+
+      expect(store.getState().remoteConfig.earn_withdraw).toBe(false);
+      await store.dispatch(duck.fetchFeatureFlags());
+      expect(duck.earnWithdrawSelector(store.getState())).toBe(false);
+    });
+
+    it("turns on only when the variant is on", async () => {
+      const { duck, experiment, store } = loadProductionDuck();
+      (experiment.getExperimentClient as jest.Mock).mockReturnValue(
         makeClient({ earn_withdraw: { value: "on" } }),
       );
 
-      const store = makeStore();
-      expect(earnWithdrawSelector(store.getState())).toBe(false);
-      await store.dispatch(fetchFeatureFlags());
-      expect(earnWithdrawSelector(store.getState())).toBe(true);
+      expect(duck.earnWithdrawSelector(store.getState())).toBe(false);
+      await store.dispatch(duck.fetchFeatureFlags());
+      expect(duck.earnWithdrawSelector(store.getState())).toBe(true);
     });
   });
 
