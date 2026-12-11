@@ -44,9 +44,16 @@ const UNKNOWN_REASON = "unknown";
  * stale tap included, so the tap can report it once.
  */
 export type ReviewTapResult =
-  /** Built, guarded, scanned and saved: Review can open and sign it. */
+  /**
+   * Built, guarded, scanned and saved: Review can open and sign it. No figure
+   * comes back: a read the amount still fits never lowers the screen's limit
+   * below it, even when it offers less.
+   */
   | { kind: "ready" }
-  /** The pool can pay out only `available` (raw units) now; nothing to sign. */
+  /**
+   * The pool can no longer pay the amount, and the read offers `available`
+   * (raw units); nothing to sign.
+   */
   | { kind: "warning"; available: bigint; simulationFailed?: string }
   | { kind: "needs_xlm"; reason: "no_xlm" | "fee_not_covered" }
   | { kind: "failed"; message: string; simulationFailed?: string }
@@ -96,7 +103,9 @@ export const useSimulateEarnWithdraw = ({
   );
   const { scanEarnTx } = useScanEarnTx();
 
-  const readAvailable = () =>
+  // An amount fits while the pool can pay it (`payable`), even above what the
+  // read offers (`available`); a warning shows what the read offers.
+  const readLiquidity = () =>
     readBlendReserveLiquidity({
       poolId: seed.poolId,
       assetId: seed.assetId,
@@ -137,12 +146,16 @@ export const useSimulateEarnWithdraw = ({
       // Blend's utilization cap. A fresh read shows whether liquidity dropped
       // below the amount, which the warning explains; if it didn't, only a
       // smaller amount can pass the cap.
-      const available = await readAvailable();
+      const fresh = await readLiquidity();
       if (!isCurrent()) {
         return { kind: "stale", simulationFailed };
       }
-      if (available !== null && amountRaw > available) {
-        return { kind: "warning", available, simulationFailed };
+      if (fresh !== null && amountRaw > fresh.payable) {
+        return {
+          kind: "warning",
+          available: fresh.available,
+          simulationFailed,
+        };
       }
       return {
         kind: "failed",
@@ -194,14 +207,14 @@ export const useSimulateEarnWithdraw = ({
     );
 
     try {
-      const available = await readAvailable();
+      const liquidity = await readLiquidity();
       if (!isCurrent()) {
         return { kind: "stale" };
       }
       // Unknown liquidity doesn't hold a withdrawal back: the simulation
       // answers for the pool.
-      if (available !== null && amountRaw > available) {
-        return { kind: "warning", available };
+      if (liquidity !== null && amountRaw > liquidity.payable) {
+        return { kind: "warning", available: liquidity.available };
       }
 
       let built: Awaited<ReturnType<typeof buildAndSimulateBlendWithdraw>>;

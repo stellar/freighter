@@ -17,7 +17,7 @@ import { simulateTransaction } from "@shared/api/internal";
 
 import {
   BlendReserveData,
-  getAvailableLiquidity,
+  getReserveLiquidity,
   getWithdrawableTokens,
   getWithdrawLiquidityState,
   parseRawTokens,
@@ -67,7 +67,7 @@ const makeRetval = (fields: Record<string, unknown> = {}) => ({
   ],
 });
 
-describe("getAvailableLiquidity", () => {
+describe("getReserveLiquidity", () => {
   const reserve = (overrides: Partial<BlendReserveData>): BlendReserveData => ({
     bRate: BigInt("1000000000000"),
     bSupply: BigInt(1_000_000_000),
@@ -76,26 +76,88 @@ describe("getAvailableLiquidity", () => {
     ...overrides,
   });
 
-  it("pays out every supplied unit when nothing is borrowed", () => {
-    expect(getAvailableLiquidity(reserve({}))).toBe(BigInt(1_000_000_000));
+  // The formula as it was: what a withdrawal in this ledger could take.
+  describe("what the pool can pay", () => {
+    it("pays out every supplied unit when nothing is borrowed", () => {
+      expect(getReserveLiquidity(reserve({})).payable).toBe(
+        BigInt(1_000_000_000),
+      );
+    });
+
+    it("nets out the debt with Blend's utilization rounding and 2 units of slack", () => {
+      // ceil(8e15 / 9_999_999) = 800_000_081
+      expect(
+        getReserveLiquidity(reserve({ dSupply: BigInt(800_000_000) })).payable,
+      ).toBe(BigInt(199_999_917));
+    });
+
+    it("floors the supply, ceils the debt, and never goes below 0", () => {
+      expect(
+        getReserveLiquidity({
+          bRate: BigInt("1100000000001"),
+          bSupply: BigInt(3),
+          dRate: BigInt("1000000000001"),
+          dSupply: BigInt(1),
+        }).payable,
+      ).toBe(BigInt(0));
+    });
   });
 
-  it("nets out the debt with Blend's utilization rounding and 2 units of slack", () => {
-    // ceil(8e15 / 9_999_999) = 800_000_081
-    expect(
-      getAvailableLiquidity(reserve({ dSupply: BigInt(800_000_000) })),
-    ).toBe(BigInt(199_999_917));
-  });
+  // Interest lowers what the pool can pay every ledger, so the app offers a
+  // margin of what is owed less.
+  describe("what the app offers", () => {
+    it("is everything the pool can pay when nothing is borrowed", () => {
+      expect(getReserveLiquidity(reserve({}))).toEqual({
+        available: BigInt(1_000_000_000),
+        payable: BigInt(1_000_000_000),
+      });
+    });
 
-  it("floors the supply, ceils the debt, and never goes below 0", () => {
-    expect(
-      getAvailableLiquidity({
-        bRate: BigInt("1100000000001"),
-        bSupply: BigInt(3),
-        dRate: BigInt("1000000000001"),
-        dSupply: BigInt(1),
-      }),
-    ).toBe(BigInt(0));
+    it("is what the pool can pay less 10 ppm of what is owed", () => {
+      // 800,000,000 owed: 8,000 less.
+      expect(
+        getReserveLiquidity(reserve({ dSupply: BigInt(800_000_000) })),
+      ).toEqual({
+        available: BigInt(199_991_917),
+        payable: BigInt(199_999_917),
+      });
+    });
+
+    it("rounds the margin up", () => {
+      // 100,001 owed: 2 less.
+      expect(
+        getReserveLiquidity(
+          reserve({ bSupply: BigInt(1_000_000), dSupply: BigInt(100_001) }),
+        ),
+      ).toEqual({ available: BigInt(899_994), payable: BigInt(899_996) });
+    });
+
+    // Fixed v2.1's USDC on 2026-12-08: 112,857 supplied, 91,102 borrowed.
+    it("offers 0.91102 USDC less on Fixed v2.1's USDC", () => {
+      expect(
+        getReserveLiquidity(
+          reserve({
+            bSupply: BigInt("1128570000000"),
+            dSupply: BigInt("911020000000"),
+          }),
+        ),
+      ).toEqual({
+        available: BigInt("217540798695"),
+        payable: BigInt("217549908895"),
+      });
+    });
+
+    it("is 0 when the margin is more than the pool can pay", () => {
+      // 46 payable, and 10,000,000 owed: 100 less.
+      expect(
+        getReserveLiquidity(
+          reserve({
+            bSupply: BigInt(10_000_050),
+            dSupply: BigInt(10_000_000),
+          }),
+        ),
+      ).toEqual({ available: BigInt(0), payable: BigInt(46) });
+    });
   });
 });
 
@@ -238,11 +300,14 @@ describe("readBlendReserveLiquidity", () => {
     expect(Address.fromScVal(call.args[0] as never).toString()).toBe(ASSET_ID);
   });
 
-  it("returns the formula's value", async () => {
+  it("returns what the pool can pay and what the app offers of it", async () => {
     (simulateTransaction as jest.Mock).mockResolvedValue(reply(makeRetval()));
-    const parsed = parseReserveRetval(makeRetval())!;
 
-    await expect(read()).resolves.toBe(getAvailableLiquidity(parsed));
+    // The reserve owes 982,707,264,219: the offer is 9,827,073 less.
+    await expect(read()).resolves.toEqual({
+      available: BigInt("230895465780"),
+      payable: BigInt("230905292853"),
+    });
   });
 
   it("is null, and silent, when the backend refuses", async () => {

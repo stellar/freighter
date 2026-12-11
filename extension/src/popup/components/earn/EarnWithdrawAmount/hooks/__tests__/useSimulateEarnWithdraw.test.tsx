@@ -14,7 +14,12 @@ import {
   UnexpectedWithdrawTransactionError,
 } from "popup/helpers/blendWithdraw";
 import { useScanTx } from "popup/helpers/blockaid";
-import { getTestStore, TEST_PUBLIC_KEY, Wrapper } from "popup/__testHelpers__";
+import {
+  getTestStore,
+  liquidityRead,
+  TEST_PUBLIC_KEY,
+  Wrapper,
+} from "popup/__testHelpers__";
 
 import {
   ReviewTapResult,
@@ -72,9 +77,12 @@ const PREPARED = "AAAA-prepared-withdrawal";
 // 0.0546 XLM, about what a Blend submit's resources cost.
 const SIMULATION = { minResourceFee: "546000" };
 const SCAN = { simulation: { status: "Success" } };
-const PLENTY = BigInt("1000000000000");
-// 280 USDC, short of the 300 these taps ask for.
-const SHORT = BigInt("2800000000");
+const PLENTY = liquidityRead(BigInt("1000000000000"));
+// The pool can pay 280.1 USDC and offers 280: short of the 300 these taps ask
+// for.
+const SHORT = liquidityRead(BigInt("2800000000"), BigInt("2801000000"));
+// The read offers 299.95 USDC, but the pool can still pay the 300 asked.
+const ABOVE_OFFER = liquidityRead(BigInt("2999500000"), BigInt("3000000000"));
 
 const TRY_LATER =
   "The pool can't process this withdrawal right now. Try again later.";
@@ -165,7 +173,7 @@ describe("useSimulateEarnWithdraw", () => {
     expect(buildMock).not.toHaveBeenCalled();
   });
 
-  it("opens the warning without building when the pool can't pay the amount now", async () => {
+  it("opens the warning, with what the read offers, without building when the pool can't pay the amount now", async () => {
     readMock.mockResolvedValue(SHORT);
 
     const { result } = await reviewWithdraw();
@@ -176,9 +184,23 @@ describe("useSimulateEarnWithdraw", () => {
       publicKey: TEST_PUBLIC_KEY,
       networkDetails: TESTNET_NETWORK_DETAILS,
     });
-    expect(result).toEqual({ kind: "warning", available: SHORT });
+    expect(result).toEqual({ kind: "warning", available: SHORT.available });
     expect(buildMock).not.toHaveBeenCalled();
     expectNothingSaved();
+  });
+
+  // What the app offers sits a margin below what the pool can pay, and an
+  // amount in between still fits.
+  it("builds, and saves it for Review, when the read offers less than the amount but the pool can still pay it", async () => {
+    readMock.mockResolvedValue(ABOVE_OFFER);
+
+    const { result } = await reviewWithdraw();
+
+    expect(buildMock).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ kind: "ready" });
+    expect(savedSubmission().transactionSimulation.preparedTransaction).toBe(
+      PREPARED,
+    );
   });
 
   it("builds when the read can't tell what the pool holds", async () => {
@@ -243,7 +265,7 @@ describe("useSimulateEarnWithdraw", () => {
     expect(readMock).toHaveBeenCalledTimes(2);
     expect(result).toEqual({
       kind: "warning",
-      available: SHORT,
+      available: SHORT.available,
       simulationFailed: message,
     });
     // A contract code is the pool's answer, not a fault to report.
@@ -254,6 +276,8 @@ describe("useSimulateEarnWithdraw", () => {
   it.each([
     ["can't tell what the pool holds", null],
     ["shows enough", PLENTY],
+    // Compared as the first read is: with what the pool can pay.
+    ["offers less, though the pool can still pay it", ABOVE_OFFER],
   ])(
     "asks for a smaller amount when the pool refuses and a fresh read %s",
     async (_label, fresh) => {

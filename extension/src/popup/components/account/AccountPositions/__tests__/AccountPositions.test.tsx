@@ -18,12 +18,16 @@ import { AssetType } from "@shared/api/types/account-balance";
 import { BlendCatalogPool } from "@shared/api/types/blend";
 import { AccountPositions } from "popup/components/account/AccountPositions";
 import {
+  liquidityRead,
   TEST_PUBLIC_KEY,
   TEST_REMOTE_CONFIG,
   Wrapper,
 } from "popup/__testHelpers__";
 import { emitMetric } from "helpers/metrics";
-import { readBlendReserveLiquidity } from "popup/helpers/blendLiquidity";
+import {
+  readBlendReserveLiquidity,
+  WithdrawLiquidityRead,
+} from "popup/helpers/blendLiquidity";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
 import { Account, BASE_FEE, Networks, TransactionBuilder } from "stellar-sdk";
 import {
@@ -860,11 +864,11 @@ describe("AccountPositions", () => {
     const withdrawOn = {
       remoteConfig: { ...depositOn.remoteConfig, earn_withdraw: true },
     };
-    // What a read finds the pool can pay out, raw. USDC's position is
+    // What a read finds the app can offer, raw. USDC's position is
     // 5001223000 (500.1223 USDC).
-    const LIMITED = BigInt("2800000000");
-    const NONE = BigInt(0);
-    const ENOUGH = BigInt("9000000000");
+    const LIMITED = liquidityRead(BigInt("2800000000"));
+    const NONE = liquidityRead(BigInt(0));
+    const ENOUGH = liquidityRead(BigInt("9000000000"));
 
     const threeTokenPositions = withSupply([
       supply(),
@@ -873,9 +877,9 @@ describe("AccountPositions", () => {
     ]);
 
     /** Each token's read answers with its value; unknown when left out. */
-    const answerReads = (available: Record<string, bigint | null>) =>
+    const answerReads = (reads: Record<string, WithdrawLiquidityRead | null>) =>
       mockReadLiquidity.mockImplementation(
-        async ({ assetId }) => available[assetId] ?? null,
+        async ({ assetId }) => reads[assetId] ?? null,
       );
 
     /** Lets every read the screens started land. */
@@ -969,6 +973,26 @@ describe("AccountPositions", () => {
         expect(mockReadLiquidity).toHaveBeenCalledWith(
           expect.objectContaining({ poolId: POOL_ID, assetId: EURC_SAC }),
         );
+      });
+
+      // The pool could pay USDC's whole position this ledger, but interest
+      // lowers that every ledger: the read offers a margin less.
+      it("labels a token by what the read offers, never by what the pool can pay", async () => {
+        answerReads({
+          [USDC_SAC]: liquidityRead(BigInt("5001000000"), BigInt("5001223000")),
+          [XLM_SAC]: ENOUGH,
+        });
+        renderTab({
+          positions: twoAssetPositions,
+          pools: [pool],
+          state: withdrawOn,
+        });
+
+        await openPool();
+
+        expect(
+          await screen.findByTestId("position-row-label-USDC"),
+        ).toHaveTextContent("Limited withdrawals");
       });
 
       it("shows the restricted alert while frozen with a token not withdrawable in full, and explains it", async () => {

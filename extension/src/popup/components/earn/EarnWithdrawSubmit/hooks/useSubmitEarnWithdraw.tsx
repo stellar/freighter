@@ -43,8 +43,10 @@ import {
 export type WithdrawOutcome =
   | { status: "success"; hash: string; signedXdr: string }
   /**
-   * `available`: the pool's fresh liquidity read that classified the
-   * failure, raw units, when one landed.
+   * `available`: what the fresh liquidity read that classified the failure
+   * offers, raw units, when one landed and the amount screen should show
+   * it. A read the amount still fits leaves it out when it offers less than
+   * the amount.
    */
   | { status: "failed"; isLiquidityFailure: boolean; available?: bigint };
 
@@ -124,11 +126,12 @@ export const useSubmitEarnWithdraw = ({
   /**
    * Whether a withdrawal the network refused failed on liquidity. A failed
    * contract call comes back only as `function_trapped`, with no reason, so
-   * only that result reads the pool's liquidity again: a read short of the
-   * amount is a liquidity failure, and one that covers it isn't. Only when
-   * the read is unknown is the pool asked again, with the failed
-   * withdrawal's requests, fee and timeout, and only its #1207 then means
-   * liquidity. Nothing it builds is signed or submitted.
+   * only that result reads the pool's liquidity again: an amount above what
+   * the pool can pay (`payable`) is a liquidity failure, whatever the read
+   * offers, and one it can still pay isn't. Only when the read is unknown is
+   * the pool asked again, with the failed withdrawal's requests, fee and
+   * timeout, and only its #1207 then means liquidity. Nothing it builds is
+   * signed or submitted.
    */
   const classifyRefusal = async (
     error: ErrorMessage | undefined,
@@ -141,18 +144,24 @@ export const useSubmitEarnWithdraw = ({
     const amountRaw = BigInt(
       parseTokenAmount(cleanAmount(amount), seed.decimals).toFixed(0),
     );
-    const available = await readBlendReserveLiquidity({
+    const liquidity = await readBlendReserveLiquidity({
       poolId: seed.poolId,
       assetId: seed.assetId,
       publicKey,
       networkDetails,
     });
-    if (available !== null) {
-      return {
-        status: "failed",
-        isLiquidityFailure: amountRaw > available,
-        available,
-      };
+    if (liquidity !== null) {
+      const isLiquidityFailure = amountRaw > liquidity.payable;
+      // What the read offers goes back to the amount screen, unless it's
+      // below an amount the pool can still pay: that would hold back the very
+      // amount that still fits, so the screen keeps its figure.
+      return isLiquidityFailure || liquidity.available >= amountRaw
+        ? {
+            status: "failed",
+            isLiquidityFailure,
+            available: liquidity.available,
+          }
+        : { status: "failed", isLiquidityFailure };
     }
 
     try {

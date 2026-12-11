@@ -35,8 +35,8 @@ interface EarnWithdrawSubmitProps {
   onExit: () => void;
   /**
    * The withdrawal failed; the flow goes back to the amount. `available` is
-   * the pool's fresh liquidity read, raw units, when the failure's
-   * classification made one.
+   * what the pool's fresh liquidity read offers, raw units, when the
+   * failure's classification brought one back (`WithdrawOutcome`).
    */
   onFailed: (isLiquidityFailure: boolean, available?: bigint) => void;
 }

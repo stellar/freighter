@@ -14,12 +14,25 @@ export interface BlendReserveData {
   dSupply: bigint;
 }
 
+/**
+ * A token's liquidity in a pool, raw units. `available` is what the app
+ * offers: what the screens show and size, and what a tap or a failed Confirm
+ * stores. `payable` is what the pool could pay out in this ledger, used only
+ * to tell whether an amount still fits.
+ */
+export interface WithdrawLiquidityRead {
+  available: bigint;
+  payable: bigint;
+}
+
 export type WithdrawLiquidityState = "normal" | "limited" | "unavailable";
 
 const RATE_SCALAR = BigInt("1000000000000"); // b_rate / d_rate carry 12 decimals
 const UTIL_NUMERATOR = BigInt("10000000");
 const UTIL_DENOMINATOR = BigInt("9999999"); // Blend's utilization rounding
 const LIQUIDITY_SLACK_UNITS = BigInt(2);
+// 10 ppm of what's owed: interest lowers what the pool can pay every ledger.
+const DRIFT_MARGIN_DIVISOR = BigInt(100_000);
 const ZERO = BigInt(0);
 const ONE = BigInt(1);
 const SIMULATION_SEQUENCE = "0";
@@ -84,23 +97,35 @@ export const parseReserveRetval = (
   return { bRate, bSupply, dRate, dSupply };
 };
 
-/** What the pool can pay out now: what it holds, less what it has lent. */
-export const getAvailableLiquidity = ({
+const atLeastZero = (value: bigint): bigint => (value > ZERO ? value : ZERO);
+
+/**
+ * A reserve's liquidity. What the pool can pay out now (`payable`) is what it
+ * holds, less what it has lent. Each ledger's interest then lowers it, so what
+ * the app offers (`available`) is that less 10 ppm of what borrowers owe:
+ * about 5 minutes of that drift at 100% utilization. Both round against the
+ * withdrawer and never go below zero.
+ */
+export const getReserveLiquidity = ({
   bRate,
   bSupply,
   dRate,
   dSupply,
-}: BlendReserveData): bigint => {
+}: BlendReserveData): WithdrawLiquidityRead => {
   const supplied = (bSupply * bRate) / RATE_SCALAR; // floor
   const owed = ceilDiv(dSupply * dRate, RATE_SCALAR);
   if (owed === ZERO) {
-    return supplied;
+    return { available: supplied, payable: supplied };
   }
-  const available =
+  const payable = atLeastZero(
     supplied -
-    ceilDiv(owed * UTIL_NUMERATOR, UTIL_DENOMINATOR) -
-    LIQUIDITY_SLACK_UNITS;
-  return available > ZERO ? available : ZERO;
+      ceilDiv(owed * UTIL_NUMERATOR, UTIL_DENOMINATOR) -
+      LIQUIDITY_SLACK_UNITS,
+  );
+  return {
+    available: atLeastZero(payable - ceilDiv(owed, DRIFT_MARGIN_DIVISOR)),
+    payable,
+  };
 };
 
 /** What can be withdrawn: the position, capped by known liquidity. */
@@ -130,9 +155,10 @@ interface ReadBlendReserveLiquidityParams {
 }
 
 /**
- * Reads how much of `assetId` the pool can pay out now, from the pool's own
- * `get_reserve`, simulated through the backend like the deposit's simulation.
- * A simulation needs no real account, so nothing is loaded from Horizon.
+ * Reads how much of `assetId` the pool can pay out now, and what the app
+ * offers of it (`getReserveLiquidity`), from the pool's own `get_reserve`,
+ * simulated through the backend like the deposit's simulation. A simulation
+ * needs no real account, so nothing is loaded from Horizon.
  *
  * Null means unknown: a failed or timed-out read stays silent, a reply of an
  * unexpected shape is reported once (message only).
@@ -142,7 +168,7 @@ export const readBlendReserveLiquidity = async ({
   assetId,
   publicKey,
   networkDetails,
-}: ReadBlendReserveLiquidityParams): Promise<bigint | null> => {
+}: ReadBlendReserveLiquidityParams): Promise<WithdrawLiquidityRead | null> => {
   try {
     const Sdk = getSdk(networkDetails.networkPassphrase);
     const tx = new Sdk.TransactionBuilder(
@@ -178,7 +204,7 @@ export const readBlendReserveLiquidity = async ({
       captureException(new Error("Unexpected get_reserve result shape"));
       return null;
     }
-    return getAvailableLiquidity(reserve);
+    return getReserveLiquidity(reserve);
   } catch {
     return null;
   }

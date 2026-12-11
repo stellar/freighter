@@ -17,6 +17,7 @@ import {
 import { reducer as tokenPaymentSimulation } from "popup/ducks/token-payment";
 import { reducer as remoteConfig } from "popup/ducks/remoteConfig";
 import { reducer as earn } from "popup/ducks/earn";
+import type { WithdrawLiquidityRead } from "popup/helpers/blendLiquidity";
 import { WalletType } from "@shared/constants/hardwareWallet";
 import { Account } from "@shared/api/types";
 
@@ -319,6 +320,15 @@ export const mockSelector = <T,>(
 ) => {
   (selector as unknown as jest.Mock).mockImplementation(implementation);
 };
+
+/**
+ * A liquidity read, raw units: the app offers `available` of a pool that
+ * could pay `payable`, the same amount unless a test sets it higher.
+ */
+export const liquidityRead = (
+  available: bigint,
+  payable: bigint = available,
+): WithdrawLiquidityRead => ({ available, payable });
 
 export const mockCollectibles = [
   // Stellar Frogs Collection

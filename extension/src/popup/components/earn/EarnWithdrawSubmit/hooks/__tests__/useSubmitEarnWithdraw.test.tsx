@@ -16,7 +16,12 @@ import {
   buildAndSimulateBlendWithdraw,
   UnexpectedWithdrawTransactionError,
 } from "popup/helpers/blendWithdraw";
-import { getTestStore, TEST_PUBLIC_KEY, Wrapper } from "popup/__testHelpers__";
+import {
+  getTestStore,
+  liquidityRead,
+  TEST_PUBLIC_KEY,
+  Wrapper,
+} from "popup/__testHelpers__";
 
 import {
   useSubmitEarnWithdraw,
@@ -55,10 +60,13 @@ const SAVED_TIMEOUT = 300;
 
 // A failed contract call: the network says only that it trapped.
 const TRAPPED = { transaction: "tx_failed", operations: ["function_trapped"] };
-// 280 USDC, short of the 500 these withdrawals confirm.
-const SHORT = BigInt("2800000000");
+// The pool can pay 280.1 USDC and offers 280: short of the 500 these
+// withdrawals confirm.
+const SHORT = liquidityRead(BigInt("2800000000"), BigInt("2801000000"));
 // Exactly the 500 confirmed.
-const EXACT = BigInt("5000000000");
+const EXACT = liquidityRead(BigInt("5000000000"));
+// The read offers 499.95 USDC, but the pool can still pay the 500 confirmed.
+const ABOVE_OFFER = liquidityRead(BigInt("4999500000"), BigInt("5000000000"));
 const UTIL_RATE_ERROR = "HostError: Error(Contract, #1207)";
 
 const FAILED: WithdrawOutcome = { status: "failed", isLiquidityFailure: false };
@@ -455,7 +463,7 @@ describe("useSubmitEarnWithdraw", () => {
       },
     );
 
-    it("is a liquidity failure when a trapped call's fresh read is short of the amount", async () => {
+    it("is a liquidity failure, with what the fresh read offers, when the pool can no longer pay a trapped call's amount", async () => {
       refuseSubmit(TRAPPED);
       readMock.mockResolvedValue(SHORT);
       const hook = renderSubmit();
@@ -465,7 +473,7 @@ describe("useSubmitEarnWithdraw", () => {
       const expected = {
         status: "failed",
         isLiquidityFailure: true,
-        available: SHORT,
+        available: SHORT.available,
       };
       expect(outcome).toEqual(expected);
       expect(hook.result.current.state).toEqual({
@@ -493,8 +501,21 @@ describe("useSubmitEarnWithdraw", () => {
       expect(outcome).toEqual({
         status: "failed",
         isLiquidityFailure: false,
-        available: EXACT,
+        available: EXACT.available,
       });
+      expect(buildMock).not.toHaveBeenCalled();
+    });
+
+    // What the app offers sits a margin below what the pool can pay, and the
+    // amount in between still fits: a figure below it would hold back the
+    // very amount the pool can still pay.
+    it("isn't a liquidity failure when the pool can still pay the amount, though the read offers less, and leaves the screen's figure", async () => {
+      refuseSubmit(TRAPPED);
+      readMock.mockResolvedValue(ABOVE_OFFER);
+
+      const outcome = await submitWithdraw(renderSubmit());
+
+      expect(outcome).toEqual(FAILED);
       expect(buildMock).not.toHaveBeenCalled();
     });
 
@@ -507,7 +528,7 @@ describe("useSubmitEarnWithdraw", () => {
       "weighs a read of %s against a withdraw-everything amount as shown, not the over-ask",
       async (_, available, isLiquidityFailure) => {
         refuseSubmit(TRAPPED);
-        readMock.mockResolvedValue(available);
+        readMock.mockResolvedValue(liquidityRead(available));
 
         const outcome = await submitWithdraw(renderSubmit({ amount: "1000" }));
 

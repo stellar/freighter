@@ -50,7 +50,8 @@ const WITHDRAW_SCREEN_BY_STEP: ScreenByStep<WITHDRAW_STEPS> = {
  * (`seedEarnWithdraw`), and EarnWithdrawRoute holds it to that seed.
  *
  * A failed withdrawal comes back to the amount with a banner and the amount
- * kept, and with the pool's fresh liquidity when its classification read it.
+ * kept, and with the pool's fresh liquidity when its classification brought
+ * it back.
  * Only through the terminal's `onFailed`, and only while this visit's
  * withdrawal is in flight: one closed in flight can still settle later, and
  * by then it isn't this flow's to show.

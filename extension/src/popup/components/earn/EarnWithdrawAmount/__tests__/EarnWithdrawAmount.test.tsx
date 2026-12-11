@@ -27,7 +27,10 @@ import {
   WithdrawLiquidityUpdate,
 } from "popup/components/earn/EarnWithdrawAmount";
 import { EarnWithdrawSeed } from "popup/ducks/earn";
-import { readBlendReserveLiquidity } from "popup/helpers/blendLiquidity";
+import {
+  readBlendReserveLiquidity,
+  WithdrawLiquidityRead,
+} from "popup/helpers/blendLiquidity";
 import {
   buildAndSimulateBlendWithdraw,
   UnexpectedWithdrawTransactionError,
@@ -39,7 +42,12 @@ import {
   trackEarnWithdrawSimulationFailed,
   trackEarnWithdrawXlmFeeInsufficientShown,
 } from "popup/metrics/earn";
-import { getTestStore, TEST_PUBLIC_KEY, Wrapper } from "popup/__testHelpers__";
+import {
+  getTestStore,
+  liquidityRead,
+  TEST_PUBLIC_KEY,
+  Wrapper,
+} from "popup/__testHelpers__";
 
 jest.mock("popup/helpers/blendLiquidity", () => ({
   ...jest.requireActual("popup/helpers/blendLiquidity"),
@@ -99,10 +107,14 @@ const SEED: EarnWithdrawSeed = {
 
 const PREPARED = "AAAA-prepared-withdrawal";
 // Far more than the position: nothing holds a withdrawal back.
-const PLENTY = BigInt("1000000000000");
+const PLENTY = liquidityRead(BigInt("1000000000000"));
 // 280 USDC.
-const LIMITED = BigInt("2800000000");
-const NONE = BigInt("0");
+const LIMITED_RAW = BigInt("2800000000");
+const LIMITED = liquidityRead(LIMITED_RAW);
+// The pool can pay 280.1 USDC, which interest lowers every ledger: the read
+// offers 280.
+const LIMITED_WITH_MARGIN = liquidityRead(LIMITED_RAW, BigInt("2801000000"));
+const NONE = liquidityRead(BigInt("0"));
 
 const OVER_LIMIT_280 =
   "Only 280.00 USDC is available to withdraw right now. Please try a smaller amount.";
@@ -245,7 +257,7 @@ describe("EarnWithdrawAmount", () => {
   });
 
   it("shows -- until the read lands, with the CTA loading and the chips disabled", async () => {
-    let answerRead: (value: bigint | null) => void = () => {};
+    let answerRead: (value: WithdrawLiquidityRead | null) => void = () => {};
     readMock.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
@@ -329,7 +341,7 @@ describe("EarnWithdrawAmount", () => {
 
   it("fills 25%, 50%, 75% and Max of what can be withdrawn, rounded down", async () => {
     // 280.0000003 USDC.
-    readMock.mockResolvedValue(BigInt("2800000003"));
+    readMock.mockResolvedValue(liquidityRead(BigInt("2800000003")));
     renderAmount();
     await waitForAvailable("280.0000003");
 
@@ -345,6 +357,20 @@ describe("EarnWithdrawAmount", () => {
         getTestStore()!.getState().transactionSubmission.transactionData.amount,
       ).toBe(amount);
     });
+  });
+
+  // The pool could pay 280.1 this ledger, but interest lowers that every
+  // ledger: Max takes the 280 the read offers.
+  it("sizes Max by what the read offers, never by what the pool can pay", async () => {
+    readMock.mockResolvedValue(LIMITED_WITH_MARGIN);
+    renderAmount();
+    await waitForAvailable("280.00");
+
+    fireEvent.click(chip("Max"));
+
+    expect(
+      getTestStore()!.getState().transactionSubmission.transactionData.amount,
+    ).toBe("280");
   });
 
   it("holds an amount above what's available, and one above the position, with their own messages", async () => {
@@ -513,8 +539,11 @@ describe("EarnWithdrawAmount", () => {
     expect(buildMock).not.toHaveBeenCalled();
   });
 
-  it("opens Review in its warning state when liquidity dropped, and Back to edit shows the new figure", async () => {
-    readMock.mockResolvedValueOnce(PLENTY).mockResolvedValueOnce(LIMITED);
+  it("opens Review in its warning state when liquidity dropped, and Back to edit shows what the read offers", async () => {
+    // The pool can pay only 280.1 of the 300 asked, and offers 280.
+    readMock
+      .mockResolvedValueOnce(PLENTY)
+      .mockResolvedValueOnce(LIMITED_WITH_MARGIN);
     renderAmount();
 
     await reviewAmount("300", "1,500.1223");
@@ -540,12 +569,54 @@ describe("EarnWithdrawAmount", () => {
     expect(rejections()).toEqual([]);
   });
 
+  // Max on a limited pool, then Review a few ledgers later: interest has
+  // lowered what the read offers below the amount, but the pool can still
+  // pay it.
+  it("opens Review for an amount the pool can still pay though the tap's read offers less, keeping the screen's figure, with Review withdraw on after Cancel", async () => {
+    readMock
+      .mockResolvedValueOnce(LIMITED_WITH_MARGIN)
+      // The tap's: 279.95 offered, 280.05 payable.
+      .mockResolvedValueOnce(
+        liquidityRead(BigInt("2799500000"), BigInt("2800500000")),
+      );
+    renderAmount();
+    await waitForAvailable("280.00");
+    fireEvent.click(chip("Max"));
+
+    await tapReview();
+
+    await waitFor(() => expect(isReviewOpen()).toBe(true));
+    expect(buildMock).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByTestId("earn-review-liquidity-alert"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("earn-review-confirm")).toBeEnabled();
+    expect(screen.getByText("280.00 USDC available")).toBeInTheDocument();
+    expect(trackEarnWithdrawLiquidityChangedShown).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("earn-review-cancel"));
+    });
+
+    await waitFor(() => expect(isReviewOpen()).toBe(false));
+    expect(
+      getTestStore()!.getState().transactionSubmission.transactionData.amount,
+    ).toBe("280");
+    expect(screen.getByText("280.00 USDC available")).toBeInTheDocument();
+    expect(cta()).toBeEnabled();
+    expect(cta()).toHaveTextContent("Review withdraw");
+    expect(amountCard().querySelector(".AmountCard__invalid-state")).toBeNull();
+    expect(
+      within(amountCard()).queryByText(/is available to withdraw right now/),
+    ).not.toBeInTheDocument();
+  });
+
   it("opens each Review tap's sheet on its summary, not on a pane an earlier one left open", async () => {
     readMock
       .mockResolvedValueOnce(PLENTY)
       .mockResolvedValueOnce(LIMITED)
       // 200 USDC.
-      .mockResolvedValueOnce(BigInt("2000000000"));
+      .mockResolvedValueOnce(liquidityRead(BigInt("2000000000")));
     renderAmount();
     await reviewAmount("300", "1,500.1223");
 
@@ -740,7 +811,7 @@ describe("EarnWithdrawAmount", () => {
             // What the flow does when Confirm fails on liquidity.
             onClick={() => {
               setMessage(LIQUIDITY_BANNER);
-              setUpdate({ available: LIMITED, key: 1 });
+              setUpdate({ available: LIMITED_RAW, key: 1 });
             }}
           />
           <EarnWithdrawAmount
@@ -817,7 +888,7 @@ describe("EarnWithdrawAmount", () => {
           <button
             type="button"
             data-testid="push-update"
-            onClick={() => setUpdate({ available: LIMITED, key: 1 })}
+            onClick={() => setUpdate({ available: LIMITED_RAW, key: 1 })}
           />
           <EarnWithdrawAmount
             seed={SEED}
@@ -856,7 +927,12 @@ describe("EarnWithdrawAmount", () => {
     const IDS = { assetCode: SEED.code, poolId: SEED.poolId };
     const UTIL_RATE_ERROR = "HostError: Error(Contract, #1207)";
     // 200 USDC.
-    const LOWER = BigInt("2000000000");
+    const LOWER = liquidityRead(BigInt("2000000000"));
+    // Offers 299.95 USDC, but the pool can still pay the 300 reviewed.
+    const ABOVE_OFFER = liquidityRead(
+      BigInt("2999500000"),
+      BigInt("3000500000"),
+    );
     // 100 XLM, in stroops: more than the 99 the account can spend.
     const RESOURCE_FEE_ABOVE_SPENDABLE = "1000000000";
     // The 300 USDC these tests review, in raw units.
@@ -1119,7 +1195,26 @@ describe("EarnWithdrawAmount", () => {
         () => buildMock.mockRejectedValue(new Error("network down")),
         { simulationFailed: 1, liquidityChanged: 0, xlmFee: 0 },
       ],
+      [
+        "#1207 and a fresh read the pool can still pay the amount from",
+        () => {
+          readMock
+            .mockResolvedValueOnce(PLENTY)
+            .mockResolvedValueOnce(PLENTY)
+            .mockResolvedValueOnce(ABOVE_OFFER);
+          buildMock.mockRejectedValue(new Error(UTIL_RATE_ERROR));
+        },
+        { simulationFailed: 1, liquidityChanged: 0, xlmFee: 0 },
+      ],
       ["a withdrawal ready to sign", () => undefined, NO_TAP_EVENTS],
+      [
+        "a withdrawal ready to sign, though its read offers less than the amount the pool can still pay",
+        () =>
+          readMock
+            .mockResolvedValueOnce(PLENTY)
+            .mockResolvedValueOnce(ABOVE_OFFER),
+        NO_TAP_EVENTS,
+      ],
     ])("counts a tap that ends on %s", async (_, arrange, expected) => {
       arrange();
       renderAmount();

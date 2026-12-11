@@ -109,7 +109,7 @@ const LOADER_SIZE = "2rem";
 
 /** A fresh read a failed Confirm brought back, applied when `key` changes. */
 export interface WithdrawLiquidityUpdate {
-  /** What the pool can pay out of the token now, raw units. */
+  /** What the read offers of the token, raw units. */
   available: bigint;
   key: number;
 }
@@ -147,10 +147,10 @@ type ReviewedTap = Extract<ReviewTapResult, { kind: "ready" | "warning" }>;
 
 /**
  * The withdrawal's amount screen: how much of a supplied token to take out of
- * its pool, capped by the position and by what the pool can pay out now. That
- * liquidity is read as the screen opens and again at each Review tap, whose
- * read decides whether Review opens on a transaction to sign or in its
- * warning state, with nothing built.
+ * its pool, capped by the position and by what the pool offers now, a margin
+ * below what it can pay out. That liquidity is read as the screen opens and
+ * again at each Review tap, whose read decides whether Review opens on a
+ * transaction to sign or in its warning state, with nothing built.
  *
  * The XLM for the fee, Review's settings and Confirm work as on the deposit
  * screen.
@@ -489,7 +489,7 @@ export const EarnWithdrawAmount = ({
       setLiquidityAlert(null);
       setIsBuildCurrent(true);
     } else {
-      // The tap's own read is what the pool can pay out now, here too.
+      // What the tap's own read offers, here too: the amount no longer fits.
       setAvailable(seed.assetId, result.available);
       isWarningReviewRef.current = true;
       const isUnavailable = result.available === ZERO;

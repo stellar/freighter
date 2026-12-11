@@ -17,7 +17,7 @@ export interface WithdrawLiquidityToken {
   totalTokens: string;
 }
 
-/** What the pool can pay out of each token, raw; null when unknown. */
+/** What the app offers of each token, raw; null when unknown. */
 type AvailableByAssetId = Record<string, bigint | null>;
 
 /** Values read for one pool, account and network. */
@@ -65,9 +65,10 @@ export const getWithdrawTokenState = (
 };
 
 /**
- * How much of each token a pool can pay out now, read once when a screen
- * opens: every token in parallel, again only when the pool, account, network
- * or set of tokens changes. The positions refresh brings new totals every 30
+ * What the app offers of each token in a pool now, a margin below what the
+ * pool can pay out (`getReserveLiquidity`), read once when a screen opens:
+ * every token in parallel, again only when the pool, account, network or set
+ * of tokens changes. The positions refresh brings new totals every 30
  * seconds, and those never read again. No store is shared and nothing polls:
  * each screen holds its own values.
  *
@@ -121,7 +122,7 @@ export const useWithdrawLiquidity = ({
 
     Promise.allSettled(
       assetIdsKey.split(ASSET_ID_SEPARATOR).map(async (assetId) => {
-        const available = await readBlendReserveLiquidity({
+        const liquidity = await readBlendReserveLiquidity({
           poolId,
           assetId,
           publicKey,
@@ -129,7 +130,12 @@ export const useWithdrawLiquidity = ({
         });
         if (isCurrent) {
           setStored((previous) =>
-            storeValue(previous, readScope, assetId, available),
+            storeValue(
+              previous,
+              readScope,
+              assetId,
+              liquidity?.available ?? null,
+            ),
           );
         }
       }),

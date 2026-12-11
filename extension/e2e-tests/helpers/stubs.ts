@@ -3936,7 +3936,7 @@ export const stubEarnSimulateTx = async (page: Page) => {
 /**
  * A Blend reserve's accounting, as a `get_reserve` simulation returns it: raw
  * units, with the rates carrying 12 decimals. What a token's position can
- * withdraw follows from it (`getAvailableLiquidity`, popup/helpers/blendLiquidity).
+ * withdraw follows from it (`getReserveLiquidity`, popup/helpers/blendLiquidity).
  */
 export interface ReserveFixture {
   bRate: string;

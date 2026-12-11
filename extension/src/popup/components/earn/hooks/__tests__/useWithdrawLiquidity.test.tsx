@@ -3,8 +3,15 @@ import { Provider } from "react-redux";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 import { MAINNET_NETWORK_DETAILS } from "@shared/constants/stellar";
-import { makeDummyStore, TEST_PUBLIC_KEY } from "popup/__testHelpers__";
-import { readBlendReserveLiquidity } from "popup/helpers/blendLiquidity";
+import {
+  liquidityRead,
+  makeDummyStore,
+  TEST_PUBLIC_KEY,
+} from "popup/__testHelpers__";
+import {
+  readBlendReserveLiquidity,
+  WithdrawLiquidityRead,
+} from "popup/helpers/blendLiquidity";
 import {
   useWithdrawLiquidity,
   WithdrawLiquidityToken,
@@ -53,8 +60,8 @@ const renderLiquidity = (initialProps: Params) => {
 
 /** A read that answers when the test says so. */
 const deferredRead = () => {
-  let answer: (value: bigint | null) => void = () => {};
-  const promise = new Promise<bigint | null>((resolve) => {
+  let answer: (value: WithdrawLiquidityRead | null) => void = () => {};
+  const promise = new Promise<WithdrawLiquidityRead | null>((resolve) => {
     answer = resolve;
   });
   return { promise, answer };
@@ -102,7 +109,7 @@ describe("useWithdrawLiquidity", () => {
 
     // Each value lands as its read answers; reading lasts until the last.
     await act(async () => {
-      xlmRead.answer(BigInt(7));
+      xlmRead.answer(liquidityRead(BigInt(7)));
     });
     await waitFor(() =>
       expect(result.current.availableByAssetId).toEqual({ [XLM]: BigInt(7) }),
@@ -110,7 +117,7 @@ describe("useWithdrawLiquidity", () => {
     expect(result.current.isReading).toBe(true);
 
     await act(async () => {
-      usdcRead.answer(BigInt(5));
+      usdcRead.answer(liquidityRead(BigInt(5)));
     });
     await waitFor(() => expect(result.current.isReading).toBe(false));
     expect(result.current.availableByAssetId).toEqual({
@@ -120,8 +127,30 @@ describe("useWithdrawLiquidity", () => {
     expect(mockRead).toHaveBeenCalledTimes(2);
   });
 
+  // Interest lowers what the pool can pay every ledger: the screens size
+  // everything by what the read offers, a margin below it.
+  it("keeps what each read offers, never what the pool can pay", async () => {
+    mockRead.mockImplementation(async ({ assetId }) =>
+      assetId === USDC
+        ? liquidityRead(BigInt(5), BigInt(15))
+        : liquidityRead(BigInt(7), BigInt(17)),
+    );
+
+    const { result } = renderLiquidity({
+      poolId: POOL_ID,
+      tokens: [usdc(), xlm],
+      isEnabled: true,
+    });
+    await waitFor(() => expect(result.current.isReading).toBe(false));
+
+    expect(result.current.availableByAssetId).toEqual({
+      [USDC]: BigInt(5),
+      [XLM]: BigInt(7),
+    });
+  });
+
   it("reads nothing while disabled, or without a pool", async () => {
-    mockRead.mockResolvedValue(BigInt(5));
+    mockRead.mockResolvedValue(liquidityRead(BigInt(5)));
 
     const { result, rerender } = renderLiquidity({
       poolId: POOL_ID,
@@ -141,7 +170,7 @@ describe("useWithdrawLiquidity", () => {
   });
 
   it("doesn't read again when only the totals change; reads again for a new token or pool", async () => {
-    mockRead.mockResolvedValue(BigInt(5));
+    mockRead.mockResolvedValue(liquidityRead(BigInt(5)));
 
     const { result, rerender } = renderLiquidity({
       poolId: POOL_ID,
@@ -192,7 +221,7 @@ describe("useWithdrawLiquidity", () => {
   });
 
   it("`setAvailable` replaces a token's value without a read", async () => {
-    mockRead.mockResolvedValue(BigInt(5));
+    mockRead.mockResolvedValue(liquidityRead(BigInt(5)));
 
     const { result } = renderLiquidity({
       poolId: POOL_ID,
@@ -212,7 +241,9 @@ describe("useWithdrawLiquidity", () => {
   });
 
   it("keeps a token's value when a later read fails", async () => {
-    mockRead.mockResolvedValueOnce(BigInt(5)).mockResolvedValue(null);
+    mockRead
+      .mockResolvedValueOnce(liquidityRead(BigInt(5)))
+      .mockResolvedValue(null);
 
     const { result, rerender } = renderLiquidity({
       poolId: POOL_ID,
@@ -266,12 +297,12 @@ describe("useWithdrawLiquidity", () => {
     expect(result.current.availableByAssetId).toEqual({});
 
     await act(async () => {
-      secondRead.answer(BigInt(7));
+      secondRead.answer(liquidityRead(BigInt(7)));
     });
     await waitFor(() => expect(result.current.isReading).toBe(false));
 
     await act(async () => {
-      firstRead.answer(BigInt(3));
+      firstRead.answer(liquidityRead(BigInt(3)));
     });
     await flush();
 

@@ -20,7 +20,7 @@ import {
 import { initialState as transactionSubmissionInitialState } from "popup/ducks/transactionSubmission";
 import { readBlendReserveLiquidity } from "popup/helpers/blendLiquidity";
 import { buildAndSimulateBlendWithdraw } from "popup/helpers/blendWithdraw";
-import { TEST_PUBLIC_KEY, Wrapper } from "popup/__testHelpers__";
+import { liquidityRead, TEST_PUBLIC_KEY, Wrapper } from "popup/__testHelpers__";
 
 const USDC_ISSUER = "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
 
@@ -33,8 +33,8 @@ const SOFTWARE_SIGNED_XDR = "AAAA-signed-in-page";
 const FEE = "0.0123";
 // A failed contract call: the network says only that it trapped.
 const TRAPPED = { transaction: "tx_failed", operations: ["function_trapped"] };
-// 280 USDC, short of the 500 confirmed.
-const SHORT = BigInt("2800000000");
+// The pool can pay 280.1 USDC and offers 280: short of the 500 confirmed.
+const SHORT = liquidityRead(BigInt("2800000000"), BigInt("2801000000"));
 
 const SEED: EarnWithdrawSeed = {
   publicKey: TEST_PUBLIC_KEY,
@@ -364,13 +364,15 @@ describe("EarnWithdrawSubmit", () => {
     );
   });
 
-  it("hands a liquidity failure back with the pool's fresh read", async () => {
+  it("hands a liquidity failure back with what the pool's fresh read offers", async () => {
     refuseSubmit(TRAPPED);
     (readBlendReserveLiquidity as jest.Mock).mockResolvedValue(SHORT);
     const onFailed = jest.fn();
     renderSubmit({ onFailed });
 
-    await waitFor(() => expect(onFailed).toHaveBeenCalledWith(true, SHORT));
+    await waitFor(() =>
+      expect(onFailed).toHaveBeenCalledWith(true, SHORT.available),
+    );
     expect(onFailed).toHaveBeenCalledTimes(1);
   });
 

@@ -151,13 +151,15 @@ const WITHDRAW_FLAGS = {
 
 // Rates of exactly 1 (12 decimals), so supply and debt read as raw units.
 const RATE = "1000000000000";
-// The pool holds 102,800,000,002 units and has lent 99,999,990,000: that's
+// The pool holds 102,801,000,002 units and has lent 99,999,990,000: that's
 // 9,999,999 x 10,000, so Blend's utilization rounding comes out exact, at
-// 100,000,000,000. Less its 2-unit slack, 2,800,000,000 units (280.0000000
-// USDC) can be withdrawn, under the fixture's 500.1223 USDC position.
+// 100,000,000,000. Less its 2-unit slack, it can pay 2,801,000,000 units. The
+// app offers 1,000,000 fewer (10 ppm of the debt, for the interest that
+// lowers that every ledger): 2,800,000,000 units (280.0000000 USDC) can be
+// withdrawn, under the fixture's 500.1223 USDC position.
 const LIMITED_RESERVE: ReserveFixture = {
   bRate: RATE,
-  bSupply: "102800000002",
+  bSupply: "102801000002",
   dRate: RATE,
   dSupply: "99999990000",
 };
