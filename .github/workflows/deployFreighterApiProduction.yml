@@ -82,7 +82,7 @@ jobs:
           name: package
           path: dist
       - name: Publish npm package
-        run: npm publish dist/*.tgz --access public
+        run: npm publish ./dist/*.tgz --access public
 
   open-pr:
     name: Open version bump PR

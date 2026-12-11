@@ -81,7 +81,7 @@ jobs:
           name: package
           path: dist
       - name: Publish npm package
-        run: npm publish dist/*.tgz --access public --tag beta
+        run: npm publish ./dist/*.tgz --access public --tag beta
 
   notify:
     name: Slack notification
