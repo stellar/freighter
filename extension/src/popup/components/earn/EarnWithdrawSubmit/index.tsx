@@ -27,10 +27,16 @@ interface EarnWithdrawSubmitProps {
   amount: string;
   /** The withdrawal the Review tap built. */
   xdr: string;
+  /** The inclusion fee it was built with, in XLM. */
+  fee: string;
   /** Leaves the flow: Close while in flight, Done once complete. */
   onExit: () => void;
-  /** The withdrawal failed; the flow goes back to the amount. */
-  onFailed: (isLiquidityFailure: boolean) => void;
+  /**
+   * The withdrawal failed; the flow goes back to the amount. `available` is
+   * the pool's fresh liquidity read, raw units, when the failure's
+   * classification made one.
+   */
+  onFailed: (isLiquidityFailure: boolean, available?: bigint) => void;
 }
 
 /**
@@ -43,6 +49,7 @@ export const EarnWithdrawSubmit = ({
   seed,
   amount,
   xdr,
+  fee,
   onExit,
   onFailed,
 }: EarnWithdrawSubmitProps) => {
@@ -50,7 +57,11 @@ export const EarnWithdrawSubmit = ({
   const networkDetails = useSelector(settingsNetworkDetailsSelector);
   const cachedIcons = useSelector(iconsSelector);
   const { lastSubmitFailed } = useSelector(earnSelector);
-  const { state, submitWithdraw } = useSubmitEarnWithdraw({ seed, amount });
+  const { state, submitWithdraw } = useSubmitEarnWithdraw({
+    seed,
+    amount,
+    fee,
+  });
   const hasSubmittedRef = useRef(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
 
@@ -65,7 +76,7 @@ export const EarnWithdrawSubmit = ({
     hasSubmittedRef.current = true;
     submitWithdraw(xdr).then((outcome) => {
       if (outcome.status === "failed") {
-        onFailed(outcome.isLiquidityFailure);
+        onFailed(outcome.isLiquidityFailure, outcome.available);
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- submits once, as the screen mounts

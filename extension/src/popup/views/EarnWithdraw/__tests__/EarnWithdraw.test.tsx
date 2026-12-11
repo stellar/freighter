@@ -32,6 +32,14 @@ const SEED: EarnWithdrawSeed = {
   priceUsd: 1,
 };
 
+// The fee the Review tap built the withdrawal with.
+const BUILT_FEE = "0.00001";
+// 280 USDC and 10,000 USDC: what a failure's fresh read may bring back.
+const LIMITED = BigInt("2800000000");
+const PLENTY = BigInt("100000000000");
+const LIQUIDITY_SENTENCE =
+  "Transaction failed due to liquidity change, please try again with a smaller amount.";
+
 // Counts mounts, which is the point: the terminal submits from a mount
 // effect, so its mounts are its submissions, and a remounted amount screen
 // would have lost what the user typed.
@@ -39,21 +47,29 @@ const mockAmountMounts = jest.fn();
 const mockSubmitMounts = jest.fn();
 // The latest terminal's failure callback, so a test can settle a withdrawal
 // after the flow that started it is gone.
-const mockTerminal: { onFailed: (isLiquidityFailure: boolean) => void } = {
+const mockTerminal: {
+  onFailed: (isLiquidityFailure: boolean, available?: bigint) => void;
+} = {
   onFailed: () => undefined,
 };
 
 jest.mock("popup/components/earn/EarnWithdrawAmount", () => ({
   EarnWithdrawAmount: ({
     failureMessage,
+    liquidityUpdate,
     onClearFailure,
     onClose,
     onConfirm,
   }: {
     failureMessage: string | null;
+    liquidityUpdate: { available: bigint; key: number } | null;
     onClearFailure: () => void;
     onClose: () => void;
-    onConfirm: (confirmed: { xdr: string; amount: string }) => void;
+    onConfirm: (confirmed: {
+      xdr: string;
+      amount: string;
+      fee: string;
+    }) => void;
   }) => {
     // Required inside the factory: hoisting puts this above the react import.
     const { useEffect } = require("react");
@@ -63,9 +79,17 @@ jest.mock("popup/components/earn/EarnWithdrawAmount", () => ({
     return (
       <div data-testid="stub-withdraw-amount">
         <div data-testid="stub-failure">{failureMessage ?? ""}</div>
+        <div data-testid="stub-liquidity">
+          {liquidityUpdate
+            ? `${liquidityUpdate.available} #${liquidityUpdate.key}`
+            : ""}
+        </div>
         <button
           data-testid="stub-confirm"
-          onClick={() => onConfirm({ xdr: "AAAA-built", amount: "500" })}
+          // BUILT_FEE: a mock factory can't reach the module's constants.
+          onClick={() =>
+            onConfirm({ xdr: "AAAA-built", amount: "500", fee: "0.00001" })
+          }
         >
           confirm
         </button>
@@ -84,17 +108,19 @@ jest.mock("popup/components/earn/EarnWithdrawSubmit", () => ({
   EarnWithdrawSubmit: ({
     xdr,
     amount,
+    fee,
     onExit,
     onFailed,
   }: {
     xdr: string;
     amount: string;
+    fee: string;
     onExit: () => void;
-    onFailed: (isLiquidityFailure: boolean) => void;
+    onFailed: (isLiquidityFailure: boolean, available?: bigint) => void;
   }) => {
     const { useEffect } = require("react");
     useEffect(() => {
-      mockSubmitMounts({ xdr, amount });
+      mockSubmitMounts({ xdr, amount, fee });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount, as the real terminal submits
     }, []);
     mockTerminal.onFailed = onFailed;
@@ -194,6 +220,7 @@ describe("EarnWithdraw", () => {
     expect(mockSubmitMounts).toHaveBeenCalledWith({
       xdr: "AAAA-built",
       amount: "500",
+      fee: BUILT_FEE,
     });
   });
 
@@ -208,6 +235,8 @@ describe("EarnWithdraw", () => {
     expect(screen.getByTestId("stub-failure")).toHaveTextContent(
       "Transaction failed. Try again.",
     );
+    // No read came back with it, so the screen keeps its own figure.
+    expect(screen.getByTestId("stub-liquidity").textContent).toBe("");
     // The terminal is gone rather than hidden, so nothing can remount it.
     expect(screen.queryByTestId("stub-withdraw-submit")).toBeNull();
     const state = getTestStore()!.getState();
@@ -219,6 +248,56 @@ describe("EarnWithdraw", () => {
     // Give a loop a chance to run.
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(mockSubmitMounts).toHaveBeenCalledTimes(1);
+  });
+
+  it("says a liquidity failure in its own words and hands the fresh read to the amount, without resubmitting", async () => {
+    renderView();
+    fireEvent.click(screen.getByTestId("stub-confirm"));
+
+    rejectSubmission();
+    act(() => mockTerminal.onFailed(true, LIMITED));
+
+    expect(isStepActive(WITHDRAW_STEPS.AMOUNT)).toBe(true);
+    expect(screen.getByTestId("stub-failure")).toHaveTextContent(
+      LIQUIDITY_SENTENCE,
+    );
+    expect(screen.getByTestId("stub-liquidity")).toHaveTextContent(
+      `${LIMITED} #1`,
+    );
+    expect(screen.queryByTestId("stub-withdraw-submit")).toBeNull();
+    const state = getTestStore()!.getState();
+    expect(state.earn.lastSubmitFailed).toBe(true);
+    expect(state.transactionSubmission.transactionData.amount).toBe("500");
+    expect(mockAmountMounts).toHaveBeenCalledTimes(1);
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(mockSubmitMounts).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands on any read a failure brought back, each under a new key", () => {
+    renderView();
+    fireEvent.click(screen.getByTestId("stub-confirm"));
+
+    // The read still covered the amount: not liquidity, but still news.
+    act(() => mockTerminal.onFailed(false, PLENTY));
+
+    expect(screen.getByTestId("stub-failure")).toHaveTextContent(
+      "Transaction failed. Try again.",
+    );
+    expect(screen.getByTestId("stub-liquidity")).toHaveTextContent(
+      `${PLENTY} #1`,
+    );
+
+    fireEvent.click(screen.getByTestId("stub-edit"));
+    fireEvent.click(screen.getByTestId("stub-confirm"));
+    act(() => mockTerminal.onFailed(true, LIMITED));
+
+    expect(screen.getByTestId("stub-failure")).toHaveTextContent(
+      LIQUIDITY_SENTENCE,
+    );
+    expect(screen.getByTestId("stub-liquidity")).toHaveTextContent(
+      `${LIMITED} #2`,
+    );
   });
 
   it("clears the failure on the first edit, and submits again on the next Confirm", () => {
@@ -259,7 +338,7 @@ describe("EarnWithdraw", () => {
     fireEvent.click(screen.getByTestId("stub-exit"));
 
     rejectSubmission();
-    act(() => onFailed(false));
+    act(() => onFailed(true, LIMITED));
 
     expect(screen.getByTestId("location-probe")).toHaveTextContent(
       ROUTES.account,

@@ -33,7 +33,8 @@ type EnterAnim = "from-bottom" | "from-right" | "from-left";
  * (`seedEarnWithdraw`), and EarnWithdrawRoute holds it to that seed.
  *
  * A failed withdrawal comes back to the amount with a banner and the amount
- * kept. Only through the terminal's `onFailed`, and only while this visit's
+ * kept, and with the pool's fresh liquidity when its classification read it.
+ * Only through the terminal's `onFailed`, and only while this visit's
  * withdrawal is in flight: one closed in flight can still settle later, and
  * by then it isn't this flow's to show.
  */
@@ -50,7 +51,8 @@ export const EarnWithdraw = () => {
   const [enterAnim, setEnterAnim] = useState<EnterAnim>("from-bottom");
   const [failureMessage, setFailureMessage] = useState<string | null>(null);
   // The fresh read a failed Confirm brings back, for the amount screen.
-  const [liquidityUpdate] = useState<WithdrawLiquidityUpdate | null>(null);
+  const [liquidityUpdate, setLiquidityUpdate] =
+    useState<WithdrawLiquidityUpdate | null>(null);
   const [confirmed, setConfirmed] = useState<ConfirmedWithdraw | null>(null);
   // Whether this visit's withdrawal is in flight.
   const hasSubmitted = useRef(false);
@@ -88,14 +90,29 @@ export const EarnWithdraw = () => {
 
   // Uses only refs, setters and dispatch: the terminal calls the copy it
   // mounted with, which can outlive later renders.
-  const handleFailed = () => {
+  const handleFailed = (isLiquidityFailure: boolean, available?: bigint) => {
     if (!hasSubmitted.current) {
       return;
     }
     hasSubmitted.current = false;
     dispatch(setEarnSubmitFailed(true));
     dispatch(resetSubmitStatus());
-    setFailureMessage(t("Transaction failed. Try again."));
+    setFailureMessage(
+      isLiquidityFailure
+        ? t(
+            "Transaction failed due to liquidity change, please try again with a smaller amount.",
+          )
+        : t("Transaction failed. Try again."),
+    );
+    // The read that classified the failure is the pool's latest figure, which
+    // the amount screen shows without reading again. Each read gets a new key,
+    // so it applies even when it repeats an earlier one.
+    if (available !== undefined) {
+      setLiquidityUpdate((current) => ({
+        available,
+        key: (current?.key ?? 0) + 1,
+      }));
+    }
     goToStep(WITHDRAW_STEPS.AMOUNT, "dismiss");
     // Unvisited rather than hidden: a remounted terminal would submit the
     // rejected envelope again. The next Confirm visits it again.
@@ -134,6 +151,7 @@ export const EarnWithdraw = () => {
             seed={seed}
             amount={confirmed.amount}
             xdr={confirmed.xdr}
+            fee={confirmed.fee}
             onExit={closeWithdrawFlow}
             onFailed={handleFailed}
           />

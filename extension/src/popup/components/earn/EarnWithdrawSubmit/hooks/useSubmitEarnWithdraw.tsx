@@ -1,10 +1,13 @@
 import { useReducer } from "react";
 import { useSelector } from "react-redux";
+import { captureException } from "@sentry/browser";
 
+import { ErrorMessage } from "@shared/api/types";
 import { State } from "constants/request";
 import { isNativeContract } from "@shared/helpers/assetIdentity";
 import { initialState, reducer } from "helpers/request";
 import { getCanonicalFromAsset } from "helpers/stellar";
+import { scrubStrKeys } from "helpers/stellarStrKey";
 import { useSignAndSubmitEarnTx } from "popup/components/earn/hooks/useSignAndSubmitEarnTx";
 import {
   hardwareWalletTypeSelector,
@@ -12,15 +15,42 @@ import {
 } from "popup/ducks/accountServices";
 import { EarnWithdrawSeed } from "popup/ducks/earn";
 import { settingsNetworkDetailsSelector } from "popup/ducks/settings";
+import { transactionDataSelector } from "popup/ducks/transactionSubmission";
+import { readBlendReserveLiquidity } from "popup/helpers/blendLiquidity";
+import {
+  BLEND_ERROR_INVALID_UTIL_RATE,
+  buildAndSimulateBlendWithdraw,
+  getBlendContractErrorCode,
+  getWithdrawRequests,
+  UnexpectedWithdrawTransactionError,
+} from "popup/helpers/blendWithdraw";
+import { cleanAmount } from "popup/helpers/formatters";
+import { getResultCodes } from "popup/helpers/parseTransaction";
+import { parseTokenAmount } from "popup/helpers/soroban";
 
 export type WithdrawOutcome =
   | { status: "success"; hash: string; signedXdr: string }
-  | { status: "failed"; isLiquidityFailure: boolean };
+  /**
+   * `available`: the pool's fresh liquidity read that classified the
+   * failure, raw units, when one landed.
+   */
+  | { status: "failed"; isLiquidityFailure: boolean; available?: bigint };
 
 type WithdrawSuccess = Extract<WithdrawOutcome, { status: "success" }>;
 type WithdrawFailure = Extract<WithdrawOutcome, { status: "failed" }>;
 
 const FAILED: WithdrawFailure = { status: "failed", isLiquidityFailure: false };
+/** The network's only answer for a contract call that failed: no reason. */
+const FUNCTION_TRAPPED = "function_trapped";
+/** The reason reported for a failure that came with no message. */
+const UNKNOWN_REASON = "unknown";
+
+const getErrorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+/** An error's message as Sentry gets it: any StrKey in it scrubbed. */
+const getReportedReason = (error: unknown) =>
+  scrubStrKeys(getErrorMessage(error)) || UNKNOWN_REASON;
 
 /**
  * The token's canonical id, which the shared steps classify and price. A token
@@ -42,15 +72,19 @@ const getSeedCanonical = (seed: EarnWithdrawSeed, networkPassphrase: string) =>
  * screen is gone: Close leaves the screen, not the withdrawal, which was
  * already submitted.
  *
- * `amount` is the amount as shown and confirmed, which the volume reports:
- * the position for "withdraw everything", never the larger request.
+ * `amount` is the amount as shown and confirmed, which the volume reports and
+ * a refusal is weighed against: the position for "withdraw everything", never
+ * the larger request. `fee` is the inclusion fee (XLM) the confirmed
+ * withdrawal was built with, which a refusal's re-simulation repeats.
  */
 export const useSubmitEarnWithdraw = ({
   seed,
   amount,
+  fee,
 }: {
   seed: EarnWithdrawSeed;
   amount: string;
+  fee: string;
 }): {
   state: State<WithdrawSuccess, WithdrawFailure>;
   submitWithdraw: (xdr: string) => Promise<WithdrawOutcome>;
@@ -58,6 +92,9 @@ export const useSubmitEarnWithdraw = ({
   const publicKey = useSelector(publicKeySelector);
   const networkDetails = useSelector(settingsNetworkDetailsSelector);
   const hardwareWalletType = useSelector(hardwareWalletTypeSelector);
+  // The confirmed withdrawal's timeout: a settings save stores it and
+  // rebuilds the withdrawal with it.
+  const { transactionTimeout } = useSelector(transactionDataSelector);
   const [state, dispatch] = useReducer(
     reducer<WithdrawSuccess, WithdrawFailure>,
     initialState,
@@ -68,32 +105,109 @@ export const useSubmitEarnWithdraw = ({
     publicKey,
   });
 
+  /**
+   * Whether a withdrawal the network refused failed on liquidity. A failed
+   * contract call comes back only as `function_trapped`, with no reason, so
+   * only that result reads the pool's liquidity again: a read short of the
+   * amount is a liquidity failure, and one that covers it isn't. Only when
+   * the read is unknown is the pool asked again, with the failed
+   * withdrawal's requests, fee and timeout, and only its #1207 then means
+   * liquidity. Nothing it builds is signed or submitted.
+   */
+  const classifyRefusal = async (
+    error: ErrorMessage | undefined,
+  ): Promise<WithdrawFailure> => {
+    if (getResultCodes(error).operations?.[0] !== FUNCTION_TRAPPED) {
+      return FAILED;
+    }
+
+    // Converted as the Review tap converted it to build this withdrawal.
+    const amountRaw = BigInt(
+      parseTokenAmount(cleanAmount(amount), seed.decimals).toFixed(0),
+    );
+    const available = await readBlendReserveLiquidity({
+      poolId: seed.poolId,
+      assetId: seed.assetId,
+      publicKey,
+      networkDetails,
+    });
+    if (available !== null) {
+      return {
+        status: "failed",
+        isLiquidityFailure: amountRaw > available,
+        available,
+      };
+    }
+
+    try {
+      await buildAndSimulateBlendWithdraw({
+        publicKey,
+        poolId: seed.poolId,
+        assetId: seed.assetId,
+        requests: getWithdrawRequests({
+          collateralTokens: BigInt(seed.collateralTokens),
+          suppliedTokens: BigInt(seed.suppliedTokens),
+          totalTokens: BigInt(seed.totalTokens),
+          amount: amountRaw,
+        }),
+        networkDetails,
+        transactionFee: fee,
+        transactionTimeout,
+      });
+      return FAILED;
+    } catch (resimulationError) {
+      // The prepared envelope isn't the call built here: a fault, reported as
+      // the Review tap reports it. Any other answer only classifies.
+      if (resimulationError instanceof UnexpectedWithdrawTransactionError) {
+        captureException(
+          `Re-simulated Earn withdrawal failed the signing guard - ${getReportedReason(
+            resimulationError,
+          )}`,
+        );
+      }
+      return {
+        status: "failed",
+        isLiquidityFailure:
+          getBlendContractErrorCode(getErrorMessage(resimulationError)) ===
+          BLEND_ERROR_INVALID_UTIL_RATE,
+      };
+    }
+  };
+
   const submitWithdraw = async (xdr: string): Promise<WithdrawOutcome> => {
     dispatch({ type: "FETCH_DATA_START" });
+    let failure = FAILED;
     try {
       const result = await signAndSubmit({
         xdr,
         asset: getSeedCanonical(seed, networkDetails.networkPassphrase),
         amount,
       });
-      if (result.status !== "success") {
-        dispatch({ type: "FETCH_DATA_ERROR", payload: FAILED });
-        return FAILED;
+      if (result.status === "success") {
+        await refetchBalances("withdraw");
+
+        const outcome: WithdrawSuccess = {
+          status: "success",
+          hash: result.response.hash,
+          signedXdr: result.signedXdr,
+        };
+        dispatch({ type: "FETCH_DATA_SUCCESS", payload: outcome });
+        return outcome;
       }
-
-      await refetchBalances("withdraw");
-
-      const outcome: WithdrawSuccess = {
-        status: "success",
-        hash: result.response.hash,
-        signedXdr: result.signedXdr,
-      };
-      dispatch({ type: "FETCH_DATA_SUCCESS", payload: outcome });
-      return outcome;
-    } catch {
-      dispatch({ type: "FETCH_DATA_ERROR", payload: FAILED });
-      return FAILED;
+      // Only a submission the network refused has result codes to classify;
+      // a failed signature never left.
+      if (result.status === "submit_failed") {
+        failure = await classifyRefusal(result.error);
+      }
+    } catch (error) {
+      // Nothing above throws by design; whatever does is a fault, and the
+      // withdrawal still ends.
+      captureException(
+        `Failed to submit an Earn withdrawal - ${getReportedReason(error)}`,
+      );
     }
+    dispatch({ type: "FETCH_DATA_ERROR", payload: failure });
+    return failure;
   };
 
   return { state, submitWithdraw };

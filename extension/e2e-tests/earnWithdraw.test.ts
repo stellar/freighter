@@ -27,10 +27,16 @@
  *     a smaller amount, and Review stays closed.
  *  6. A submission the network rejects: back to the amount, which is kept,
  *     under "Transaction failed. Try again."
+ *  7. A submission the pool refuses on liquidity after Confirm: the network
+ *     only says the call trapped, so the pool's liquidity is read again, and
+ *     it now covers less than the amount. Back to the amount, which is kept,
+ *     under the liquidity sentence, with the fresh figure and the CTA
+ *     disabled. The above-limit sentence waits for the first edit, which
+ *     clears the banner: one message at a time.
  *
  * Paths: tab -> pool card -> pool screen -> a supplied token -> token screen.
  * Both screens are sheets over Home, so closing them needs no navigation.
- * Tests 3-6 then press the token screen's Withdraw, which opens the
+ * Tests 3-7 then press the token screen's Withdraw, which opens the
  * withdrawal's own route.
  *
  * Stubs: the positions, pool catalog and earn options come from stubBlendEarn
@@ -41,7 +47,8 @@
  * withdrawal's own simulation, the pool's `submit`, too: with a prepared
  * envelope made from the posted transaction, or with the error a test gives,
  * and it records each one's requests. The signed withdrawal goes to the
- * shared stubBackendSubmitTx, except in test 6, which overrides /submit-tx.
+ * shared stubBackendSubmitTx, except in tests 6 and 7, which override
+ * /submit-tx.
  *
  * Login lands on Testnet; every test switches to Mainnet, the network the
  * fixture's pool is Earn's own on, as earnPositions.test.ts explains.
@@ -75,6 +82,7 @@
  *  - earn-withdraw-amount              earn/EarnWithdrawAmount
  *  - earn-withdraw-amount-btn-continue earn/EarnWithdrawAmount (Review)
  *  - earn-withdraw-amount-fail-banner  earn/EarnWithdrawAmount
+ *  - earn-withdraw-amount-notice       earn/EarnWithdrawAmount
  *  - send-amount-amount-input          amount/AmountCard
  *  - SendAmountSetMax                  amount/PercentageButtons (Max)
  *  - earn-review                       earn/EarnReview (its summary)
@@ -149,6 +157,10 @@ const WITHDRAW_ALL_REQUEST_AMOUNT = "5026229115";
 
 const LOWER_AMOUNT_BANNER =
   "The pool can't process this withdrawal right now. Please try again with a smaller amount.";
+const LIQUIDITY_FAILURE_BANNER =
+  "Transaction failed due to liquidity change, please try again with a smaller amount.";
+const OVER_LIMIT_280 =
+  "Only 280.00 USDC is available to withdraw right now. Please try a smaller amount.";
 
 /** Home -> Positions -> the pool -> USDC's screen -> Withdraw. */
 const openWithdraw = async (page: Page) => {
@@ -560,4 +572,76 @@ test("a failed submission returns to the amount with the amount kept", async ({
     amountScreen.getByTestId("earn-withdraw-amount-fail-banner"),
   ).toContainText("Transaction failed. Try again.", { timeout: 30000 });
   await expect(amountInput).toHaveValue("100");
+});
+
+// ---------------------------------------------------------------------------
+// 7. A liquidity failure after Confirm
+// ---------------------------------------------------------------------------
+test("a liquidity failure after Confirm keeps the amount and says why", async ({
+  page,
+  extensionId,
+  context,
+}) => {
+  test.slow();
+
+  let hasSubmitted = false;
+  await stubAmplitudeFlags(context, WITHDRAW_FLAGS);
+  await loginToTestAccount({
+    page,
+    extensionId,
+    context,
+    stubOverrides: async () => {
+      await stubBlendEarn(page, context, { positions: positionsFixture() });
+      await stubBlendSimulateTx(page, {
+        // Plenty for every read up to the Review tap's own; the read after
+        // the network refused the withdrawal finds only 280.
+        reserves: () => (hasSubmitted ? LIMITED_RESERVE : PLENTY_RESERVE),
+        submit: "ok",
+      });
+      // Registered after the shared stub, so it wins the match. A failed
+      // contract call: the network says only that it trapped.
+      await page.route("**/submit-tx**", (route) => {
+        hasSubmitted = true;
+        return route.fulfill({
+          status: 400,
+          json: {
+            extras: {
+              result_codes: {
+                transaction: "tx_failed",
+                operations: ["function_trapped"],
+              },
+            },
+          },
+        });
+      });
+    },
+  });
+  await switchToMainnet(page);
+  const amountScreen = await openWithdraw(page);
+  const amountInput = amountScreen.getByTestId("send-amount-amount-input");
+  const banner = amountScreen.getByTestId("earn-withdraw-amount-fail-banner");
+  const cta = amountScreen.getByTestId("earn-withdraw-amount-btn-continue");
+
+  await amountInput.fill("400");
+  await cta.click();
+  await inOpenSheet(page, "earn-review-confirm").click();
+
+  await expect(banner).toContainText(LIQUIDITY_FAILURE_BANNER, {
+    timeout: 30000,
+  });
+  await expect(amountInput).toHaveValue("400");
+  await expect(amountScreen.getByText("280.00 USDC available")).toBeVisible();
+  await expect(cta).toBeDisabled();
+  // One message at a time: the card reads as limited, but the sentence about
+  // the amount waits for an edit.
+  await expect(
+    amountScreen.getByTestId("earn-withdraw-amount-notice"),
+  ).toHaveText("Withdrawals temporarily limited");
+  await expect(amountScreen.getByText(OVER_LIMIT_280)).toHaveCount(0);
+
+  await amountInput.fill("401");
+
+  await expect(banner).toHaveCount(0);
+  await expect(amountScreen.getByText(OVER_LIMIT_280)).toBeVisible();
+  await expect(cta).toBeDisabled();
 });

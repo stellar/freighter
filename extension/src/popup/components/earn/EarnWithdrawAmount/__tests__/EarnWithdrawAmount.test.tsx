@@ -83,6 +83,8 @@ const OVER_LIMIT_280 =
   "Only 280.00 USDC is available to withdraw right now. Please try a smaller amount.";
 const FEE_SHEET_BODY =
   "You don't have enough available XLM to cover the transaction fee. Add XLM to continue with your withdrawal.";
+const LIQUIDITY_BANNER =
+  "Transaction failed due to liquidity change, please try again with a smaller amount.";
 
 const readMock = readBlendReserveLiquidity as jest.Mock;
 const buildMock = buildAndSimulateBlendWithdraw as jest.Mock;
@@ -565,10 +567,38 @@ describe("EarnWithdrawAmount", () => {
       fireEvent.click(screen.getByTestId("earn-review-confirm"));
     });
 
-    // Cleaned of the separator the field keeps.
-    expect(onConfirm).toHaveBeenCalledWith({ xdr: PREPARED, amount: "1234.5" });
+    // Cleaned of the separator the field keeps, with the fee it was built
+    // with: the network's, since none was saved.
+    expect(onConfirm).toHaveBeenCalledWith({
+      xdr: PREPARED,
+      amount: "1234.5",
+      fee: "0.00001",
+    });
     await waitFor(() => expect(isOpen("earn-review")).toBe(false));
     expect(rejections()).toEqual([]);
+  });
+
+  it("hands on the fee its withdrawal was built with, even after the network's fee moved", async () => {
+    const onConfirm = jest.fn();
+    renderAmount({ onConfirm });
+    await reviewAmount("300", "1,500.1223");
+
+    // The network's fee lands after the tap, and the screen renders with it.
+    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+      networkCongestion: "LOW",
+      recommendedFee: "0.00002",
+    } as any);
+    fireEvent.click(screen.getByTestId("amount-fiat-toggle"));
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("earn-review-confirm"));
+    });
+
+    expect(onConfirm).toHaveBeenCalledWith({
+      xdr: PREPARED,
+      amount: "300",
+      fee: "0.00001",
+    });
   });
 
   it("reports a rejection when a Review holding a transaction is cancelled", async () => {
@@ -668,6 +698,88 @@ describe("EarnWithdrawAmount", () => {
       screen.getByTestId("earn-review-liquidity-alert"),
     ).toBeInTheDocument();
     expect(screen.getByTestId("earn-review-confirm")).toBeDisabled();
+  });
+
+  it("shows only a failed Confirm's banner, with the fresh figure and the limited notice, until the first edit", async () => {
+    const onClearFailure = jest.fn();
+    const Harness = () => {
+      const [message, setMessage] = useState<string | null>(null);
+      const [update, setUpdate] = useState<WithdrawLiquidityUpdate | null>(
+        null,
+      );
+      return (
+        <>
+          <button
+            type="button"
+            data-testid="fail-on-liquidity"
+            // What the flow does when Confirm fails on liquidity.
+            onClick={() => {
+              setMessage(LIQUIDITY_BANNER);
+              setUpdate({ available: LIMITED, key: 1 });
+            }}
+          />
+          <EarnWithdrawAmount
+            seed={SEED}
+            failureMessage={message}
+            liquidityUpdate={update}
+            onClearFailure={() => {
+              onClearFailure();
+              setMessage(null);
+            }}
+            onClose={jest.fn()}
+            onConfirm={jest.fn()}
+          />
+        </>
+      );
+    };
+    render(
+      <Wrapper
+        routes={["/"]}
+        state={{
+          auth: {
+            allAccounts: [{ publicKey: TEST_PUBLIC_KEY }],
+            publicKey: TEST_PUBLIC_KEY,
+          },
+          settings: { networkDetails: TESTNET_NETWORK_DETAILS },
+        }}
+      >
+        <Harness />
+      </Wrapper>,
+    );
+    await waitForAvailable("1,500.1223");
+    typeAmount("400");
+
+    fireEvent.click(screen.getByTestId("fail-on-liquidity"));
+
+    // One message: the banner. The card shows the fresh figure and its
+    // limited notice, as for any amount that fits, and nothing about the
+    // amount being above it; the CTA stays off.
+    expect(
+      screen.getByTestId("earn-withdraw-amount-fail-banner"),
+    ).toHaveTextContent(LIQUIDITY_BANNER);
+    expect(screen.getByText("280.00 USDC available")).toBeInTheDocument();
+    expect(screen.getByTestId("earn-withdraw-amount-notice")).toHaveTextContent(
+      "Withdrawals temporarily limited",
+    );
+    expect(
+      within(amountCard()).queryByText(OVER_LIMIT_280),
+    ).not.toBeInTheDocument();
+    expect(amountCard().querySelector(".AmountCard__invalid-state")).toBeNull();
+    expect(cta()).toBeDisabled();
+    expect(readMock).toHaveBeenCalledTimes(1);
+
+    typeAmount("401");
+
+    expect(onClearFailure).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByTestId("earn-withdraw-amount-fail-banner"),
+    ).not.toBeInTheDocument();
+    expect(within(amountCard()).getByText(OVER_LIMIT_280)).toBeInTheDocument();
+    // The sentence takes the notice's place, as it always does.
+    expect(
+      screen.queryByTestId("earn-withdraw-amount-notice"),
+    ).not.toBeInTheDocument();
+    expect(cta()).toBeDisabled();
   });
 
   it("shows a fresh read a failed Confirm brought back, without reading again", async () => {

@@ -897,6 +897,7 @@
   "Transaction Details": "Detalhes da Transação",
   "Transaction failed": "Transação falhou",
   "Transaction Failed": "Transação Falhou",
+  "Transaction failed due to liquidity change, please try again with a smaller amount.": "A transação falhou devido a uma mudança na liquidez. Tente novamente com um valor menor.",
   "Transaction failed. Try again.": "A transação falhou. Tente novamente.",
   "Transaction Fee": "Taxa de Transação",
   "Transaction Rejected": "Transação Rejeitada.",

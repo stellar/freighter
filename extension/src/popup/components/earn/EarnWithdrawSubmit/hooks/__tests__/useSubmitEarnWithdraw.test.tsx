@@ -1,14 +1,21 @@
 import React from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { captureException } from "@sentry/browser";
 import { StrKey } from "stellar-sdk";
 
 import { WalletType } from "@shared/constants/hardwareWallet";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { NETWORKS, TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
+import { BlendRequestType } from "@shared/helpers/soroban/blend";
 import { RequestState } from "constants/request";
 import { EarnWithdrawSeed } from "popup/ducks/earn";
 import { initialState as transactionSubmissionInitialState } from "popup/ducks/transactionSubmission";
-import { TEST_PUBLIC_KEY, Wrapper } from "popup/__testHelpers__";
+import { readBlendReserveLiquidity } from "popup/helpers/blendLiquidity";
+import {
+  buildAndSimulateBlendWithdraw,
+  UnexpectedWithdrawTransactionError,
+} from "popup/helpers/blendWithdraw";
+import { getTestStore, TEST_PUBLIC_KEY, Wrapper } from "popup/__testHelpers__";
 
 import {
   useSubmitEarnWithdraw,
@@ -23,6 +30,7 @@ const HW_SIGNED_XDR = "AAAA-signed-by-device";
 const SOFTWARE_SIGNED_XDR = "AAAA-signed-in-page";
 const UNSIGNED_XDR = "AAAA-unsigned";
 
+// 1,000 USDC, all of it collateral.
 const SEED: EarnWithdrawSeed = {
   publicKey: TEST_PUBLIC_KEY,
   network: TESTNET_NETWORK_DETAILS.network,
@@ -37,6 +45,20 @@ const SEED: EarnWithdrawSeed = {
   totalTokens: "10000000000",
   priceUsd: 1,
 };
+
+// The fee the confirmed withdrawal was built with, and the timeout saved with
+// it. Neither is the store's default (no fee saved, 180 s), so the
+// re-simulation's arguments show where they came from.
+const CONFIRMED_FEE = "0.0123";
+const SAVED_TIMEOUT = 300;
+
+// A failed contract call: the network says only that it trapped.
+const TRAPPED = { transaction: "tx_failed", operations: ["function_trapped"] };
+// 280 USDC, short of the 500 these withdrawals confirm.
+const SHORT = BigInt("2800000000");
+// Exactly the 500 confirmed.
+const EXACT = BigInt("5000000000");
+const UTIL_RATE_ERROR = "HostError: Error(Contract, #1207)";
 
 const FAILED: WithdrawOutcome = { status: "failed", isLiquidityFailure: false };
 
@@ -63,6 +85,23 @@ jest.mock("helpers/metrics", () => ({
   emitScreenViewed: jest.fn(),
 }));
 
+jest.mock("popup/helpers/blendLiquidity", () => ({
+  ...jest.requireActual("popup/helpers/blendLiquidity"),
+  readBlendReserveLiquidity: jest.fn(),
+}));
+
+jest.mock("popup/helpers/blendWithdraw", () => ({
+  ...jest.requireActual("popup/helpers/blendWithdraw"),
+  buildAndSimulateBlendWithdraw: jest.fn(),
+}));
+
+jest.mock("@sentry/browser", () => ({
+  captureException: jest.fn(),
+}));
+
+const readMock = readBlendReserveLiquidity as jest.Mock;
+const buildMock = buildAndSimulateBlendWithdraw as jest.Mock;
+
 const submittedXdrs = () =>
   mockFetch.mock.calls
     .filter(([url]) => String(url).includes("/submit-tx"))
@@ -80,6 +119,23 @@ const answerSubmit = (isOk: boolean) =>
                   ? { status: "PENDING", hash: "abc123" }
                   : { extras: { result_codes: {} } },
               ),
+          }
+        : { ok: true, json: () => Promise.resolve({}) },
+    ),
+  );
+
+/** The network refused the withdrawal with these result codes. */
+const refuseSubmit = (resultCodes: {
+  transaction: string;
+  operations?: string[];
+}) =>
+  mockFetch.mockImplementation((url: string) =>
+    Promise.resolve(
+      String(url).includes("/submit-tx")
+        ? {
+            ok: false,
+            json: () =>
+              Promise.resolve({ extras: { result_codes: resultCodes } }),
           }
         : { ok: true, json: () => Promise.resolve({}) },
     ),
@@ -111,37 +167,46 @@ const holdSubmission = () => {
 // envelope over the prepared transaction before the flow submits it.
 const renderSubmit = ({
   seed = SEED,
+  amount = "500",
   hardwareWalletType = WalletType.NONE,
   preparedTransaction = UNSIGNED_XDR,
 }: {
   seed?: EarnWithdrawSeed;
+  amount?: string;
   hardwareWalletType?: WalletType;
   preparedTransaction?: string;
 } = {}) =>
-  renderHook(() => useSubmitEarnWithdraw({ seed, amount: "500" }), {
-    wrapper: ({ children }: { children: React.ReactNode }) => (
-      <Wrapper
-        routes={["/"]}
-        state={{
-          auth: {
-            allAccounts: [{ publicKey: TEST_PUBLIC_KEY, hardwareWalletType }],
-            publicKey: TEST_PUBLIC_KEY,
-            bipPath: "44'/148'/0'",
-          },
-          settings: {
-            networkDetails: TESTNET_NETWORK_DETAILS,
-            isHashSigningEnabled: false,
-          },
-          transactionSubmission: {
-            ...transactionSubmissionInitialState,
-            transactionSimulation: { response: null, preparedTransaction },
-          },
-        }}
-      >
-        {children}
-      </Wrapper>
-    ),
-  });
+  renderHook(
+    () => useSubmitEarnWithdraw({ seed, amount, fee: CONFIRMED_FEE }),
+    {
+      wrapper: ({ children }: { children: React.ReactNode }) => (
+        <Wrapper
+          routes={["/"]}
+          state={{
+            auth: {
+              allAccounts: [{ publicKey: TEST_PUBLIC_KEY, hardwareWalletType }],
+              publicKey: TEST_PUBLIC_KEY,
+              bipPath: "44'/148'/0'",
+            },
+            settings: {
+              networkDetails: TESTNET_NETWORK_DETAILS,
+              isHashSigningEnabled: false,
+            },
+            transactionSubmission: {
+              ...transactionSubmissionInitialState,
+              transactionData: {
+                ...transactionSubmissionInitialState.transactionData,
+                transactionTimeout: SAVED_TIMEOUT,
+              },
+              transactionSimulation: { response: null, preparedTransaction },
+            },
+          }}
+        >
+          {children}
+        </Wrapper>
+      ),
+    },
+  );
 
 const submitWithdraw = async (
   hook: ReturnType<typeof renderSubmit>,
@@ -152,6 +217,11 @@ const submitWithdraw = async (
     outcome = await hook.result.current.submitWithdraw(xdr);
   });
   return outcome!;
+};
+
+const expectNoRead = () => {
+  expect(readMock).not.toHaveBeenCalled();
+  expect(buildMock).not.toHaveBeenCalled();
 };
 
 describe("useSubmitEarnWithdraw", () => {
@@ -232,15 +302,35 @@ describe("useSubmitEarnWithdraw", () => {
       error: FAILED,
     });
     expect(mockFetchBalances).not.toHaveBeenCalled();
+    expectNoRead();
   });
 
-  it("fails without submitting when the signature fails", async () => {
+  it("fails without submitting, or reading the pool, when the signature fails", async () => {
     mockSignSoroban.mockRejectedValue(new Error("key locked"));
 
     const outcome = await submitWithdraw(renderSubmit());
 
     expect(outcome).toEqual(FAILED);
     expect(submittedXdrs()).toEqual([]);
+    expectNoRead();
+  });
+
+  it("reports a fault to Sentry, scrubbed, and fails without reading the pool", async () => {
+    // An issuer the asset parser refuses makes the shared steps throw before
+    // anything is signed.
+    const unreadableIssuer = `G${"A".repeat(55)}`;
+
+    const outcome = await submitWithdraw(
+      renderSubmit({ seed: { ...SEED, issuer: unreadableIssuer } }),
+    );
+
+    expect(outcome).toEqual(FAILED);
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(captureException).toHaveBeenCalledWith(
+      "Failed to submit an Earn withdrawal - invalid asset canonical id: USDC:G***",
+    );
+    expect(mockSignSoroban).not.toHaveBeenCalled();
+    expectNoRead();
   });
 
   it("withdraws a token Positions can't name", async () => {
@@ -285,5 +375,197 @@ describe("useSubmitEarnWithdraw", () => {
       signedXdr: SOFTWARE_SIGNED_XDR,
     });
     expect(mockFetchBalances).toHaveBeenCalledTimes(1);
+  });
+
+  describe("a withdrawal the network refused", () => {
+    it.each([
+      ["a stale sequence", { transaction: "tx_bad_seq" }],
+      [
+        "a call that ran out of resources",
+        { transaction: "tx_failed", operations: ["resource_limit_exceeded"] },
+      ],
+    ])(
+      "isn't a liquidity failure for %s, and reads nothing",
+      async (_, resultCodes) => {
+        refuseSubmit(resultCodes);
+
+        const outcome = await submitWithdraw(renderSubmit());
+
+        expect(outcome).toEqual(FAILED);
+        expectNoRead();
+      },
+    );
+
+    it("is a liquidity failure when a trapped call's fresh read is short of the amount", async () => {
+      refuseSubmit(TRAPPED);
+      readMock.mockResolvedValue(SHORT);
+      const hook = renderSubmit();
+
+      const outcome = await submitWithdraw(hook);
+
+      const expected = {
+        status: "failed",
+        isLiquidityFailure: true,
+        available: SHORT,
+      };
+      expect(outcome).toEqual(expected);
+      expect(hook.result.current.state).toEqual({
+        state: RequestState.ERROR,
+        data: null,
+        error: expected,
+      });
+      expect(readMock).toHaveBeenCalledTimes(1);
+      expect(readMock).toHaveBeenCalledWith({
+        poolId: SEED.poolId,
+        assetId: SEED.assetId,
+        publicKey: TEST_PUBLIC_KEY,
+        networkDetails: TESTNET_NETWORK_DETAILS,
+      });
+      // The read decides: the pool isn't asked again.
+      expect(buildMock).not.toHaveBeenCalled();
+    });
+
+    it("isn't a liquidity failure when the fresh read still covers the amount, and passes the read on", async () => {
+      refuseSubmit(TRAPPED);
+      readMock.mockResolvedValue(EXACT);
+
+      const outcome = await submitWithdraw(renderSubmit());
+
+      expect(outcome).toEqual({
+        status: "failed",
+        isLiquidityFailure: false,
+        available: EXACT,
+      });
+      expect(buildMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      // The position exactly: enough for what was shown, though short of the
+      // 0.5% more the transaction asked for.
+      ["the position shown", BigInt("10000000000"), false],
+      ["a unit short of the position", BigInt("9999999999"), true],
+    ])(
+      "weighs a read of %s against a withdraw-everything amount as shown, not the over-ask",
+      async (_, available, isLiquidityFailure) => {
+        refuseSubmit(TRAPPED);
+        readMock.mockResolvedValue(available);
+
+        const outcome = await submitWithdraw(renderSubmit({ amount: "1000" }));
+
+        expect(outcome).toEqual({
+          status: "failed",
+          isLiquidityFailure,
+          available,
+        });
+      },
+    );
+
+    it.each([
+      [
+        "refuses it with #1207",
+        () => buildMock.mockRejectedValue(new Error(UTIL_RATE_ERROR)),
+        true,
+      ],
+      [
+        "refuses it for another reason",
+        () =>
+          buildMock.mockRejectedValue(
+            new Error("HostError: Error(Contract, #1205)"),
+          ),
+        false,
+      ],
+      [
+        "can't be reached",
+        () =>
+          buildMock.mockRejectedValue(
+            new Error("Earn withdraw simulation timed out"),
+          ),
+        false,
+      ],
+      [
+        "would take it now",
+        () =>
+          buildMock.mockResolvedValue({
+            preparedTransaction: "AAAA-prepared",
+            simulationResponse: {},
+          }),
+        false,
+      ],
+    ])(
+      "asks the pool again when the read is unknown, and it %s",
+      async (_, answerWith, isLiquidityFailure) => {
+        refuseSubmit(TRAPPED);
+        readMock.mockResolvedValue(null);
+        answerWith();
+
+        const outcome = await submitWithdraw(renderSubmit());
+
+        expect(outcome).toEqual({ status: "failed", isLiquidityFailure });
+        expect(buildMock).toHaveBeenCalledTimes(1);
+        expect(captureException).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([
+      [
+        "part of the position",
+        "500",
+        [
+          {
+            requestType: BlendRequestType.WithdrawCollateral,
+            amount: BigInt("5000000000"),
+          },
+        ],
+      ],
+      [
+        "all of it, over-ask included,",
+        "1000",
+        [
+          {
+            requestType: BlendRequestType.WithdrawCollateral,
+            amount: BigInt("10050000000"),
+          },
+        ],
+      ],
+    ])(
+      "asks again for %s with the confirmed fee and the saved timeout",
+      async (_, amount, requests) => {
+        refuseSubmit(TRAPPED);
+        readMock.mockResolvedValue(null);
+        buildMock.mockRejectedValue(new Error(UTIL_RATE_ERROR));
+
+        await submitWithdraw(renderSubmit({ amount }));
+
+        // No fee is saved in the store: the re-simulation's is the one the
+        // confirmed withdrawal was built with, never "" or 0.
+        expect(
+          getTestStore()!.getState().transactionSubmission.transactionData
+            .transactionFee,
+        ).toBe("");
+        expect(buildMock).toHaveBeenCalledWith({
+          publicKey: TEST_PUBLIC_KEY,
+          poolId: SEED.poolId,
+          assetId: SEED.assetId,
+          requests,
+          networkDetails: TESTNET_NETWORK_DETAILS,
+          transactionFee: CONFIRMED_FEE,
+          transactionTimeout: SAVED_TIMEOUT,
+        });
+      },
+    );
+
+    it("reports a re-simulation the signing guard refused, and doesn't call it liquidity", async () => {
+      refuseSubmit(TRAPPED);
+      readMock.mockResolvedValue(null);
+      buildMock.mockRejectedValue(new UnexpectedWithdrawTransactionError());
+
+      const outcome = await submitWithdraw(renderSubmit());
+
+      expect(outcome).toEqual(FAILED);
+      expect(captureException).toHaveBeenCalledTimes(1);
+      expect(captureException).toHaveBeenCalledWith(
+        "Re-simulated Earn withdrawal failed the signing guard - The prepared withdrawal is not the transaction that was built",
+      );
+    });
   });
 });

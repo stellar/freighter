@@ -16,6 +16,8 @@ import {
   initialState as earnInitialState,
 } from "popup/ducks/earn";
 import { initialState as transactionSubmissionInitialState } from "popup/ducks/transactionSubmission";
+import { readBlendReserveLiquidity } from "popup/helpers/blendLiquidity";
+import { buildAndSimulateBlendWithdraw } from "popup/helpers/blendWithdraw";
 import { TEST_PUBLIC_KEY, Wrapper } from "popup/__testHelpers__";
 
 const USDC_ISSUER = "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
@@ -25,6 +27,12 @@ const USDC_ISSUER = "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
 const UNSIGNED_XDR = "AAAA-unsigned";
 const HW_SIGNED_XDR = "AAAA-signed-by-device";
 const SOFTWARE_SIGNED_XDR = "AAAA-signed-in-page";
+// The fee the confirmed withdrawal was built with.
+const FEE = "0.0123";
+// A failed contract call: the network says only that it trapped.
+const TRAPPED = { transaction: "tx_failed", operations: ["function_trapped"] };
+// 280 USDC, short of the 500 confirmed.
+const SHORT = BigInt("2800000000");
 
 const SEED: EarnWithdrawSeed = {
   publicKey: TEST_PUBLIC_KEY,
@@ -65,6 +73,14 @@ jest.mock("helpers/metrics", () => ({
 jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
   stellarSdkServer: jest.fn(),
 }));
+jest.mock("popup/helpers/blendLiquidity", () => ({
+  ...jest.requireActual("popup/helpers/blendLiquidity"),
+  readBlendReserveLiquidity: jest.fn(),
+}));
+jest.mock("popup/helpers/blendWithdraw", () => ({
+  ...jest.requireActual("popup/helpers/blendWithdraw"),
+  buildAndSimulateBlendWithdraw: jest.fn(),
+}));
 // The global mock returns keys as is, which would hide the caption's figures.
 jest.mock("react-i18next", () => ({
   ...jest.requireActual("react-i18next"),
@@ -100,6 +116,23 @@ const answerSubmit = (isOk: boolean) =>
     ),
   );
 
+/** The network refused the withdrawal with these result codes. */
+const refuseSubmit = (resultCodes: {
+  transaction: string;
+  operations?: string[];
+}) =>
+  mockFetch.mockImplementation((url: string) =>
+    Promise.resolve(
+      String(url).includes("/submit-tx")
+        ? {
+            ok: false,
+            json: () =>
+              Promise.resolve({ extras: { result_codes: resultCodes } }),
+          }
+        : { ok: true, json: () => Promise.resolve({}) },
+    ),
+  );
+
 /** A submission that has left but not landed; settle it with the result. */
 const holdSubmission = () => {
   let settle: (value: unknown) => void = () => {};
@@ -130,7 +163,7 @@ interface RenderParams {
   preparedTransaction?: string;
   lastSubmitFailed?: boolean;
   onExit?: () => void;
-  onFailed?: (isLiquidityFailure: boolean) => void;
+  onFailed?: (isLiquidityFailure: boolean, available?: bigint) => void;
   isStrict?: boolean;
 }
 
@@ -147,6 +180,7 @@ const renderSubmit = ({
       seed={SEED}
       amount="500"
       xdr={UNSIGNED_XDR}
+      fee={FEE}
       onExit={onExit}
       onFailed={onFailed}
     />
@@ -302,7 +336,9 @@ describe("EarnWithdrawSubmit", () => {
     const onFailed = jest.fn();
     renderSubmit({ onFailed });
 
-    await waitFor(() => expect(onFailed).toHaveBeenCalledWith(false));
+    await waitFor(() =>
+      expect(onFailed).toHaveBeenCalledWith(false, undefined),
+    );
     expect(onFailed).toHaveBeenCalledTimes(1);
     expect(
       screen.queryByTestId("earn-withdraw-submit-done"),
@@ -321,7 +357,34 @@ describe("EarnWithdrawSubmit", () => {
       submission.fail();
     });
 
-    await waitFor(() => expect(onFailed).toHaveBeenCalledWith(false));
+    await waitFor(() =>
+      expect(onFailed).toHaveBeenCalledWith(false, undefined),
+    );
+  });
+
+  it("hands a liquidity failure back with the pool's fresh read", async () => {
+    refuseSubmit(TRAPPED);
+    (readBlendReserveLiquidity as jest.Mock).mockResolvedValue(SHORT);
+    const onFailed = jest.fn();
+    renderSubmit({ onFailed });
+
+    await waitFor(() => expect(onFailed).toHaveBeenCalledWith(true, SHORT));
+    expect(onFailed).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks the pool again with the fee the withdrawal was confirmed with", async () => {
+    refuseSubmit(TRAPPED);
+    (readBlendReserveLiquidity as jest.Mock).mockResolvedValue(null);
+    (buildAndSimulateBlendWithdraw as jest.Mock).mockRejectedValue(
+      new Error("HostError: Error(Contract, #1207)"),
+    );
+    const onFailed = jest.fn();
+    renderSubmit({ onFailed });
+
+    await waitFor(() => expect(onFailed).toHaveBeenCalledWith(true, undefined));
+    expect(buildAndSimulateBlendWithdraw).toHaveBeenCalledWith(
+      expect.objectContaining({ transactionFee: FEE }),
+    );
   });
 
   it("does not resubmit an envelope the network already rejected", async () => {

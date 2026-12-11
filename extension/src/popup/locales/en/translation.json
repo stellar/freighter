@@ -895,6 +895,7 @@
   "Transaction Details": "Transaction Details",
   "Transaction failed": "Transaction failed",
   "Transaction Failed": "Transaction Failed",
+  "Transaction failed due to liquidity change, please try again with a smaller amount.": "Transaction failed due to liquidity change, please try again with a smaller amount.",
   "Transaction failed. Try again.": "Transaction failed. Try again.",
   "Transaction Fee": "Transaction Fee",
   "Transaction Rejected": "Transaction Rejected.",

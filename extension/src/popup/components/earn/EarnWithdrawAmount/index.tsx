@@ -114,11 +114,16 @@ export interface ConfirmedWithdraw {
   xdr: string;
   /** The amount Review showed, cleaned of separators. */
   amount: string;
+  /** The inclusion fee that withdrawal was built with, in XLM. */
+  fee: string;
 }
 
 interface EarnWithdrawAmountProps {
   seed: EarnWithdrawSeed;
-  /** The red banner after a failed Confirm. */
+  /**
+   * The red banner after a failed Confirm. While it shows, the above-limit
+   * sentence waits for the first edit.
+   */
   failureMessage: string | null;
   liquidityUpdate: WithdrawLiquidityUpdate | null;
   /** A Review tap, or the first amount edit after a failure, clears it. */
@@ -324,6 +329,10 @@ export const EarnWithdrawAmount = ({
   // Within the position, above what the pool can pay out now.
   const isAboveAvailable = !isAboveTotal && amountRaw > withdrawable;
   const isAmountTooHigh = isAboveTotal || isAboveAvailable;
+  // One message at a time: back from a failed Confirm only its banner speaks,
+  // and the first edit, which clears it, lets this one show. The CTA stays
+  // off either way.
+  const isAboveLimitMessageShown = isAmountTooHigh && failureMessage === null;
   const isCtaLoading = isReading || isTapping;
 
   const getUsdValue = (tokenAmount: string) =>
@@ -557,7 +566,7 @@ export const EarnWithdrawAmount = ({
             })}
             // Above the position, the card's own sentence names it; above
             // what the pool can pay out, this one names that.
-            isAmountTooHigh={isAmountTooHigh}
+            isAmountTooHigh={isAboveLimitMessageShown}
             maxSpendableText={formatEarnAmount(totalDisplay)}
             invalidText={
               isAboveAvailable
@@ -650,14 +659,17 @@ export const EarnWithdrawAmount = ({
           liquidityAlert={liquidityAlert}
           onCancel={() => setIsReviewOpen(false)}
           onConfirm={() => {
-            // Only the tap's own build is signed; Confirm is off without one.
+            // Only the tap's own build is signed, and a failure's
+            // re-simulation repeats the fee it was built with; Confirm is
+            // off without one.
             const xdr = simulationState.data?.transactionXdr;
-            if (!xdr || reviewedAmount === null) {
+            const builtFee = simulationState.data?.inclusionFee;
+            if (!xdr || !builtFee || reviewedAmount === null) {
               return;
             }
             skipRejectionRef.current = true;
             setIsReviewOpen(false);
-            onConfirm({ xdr, amount: reviewedAmount });
+            onConfirm({ xdr, amount: reviewedAmount, fee: builtFee });
           }}
           onEditSettings={openSettingsFromReview}
         />
