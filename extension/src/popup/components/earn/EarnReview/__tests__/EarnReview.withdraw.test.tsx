@@ -131,12 +131,10 @@ const renderReview = (props: Partial<ReviewProps> = {}) => {
   return handlers;
 };
 
-/* eslint-disable no-bitwise */
 const isBefore = (first: HTMLElement, second: HTMLElement) =>
   Boolean(
     first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING,
   );
-/* eslint-enable no-bitwise */
 
 describe("EarnReview, withdrawing", () => {
   it("reviews the withdrawal from its pool, then the token, then the position", async () => {

@@ -109,7 +109,7 @@ Dev server URLs:
 | URL                                 | Purpose                                   |
 | ----------------------------------- | ----------------------------------------- |
 | `localhost:9000`                    | Extension popup (hot reload)              |
-| `localhost:9000/#/debug`            | Blockaid debug panel (dev only)           |
+| `localhost:9000/#/debug`            | Blockaid, Withdraw liquidity (dev builds) |
 | `localhost:9000/#/integration-test` | Integration test helper (clears app data) |
 
 Background and content script changes require `yarn build:extension` + extension

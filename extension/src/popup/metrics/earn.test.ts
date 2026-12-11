@@ -9,6 +9,7 @@ import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { NETWORKS } from "@shared/constants/stellar";
 import { NotEnoughVariant } from "popup/constants/earn";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
+import { BLEND_ERROR_INVALID_UTIL_RATE } from "popup/helpers/blendWithdraw";
 
 import {
   trackEarnBalanceInsufficientShown,
@@ -630,7 +631,7 @@ describe("Earn withdrawal metrics", () => {
     trackEarnWithdrawSimulationFailed({
       assetCode: "USDC",
       poolId: POOL_ID,
-      reasonCode: "HostError: Error(Contract, #1207)",
+      reasonCode: `HostError: Error(Contract, #${BLEND_ERROR_INVALID_UTIL_RATE})`,
     });
 
     expect(mockEmitMetric).toHaveBeenCalledWith(
@@ -639,7 +640,7 @@ describe("Earn withdrawal metrics", () => {
         protocol: "blend",
         asset_code: "USDC",
         pool_id: POOL_ID,
-        reason_code: "HostError: Error(Contract, #1207)",
+        reason_code: `HostError: Error(Contract, #${BLEND_ERROR_INVALID_UTIL_RATE})`,
       },
     );
   });

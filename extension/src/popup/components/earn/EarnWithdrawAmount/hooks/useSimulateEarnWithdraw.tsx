@@ -91,10 +91,12 @@ interface ReviewWithdrawParams {
  * for Confirm only when all of that passed for the amount still in the field.
  *
  * `simulationState` is the latest tap's build: LOADING from the tap's start,
- * SUCCESS only when the tap is `ready`, ERROR when its build failed. Any other
- * end (no XLM, the first read's warning, a fee shortfall, a stale amount)
- * leaves it LOADING with no data, so nothing an earlier tap built can be shown
- * or signed. The screen tracks a tap in flight itself.
+ * SUCCESS only when the tap is `ready`, ERROR once its build failed while the
+ * tap was current, so a #1207 tap that goes stale during its fresh read ends
+ * in ERROR too. Any other end (no XLM, the first read's warning, a fee
+ * shortfall, any other stale tap) leaves it LOADING with no data, so nothing
+ * an earlier tap built can be shown or signed. The screen tracks a tap in
+ * flight itself.
  */
 export const useSimulateEarnWithdraw = ({
   seed,

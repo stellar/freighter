@@ -183,6 +183,9 @@ const WITHDRAW_COLLATERAL = 3;
 // Withdrawing everything asks for 0.5% more than the position, so the
 // interest accrued since the read comes out too: ceil(5,001,223,000 x 1.005).
 const WITHDRAW_ALL_REQUEST_AMOUNT = "5026229115";
+// That request as a screen would show it, 502.6229115 USDC, cut to two
+// decimals so it matches however many decimals the screen keeps.
+const WITHDRAW_ALL_REQUEST_SHOWN = "502.62";
 
 const LOWER_AMOUNT_BANNER =
   "The pool can't process this withdrawal right now. Please try again with a smaller amount.";
@@ -501,7 +504,7 @@ test("Withdraw everything from a token's position", async ({
       },
     ],
   ]);
-  await expect(review).not.toContainText(WITHDRAW_ALL_REQUEST_AMOUNT);
+  await expect(review).not.toContainText(WITHDRAW_ALL_REQUEST_SHOWN);
 
   // Only the transaction itself carries the larger figure.
   await review.getByTestId("earn-review-details-btn").click();

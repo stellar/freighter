@@ -372,7 +372,8 @@ export const EarnWithdrawAmount = ({
   );
   const isAmountZero = amountRaw <= ZERO;
   const isAboveTotal = amountRaw > total;
-  // Within the position, above what the pool can pay out now.
+  // Within the position, above what's available now: a margin below what the
+  // pool can pay out.
   const isAboveAvailable = !isAboveTotal && amountRaw > withdrawable;
   const isAmountTooHigh = isAboveTotal || isAboveAvailable;
   // One message at a time: back from a failed Confirm only its banner speaks,
@@ -664,7 +665,8 @@ export const EarnWithdrawAmount = ({
               code: seed.code,
             })}
             // Above the position, the card's own sentence names it; above
-            // what the pool can pay out, this one names that.
+            // what's available, a margin below what the pool can pay out,
+            // this one names that.
             isAmountTooHigh={isAboveLimitMessageShown}
             maxSpendableText={formatEarnAmount(totalDisplay)}
             invalidText={

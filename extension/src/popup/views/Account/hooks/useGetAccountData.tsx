@@ -164,7 +164,7 @@ function useGetAccountData(options: {
 
   // Several readers write positions here, and they overlap: Home's load, the
   // 30s poll, the position change follow-up below, and the re-read when a
-  // token's position screen opens (`refreshPositionData`). Each writes a
+  // position screen opens (`refreshPositionData`). Each writes a
   // whole copy of the data, so a slow writer could put back older positions
   // than a faster one already showed; the load's Blockaid-scanned balances
   // take seconds, and their write would carry the positions the load read
@@ -565,7 +565,7 @@ function useGetAccountData(options: {
   );
 
   /**
-   * Re-read positions and the account's History as a token's position screen
+   * Re-read positions and the account's History as a position screen
    * opens, so its figures and Activity (built from the History cache) are
    * current. The two reads run side by side and land on their own: positions
    * onto the data on screen, through the numbered reads above, so an older
@@ -590,7 +590,7 @@ function useGetAccountData(options: {
         },
         (error) => {
           captureException(
-            `Error refreshing a token's position on Account - ${error}`,
+            `Error refreshing a position screen's positions on Account - ${error}`,
           );
         },
       ),

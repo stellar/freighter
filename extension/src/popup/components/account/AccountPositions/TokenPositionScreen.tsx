@@ -224,7 +224,8 @@ export const TokenPositionScreen = ({
   // Positions, the row still holds the amounts from before it, which a
   // withdrawal would start from. Home's wait (useGetAccountData) clears the
   // change when it ends. It follows the account Home shows, and so does
-  // this: Withdraw never waits on a change nothing will clear.
+  // this: only a rare race on an account switch can leave Withdraw waiting
+  // on a change nothing will clear, until Home remounts.
   const awaitedChange = useSelector(awaitedPositionChangeSelector);
   const isAwaitingPositionChange =
     awaitedChange !== null &&

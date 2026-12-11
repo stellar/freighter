@@ -302,13 +302,11 @@ describe("AmountCard", () => {
 
       const notice = screen.getByTestId("amount-card-notice");
       expect(notice).toHaveTextContent("Withdrawals temporarily limited");
-      /* eslint-disable no-bitwise */
       expect(
         screen
           .getByTestId("amount-fiat-toggle")
           .compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
-      /* eslint-enable no-bitwise */
 
       rerender(renderCard(true));
 

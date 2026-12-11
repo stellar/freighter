@@ -29,6 +29,8 @@ const USDC_ISSUER = "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
 const UNSIGNED_XDR = "AAAA-unsigned";
 const HW_SIGNED_XDR = "AAAA-signed-by-device";
 const SOFTWARE_SIGNED_XDR = "AAAA-signed-in-page";
+// Another envelope in the shared store, which a software wallet must not sign.
+const STORED_XDR = "AAAA-in-the-store";
 // The fee the confirmed withdrawal was built with.
 const FEE = "0.0123";
 // A failed contract call: the network says only that it trapped.
@@ -241,7 +243,7 @@ describe("EarnWithdrawSubmit", () => {
 
   it("signs in the popup and submits once per mount, even when effects run twice", async () => {
     // StrictMode runs the mount effect twice; the screen must post once.
-    renderSubmit({ isStrict: true });
+    renderSubmit({ isStrict: true, preparedTransaction: STORED_XDR });
 
     await screen.findByTestId("earn-withdraw-submit-done");
     expect(submittedXdrs()).toEqual([SOFTWARE_SIGNED_XDR]);
