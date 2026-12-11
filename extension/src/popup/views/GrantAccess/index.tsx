@@ -2,7 +2,8 @@ import React, { useEffect, useState } from "react";
 import { useDispatch } from "react-redux";
 import { Navigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Button, Icon, Loader, Notification } from "@stellar/design-system";
+import { Button, Icon, Notification } from "@stellar/design-system";
+import { Loading } from "popup/components/Loading";
 
 import { getUrlHostname, newTabHref, parsedSearchParam } from "helpers/urls";
 import { rejectAccess, grantAccess } from "popup/ducks/access";
@@ -23,6 +24,7 @@ import {
 } from "popup/helpers/blockaid";
 import { SecurityLevel } from "popup/constants/blockaid";
 import { useMarkQueueActive } from "popup/helpers/useMarkQueueActive";
+import { useCloseWhileShown } from "popup/helpers/useCloseWhileShown";
 import { SheetHeader } from "popup/components/SheetHeader";
 import { SheetLayout } from "popup/components/SheetLayout";
 import { SlideupModal } from "popup/components/SlideupModal";
@@ -45,6 +47,7 @@ export const GrantAccess = () => {
 
   // Mark this queue item as active to prevent TTL cleanup while popup is open
   useMarkQueueActive(uuid);
+  const closeWhileShown = useCloseWhileShown();
 
   const [isGranting, setIsGranting] = useState(false);
   const [activePaneIndex, setActivePaneIndex] = useState(0);
@@ -59,11 +62,7 @@ export const GrantAccess = () => {
     state.state === RequestState.IDLE ||
     state.state === RequestState.LOADING
   ) {
-    return (
-      <div className="GrantAccess__loader">
-        <Loader size="5rem" />
-      </div>
-    );
+    return <Loading />;
   }
 
   if (state.state === RequestState.ERROR) {
@@ -110,7 +109,7 @@ export const GrantAccess = () => {
     setIsGranting(true);
 
     await dispatch(grantAccess({ url, uuid }));
-    window.close();
+    closeWhileShown();
   };
 
   const scanData = state.data.scanData;
