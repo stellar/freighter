@@ -494,6 +494,13 @@ describe("buildAndSimulateBlendWithdraw", () => {
   });
   afterEach(() => jest.clearAllMocks());
 
+  // What a simulation declared for a mainnet Blend withdrawal that then ran
+  // out of instructions on-chain.
+  const SIMULATED_INSTRUCTIONS = 1855858;
+  const SIMULATED_DISK_READ_BYTES = 144;
+  const SIMULATED_WRITE_BYTES = 1080;
+  const SIMULATED_RESOURCE_FEE = "17974";
+
   // What the backend returns for the envelope it was sent.
   const answerWith =
     (auth: (sent: Transaction) => xdr.SorobanAuthorizationEntry[]) =>
@@ -510,13 +517,22 @@ describe("buildAndSimulateBlendWithdraw", () => {
             auth: auth(sent),
           }),
         )
-        .setSorobanData(new SorobanDataBuilder().build())
+        .setSorobanData(
+          new SorobanDataBuilder()
+            .setResources(
+              SIMULATED_INSTRUCTIONS,
+              SIMULATED_DISK_READ_BYTES,
+              SIMULATED_WRITE_BYTES,
+            )
+            .setResourceFee(SIMULATED_RESOURCE_FEE)
+            .build(),
+        )
         .build();
       return Promise.resolve({
         ok: true,
         response: {
           preparedTransaction: prepared.toXDR(),
-          simulationResponse: { minResourceFee: "100" },
+          simulationResponse: { minResourceFee: SIMULATED_RESOURCE_FEE },
         },
       });
     };
@@ -553,17 +569,37 @@ describe("buildAndSimulateBlendWithdraw", () => {
     ]);
   });
 
-  it("returns the prepared envelope once the guard passes", async () => {
+  it("returns the prepared envelope, with the instruction margin, once the guard passes", async () => {
     (simulateTransaction as jest.Mock).mockImplementation(answerWith(oneEntry));
 
     const result = await buildAndSimulateBlendWithdraw(params);
 
-    expect(result.simulationResponse).toEqual({ minResourceFee: "100" });
-    const { response } = await (simulateTransaction as jest.Mock).mock
-      .results[0].value;
+    expect(result.simulationResponse).toEqual({
+      minResourceFee: SIMULATED_RESOURCE_FEE,
+    });
+    const prepared = TransactionBuilder.fromXDR(
+      result.preparedTransaction,
+      PASSPHRASE,
+    ) as Transaction;
+    const { sorobanData } = xdr.expectUnionVariant(
+      prepared.tx.ext,
+      "sorobanData",
+    );
+    // 15% over the simulation's 1,855,858 instructions and 17,974 stroops.
+    expect(sorobanData.resources.instructions).toBe(2134237);
+    expect(sorobanData.resourceFee.toString()).toBe("20671");
+    expect(result.resourceFee).toBe("20671");
+    // The backend's 100 stroops of inclusion fee, plus the resource fee.
+    expect(prepared.fee).toBe("20771");
+    // The guard holds for the envelope that is signed, margin and all.
     const sentXdr = (simulateTransaction as jest.Mock).mock.calls[0][0].xdr;
-    expect(result.preparedTransaction).toBe(response.preparedTransaction);
-    expect(result.preparedTransaction).not.toBe(sentXdr);
+    expect(
+      isExpectedWithdrawTransaction({
+        preparedXdr: result.preparedTransaction,
+        builtXdr: sentXdr,
+        networkPassphrase: PASSPHRASE,
+      }),
+    ).toBe(true);
   });
 
   it("throws the first host-error line of a failed simulation", async () => {

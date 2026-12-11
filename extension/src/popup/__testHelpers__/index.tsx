@@ -3,6 +3,11 @@ import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import BigNumber from "bignumber.js";
 import { configureStore, combineReducers } from "@reduxjs/toolkit";
+import {
+  SorobanDataBuilder,
+  Transaction,
+  TransactionBuilder,
+} from "stellar-sdk";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import { Balances } from "@shared/api/types/backend-api";
 
@@ -329,6 +334,29 @@ export const liquidityRead = (
   available: bigint,
   payable: bigint = available,
 ): WithdrawLiquidityRead => ({ available, payable });
+
+/**
+ * The envelope the backend's /simulate-tx prepares from a built Soroban one:
+ * the same transaction, carrying Soroban data that declares `resourceFee`
+ * stroops, which its fee then includes, as assembleTransaction does.
+ */
+export const assembleSimulatedTx = ({
+  xdr,
+  networkPassphrase,
+  resourceFee,
+}: {
+  xdr: string;
+  networkPassphrase: string;
+  resourceFee: string;
+}): string =>
+  TransactionBuilder.cloneFrom(
+    TransactionBuilder.fromXDR(xdr, networkPassphrase) as Transaction,
+    {
+      sorobanData: new SorobanDataBuilder().setResourceFee(resourceFee).build(),
+    },
+  )
+    .build()
+    .toXDR();
 
 export const mockCollectibles = [
   // Stellar Frogs Collection

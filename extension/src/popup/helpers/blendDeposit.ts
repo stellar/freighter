@@ -11,7 +11,7 @@ import {
   buildBlendSubmitOp,
 } from "@shared/helpers/soroban/blend";
 import { xlmToStroop } from "helpers/stellar";
-import { parseTokenAmount } from "popup/helpers/soroban";
+import { addInstructionMargin, parseTokenAmount } from "popup/helpers/soroban";
 import i18n from "popup/helpers/localizationConfig";
 import { withTimeout } from "popup/helpers/withTimeout";
 
@@ -73,9 +73,12 @@ interface BuildAndSimulateBlendSubmitParams {
 /**
  * Builds and simulates a Blend `pool.submit` with the given requests.
  *
- * Returns the prepared (assembled) XDR ready to sign, the raw simulation so
- * callers can read `minResourceFee` for the fee breakdown, and the envelope as
- * built (before simulation), which a signing guard compares against.
+ * Returns the prepared (assembled) XDR ready to sign, with
+ * INSTRUCTION_MARGIN_PERCENT more instructions and resource fee than the
+ * simulation declared; that envelope's resource fee in stroops, which the fee
+ * breakdown and the XLM checks read so they match what is signed; the raw
+ * simulation; and the envelope as built (before simulation), which a signing
+ * guard compares against.
  *
  * The account is loaded from Horizon rather than soroban-rpc: the popup cannot
  * reach a mainnet RPC directly, which is why simulation goes through the v1
@@ -91,6 +94,8 @@ export const buildAndSimulateBlendSubmit = async ({
   label,
 }: BuildAndSimulateBlendSubmitParams): Promise<{
   preparedTransaction: string;
+  /** The prepared envelope's resource fee, in stroops. */
+  resourceFee: string;
   simulationResponse: SorobanRpc.Api.SimulateTransactionSuccessResponse;
   builtTransaction: string;
 }> => {
@@ -148,8 +153,14 @@ export const buildAndSimulateBlendSubmit = async ({
     );
   }
 
+  const { preparedTransaction, resourceFee } = addInstructionMargin({
+    preparedXdr: response.preparedTransaction,
+    networkPassphrase: networkDetails.networkPassphrase,
+  });
+
   return {
-    preparedTransaction: response.preparedTransaction,
+    preparedTransaction,
+    resourceFee,
     simulationResponse: response.simulationResponse,
     builtTransaction,
   };
@@ -178,8 +189,8 @@ interface BuildAndSimulateBlendDepositParams {
  * Builds and simulates a Blend deposit: `pool.submit` with one
  * SupplyCollateral request.
  *
- * Returns the prepared (assembled) XDR ready to sign, plus the raw simulation
- * so callers can read `minResourceFee` for the fee breakdown.
+ * Returns the prepared XDR ready to sign, its resource fee in stroops for the
+ * fee breakdown, and the raw simulation.
  */
 export const buildAndSimulateBlendDeposit = async ({
   publicKey,
@@ -192,6 +203,8 @@ export const buildAndSimulateBlendDeposit = async ({
   transactionTimeout,
 }: BuildAndSimulateBlendDepositParams): Promise<{
   preparedTransaction: string;
+  /** The prepared envelope's resource fee, in stroops. */
+  resourceFee: string;
   simulationResponse: SorobanRpc.Api.SimulateTransactionSuccessResponse;
 }> => {
   const request = buildBlendRequestScVal({
@@ -206,7 +219,7 @@ export const buildAndSimulateBlendDeposit = async ({
     networkPassphrase: networkDetails.networkPassphrase,
   });
 
-  const { preparedTransaction, simulationResponse } =
+  const { preparedTransaction, resourceFee, simulationResponse } =
     await buildAndSimulateBlendSubmit({
       publicKey,
       poolId,
@@ -216,5 +229,5 @@ export const buildAndSimulateBlendDeposit = async ({
       transactionTimeout,
       label: "Earn deposit",
     });
-  return { preparedTransaction, simulationResponse };
+  return { preparedTransaction, resourceFee, simulationResponse };
 };

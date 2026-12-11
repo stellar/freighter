@@ -275,10 +275,15 @@ export const useSimulateEarnWithdraw = ({
         return { kind: "stale" };
       }
 
-      const { preparedTransaction, simulationResponse } = built;
-      // minResourceFee comes back in stroops; the fee checks work in XLM.
+      const {
+        preparedTransaction,
+        resourceFee: resourceFeeStroops,
+        simulationResponse,
+      } = built;
+      // The fee as signed: the prepared envelope's resource fee, instruction
+      // margin included. It comes back in stroops; the fee checks work in XLM.
       const resourceFee = formatTokenAmount(
-        new BigNumber(simulationResponse.minResourceFee),
+        new BigNumber(resourceFeeStroops),
         CLASSIC_ASSET_DECIMALS,
       );
       // The fee is only known now, and a withdrawal spends no XLM of its own,

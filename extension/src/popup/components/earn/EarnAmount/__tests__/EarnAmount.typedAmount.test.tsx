@@ -29,6 +29,7 @@ import * as UseNetworkFees from "popup/helpers/useNetworkFees";
 import { initialState as earnInitialState } from "popup/ducks/earn";
 import { initialState as transactionSubmissionInitialState } from "popup/ducks/transactionSubmission";
 import {
+  assembleSimulatedTx,
   TEST_PUBLIC_KEY,
   TEST_USDC_CANONICAL,
   Wrapper,
@@ -157,10 +158,20 @@ describe("EarnAmount typed amount", () => {
         .mockResolvedValue(new Account(TEST_PUBLIC_KEY, "1")),
     });
     (simulateTransaction as jest.Mock).mockImplementation(
-      async ({ xdr }: { xdr: string }) => ({
+      async ({
+        xdr,
+        networkDetails,
+      }: {
+        xdr: string;
+        networkDetails: { networkPassphrase: string };
+      }) => ({
         ok: true,
         response: {
-          preparedTransaction: xdr,
+          preparedTransaction: assembleSimulatedTx({
+            xdr,
+            networkPassphrase: networkDetails.networkPassphrase,
+            resourceFee: "10000",
+          }),
           simulationResponse: { minResourceFee: "10000" },
         },
       }),

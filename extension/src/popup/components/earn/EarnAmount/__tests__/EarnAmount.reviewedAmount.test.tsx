@@ -29,6 +29,7 @@ import {
   saveAmount,
 } from "popup/ducks/transactionSubmission";
 import {
+  assembleSimulatedTx,
   getTestStore,
   TEST_PUBLIC_KEY,
   TEST_USDC_CANONICAL,
@@ -184,13 +185,23 @@ const lastToastText = () => {
 const deferSimulation = () => {
   let resolve: () => void = () => {};
   (simulateTransaction as jest.Mock).mockImplementationOnce(
-    ({ xdr }: { xdr: string }) =>
+    ({
+      xdr,
+      networkDetails,
+    }: {
+      xdr: string;
+      networkDetails: { networkPassphrase: string };
+    }) =>
       new Promise((done) => {
         resolve = () =>
           done({
             ok: true,
             response: {
-              preparedTransaction: xdr,
+              preparedTransaction: assembleSimulatedTx({
+                xdr,
+                networkPassphrase: networkDetails.networkPassphrase,
+                resourceFee: "10000",
+              }),
               simulationResponse: { minResourceFee: "10000" },
             },
           });
@@ -221,10 +232,20 @@ describe("EarnAmount reviewed amount", () => {
         .mockResolvedValue(new Account(TEST_PUBLIC_KEY, "1")),
     });
     (simulateTransaction as jest.Mock).mockImplementation(
-      async ({ xdr }: { xdr: string }) => ({
+      async ({
+        xdr,
+        networkDetails,
+      }: {
+        xdr: string;
+        networkDetails: { networkPassphrase: string };
+      }) => ({
         ok: true,
         response: {
-          preparedTransaction: xdr,
+          preparedTransaction: assembleSimulatedTx({
+            xdr,
+            networkPassphrase: networkDetails.networkPassphrase,
+            resourceFee: "10000",
+          }),
           simulationResponse: { minResourceFee: "10000" },
         },
       }),

@@ -254,6 +254,7 @@ describe("EarnWithdrawAmount", () => {
     readMock.mockResolvedValue(PLENTY);
     buildMock.mockResolvedValue({
       preparedTransaction: PREPARED,
+      resourceFee: "100",
       simulationResponse: { minResourceFee: "100" },
     });
   });
@@ -509,6 +510,7 @@ describe("EarnWithdrawAmount", () => {
     await act(async () => {
       answerBuild({
         preparedTransaction: PREPARED,
+        resourceFee: "100",
         simulationResponse: { minResourceFee: "100" },
       });
     });
@@ -566,6 +568,7 @@ describe("EarnWithdrawAmount", () => {
     await act(async () => {
       answerBuild({
         preparedTransaction: PREPARED,
+        resourceFee: "100",
         simulationResponse: { minResourceFee: "100" },
       });
       // Everything after the build is promises: one macrotask lets the tap
@@ -1197,6 +1200,7 @@ describe("EarnWithdrawAmount", () => {
     it("reports Review's transaction details as they open", async () => {
       buildMock.mockResolvedValue({
         preparedTransaction: buildWithdrawXdr(),
+        resourceFee: "100",
         simulationResponse: { minResourceFee: "100" },
       });
       renderAmount();
@@ -1326,9 +1330,9 @@ describe("EarnWithdrawAmount", () => {
         () =>
           buildMock.mockResolvedValue({
             preparedTransaction: PREPARED,
-            simulationResponse: {
-              minResourceFee: RESOURCE_FEE_ABOVE_SPENDABLE,
-            },
+            // The envelope's fee, the one signed, is what has to fit.
+            resourceFee: RESOURCE_FEE_ABOVE_SPENDABLE,
+            simulationResponse: { minResourceFee: "100" },
           }),
       ],
     ])(

@@ -77,6 +77,9 @@ const SEED: EarnWithdrawSeed = {
 const PREPARED = "AAAA-prepared-withdrawal";
 // 0.0546 XLM, about what a Blend submit's resources cost.
 const SIMULATION = { minResourceFee: "546000" };
+// The prepared envelope's resource fee, 15% above the simulation's: 0.06279
+// XLM. It's what gets signed, so the fee checks and Review read it.
+const RESOURCE_FEE = "627900";
 const SCAN = { simulation: { status: "Success" } };
 const PLENTY = liquidityRead(BigInt("1000000000000"));
 // The pool can pay 280.1 USDC and offers 280: short of the 300 these taps ask
@@ -156,6 +159,7 @@ describe("useSimulateEarnWithdraw", () => {
     readMock.mockResolvedValue(PLENTY);
     buildMock.mockResolvedValue({
       preparedTransaction: PREPARED,
+      resourceFee: RESOURCE_FEE,
       simulationResponse: SIMULATION,
     });
   });
@@ -239,21 +243,28 @@ describe("useSimulateEarnWithdraw", () => {
         transactionXdr: PREPARED,
         scanResult: SCAN,
         inclusionFee: "0.00001",
-        resourceFee: "0.0546",
+        resourceFee: "0.06279",
       },
     });
   });
 
   it("asks for XLM, and saves nothing, when the fee isn't covered", async () => {
-    // 0.05 XLM left against a 0.0546 XLM resource fee.
+    // 0.06 XLM left: enough for the simulation's 0.0546 XLM, short of the
+    // 0.06279 XLM the envelope declares.
     const { result, hook } = await reviewWithdraw(
-      tap({ spendableXlm: "0.05" }),
+      tap({ spendableXlm: "0.06" }),
     );
 
     expect(result).toEqual({ kind: "needs_xlm", reason: "fee_not_covered" });
     expect(saveSimulation).not.toHaveBeenCalled();
     expectNothingSaved();
     expect(hook.result.current.simulationState.data).toBeNull();
+  });
+
+  it("is ready when the spendable XLM covers the envelope's fee exactly", async () => {
+    const { result } = await reviewWithdraw(tap({ spendableXlm: "0.06279" }));
+
+    expect(result).toEqual({ kind: "ready" });
   });
 
   it("opens the warning when the pool refuses and a fresh read is short", async () => {
@@ -350,7 +361,11 @@ describe("useSimulateEarnWithdraw", () => {
     buildMock.mockImplementation(async () => {
       // The user edits the amount while the withdrawal builds.
       isCurrent = false;
-      return { preparedTransaction: PREPARED, simulationResponse: SIMULATION };
+      return {
+        preparedTransaction: PREPARED,
+        resourceFee: RESOURCE_FEE,
+        simulationResponse: SIMULATION,
+      };
     });
 
     const { result } = await reviewWithdraw(

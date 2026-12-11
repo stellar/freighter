@@ -3,6 +3,7 @@ import {
   Asset,
   Keypair,
   Networks,
+  SorobanDataBuilder,
   Transaction,
   TransactionBuilder,
   xdr,
@@ -33,6 +34,42 @@ jest.mock("@shared/api/internal", () => ({
 const PUBLIC_KEY = Keypair.random().publicKey();
 const never = () => new Promise<never>(() => undefined);
 
+// What a simulation declared for a mainnet Blend submit that then ran out of
+// instructions on-chain.
+const SIMULATED_INSTRUCTIONS = 1855858;
+const SIMULATED_DISK_READ_BYTES = 144;
+const SIMULATED_WRITE_BYTES = 1080;
+const SIMULATED_RESOURCE_FEE = "17974";
+
+/**
+ * The backend's /simulate-tx answer for the envelope it was sent: the same
+ * transaction, prepared with the simulated resources and resource fee.
+ */
+const answerPrepared = () =>
+  (simulateTransaction as jest.Mock).mockImplementation(
+    async ({ xdr: sentXdr }: { xdr: string }) => ({
+      ok: true,
+      response: {
+        preparedTransaction: TransactionBuilder.cloneFrom(
+          TransactionBuilder.fromXDR(sentXdr, Networks.PUBLIC) as Transaction,
+          {
+            sorobanData: new SorobanDataBuilder()
+              .setResources(
+                SIMULATED_INSTRUCTIONS,
+                SIMULATED_DISK_READ_BYTES,
+                SIMULATED_WRITE_BYTES,
+              )
+              .setResourceFee(SIMULATED_RESOURCE_FEE)
+              .build(),
+          },
+        )
+          .build()
+          .toXDR(),
+        simulationResponse: { minResourceFee: SIMULATED_RESOURCE_FEE },
+      },
+    }),
+  );
+
 const mockHorizon = (loadAccount: () => Promise<Account>) =>
   (stellarSdkServer as jest.Mock).mockReturnValue({ loadAccount });
 
@@ -55,28 +92,34 @@ describe("buildAndSimulateBlendDeposit", () => {
     jest.clearAllMocks();
   });
 
-  it("returns the prepared deposit and its simulation", async () => {
+  it("returns the prepared deposit, with the instruction margin, and its raw simulation", async () => {
     mockHorizon(() => Promise.resolve(new Account(PUBLIC_KEY, "1")));
-    (simulateTransaction as jest.Mock).mockResolvedValue({
-      ok: true,
-      response: {
-        preparedTransaction: "PREPARED",
-        simulationResponse: { minResourceFee: "100" },
-      },
-    });
+    answerPrepared();
 
-    await expect(build()).resolves.toEqual({
-      preparedTransaction: "PREPARED",
-      simulationResponse: { minResourceFee: "100" },
+    const result = await build();
+
+    const prepared = TransactionBuilder.fromXDR(
+      result.preparedTransaction,
+      Networks.PUBLIC,
+    ) as Transaction;
+    const { sorobanData } = xdr.expectUnionVariant(
+      prepared.tx.ext,
+      "sorobanData",
+    );
+    // 15% over the simulation's 1,855,858 instructions and 17,974 stroops.
+    expect(sorobanData.resources.instructions).toBe(2134237);
+    expect(sorobanData.resourceFee.toString()).toBe("20671");
+    expect(result.resourceFee).toBe("20671");
+    // The 0.00001 XLM inclusion fee, plus the resource fee as signed.
+    expect(prepared.fee).toBe("20771");
+    expect(result.simulationResponse).toEqual({
+      minResourceFee: SIMULATED_RESOURCE_FEE,
     });
   });
 
   it("hands back the envelope as built, before simulation", async () => {
     mockHorizon(() => Promise.resolve(new Account(PUBLIC_KEY, "1")));
-    (simulateTransaction as jest.Mock).mockResolvedValue({
-      ok: true,
-      response: { preparedTransaction: "PREPARED", simulationResponse: {} },
-    });
+    answerPrepared();
 
     const { builtTransaction } = await buildAndSimulateBlendSubmit({
       publicKey: PUBLIC_KEY,

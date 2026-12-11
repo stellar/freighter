@@ -3915,6 +3915,13 @@ const EARN_PREPARED_TX_XDR =
  */
 export const EARN_SIMULATED_RESOURCE_FEE_STROOPS = "546395";
 
+/**
+ * The resource fee the app signs for that simulation: the prepared envelope
+ * declares 15% more instructions and resource fee before it's signed,
+ * ceil(546,395 × 1.15).
+ */
+export const EARN_MARGINED_RESOURCE_FEE_STROOPS = "628355";
+
 export const stubEarnSimulateTx = async (page: Page) => {
   await page.route("**/simulate-tx**", async (route) => {
     await route.fulfill({
@@ -4054,13 +4061,16 @@ const sourceAccountEntry = (call: xdr.InvokeContractArgs) =>
 
 /**
  * The prepared envelope the backend returns for a posted `submit`: the same
- * transaction and call, with the call's auth entry and (empty) Soroban data,
- * which is what the withdrawal's signing guard accepts.
+ * transaction and call, with the call's auth entry and Soroban data declaring
+ * a deposit's measured resource fee, which is what the withdrawal's signing
+ * guard accepts.
  */
 const prepareSubmit = ({ tx, func, call }: PostedContractCall) =>
   TransactionBuilder.cloneFrom(tx, {
     fee: tx.fee,
-    sorobanData: new SorobanDataBuilder().build(),
+    sorobanData: new SorobanDataBuilder()
+      .setResourceFee(EARN_SIMULATED_RESOURCE_FEE_STROOPS)
+      .build(),
   })
     .clearOperations()
     .addOperation(

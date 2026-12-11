@@ -184,7 +184,8 @@ export const isExpectedWithdrawTransaction = ({
 
 /**
  * Builds and simulates a Blend withdrawal: `pool.submit` with the given
- * requests. The prepared XDR is returned only after the signing guard passes.
+ * requests. The prepared XDR (with its instruction margin) and its resource
+ * fee in stroops are returned only after the signing guard passes.
  */
 export const buildAndSimulateBlendWithdraw = async ({
   publicKey,
@@ -204,28 +205,34 @@ export const buildAndSimulateBlendWithdraw = async ({
   transactionTimeout: number;
 }): Promise<{
   preparedTransaction: string;
+  /** The prepared envelope's resource fee, in stroops. */
+  resourceFee: string;
   simulationResponse: SorobanRpc.Api.SimulateTransactionSuccessResponse;
 }> => {
   if (requests.length === 0) {
     throw new Error("A withdrawal needs at least one request");
   }
-  const { preparedTransaction, simulationResponse, builtTransaction } =
-    await buildAndSimulateBlendSubmit({
-      publicKey,
-      poolId,
-      requests: requests.map(({ requestType, amount }) =>
-        buildBlendRequestScVal({
-          assetId,
-          amount: amount.toString(),
-          requestType,
-          networkPassphrase: networkDetails.networkPassphrase,
-        }),
-      ),
-      networkDetails,
-      transactionFee,
-      transactionTimeout,
-      label: "Earn withdraw",
-    });
+  const {
+    preparedTransaction,
+    resourceFee,
+    simulationResponse,
+    builtTransaction,
+  } = await buildAndSimulateBlendSubmit({
+    publicKey,
+    poolId,
+    requests: requests.map(({ requestType, amount }) =>
+      buildBlendRequestScVal({
+        assetId,
+        amount: amount.toString(),
+        requestType,
+        networkPassphrase: networkDetails.networkPassphrase,
+      }),
+    ),
+    networkDetails,
+    transactionFee,
+    transactionTimeout,
+    label: "Earn withdraw",
+  });
   if (
     !isExpectedWithdrawTransaction({
       preparedXdr: preparedTransaction,
@@ -235,5 +242,5 @@ export const buildAndSimulateBlendWithdraw = async ({
   ) {
     throw new UnexpectedWithdrawTransactionError();
   }
-  return { preparedTransaction, simulationResponse };
+  return { preparedTransaction, resourceFee, simulationResponse };
 };

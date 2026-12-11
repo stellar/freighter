@@ -23,7 +23,12 @@ import * as BlendDeposit from "popup/helpers/blendDeposit";
 import * as UseNetworkFees from "popup/helpers/useNetworkFees";
 import { initialState as earnInitialState } from "popup/ducks/earn";
 import { initialState as transactionSubmissionInitialState } from "popup/ducks/transactionSubmission";
-import { getTestStore, TEST_PUBLIC_KEY, Wrapper } from "popup/__testHelpers__";
+import {
+  assembleSimulatedTx,
+  getTestStore,
+  TEST_PUBLIC_KEY,
+  Wrapper,
+} from "popup/__testHelpers__";
 
 jest.mock("@shared/api/helpers/blend", () => ({
   getBlendSuppliedTokens: jest.fn(),
@@ -111,14 +116,28 @@ const isReviewOpen = () =>
       ?.classList.contains("open"),
   );
 
-/** Each build in turn reports these resource fees, in stroops. */
+/**
+ * Each build in turn simulates these resource fees, in stroops. The envelope
+ * then declares 15% more, and that is the fee the deposit has to leave room
+ * for.
+ */
 const measureFees = (...stroops: string[]) => {
   stroops.forEach((minResourceFee) => {
     (simulateTransaction as jest.Mock).mockImplementationOnce(
-      async ({ xdr }: { xdr: string }) => ({
+      async ({
+        xdr,
+        networkDetails,
+      }: {
+        xdr: string;
+        networkDetails: { networkPassphrase: string };
+      }) => ({
         ok: true,
         response: {
-          preparedTransaction: xdr,
+          preparedTransaction: assembleSimulatedTx({
+            xdr,
+            networkPassphrase: networkDetails.networkPassphrase,
+            resourceFee: minResourceFee,
+          }),
           simulationResponse: { minResourceFee },
         },
       }),
@@ -173,7 +192,7 @@ describe("EarnAmount's XLM deposit at Max", () => {
   afterEach(() => jest.restoreAllMocks());
 
   it("is lowered by the measured fee, built again and reviewed", async () => {
-    // 0.0546395 XLM, both times.
+    // 0.0546395 XLM simulated, both times: 0.0628355 XLM with the margin.
     measureFees("546395", "546395");
     renderXlmDeposit();
     fireEvent.click(screen.getByTestId("SendAmountSetMax"));
@@ -181,11 +200,11 @@ describe("EarnAmount's XLM deposit at Max", () => {
     await pressReview();
 
     await waitFor(() => expect(isReviewOpen()).toBe(true));
-    expect(builtAmounts()).toEqual(["99.99999", "99.9453505"]);
-    expect(getTestStore()!.getState().earn.reviewedAmount).toBe("99.9453505");
+    expect(builtAmounts()).toEqual(["99.99999", "99.9371545"]);
+    expect(getTestStore()!.getState().earn.reviewedAmount).toBe("99.9371545");
     expect(
       getTestStore()!.getState().transactionSubmission.transactionData.amount,
-    ).toBe("99.9453505");
+    ).toBe("99.9371545");
     expect(feeShortfallsShown()).toHaveLength(0);
   });
 

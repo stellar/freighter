@@ -46,12 +46,16 @@ export function useSimulateEarnDeposit() {
   const simulate = async (params: SimulateEarnDepositParams) => {
     dispatch({ type: "FETCH_DATA_START" });
     try {
-      const { preparedTransaction, simulationResponse } =
-        await buildAndSimulateBlendDeposit(params);
+      const {
+        preparedTransaction,
+        resourceFee: resourceFeeStroops,
+        simulationResponse,
+      } = await buildAndSimulateBlendDeposit(params);
 
-      // minResourceFee comes back in stroops; the fee UI works in XLM.
+      // The fee as signed: the prepared envelope's resource fee, instruction
+      // margin included. It comes back in stroops; the fee UI works in XLM.
       const resourceFee = formatTokenAmount(
-        new BigNumber(simulationResponse.minResourceFee),
+        new BigNumber(resourceFeeStroops),
         CLASSIC_ASSET_DECIMALS,
       );
 
