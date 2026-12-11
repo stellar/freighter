@@ -61,13 +61,19 @@ jobs:
     permissions:
       id-token: write # npm trusted publishing (OIDC)
     steps:
+      # Node 24 bundles npm >= 11.5.1, which trusted publishing needs, so
+      # nothing is installed while this job holds id-token: write.
       - name: Set up Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
         with:
-          node-version: 22
-          registry-url: "https://registry.npmjs.org"
-      - name: Upgrade npm for OIDC trusted publishing
-        run: npm install -g npm@^11.5.1
+          node-version: 24
+      - name: Check npm supports trusted publishing
+        run: |
+          v="$(npm --version)"
+          if [ "$(printf '%s\n' 11.5.1 "$v" | sort -V | head -n1)" != 11.5.1 ]; then
+            echo "::error::npm $v is older than 11.5.1, which trusted publishing needs"
+            exit 1
+          fi
       - name: Download package tarball
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
