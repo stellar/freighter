@@ -16,7 +16,7 @@ import { useScanEarnTx } from "popup/components/earn/hooks/useScanEarnTx";
 import { publicKeySelector } from "popup/ducks/accountServices";
 import { EarnWithdrawSeed } from "popup/ducks/earn";
 import { settingsNetworkDetailsSelector } from "popup/ducks/settings";
-import { saveAmount, saveSimulation } from "popup/ducks/transactionSubmission";
+import { saveSimulation } from "popup/ducks/transactionSubmission";
 import { readBlendReserveLiquidity } from "popup/helpers/blendLiquidity";
 import {
   BLEND_ERROR_INVALID_UTIL_RATE,
@@ -299,7 +299,6 @@ export const useSimulateEarnWithdraw = ({
       reduxDispatch(
         saveSimulation({ preparedTransaction, response: simulationResponse }),
       );
-      reduxDispatch(saveAmount(amount));
       dispatch({
         type: "FETCH_DATA_SUCCESS",
         payload: {

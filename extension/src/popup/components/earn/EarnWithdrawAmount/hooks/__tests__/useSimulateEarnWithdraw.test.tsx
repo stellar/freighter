@@ -217,7 +217,7 @@ describe("useSimulateEarnWithdraw", () => {
     expect(result).toEqual({ kind: "ready" });
   });
 
-  it("saves the builder's own transaction, scanned, and the amount", async () => {
+  it("saves the builder's own transaction, scanned", async () => {
     const { result, hook } = await reviewWithdraw();
 
     expect(result).toEqual({ kind: "ready" });
@@ -235,7 +235,6 @@ describe("useSimulateEarnWithdraw", () => {
       preparedTransaction: PREPARED,
       response: SIMULATION,
     });
-    expect(savedSubmission().transactionData.amount).toBe("300");
     expect(hook.result.current.simulationState).toEqual({
       state: RequestState.SUCCESS,
       error: null,
@@ -246,6 +245,24 @@ describe("useSimulateEarnWithdraw", () => {
         resourceFee: "0.06279",
       },
     });
+  });
+
+  it("leaves the stored amount as the user typed it while the tap ran", async () => {
+    // A keystroke that keeps the value ("100" to "100.") doesn't end the tap;
+    // the tap must not write its starting amount back over it.
+    buildMock.mockImplementation(async () => {
+      getTestStore()!.dispatch(TransactionSubmission.saveAmount("100."));
+      return {
+        preparedTransaction: PREPARED,
+        resourceFee: RESOURCE_FEE,
+        simulationResponse: SIMULATION,
+      };
+    });
+
+    const { result } = await reviewWithdraw(tap({ amount: "100" }));
+
+    expect(result).toEqual({ kind: "ready" });
+    expect(savedSubmission().transactionData.amount).toBe("100.");
   });
 
   it("asks for XLM, and saves nothing, when the fee isn't covered", async () => {
