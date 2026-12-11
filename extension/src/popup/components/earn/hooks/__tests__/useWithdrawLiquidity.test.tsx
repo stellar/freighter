@@ -12,6 +12,7 @@ import {
   readBlendReserveLiquidity,
   WithdrawLiquidityRead,
 } from "popup/helpers/blendLiquidity";
+import { setDevLiquidityMode } from "popup/helpers/devLiquiditySwitch";
 import {
   useWithdrawLiquidity,
   WithdrawLiquidityToken,
@@ -308,5 +309,46 @@ describe("useWithdrawLiquidity", () => {
 
     expect(result.current.availableByAssetId).toEqual({ [USDC]: BigInt(7) });
     expect(result.current.isReading).toBe(false);
+  });
+
+  // Dev builds only: the Debug page's switch shapes each read as it lands.
+  describe("with the dev liquidity switch", () => {
+    afterEach(() => {
+      setDevLiquidityMode("off");
+    });
+
+    it("shows half of each position under limited, against a read with plenty or a failed one", async () => {
+      setDevLiquidityMode("limited");
+      mockRead.mockImplementation(async ({ assetId }) =>
+        assetId === USDC ? liquidityRead(BigInt("1000000000000")) : null,
+      );
+
+      const { result } = renderLiquidity({
+        poolId: POOL_ID,
+        tokens: [usdc(), xlm],
+        isEnabled: true,
+      });
+      await waitFor(() => expect(result.current.isReading).toBe(false));
+
+      // Half of 500.1223 USDC and of 120 XLM.
+      expect(result.current.availableByAssetId).toEqual({
+        [USDC]: BigInt("2500611500"),
+        [XLM]: BigInt("600000000"),
+      });
+    });
+
+    it("leaves the screen's read alone under drops_at_review", async () => {
+      setDevLiquidityMode("drops_at_review");
+      mockRead.mockResolvedValue(liquidityRead(BigInt(5), BigInt(15)));
+
+      const { result } = renderLiquidity({
+        poolId: POOL_ID,
+        tokens: [usdc()],
+        isEnabled: true,
+      });
+      await waitFor(() => expect(result.current.isReading).toBe(false));
+
+      expect(result.current.availableByAssetId).toEqual({ [USDC]: BigInt(5) });
+    });
   });
 });

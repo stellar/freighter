@@ -16,6 +16,7 @@ import {
   buildAndSimulateBlendWithdraw,
   UnexpectedWithdrawTransactionError,
 } from "popup/helpers/blendWithdraw";
+import { setDevLiquidityMode } from "popup/helpers/devLiquiditySwitch";
 import {
   getTestStore,
   liquidityRead,
@@ -646,6 +647,51 @@ describe("useSubmitEarnWithdraw", () => {
       expect(captureException).toHaveBeenCalledWith(
         "Re-simulated Earn withdrawal failed the signing guard - The prepared withdrawal is not the transaction that was built",
       );
+    });
+
+    // Dev builds only: the Debug page's switch shapes the read that
+    // classifies a refusal, and can stand in for the pool's #1207.
+    describe("with the dev liquidity switch", () => {
+      afterEach(() => {
+        setDevLiquidityMode("off");
+      });
+
+      it.each([
+        // Half the 1,000 USDC position: exactly the amount.
+        ["half the position", "500", false],
+        ["a unit above half the position", "500.0000001", true],
+      ])(
+        "weighs %s against half the position under limited",
+        async (_, amount, isLiquidityFailure) => {
+          setDevLiquidityMode("limited");
+          refuseSubmit(TRAPPED);
+          // The real read can pay only 280.1 USDC.
+          readMock.mockResolvedValue(SHORT);
+
+          const outcome = await submitWithdraw(renderSubmit({ amount }));
+
+          expect(outcome).toEqual({
+            status: "failed",
+            isLiquidityFailure,
+            available: BigInt("5000000000"),
+          });
+          expect(buildMock).not.toHaveBeenCalled();
+        },
+      );
+
+      it("calls it liquidity without asking the pool again under refused_at_review", async () => {
+        setDevLiquidityMode("refused_at_review");
+        refuseSubmit(TRAPPED);
+        // The real read covers the amount; the switch's read is unknown, and
+        // its re-simulation is the pool's #1207.
+        readMock.mockResolvedValue(EXACT);
+
+        const outcome = await submitWithdraw(renderSubmit());
+
+        expect(outcome).toEqual({ status: "failed", isLiquidityFailure: true });
+        expect(buildMock).not.toHaveBeenCalled();
+        expect(captureException).not.toHaveBeenCalled();
+      });
     });
   });
 

@@ -35,6 +35,7 @@ import {
   buildAndSimulateBlendWithdraw,
   UnexpectedWithdrawTransactionError,
 } from "popup/helpers/blendWithdraw";
+import { setDevLiquidityMode } from "popup/helpers/devLiquiditySwitch";
 import * as UseNetworkFees from "popup/helpers/useNetworkFees";
 import {
   trackEarnWithdrawLimitedInfoOpened,
@@ -1475,5 +1476,57 @@ describe("EarnWithdrawAmount", () => {
         });
       },
     );
+
+    // Dev builds only: the Debug page's switch takes a tap down the same
+    // paths, and through the same events, as a pool that is really short.
+    describe("with the dev liquidity switch", () => {
+      afterEach(() => {
+        setDevLiquidityMode("off");
+      });
+
+      it("asks for a smaller amount under refused_at_review, and reports the pool's #1207 once", async () => {
+        setDevLiquidityMode("refused_at_review");
+        renderAmount();
+
+        await reviewAmount("300", "1,500.1223");
+
+        expect(
+          screen.getByTestId("earn-withdraw-amount-fail-banner"),
+        ).toHaveTextContent(
+          "The pool can't process this withdrawal right now. Please try again with a smaller amount.",
+        );
+        expect(isOpen("earn-review")).toBe(false);
+        expect(buildMock).not.toHaveBeenCalled();
+        expect(simulationFailed.mock.calls).toEqual([
+          [{ ...IDS, reasonCode: "HostError: Error(Contract, #1207)" }],
+        ]);
+        expect(tapEvents()).toEqual({
+          simulationFailed: 1,
+          liquidityChanged: 0,
+          xlmFee: 0,
+        });
+      });
+
+      it("opens Review's warning with half the amount under drops_at_review, and reports it once", async () => {
+        setDevLiquidityMode("drops_at_review");
+        renderAmount();
+
+        await reviewAmount("300", "1,500.1223");
+
+        expect(isOpen("earn-review")).toBe(true);
+        expect(
+          screen.getByTestId("earn-review-liquidity-alert-body"),
+        ).toHaveTextContent(
+          "Only 150.00 USDC is available to withdraw right now. Please try a smaller amount.",
+        );
+        expect(buildMock).not.toHaveBeenCalled();
+        expect(liquidityChanged.mock.calls).toEqual([[IDS]]);
+        expect(tapEvents()).toEqual({
+          simulationFailed: 0,
+          liquidityChanged: 1,
+          xlmFee: 0,
+        });
+      });
+    });
   });
 });

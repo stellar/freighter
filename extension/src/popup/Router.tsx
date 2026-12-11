@@ -72,6 +72,7 @@ import { AddFunds } from "popup/views/AddFunds";
 import { ConfirmSidebarRequest } from "popup/views/ConfirmSidebarRequest";
 
 import { DEV_SERVER } from "@shared/constants/services";
+import { isDev } from "@shared/helpers/dev";
 import { isSidebarMode } from "popup/helpers/isSidebarMode";
 import { SidebarSigningListener } from "popup/components/SidebarSigningListener";
 import { SessionLockListener } from "popup/components/SessionLockListener";
@@ -330,14 +331,15 @@ const appRoutes = (
       element={<Navigate to={ROUTES.account} replace />}
     />
 
+    {/* Dev builds (the dev server and `yarn build:extension`) only: the
+        Debug page and its overrides. The integration test page clears
+        the app's data, so only the dev server serves it. */}
+    {isDev && <Route path={ROUTES.debug} element={<Debug />}></Route>}
     {DEV_SERVER && (
-      <>
-        <Route path={ROUTES.debug} element={<Debug />}></Route>
-        <Route
-          path={ROUTES.integrationTest}
-          element={<IntegrationTest />}
-        ></Route>
-      </>
+      <Route
+        path={ROUTES.integrationTest}
+        element={<IntegrationTest />}
+      ></Route>
     )}
     <Route path={ROUTES.welcome} element={<Welcome />} />
 

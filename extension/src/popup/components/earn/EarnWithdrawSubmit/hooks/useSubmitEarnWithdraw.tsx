@@ -32,6 +32,11 @@ import {
   getWithdrawRequests,
   UnexpectedWithdrawTransactionError,
 } from "popup/helpers/blendWithdraw";
+import {
+  applyDevLiquidity,
+  DEV_REFUSED_SIMULATION_ERROR,
+  isDevWithdrawSimulationRefused,
+} from "popup/helpers/devLiquiditySwitch";
 import { cleanAmount } from "popup/helpers/formatters";
 import { getResultCodes } from "popup/helpers/parseTransaction";
 import { formatTokenAmount, parseTokenAmount } from "popup/helpers/soroban";
@@ -144,11 +149,19 @@ export const useSubmitEarnWithdraw = ({
     const amountRaw = BigInt(
       parseTokenAmount(cleanAmount(amount), seed.decimals).toFixed(0),
     );
-    const liquidity = await readBlendReserveLiquidity({
+    const read = await readBlendReserveLiquidity({
       poolId: seed.poolId,
       assetId: seed.assetId,
       publicKey,
       networkDetails,
+    });
+    // In dev builds, the Debug page's switch shapes it: a read that knows the
+    // amount is at its submit stage.
+    const liquidity = applyDevLiquidity({
+      stage: "submit",
+      read,
+      total: BigInt(seed.totalTokens),
+      amount: amountRaw,
     });
     if (liquidity !== null) {
       const isLiquidityFailure = amountRaw > liquidity.payable;
@@ -165,6 +178,10 @@ export const useSubmitEarnWithdraw = ({
     }
 
     try {
+      // Dev builds' refused_at_review: the pool's #1207, with nothing built.
+      if (isDevWithdrawSimulationRefused()) {
+        throw new Error(DEV_REFUSED_SIMULATION_ERROR);
+      }
       await buildAndSimulateBlendWithdraw({
         publicKey,
         poolId: seed.poolId,

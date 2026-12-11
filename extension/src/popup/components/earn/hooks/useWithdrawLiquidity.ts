@@ -9,6 +9,7 @@ import {
   readBlendReserveLiquidity,
   WithdrawLiquidityState,
 } from "popup/helpers/blendLiquidity";
+import { applyDevLiquidity } from "popup/helpers/devLiquiditySwitch";
 
 /** A token whose withdrawable liquidity a screen reads. */
 export interface WithdrawLiquidityToken {
@@ -29,9 +30,16 @@ interface ScopedValues {
 const NO_VALUES: AvailableByAssetId = {};
 const ASSET_ID_SEPARATOR = ",";
 const SCOPE_SEPARATOR = "|";
+const ZERO = BigInt(0);
 
 const getScope = (poolId: string | null, publicKey: string, network: string) =>
   [poolId ?? "", publicKey, network].join(SCOPE_SEPARATOR);
+
+/** A token's raw position, for the dev switch; 0 when it can't be read. */
+const getRawTotal = (tokens: WithdrawLiquidityToken[], assetId: string) =>
+  parseRawTokens(
+    tokens.find((token) => token.assetId === assetId)?.totalTokens,
+  ) ?? ZERO;
 
 /**
  * Stores `value` for `assetId` under `scope`, starting from nothing when the
@@ -75,7 +83,8 @@ export const getWithdrawTokenState = (
  * A token absent from `availableByAssetId` hasn't been read yet; null means
  * every read of it failed. A failed later read keeps the value an earlier one
  * found. Results that land after the screen closed or moved to another pool
- * are dropped.
+ * are dropped. In dev builds, the Debug page's switch shapes each result
+ * first (`applyDevLiquidity`).
  */
 export const useWithdrawLiquidity = ({
   poolId,
@@ -95,6 +104,12 @@ export const useWithdrawLiquidity = ({
   const networkDetailsRef = useRef(networkDetails);
   useEffect(() => {
     networkDetailsRef.current = networkDetails;
+  });
+  // The totals as they are when a read lands, for the dev switch: they change
+  // with every positions refresh, which never reads again.
+  const tokensRef = useRef(tokens);
+  useEffect(() => {
+    tokensRef.current = tokens;
   });
 
   const assetIdsKey = Array.from(new Set(tokens.map(({ assetId }) => assetId)))
@@ -122,11 +137,16 @@ export const useWithdrawLiquidity = ({
 
     Promise.allSettled(
       assetIdsKey.split(ASSET_ID_SEPARATOR).map(async (assetId) => {
-        const liquidity = await readBlendReserveLiquidity({
+        const read = await readBlendReserveLiquidity({
           poolId,
           assetId,
           publicKey,
           networkDetails: networkDetailsRef.current,
+        });
+        const liquidity = applyDevLiquidity({
+          stage: "screen",
+          read,
+          total: getRawTotal(tokensRef.current, assetId),
         });
         if (isCurrent) {
           setStored((previous) =>

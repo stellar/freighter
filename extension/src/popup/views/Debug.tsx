@@ -7,6 +7,12 @@ import { captureException } from "@sentry/browser";
 import { isDev } from "@shared/helpers/dev";
 import { SecurityLevel } from "popup/constants/blockaid";
 import {
+  DEV_LIQUIDITY_MODES,
+  DevLiquidityMode,
+  getDevLiquidityMode,
+  setDevLiquidityMode,
+} from "popup/helpers/devLiquiditySwitch";
+import {
   getBlockaidOverrideState,
   saveBlockaidOverrideState,
 } from "@shared/api/internal";
@@ -18,6 +24,9 @@ export const Debug = () => {
   const [overriddenBlockaidResponse, setOverriddenBlockaidResponse] = useState<
     string | null
   >(null);
+  // In memory, like the switch itself: kept while this page stays loaded.
+  const [liquidityMode, setLiquidityMode] =
+    useState<DevLiquidityMode>(getDevLiquidityMode);
 
   useEffect(() => {
     const loadSavedState = async () => {
@@ -66,6 +75,19 @@ export const Debug = () => {
     } catch (error) {
       captureException(error);
     }
+  };
+
+  const liquidityModeLabels: Record<DevLiquidityMode, string> = {
+    off: t("Off"),
+    limited: t("Limited"),
+    zero: t("Zero"),
+    drops_at_review: t("Drops at Review"),
+    refused_at_review: t("Refused at Review"),
+  };
+
+  const handleSetLiquidityMode = (mode: DevLiquidityMode) => {
+    setDevLiquidityMode(mode);
+    setLiquidityMode(mode);
   };
 
   return (
@@ -156,6 +178,39 @@ export const Debug = () => {
                 {t("Clear Override")}
               </Button>
             )}
+          </div>
+        </Card>
+      </div>
+
+      <div className="Debug__section" data-testid="debug-withdraw-liquidity">
+        <Card>
+          <div className="Debug__card">
+            <Text
+              as="h2"
+              size="md"
+              weight="medium"
+              className="Debug__section-title"
+            >
+              {t("Withdraw liquidity override")}
+            </Text>
+            <Text as="p" size="sm" className="Debug__section-description">
+              {t(
+                "Changes the pool liquidity Withdraw reads, to test its states (DEV only). Kept on this page until it reloads.",
+              )}
+            </Text>
+
+            <div className="Debug__buttons-container">
+              {DEV_LIQUIDITY_MODES.map((mode) => (
+                <Button
+                  key={mode}
+                  variant={mode === liquidityMode ? "primary" : "secondary"}
+                  size="sm"
+                  onClick={() => handleSetLiquidityMode(mode)}
+                >
+                  {liquidityModeLabels[mode]}
+                </Button>
+              ))}
+            </div>
           </div>
         </Card>
       </div>

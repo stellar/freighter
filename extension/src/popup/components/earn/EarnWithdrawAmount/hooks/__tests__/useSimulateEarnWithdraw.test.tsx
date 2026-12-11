@@ -14,6 +14,7 @@ import {
   UnexpectedWithdrawTransactionError,
 } from "popup/helpers/blendWithdraw";
 import { useScanTx } from "popup/helpers/blockaid";
+import { setDevLiquidityMode } from "popup/helpers/devLiquiditySwitch";
 import {
   getTestStore,
   liquidityRead,
@@ -422,6 +423,67 @@ describe("useSimulateEarnWithdraw", () => {
           amount: BigInt("5026229115"),
         },
       ]);
+    });
+  });
+
+  // Dev builds only: the Debug page's switch shapes the tap's reads, and can
+  // stand in for the pool refusing the simulation. Off, every test above
+  // runs as it always did.
+  describe("with the dev liquidity switch", () => {
+    afterEach(() => {
+      setDevLiquidityMode("off");
+    });
+
+    it("opens the warning with half the amount, building nothing, under drops_at_review", async () => {
+      setDevLiquidityMode("drops_at_review");
+
+      const { result } = await reviewWithdraw();
+
+      // Half the 300 asked, though the real read has plenty.
+      expect(result).toEqual({
+        kind: "warning",
+        available: BigInt("1500000000"),
+      });
+      expect(buildMock).not.toHaveBeenCalled();
+      expectNothingSaved();
+    });
+
+    it("opens the warning with half the position for an amount above it, under limited", async () => {
+      setDevLiquidityMode("limited");
+
+      const { result } = await reviewWithdraw(tap({ amount: "1000" }));
+
+      // Half of 1,500.1223 USDC: short of the 1,000 asked.
+      expect(result).toEqual({
+        kind: "warning",
+        available: BigInt("7500611500"),
+      });
+      expect(buildMock).not.toHaveBeenCalled();
+    });
+
+    it("refuses the simulation as the pool's #1207 without building, and asks for a smaller amount, under refused_at_review", async () => {
+      setDevLiquidityMode("refused_at_review");
+      // Real reads short of the amount: the switch's reads say nothing, so
+      // neither the tap nor the read after the refusal opens the warning.
+      readMock.mockResolvedValue(SHORT);
+
+      const { result, hook } = await reviewWithdraw();
+
+      expect(result).toEqual({
+        kind: "failed",
+        message: SMALLER,
+        simulationFailed: "HostError: Error(Contract, #1207)",
+      });
+      expect(buildMock).not.toHaveBeenCalled();
+      expect(mockScanTx).not.toHaveBeenCalled();
+      // The tap's read and the read after the refusal.
+      expect(readMock).toHaveBeenCalledTimes(2);
+      // The pool's own answer, not a fault.
+      expect(captureException).not.toHaveBeenCalled();
+      expectNothingSaved();
+      expect(hook.result.current.simulationState.state).toBe(
+        RequestState.ERROR,
+      );
     });
   });
 });

@@ -41,6 +41,10 @@
  *     the account, the fee, the token's contract, and the scan's banner.
  *     Cancel leaves it; the test never confirms, which would submit a
  *     changeTrust.
+ *  9. The dev liquidity switch (dev builds only): Limited, picked on the
+ *     Debug page, marks a token the pool could pay in full as limited. The
+ *     switch lives in the page's memory, so the test moves between the Debug
+ *     page and Home by the hash, which keeps the page.
  *
  * Paths: tab -> pool card -> pool screen -> a supplied token -> token screen.
  * Both screens are sheets over Home, so closing them needs no navigation.
@@ -58,10 +62,10 @@
  * shared stubBackendSubmitTx, except in tests 6 and 7, which override
  * /submit-tx.
  *
- * Balances: tests 1-7 serve XLM and the USDC trustline the position pays out
- * to (stubUsdcTrustline); without it, the token screen asks to add USDC
- * before it offers Withdraw. Test 8 keeps the shared stub's XLM alone, and
- * scans USDC as suspicious (stubScanAssetSuspicious).
+ * Balances: tests 1-7 and 9 serve XLM and the USDC trustline the position
+ * pays out to (stubUsdcTrustline); without it, the token screen asks to add
+ * USDC before it offers Withdraw. Test 8 keeps the shared stub's XLM alone,
+ * and scans USDC as suspicious (stubScanAssetSuspicious).
  *
  * Login lands on Testnet; every test switches to Mainnet, the network the
  * fixture's pool is Earn's own on, as earnPositions.test.ts explains.
@@ -117,6 +121,7 @@
  *  - earn-withdraw-submit              earn/EarnWithdrawSubmit
  *  - earn-withdraw-submit-caption      earn/EarnWithdrawSubmit
  *  - earn-withdraw-submit-done         earn/EarnWithdrawSubmit
+ *  - debug-withdraw-liquidity          views/Debug.tsx (the switch's card)
  *
  * Execution: `yarn test:e2e earnWithdraw.test.ts` from repo root.
  */
@@ -839,4 +844,53 @@ test("a token without its trustline offers to add it", async ({
   await expect(page.getByTestId("token-position-screen")).toBeVisible();
   await expect(line).toHaveText("Add USDC to your wallet to withdraw it.");
   await expect(footer.getByTestId("token-position-withdraw")).toBeDisabled();
+});
+
+// ---------------------------------------------------------------------------
+// 9. The dev liquidity switch: Limited, picked on the Debug page
+// ---------------------------------------------------------------------------
+test("the dev switch's Limited mode marks a token limited", async ({
+  page,
+  extensionId,
+  context,
+}) => {
+  test.slow();
+
+  await stubAmplitudeFlags(context, WITHDRAW_FLAGS);
+  await loginToTestAccount({
+    page,
+    extensionId,
+    context,
+    stubOverrides: async () => {
+      await stubUsdcTrustline(page);
+      await stubBlendEarn(page, context, { positions: positionsFixture() });
+      // The pool could pay the whole position: only the switch limits it.
+      await stubBlendSimulateTx(page, { reserves: () => PLENTY_RESERVE });
+    },
+  });
+  await switchToMainnet(page);
+
+  // A hash change keeps the page, and with it the switch's mode.
+  await page.evaluate(() => {
+    window.location.hash = "#/debug";
+  });
+  const limited = page
+    .getByTestId("debug-withdraw-liquidity")
+    .getByRole("button", { name: "Limited", exact: true });
+  await limited.click();
+  await expect(limited).toHaveClass(/Button--primary/);
+
+  // Home.
+  await page.evaluate(() => {
+    window.location.hash = "#/";
+  });
+  await page.getByTestId("account-tab-positions").click();
+  await page.getByTestId(`pool-card-${POOL_ID}`).click();
+  await page.getByTestId("position-row-USDC").click();
+
+  await expect(
+    page
+      .getByTestId("token-position-footer")
+      .getByTestId("token-position-withdraw-line"),
+  ).toHaveText("Withdrawals temporarily limited");
 });
