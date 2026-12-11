@@ -80,6 +80,16 @@ describe("views navigate handler → screen.viewed", () => {
     expect(emitMetric).not.toHaveBeenCalled();
   });
 
+  it("does not emit a screen-view for the withdraw container route", () => {
+    // Like Earn's: the withdrawal's own steps report its screens.
+    (captureException as jest.Mock).mockClear();
+    fireNavigate(ROUTES.earnWithdraw);
+    expect(emitScreenViewed).not.toHaveBeenCalled();
+    expect(emitMetric).not.toHaveBeenCalled();
+    // Left out on purpose, not uncatalogued.
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["manage assets", ROUTES.manageAssets],
     ["connected apps", ROUTES.manageConnectedApps],

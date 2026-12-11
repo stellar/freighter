@@ -32,13 +32,13 @@ import {
   toDisplayTokens,
 } from "popup/components/earn/helpers/positionRows";
 import { getPositionSummary } from "popup/components/earn/helpers/positionSummary";
+import { canSeedEarnWithdraw } from "popup/components/earn/helpers/seedEarnWithdraw";
 import { PoolDetailsTab, WithdrawInfoSheetKind } from "popup/constants/earn";
 import { getBlendAppUrl } from "popup/constants/externalLinks";
 import {
   getStellarExpertUrl,
   isStellarExpertSupported,
 } from "popup/helpers/account";
-import { getWithdrawBuckets } from "popup/helpers/blendWithdraw";
 import { openTab } from "popup/helpers/navigate";
 
 import { NO_FIAT_VALUE } from "popup/helpers/formatters";
@@ -175,11 +175,9 @@ export const TokenPositionScreen = ({
   // the frozen notice has always explained a disabled Deposit.
   const isFrozen = canDeposit && isPoolFrozen;
   const isRestricted = isFrozen && withdrawState !== "normal";
-  // Without its decimals or its raw buckets, no amount can be converted.
-  const canConvert =
-    row.decimals !== null &&
-    supplyRow !== null &&
-    getWithdrawBuckets(supplyRow) !== null;
+  // Without its decimals or its raw buckets, no amount can be converted. The
+  // seed's own rule, so a Withdraw that's enabled always opens the flow.
+  const canConvert = canSeedEarnWithdraw({ row, position });
 
   const getRestrictedAlert = () => {
     if (!isRestricted) {

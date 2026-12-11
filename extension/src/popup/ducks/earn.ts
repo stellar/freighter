@@ -31,6 +31,36 @@ export interface AwaitedDeposit {
 }
 
 /**
+ * The withdrawal a Positions token row opened: the token, the pool, and the
+ * position as it stood at the tap. The flow reads everything from here.
+ */
+export interface EarnWithdrawSeed {
+  /** The account it was opened on; the flow only runs for that account. */
+  publicKey: string;
+  /** The network it was opened on (`NetworkDetails.network`). */
+  network: string;
+  poolId: string;
+  poolName: string | null;
+  /** The token's contract address (its SAC for a classic asset). */
+  assetId: string;
+  code: string;
+  issuer?: string;
+  decimals: number;
+  /**
+   * Raw units at the tap, as strings so the store stays serializable
+   * (`getWithdrawBuckets` output).
+   */
+  collateralTokens: string;
+  suppliedTokens: string;
+  totalTokens: string;
+  /**
+   * The supply row's USD price, for the fiat figures: it covers a token the
+   * account doesn't hold. Null when the token has no price.
+   */
+  priceUsd: number | null;
+}
+
+/**
  * Earn-domain state that has no home in `transactionSubmission`.
  *
  * The deposit's transaction-shaped state (asset, amount, destination, fee,
@@ -110,6 +140,8 @@ export interface EarnState {
    * exactly when Home starts waiting.
    */
   awaitedDeposit: AwaitedDeposit | null;
+  /** The withdrawal in progress; null outside the withdrawal flow. */
+  withdraw: EarnWithdrawSeed | null;
 }
 
 export const initialState: EarnState = {
@@ -123,6 +155,7 @@ export const initialState: EarnState = {
   source: EARN_SOURCE.HOME,
   reviewedAmount: null,
   awaitedDeposit: null,
+  withdraw: null,
 };
 
 const earnSlice = createSlice({
@@ -158,6 +191,9 @@ const earnSlice = createSlice({
     },
     saveAwaitedDeposit: (state, action: { payload: AwaitedDeposit | null }) => {
       state.awaitedDeposit = action.payload;
+    },
+    saveEarnWithdraw: (state, action: { payload: EarnWithdrawSeed | null }) => {
+      state.withdraw = action.payload;
     },
     /**
      * Clears what a deposit attempt leaves behind: its failure banner, its
@@ -197,6 +233,7 @@ export const {
   saveEarnSource,
   saveReviewedAmount,
   saveAwaitedDeposit,
+  saveEarnWithdraw,
   resetEarnAttempt,
   resetEarn,
 } = earnSlice.actions;
@@ -206,3 +243,6 @@ export const { reducer } = earnSlice;
 export const earnSelector = (state: { earn: EarnState }) => state.earn;
 export const awaitedDepositSelector = (state: { earn: EarnState }) =>
   state.earn.awaitedDeposit;
+// Not `earnWithdrawSelector`: that name is the remote-config flag's.
+export const earnWithdrawSeedSelector = (state: { earn: EarnState }) =>
+  state.earn.withdraw;

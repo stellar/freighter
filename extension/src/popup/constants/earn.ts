@@ -95,6 +95,17 @@ export enum STEPS {
 }
 
 /**
+ * Steps in the withdrawal flow, kept the way the deposit keeps its own. The
+ * Review, the info sheets and the network-fee sheet are sheets the amount step
+ * owns, so they are not steps.
+ */
+export enum WITHDRAW_STEPS {
+  AMOUNT = "earn-withdraw-amount",
+  /** "Withdraw in progress" and "Withdraw complete": one screen. */
+  CONFIRM = "earn-withdraw-confirm",
+}
+
+/**
  * Which button set the "Not enough X" sheet shows. Driven by whether the asset
  * can be bought via the onramp and whether the account holds anything it could
  * swap from. Each has its own frame in the design (Varial 4478:115689 and its
