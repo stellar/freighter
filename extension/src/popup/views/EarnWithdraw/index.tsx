@@ -21,11 +21,28 @@ import {
   resetSubmitStatus,
 } from "popup/ducks/transactionSubmission";
 import { navigateTo } from "popup/helpers/navigate";
+import {
+  ScreenByStep,
+  useStepScreenViews,
+} from "popup/helpers/useStepScreenViews";
 
 // The Earn flow's step transitions, which this flow shares.
 import "../Earn/styles.scss";
 
 type EnterAnim = "from-bottom" | "from-right" | "from-left";
+
+/**
+ * The screen view per step, under mobile's names. CONFIRM is absent, as the
+ * deposit's is: it is two screens in the funnel, in flight and then complete,
+ * and only EarnWithdrawSubmit sees that change, so it reports both. Review is
+ * a sheet over the amount, which EarnWithdrawAmount reports.
+ */
+const WITHDRAW_SCREEN_BY_STEP: ScreenByStep<WITHDRAW_STEPS> = {
+  [WITHDRAW_STEPS.AMOUNT]: {
+    screen_name: "earn_withdraw_amount",
+    flow: "earn",
+  },
+};
 
 /**
  * Withdraws a supplied token from its pool, in two steps: the amount, with
@@ -126,6 +143,9 @@ export const EarnWithdraw = () => {
     setFailureMessage(null);
     dispatch(setEarnSubmitFailed(false));
   };
+
+  // A failed Confirm's return to the amount is a new view of it.
+  useStepScreenViews(activeStep, WITHDRAW_SCREEN_BY_STEP);
 
   // The route guard keeps a seed here; closing clears it on the way out.
   if (!seed) {

@@ -910,6 +910,12 @@ describe("AccountPositions", () => {
       return open[0];
     };
 
+    /** Each `earn.withdraw_limited_info_opened`, by its properties. */
+    const infoSheetsOpened = () =>
+      (emitMetric as jest.Mock).mock.calls
+        .filter(([name]) => name === METRIC_NAMES.earnWithdrawLimitedInfoOpened)
+        .map(([, props]) => props);
+
     /** What SDS draws for an icon, to tell which one an element shows. */
     const drawnIcon = (icon: React.ReactElement) =>
       render(icon, { container: document.createElement("div") }).container
@@ -1513,6 +1519,25 @@ describe("AccountPositions", () => {
           expect(onWithdraw).toHaveBeenCalledTimes(1);
         });
 
+        it("reports no liquidity sheet from the line, which opens the prompt", async () => {
+          answerReads({ [USDC_SAC]: LIMITED, [XLM_SAC]: ENOUGH });
+          renderTab({
+            positions: classicPositions,
+            pools: [pool],
+            state: withdrawOn,
+            onWithdraw: jest.fn(),
+            heldBalances: [xlm],
+          });
+          await openPool();
+          await openToken();
+          await settleReads();
+
+          fireEvent.click(screen.getByTestId("token-position-withdraw-line"));
+
+          openPrompt();
+          expect(infoSheetsOpened()).toEqual([]);
+        });
+
         it("asks nothing of XLM, which needs no trustline", async () => {
           renderTab({
             positions: classicPositions,
@@ -1638,6 +1663,108 @@ describe("AccountPositions", () => {
         await settleReads();
 
         expect(mockReadLiquidity).not.toHaveBeenCalled();
+      });
+    });
+
+    // Each sheet explaining a withdrawal's limits is reported as it opens,
+    // for the position's pool and from where.
+    describe("reporting a liquidity sheet", () => {
+      it("reports the pool's restricted alert, for no one token, each time it opens", async () => {
+        answerReads({ [USDC_SAC]: LIMITED, [XLM_SAC]: ENOUGH });
+        renderTab({
+          positions: twoAssetPositions,
+          pools: [{ ...pool, status: "FROZEN" }],
+          state: withdrawOn,
+        });
+        const poolScreen = await openPool();
+        const alert = await within(poolScreen).findByTestId(
+          "pool-position-restricted-alert",
+        );
+        const opened = {
+          protocol: "blend",
+          asset_code: null,
+          pool_id: POOL_ID,
+          sheet: "restricted",
+          source: "pool_screen",
+        };
+
+        fireEvent.click(alert);
+
+        expect(infoSheetsOpened()).toEqual([opened]);
+
+        fireEvent.click(
+          within(openWithdrawSheet("restricted")).getByTestId(
+            "withdraw-info-sheet-action",
+          ),
+        );
+        fireEvent.click(alert);
+
+        expect(infoSheetsOpened()).toEqual([opened, opened]);
+      });
+
+      it.each([
+        ["restricted", LIMITED],
+        ["restricted_unavailable", NONE],
+      ])(
+        "reports a token's restricted alert as %s",
+        async (sheet, available) => {
+          answerReads({ [USDC_SAC]: available, [XLM_SAC]: ENOUGH });
+          renderTab({
+            positions: twoAssetPositions,
+            pools: [{ ...pool, status: "FROZEN" }],
+            state: withdrawOn,
+            onWithdraw: jest.fn(),
+          });
+          await openPool();
+          const tokenScreen = await openToken();
+
+          fireEvent.click(
+            await within(tokenScreen).findByTestId(
+              "token-position-restricted-alert",
+            ),
+          );
+
+          expect(infoSheetsOpened()).toEqual([
+            {
+              protocol: "blend",
+              asset_code: "USDC",
+              pool_id: POOL_ID,
+              sheet,
+              source: "token_screen",
+            },
+          ]);
+        },
+      );
+
+      it.each([
+        ["limited", LIMITED],
+        ["unavailable", NONE],
+      ])("reports a token's %s line", async (sheet, available) => {
+        answerReads({ [USDC_SAC]: available, [XLM_SAC]: ENOUGH });
+        renderTab({
+          positions: twoAssetPositions,
+          pools: [pool],
+          state: withdrawOn,
+          onWithdraw: jest.fn(),
+        });
+        await openPool();
+        await openToken();
+
+        fireEvent.click(
+          await within(
+            screen.getByTestId("token-position-footer"),
+          ).findByTestId("token-position-withdraw-line"),
+        );
+
+        expect(infoSheetsOpened()).toEqual([
+          {
+            protocol: "blend",
+            asset_code: "USDC",
+            pool_id: POOL_ID,
+            sheet,
+            source: "token_screen",
+          },
+        ]);
       });
     });
 

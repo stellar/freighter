@@ -12,9 +12,11 @@ import { formatPoolName } from "popup/components/earn/helpers/formatPoolName";
 import { SlideupModal } from "popup/components/SlideupModal";
 import { TransactionStatus } from "popup/components/TransactionStatus";
 import { RequestState } from "constants/request";
+import { emitScreenViewed } from "helpers/metrics";
 import { iconsSelector } from "popup/ducks/cache";
 import { earnSelector, EarnWithdrawSeed } from "popup/ducks/earn";
 import { settingsNetworkDetailsSelector } from "popup/ducks/settings";
+import { trackEarnWithdrawDismissed } from "popup/metrics/earn";
 
 import { useSubmitEarnWithdraw } from "./hooks/useSubmitEarnWithdraw";
 
@@ -44,6 +46,10 @@ interface EarnWithdrawSubmitProps {
  * "Withdraw complete" once it lands, as Deposit's is. It submits once as it
  * mounts. A failure goes back to the flow through `onFailed`, even after Close
  * left this screen: the flow decides whether it still shows it.
+ *
+ * It reports both of its screen views, once each: only it sees the change
+ * from one to the other. The outcome events are the submit hook's, which
+ * outlives this screen.
  */
 export const EarnWithdrawSubmit = ({
   seed,
@@ -63,6 +69,8 @@ export const EarnWithdrawSubmit = ({
     fee,
   });
   const hasSubmittedRef = useRef(false);
+  const hasEmittedProcessingRef = useRef(false);
+  const hasEmittedSuccessRef = useRef(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
 
   useEffect(() => {
@@ -85,6 +93,30 @@ export const EarnWithdrawSubmit = ({
   const success = state.state === RequestState.SUCCESS ? state.data : null;
   const isPending = success === null;
 
+  // Once per mount, which is once per Confirm, even when the effect runs
+  // twice.
+  useEffect(() => {
+    if (hasEmittedProcessingRef.current) {
+      return;
+    }
+    hasEmittedProcessingRef.current = true;
+    emitScreenViewed("earn_withdraw_processing", {
+      flow: "earn",
+      step: "processing",
+    });
+  }, []);
+
+  useEffect(() => {
+    if (isPending || hasEmittedSuccessRef.current) {
+      return;
+    }
+    hasEmittedSuccessRef.current = true;
+    emitScreenViewed("earn_withdraw_success", {
+      flow: "earn",
+      step: "success",
+    });
+  }, [isPending]);
+
   return (
     <View data-testid="earn-withdraw-submit">
       <View.Content
@@ -102,7 +134,15 @@ export const EarnWithdrawSubmit = ({
                   isFullWidth
                   isRounded
                   variant="tertiary"
-                  onClick={onExit}
+                  onClick={() => {
+                    // The user stops watching; the withdrawal goes on, and
+                    // the hook still reports how it ends.
+                    trackEarnWithdrawDismissed({
+                      assetCode: seed.code,
+                      poolId: seed.poolId,
+                    });
+                    onExit();
+                  }}
                   data-testid="earn-withdraw-submit-close"
                 >
                   {t("Close")}
@@ -119,7 +159,12 @@ export const EarnWithdrawSubmit = ({
                   isFullWidth
                   isRounded
                   variant="tertiary"
-                  onClick={() => setIsDetailsOpen(true)}
+                  onClick={() => {
+                    emitScreenViewed("earn_withdraw_transaction_details", {
+                      flow: "earn",
+                    });
+                    setIsDetailsOpen(true);
+                  }}
                   data-testid="earn-withdraw-submit-view-tx"
                 >
                   {t("View transaction")}

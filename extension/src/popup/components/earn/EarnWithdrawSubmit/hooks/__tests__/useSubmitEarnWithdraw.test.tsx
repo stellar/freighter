@@ -8,6 +8,7 @@ import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { NETWORKS, TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { BlendRequestType } from "@shared/helpers/soroban/blend";
 import { RequestState } from "constants/request";
+import { emitMetric } from "helpers/metrics";
 import { EarnWithdrawSeed } from "popup/ducks/earn";
 import { initialState as transactionSubmissionInitialState } from "popup/ducks/transactionSubmission";
 import { readBlendReserveLiquidity } from "popup/helpers/blendLiquidity";
@@ -159,6 +160,14 @@ const holdSubmission = () => {
       settle({
         ok: true,
         json: () => Promise.resolve({ status: "PENDING", hash: "abc123" }),
+      }),
+    refuse: () =>
+      settle({
+        ok: false,
+        json: () =>
+          Promise.resolve({
+            extras: { result_codes: { transaction: "tx_bad_seq" } },
+          }),
       }),
   };
 };
@@ -617,5 +626,175 @@ describe("useSubmitEarnWithdraw", () => {
         "Re-simulated Earn withdrawal failed the signing guard - The prepared withdrawal is not the transaction that was built",
       );
     });
+  });
+
+  // The outcome is reported here, once per submission: this closure outlives
+  // the screen, so it still lands after Close.
+  describe("analytics", () => {
+    const USDC = `USDC:${USDC_ISSUER}`;
+    // A position of exactly 500 USDC, withdrawn in full: its requests ask
+    // 0.5% more (502.5) than the 500 shown.
+    const SEED_500: EarnWithdrawSeed = {
+      ...SEED,
+      collateralTokens: "5000000000",
+      totalTokens: "5000000000",
+    };
+    // The 500 shown, at the $2 the fetch before the submit answers.
+    const VOLUME_PROPS = {
+      asset_issuer: USDC_ISSUER,
+      asset_type: "classic",
+      amount: 500,
+      amount_usd_status: "ok",
+      amount_usd: 1000,
+      amount_usd_rate: 2,
+      amount_usd_source: "token_prices_v2",
+      amount_usd_price_freshness: "confirmation_fetch",
+    };
+    const IDS = { protocol: "blend", asset_code: "USDC", pool_id: SEED.poolId };
+
+    const eventsNamed = (eventName: string) =>
+      (emitMetric as jest.Mock).mock.calls.filter(
+        ([name]) => name === eventName,
+      );
+    /** The properties of the one event of this name. */
+    const theOne = (eventName: string) => {
+      const events = eventsNamed(eventName);
+      expect(events).toHaveLength(1);
+      return events[0][1];
+    };
+
+    beforeEach(() => {
+      mockGetTokenPrices.mockResolvedValue({ [USDC]: { currentPrice: "2" } });
+    });
+
+    it("reports a withdraw-everything as the 500 shown, priced before the submit", async () => {
+      await submitWithdraw(renderSubmit({ seed: SEED_500, amount: "500" }));
+
+      expect(mockGetTokenPrices.mock.calls[0][0]).toEqual([USDC]);
+      // Exactly these: no apy, via_swap or source, which describe a deposit.
+      expect(theOne("earn.withdraw_completed")).toEqual({
+        ...IDS,
+        ...VOLUME_PROPS,
+      });
+      expect(eventsNamed("earn.withdraw_failed")).toEqual([]);
+    });
+
+    it("reports a failed signature without volume, and not as liquidity", async () => {
+      mockSignSoroban.mockRejectedValue(new Error("key locked"));
+
+      await submitWithdraw(renderSubmit());
+
+      expect(theOne("earn.withdraw_failed")).toEqual({
+        ...IDS,
+        reason_code: "key locked",
+        liquidity_failure: false,
+      });
+      expect(eventsNamed("earn.withdraw_completed")).toEqual([]);
+    });
+
+    it("reports a stale sequence with its volume and kind, and not as liquidity", async () => {
+      refuseSubmit({ transaction: "tx_bad_seq" });
+
+      await submitWithdraw(renderSubmit({ seed: SEED_500 }));
+
+      expect(theOne("earn.withdraw_failed")).toEqual({
+        ...IDS,
+        ...VOLUME_PROPS,
+        reason_code: "tx_bad_seq",
+        liquidity_failure: false,
+        failure_category: "sequence",
+      });
+    });
+
+    it("reports a trapped call the fresh read can't cover as a liquidity failure", async () => {
+      refuseSubmit(TRAPPED);
+      readMock.mockResolvedValue(SHORT);
+
+      await submitWithdraw(renderSubmit({ seed: SEED_500 }));
+
+      expect(theOne("earn.withdraw_failed")).toEqual({
+        ...IDS,
+        ...VOLUME_PROPS,
+        reason_code: "function_trapped",
+        liquidity_failure: true,
+        failure_category: "protocol_other",
+      });
+    });
+
+    it("reports a trapped call the pool refuses again with #1207 as a liquidity failure, and no failed simulation", async () => {
+      refuseSubmit(TRAPPED);
+      readMock.mockResolvedValue(null);
+      buildMock.mockRejectedValue(new Error(UTIL_RATE_ERROR));
+
+      await submitWithdraw(renderSubmit({ seed: SEED_500 }));
+
+      // The pool was asked for the 502.5 the withdrawal requested; the event
+      // reports the 500 shown.
+      expect(buildMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          requests: [
+            {
+              requestType: BlendRequestType.WithdrawCollateral,
+              amount: BigInt("5025000000"),
+            },
+          ],
+        }),
+      );
+      expect(theOne("earn.withdraw_failed")).toEqual({
+        ...IDS,
+        ...VOLUME_PROPS,
+        reason_code: "function_trapped",
+        liquidity_failure: true,
+        failure_category: "protocol_other",
+      });
+      expect(eventsNamed("earn.withdraw_simulation_failed")).toEqual([]);
+    });
+
+    it("reports a fault once, by its scrubbed message, without volume", async () => {
+      const unreadableIssuer = `G${"A".repeat(55)}`;
+
+      await submitWithdraw(
+        renderSubmit({ seed: { ...SEED, issuer: unreadableIssuer } }),
+      );
+
+      expect(theOne("earn.withdraw_failed")).toEqual({
+        ...IDS,
+        reason_code: "invalid asset canonical id: USDC:G***",
+        liquidity_failure: false,
+      });
+      expect(eventsNamed("earn.withdraw_completed")).toEqual([]);
+    });
+
+    it.each([
+      ["lands", "succeed", "earn.withdraw_completed", "earn.withdraw_failed"],
+      [
+        "is refused",
+        "refuse",
+        "earn.withdraw_failed",
+        "earn.withdraw_completed",
+      ],
+    ] as const)(
+      "reports a withdrawal that %s after the screen is gone, once",
+      async (_, settle, reported, notReported) => {
+        const submission = holdSubmission();
+        const hook = renderSubmit();
+
+        let pending: Promise<WithdrawOutcome> | undefined;
+        await act(async () => {
+          pending = hook.result.current.submitWithdraw(UNSIGNED_XDR);
+        });
+        await waitFor(() => expect(submittedXdrs()).toHaveLength(1));
+        hook.unmount();
+        expect(eventsNamed(reported)).toEqual([]);
+
+        await act(async () => {
+          submission[settle]();
+        });
+        await pending;
+
+        expect(eventsNamed(reported)).toHaveLength(1);
+        expect(eventsNamed(notReported)).toEqual([]);
+      },
+    );
   });
 });

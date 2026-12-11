@@ -10,6 +10,7 @@ import {
 import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
 import { WalletType } from "@shared/constants/hardwareWallet";
 import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
+import { emitMetric, emitScreenViewed } from "helpers/metrics";
 import { EarnWithdrawSubmit } from "popup/components/earn/EarnWithdrawSubmit";
 import {
   EarnWithdrawSeed,
@@ -394,5 +395,101 @@ describe("EarnWithdrawSubmit", () => {
     await act(async () => {});
     expect(submittedXdrs()).toEqual([]);
     expect(mockSignSoroban).not.toHaveBeenCalled();
+  });
+
+  describe("analytics", () => {
+    const PROCESSING_VIEW = [
+      "earn_withdraw_processing",
+      { flow: "earn", step: "processing" },
+    ];
+    const SUCCESS_VIEW = [
+      "earn_withdraw_success",
+      { flow: "earn", step: "success" },
+    ];
+    const screenViews = () => (emitScreenViewed as jest.Mock).mock.calls;
+    const viewsOf = (screenName: string) =>
+      screenViews().filter(([name]) => name === screenName);
+    const eventsNamed = (eventName: string) =>
+      (emitMetric as jest.Mock).mock.calls.filter(
+        ([name]) => name === eventName,
+      );
+
+    it("reports in progress once per mount, even when effects run twice, then complete once", async () => {
+      const submission = holdSubmission();
+      renderSubmit({ isStrict: true });
+
+      await waitFor(() => expect(submittedXdrs()).toHaveLength(1));
+      expect(screenViews()).toEqual([PROCESSING_VIEW]);
+
+      await act(async () => {
+        submission.succeed();
+      });
+      await screen.findByTestId("earn-withdraw-submit-done");
+
+      expect(screenViews()).toEqual([PROCESSING_VIEW, SUCCESS_VIEW]);
+
+      // Renders again as the record's sheet opens and closes.
+      fireEvent.click(screen.getByTestId("earn-withdraw-submit-view-tx"));
+      fireEvent.keyDown(document, { key: "Escape" });
+
+      expect(viewsOf("earn_withdraw_processing")).toEqual([PROCESSING_VIEW]);
+      expect(viewsOf("earn_withdraw_success")).toEqual([SUCCESS_VIEW]);
+    });
+
+    it("reports the transaction's details each time View transaction opens them", async () => {
+      const DETAILS_VIEW = [
+        "earn_withdraw_transaction_details",
+        { flow: "earn" },
+      ];
+      renderSubmit();
+
+      fireEvent.click(
+        await screen.findByTestId("earn-withdraw-submit-view-tx"),
+      );
+
+      const modal = screen
+        .getByTestId("earn-withdraw-details")
+        .closest(".SlideupModal");
+      expect(modal).toHaveClass("open");
+      expect(viewsOf("earn_withdraw_transaction_details")).toEqual([
+        DETAILS_VIEW,
+      ]);
+
+      fireEvent.keyDown(document, { key: "Escape" });
+      await waitFor(() => expect(modal).toHaveClass("closed"));
+      fireEvent.click(screen.getByTestId("earn-withdraw-submit-view-tx"));
+
+      expect(modal).toHaveClass("open");
+
+      expect(viewsOf("earn_withdraw_transaction_details")).toEqual([
+        DETAILS_VIEW,
+        DETAILS_VIEW,
+      ]);
+    });
+
+    it("reports Close while in flight as a dismissal, and the outcome still once", async () => {
+      const submission = holdSubmission();
+      const onExit = jest.fn();
+      renderSubmit({ onExit });
+
+      fireEvent.click(await screen.findByTestId("earn-withdraw-submit-close"));
+
+      expect(onExit).toHaveBeenCalledTimes(1);
+      expect(eventsNamed("earn.withdraw_processing_dismissed")).toEqual([
+        [
+          "earn.withdraw_processing_dismissed",
+          { protocol: "blend", asset_code: "USDC", pool_id: "CPOOL" },
+        ],
+      ]);
+
+      await act(async () => {
+        submission.succeed();
+      });
+
+      await waitFor(() =>
+        expect(eventsNamed("earn.withdraw_completed")).toHaveLength(1),
+      );
+      expect(eventsNamed("earn.withdraw_failed")).toEqual([]);
+    });
   });
 });

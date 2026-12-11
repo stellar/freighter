@@ -50,6 +50,7 @@ import { formatEarnAmount } from "popup/components/earn/helpers/formatEarnAmount
 import { useWithdrawLiquidity } from "popup/components/earn/hooks/useWithdrawLiquidity";
 import { RequestState } from "constants/request";
 import { AppDataType } from "helpers/hooks/useGetAppData";
+import { emitScreenViewed } from "helpers/metrics";
 import { getCanonicalFromAsset, isMainnet } from "helpers/stellar";
 import { InputType } from "helpers/transaction";
 import { newTabHref } from "helpers/urls";
@@ -80,6 +81,14 @@ import {
 } from "popup/helpers/soroban";
 import { useNetworkFees } from "popup/helpers/useNetworkFees";
 import { useReviewSettingsHandoff } from "popup/helpers/useReviewSettingsHandoff";
+import {
+  trackEarnWithdrawLimitedInfoOpened,
+  trackEarnWithdrawLiquidityChangedShown,
+  trackEarnWithdrawPercentSelected,
+  trackEarnWithdrawSimulationFailed,
+  trackEarnWithdrawXlmFeeInsufficientShown,
+  WITHDRAW_INFO_SOURCE,
+} from "popup/metrics/earn";
 import {
   emitSigningRejected,
   SigningKind,
@@ -234,13 +243,19 @@ export const EarnWithdrawAmount = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- applied once per update, which `key` names
   }, [liquidityUpdate?.key]);
 
-  // Closing a Review that holds a transaction, without approving it, is the
-  // signing rejection Deposit's Review reports.
+  // Each open of Review is a view of the confirm step, warning or not, as
+  // Deposit's is; a re-render isn't. Closing a Review that holds a
+  // transaction, without approving it, is the signing rejection Deposit's
+  // Review reports.
   useEffect(() => {
     if (isReviewOpen) {
       if (!wasReviewOpenRef.current) {
         wasReviewOpenRef.current = true;
         skipRejectionRef.current = false;
+        emitScreenViewed("earn_withdraw_review", {
+          flow: "earn",
+          step: "confirm",
+        });
       }
       return;
     }
@@ -375,6 +390,29 @@ export const EarnWithdrawAmount = ({
   };
 
   /**
+   * A tap's own events, once per tap: Review's tap and a settings save's
+   * rebuild both run through `runTap`, which reports here. A failed
+   * simulation is reported whatever the tap then showed.
+   */
+  const reportTap = (result: ReviewTapResult) => {
+    const ids = { assetCode: seed.code, poolId: seed.poolId };
+    if ("simulationFailed" in result && result.simulationFailed !== undefined) {
+      trackEarnWithdrawSimulationFailed({
+        ...ids,
+        reasonCode: result.simulationFailed,
+      });
+    }
+    if (result.kind === "warning") {
+      trackEarnWithdrawLiquidityChangedShown(ids);
+    } else if (result.kind === "needs_xlm") {
+      trackEarnWithdrawXlmFeeInsufficientShown({
+        ...ids,
+        reason: result.reason,
+      });
+    }
+  };
+
+  /**
    * One Review tap for the amount the field says, with the given fee and
    * timeout. Resolves with how it ended and the amount it reviewed.
    */
@@ -402,6 +440,7 @@ export const EarnWithdrawAmount = ({
             cleanAmount(latestAmountRef.current || DEFAULT_AMOUNT),
           ).eq(amountToReview),
       });
+      reportTap(result);
       return { result, amountToReview };
     } finally {
       setIsTapping(false);
@@ -418,10 +457,18 @@ export const EarnWithdrawAmount = ({
       // The tap's own read is what the pool can pay out now, here too.
       setAvailable(seed.assetId, result.available);
       isWarningReviewRef.current = true;
+      const isUnavailable = result.available === ZERO;
       setLiquidityAlert({
         availableText: formatEarnAmount(toDisplay(result.available)),
         totalText: formatEarnAmount(totalDisplay),
-        isUnavailable: result.available === ZERO,
+        isUnavailable,
+        onInfoOpen: () =>
+          trackEarnWithdrawLimitedInfoOpened({
+            assetCode: seed.code,
+            poolId: seed.poolId,
+            sheet: isUnavailable ? "unavailable" : "limited",
+            source: WITHDRAW_INFO_SOURCE.REVIEW,
+          }),
       });
     }
     setReviewedAmount(amountToReview);
@@ -487,6 +534,8 @@ export const EarnWithdrawAmount = ({
 
   const bannerMessage = failureMessage ?? tapMessage;
   const isLimited = liquidityState !== "normal";
+  const infoSheetKind =
+    liquidityState === "unavailable" ? "unavailable" : "limited";
 
   return (
     <View data-testid="earn-withdraw-amount">
@@ -529,7 +578,17 @@ export const EarnWithdrawAmount = ({
             })}
             availableBalanceFontSizePx={AVAILABLE_BALANCE_FONT_SIZE_PX}
             onAvailableBalanceClick={
-              isLimited ? () => setIsInfoSheetOpen(true) : undefined
+              isLimited
+                ? () => {
+                    trackEarnWithdrawLimitedInfoOpened({
+                      assetCode: seed.code,
+                      poolId: seed.poolId,
+                      sheet: infoSheetKind,
+                      source: WITHDRAW_INFO_SOURCE.AMOUNT_SCREEN,
+                    });
+                    setIsInfoSheetOpen(true);
+                  }
+                : undefined
             }
             notice={
               isLimited ? (
@@ -620,6 +679,13 @@ export const EarnWithdrawAmount = ({
           <PercentageButtons
             isDisabled={!hasRead}
             onSelect={(pct) => {
+              // Only Max reports, with whether the pool's liquidity capped it.
+              trackEarnWithdrawPercentSelected({
+                assetCode: seed.code,
+                poolId: seed.poolId,
+                percent: pct,
+                isLimited,
+              });
               clearFailureOnEdit();
               // A share of what can be withdrawn now, rounded down.
               applyAmount(
@@ -657,6 +723,11 @@ export const EarnWithdrawAmount = ({
           isBuildCurrent={isBuildCurrent}
           networkDetails={data.networkDetails}
           liquidityAlert={liquidityAlert}
+          onTransactionDetailsOpen={() =>
+            emitScreenViewed("earn_withdraw_transaction_details", {
+              flow: "earn",
+            })
+          }
           onCancel={() => setIsReviewOpen(false)}
           onConfirm={() => {
             // Only the tap's own build is signed, and a failure's
@@ -730,7 +801,7 @@ export const EarnWithdrawAmount = ({
 
       <WithdrawInfoSheet
         isOpen={isInfoSheetOpen}
-        kind={liquidityState === "unavailable" ? "unavailable" : "limited"}
+        kind={infoSheetKind}
         totalText={`${formatEarnAmount(totalDisplay)} ${seed.code}`}
         availableText={`${formatEarnAmount(withdrawableDisplay)} ${seed.code}`}
         onClose={() => setIsInfoSheetOpen(false)}

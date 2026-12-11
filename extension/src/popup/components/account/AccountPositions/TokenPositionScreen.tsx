@@ -45,6 +45,10 @@ import {
   isStellarExpertSupported,
 } from "popup/helpers/account";
 import { openTab } from "popup/helpers/navigate";
+import {
+  trackEarnWithdrawLimitedInfoOpened,
+  WITHDRAW_INFO_SOURCE,
+} from "popup/metrics/earn";
 
 import { NO_FIAT_VALUE } from "popup/helpers/formatters";
 
@@ -205,6 +209,18 @@ export const TokenPositionScreen = ({
   const isTrustlineMissing =
     canWithdraw && isMissingTrustline(row, heldBalances);
 
+  // The restricted alert and the footer line open the liquidity sheets; each
+  // open is reported.
+  const openWithdrawSheet = (kind: WithdrawInfoSheetKind) => {
+    trackEarnWithdrawLimitedInfoOpened({
+      assetCode: row.code,
+      poolId: position.id,
+      sheet: kind,
+      source: WITHDRAW_INFO_SOURCE.TOKEN_SCREEN,
+    });
+    setWithdrawSheet(kind);
+  };
+
   const getRestrictedAlert = () => {
     if (!isRestricted) {
       return null;
@@ -228,7 +244,7 @@ export const TokenPositionScreen = ({
         }
         linkLabel={t("View details")}
         onOpen={() =>
-          setWithdrawSheet(isLimited ? "restricted" : "restricted_unavailable")
+          openWithdrawSheet(isLimited ? "restricted" : "restricted_unavailable")
         }
         testId="token-position-restricted-alert"
       />
@@ -257,7 +273,7 @@ export const TokenPositionScreen = ({
       label: isLimited
         ? t("Withdrawals temporarily limited")
         : t("Withdrawals temporarily unavailable"),
-      onOpen: () => setWithdrawSheet(isLimited ? "limited" : "unavailable"),
+      onOpen: () => openWithdrawSheet(isLimited ? "limited" : "unavailable"),
       testId: "token-position-withdraw-line",
       // The alert icon stays the frozen notice's.
       icon: "info",

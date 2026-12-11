@@ -8,10 +8,17 @@ import {
   within,
 } from "@testing-library/react";
 import BigNumber from "bignumber.js";
+import { Account, StrKey, TransactionBuilder } from "stellar-sdk";
 
-import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
+import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
+import { NETWORKS, TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
+import {
+  BlendRequestType,
+  buildBlendRequestScVal,
+  buildBlendSubmitOp,
+} from "@shared/helpers/soroban/blend";
 import { RequestState } from "constants/request";
-import { emitMetric } from "helpers/metrics";
+import { emitMetric, emitScreenViewed } from "helpers/metrics";
 import { AppDataType } from "helpers/hooks/useGetAppData";
 import * as UseGetEarnAmountData from "popup/components/earn/EarnAmount/hooks/useGetEarnAmountData";
 import {
@@ -21,8 +28,17 @@ import {
 } from "popup/components/earn/EarnWithdrawAmount";
 import { EarnWithdrawSeed } from "popup/ducks/earn";
 import { readBlendReserveLiquidity } from "popup/helpers/blendLiquidity";
-import { buildAndSimulateBlendWithdraw } from "popup/helpers/blendWithdraw";
+import {
+  buildAndSimulateBlendWithdraw,
+  UnexpectedWithdrawTransactionError,
+} from "popup/helpers/blendWithdraw";
 import * as UseNetworkFees from "popup/helpers/useNetworkFees";
+import {
+  trackEarnWithdrawLimitedInfoOpened,
+  trackEarnWithdrawLiquidityChangedShown,
+  trackEarnWithdrawSimulationFailed,
+  trackEarnWithdrawXlmFeeInsufficientShown,
+} from "popup/metrics/earn";
 import { getTestStore, TEST_PUBLIC_KEY, Wrapper } from "popup/__testHelpers__";
 
 jest.mock("popup/helpers/blendLiquidity", () => ({
@@ -40,6 +56,15 @@ jest.mock("helpers/metrics", () => ({
   ...jest.requireActual("helpers/metrics"),
   emitMetric: jest.fn(),
   emitScreenViewed: jest.fn(),
+}));
+// The screen's own events. The chips' tracker stays real: it hears every chip
+// and keeps only Max, which is what the emitted event shows.
+jest.mock("popup/metrics/earn", () => ({
+  ...jest.requireActual("popup/metrics/earn"),
+  trackEarnWithdrawLimitedInfoOpened: jest.fn(),
+  trackEarnWithdrawLiquidityChangedShown: jest.fn(),
+  trackEarnWithdrawSimulationFailed: jest.fn(),
+  trackEarnWithdrawXlmFeeInsufficientShown: jest.fn(),
 }));
 // The global mock returns keys as is, which would hide every figure.
 jest.mock("react-i18next", () => ({
@@ -825,5 +850,427 @@ describe("EarnWithdrawAmount", () => {
 
     expect(screen.getByText("280.00 USDC available")).toBeInTheDocument();
     expect(readMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe("analytics", () => {
+    const IDS = { assetCode: SEED.code, poolId: SEED.poolId };
+    const UTIL_RATE_ERROR = "HostError: Error(Contract, #1207)";
+    // 200 USDC.
+    const LOWER = BigInt("2000000000");
+    // 100 XLM, in stroops: more than the 99 the account can spend.
+    const RESOURCE_FEE_ABOVE_SPENDABLE = "1000000000";
+
+    const simulationFailed = trackEarnWithdrawSimulationFailed as jest.Mock;
+    const liquidityChanged =
+      trackEarnWithdrawLiquidityChangedShown as jest.Mock;
+    const xlmFeeShown = trackEarnWithdrawXlmFeeInsufficientShown as jest.Mock;
+    const infoOpened = trackEarnWithdrawLimitedInfoOpened as jest.Mock;
+
+    /** How many of each tap event went out so far. */
+    const tapEvents = () => ({
+      simulationFailed: simulationFailed.mock.calls.length,
+      liquidityChanged: liquidityChanged.mock.calls.length,
+      xlmFee: xlmFeeShown.mock.calls.length,
+    });
+    const NO_TAP_EVENTS = {
+      simulationFailed: 0,
+      liquidityChanged: 0,
+      xlmFee: 0,
+    };
+    const viewsOf = (screenName: string) =>
+      (emitScreenViewed as jest.Mock).mock.calls.filter(
+        ([name]) => name === screenName,
+      );
+    const maxSelected = () =>
+      (emitMetric as jest.Mock).mock.calls.filter(
+        ([name]) => name === "earn.withdraw_max_selected",
+      );
+
+    const REVIEW_VIEW = [
+      "earn_withdraw_review",
+      { flow: "earn", step: "confirm" },
+    ];
+
+    // A test that stops early leaves answers queued; the next starts clean.
+    afterEach(() => {
+      readMock.mockReset();
+      buildMock.mockReset();
+    });
+
+    // A real envelope, since Review parses it for its details pane.
+    const buildWithdrawXdr = () => {
+      const { networkPassphrase } = TESTNET_NETWORK_DETAILS;
+      return new TransactionBuilder(new Account(TEST_PUBLIC_KEY, "1"), {
+        fee: "100",
+        networkPassphrase,
+      })
+        .addOperation(
+          buildBlendSubmitOp({
+            poolId: BLEND_FIXED_POOL_IDS[NETWORKS.TESTNET]!,
+            publicKey: TEST_PUBLIC_KEY,
+            requests: [
+              buildBlendRequestScVal({
+                assetId: StrKey.encodeContract(Buffer.alloc(32, 1)),
+                amount: "3000000000",
+                requestType: BlendRequestType.WithdrawCollateral,
+                networkPassphrase,
+              }),
+            ],
+            networkPassphrase,
+          }),
+        )
+        .setTimeout(180)
+        .build()
+        .toXDR();
+    };
+
+    const closeReview = async () => {
+      await act(async () => {
+        fireEvent.click(screen.getByTestId("earn-review-cancel"));
+      });
+      await waitFor(() => expect(isReviewOpen()).toBe(false));
+    };
+
+    const saveSettingsFromReview = async () => {
+      await act(async () => {
+        fireEvent.click(screen.getByTestId("earn-review-settings-btn"));
+      });
+      await waitFor(() => expect(isReviewOpen()).toBe(false));
+      await saveFee("0.01");
+      await waitFor(() => expect(isReviewOpen()).toBe(true));
+    };
+
+    it("reports Review as the confirm step at each open, ready or warning, not as it re-renders", async () => {
+      readMock
+        // The screen's own read, then the first tap's: ready.
+        .mockResolvedValueOnce(PLENTY)
+        .mockResolvedValueOnce(PLENTY)
+        // The second tap's: short of the amount, so a warning.
+        .mockResolvedValueOnce(LIMITED);
+      renderAmount();
+      await reviewAmount("300", "1,500.1223");
+
+      expect(isReviewOpen()).toBe(true);
+      expect(viewsOf("earn_withdraw_review")).toEqual([REVIEW_VIEW]);
+
+      // Renders again while open.
+      fireEvent.click(screen.getByTestId("amount-fiat-toggle"));
+      fireEvent.click(screen.getByTestId("amount-fiat-toggle"));
+      expect(viewsOf("earn_withdraw_review")).toEqual([REVIEW_VIEW]);
+
+      await closeReview();
+      await tapReview();
+
+      await waitFor(() => expect(isReviewOpen()).toBe(true));
+      expect(
+        screen.getByTestId("earn-review-liquidity-alert"),
+      ).toBeInTheDocument();
+      expect(viewsOf("earn_withdraw_review")).toEqual([
+        REVIEW_VIEW,
+        REVIEW_VIEW,
+      ]);
+    });
+
+    it("reports Review's transaction details as they open", async () => {
+      buildMock.mockResolvedValue({
+        preparedTransaction: buildWithdrawXdr(),
+        simulationResponse: { minResourceFee: "100" },
+      });
+      renderAmount();
+      await reviewAmount("300", "1,500.1223");
+      expect(viewsOf("earn_withdraw_transaction_details")).toEqual([]);
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId("earn-review-details-btn"));
+      });
+
+      expect(
+        screen.getByTestId("earn-review-details-pane"),
+      ).toBeInTheDocument();
+      expect(viewsOf("earn_withdraw_transaction_details")).toEqual([
+        ["earn_withdraw_transaction_details", { flow: "earn" }],
+      ]);
+    });
+
+    it.each([
+      [
+        "the tap's own read short of the amount",
+        () =>
+          readMock.mockResolvedValueOnce(PLENTY).mockResolvedValueOnce(LIMITED),
+        { simulationFailed: 0, liquidityChanged: 1, xlmFee: 0 },
+      ],
+      [
+        "#1207 and a fresh read short of the amount",
+        () => {
+          readMock
+            .mockResolvedValueOnce(PLENTY)
+            .mockResolvedValueOnce(PLENTY)
+            .mockResolvedValueOnce(LIMITED);
+          buildMock.mockRejectedValue(new Error(UTIL_RATE_ERROR));
+        },
+        { simulationFailed: 1, liquidityChanged: 1, xlmFee: 0 },
+      ],
+      [
+        "#1207 and a fresh read that failed",
+        () => {
+          readMock
+            .mockResolvedValueOnce(PLENTY)
+            .mockResolvedValueOnce(PLENTY)
+            .mockResolvedValueOnce(null);
+          buildMock.mockRejectedValue(new Error(UTIL_RATE_ERROR));
+        },
+        { simulationFailed: 1, liquidityChanged: 0, xlmFee: 0 },
+      ],
+      [
+        "the missing trustline's #13",
+        () =>
+          buildMock.mockRejectedValue(
+            new Error("HostError: Error(Contract, #13)"),
+          ),
+        { simulationFailed: 1, liquidityChanged: 0, xlmFee: 0 },
+      ],
+      [
+        "the signing guard's refusal",
+        () =>
+          buildMock.mockRejectedValue(new UnexpectedWithdrawTransactionError()),
+        { simulationFailed: 1, liquidityChanged: 0, xlmFee: 0 },
+      ],
+      [
+        "any other failure",
+        () => buildMock.mockRejectedValue(new Error("network down")),
+        { simulationFailed: 1, liquidityChanged: 0, xlmFee: 0 },
+      ],
+      ["a withdrawal ready to sign", () => undefined, NO_TAP_EVENTS],
+    ])("counts a tap that ends on %s", async (_, arrange, expected) => {
+      arrange();
+      renderAmount();
+
+      await reviewAmount("300", "1,500.1223");
+
+      expect(tapEvents()).toEqual(expected);
+    });
+
+    it("reports a #1207 by the pool's own words, and the warning it led to, for this pool", async () => {
+      readMock
+        .mockResolvedValueOnce(PLENTY)
+        .mockResolvedValueOnce(PLENTY)
+        .mockResolvedValueOnce(LIMITED);
+      buildMock.mockRejectedValue(new Error(UTIL_RATE_ERROR));
+      renderAmount();
+
+      await reviewAmount("300", "1,500.1223");
+
+      expect(simulationFailed.mock.calls).toEqual([
+        [{ ...IDS, reasonCode: expect.stringContaining("#1207") }],
+      ]);
+      expect(liquidityChanged.mock.calls).toEqual([[IDS]]);
+    });
+
+    it("reports the signing guard's refusal as an unexpected transaction", async () => {
+      buildMock.mockRejectedValue(new UnexpectedWithdrawTransactionError());
+      renderAmount();
+
+      await reviewAmount("300", "1,500.1223");
+
+      expect(simulationFailed.mock.calls).toEqual([
+        [{ ...IDS, reasonCode: "unexpected_transaction" }],
+      ]);
+    });
+
+    it.each([
+      ["no_xlm", () => mockAmountData({ xlm: "1" })],
+      [
+        "fee_not_covered",
+        () =>
+          buildMock.mockResolvedValue({
+            preparedTransaction: PREPARED,
+            simulationResponse: {
+              minResourceFee: RESOURCE_FEE_ABOVE_SPENDABLE,
+            },
+          }),
+      ],
+    ])(
+      "reports the %s fee shortfall once, for this pool, and nothing else",
+      async (reason, arrange) => {
+        arrange();
+        renderAmount();
+
+        await reviewAmount("300", "1,500.1223");
+
+        expect(isOpen("earn-network-fee-sheet")).toBe(true);
+        expect(xlmFeeShown.mock.calls).toEqual([[{ ...IDS, reason }]]);
+        expect(tapEvents()).toEqual({
+          simulationFailed: 0,
+          liquidityChanged: 0,
+          xlmFee: 1,
+        });
+      },
+    );
+
+    it("reports a failed simulation once even when the amount changed under it, and shows nothing", async () => {
+      let failBuild: (error: Error) => void = () => {};
+      buildMock.mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            failBuild = reject;
+          }),
+      );
+      renderAmount();
+      await reviewAmount("300", "1,500.1223");
+
+      typeAmount("301");
+      await act(async () => {
+        failBuild(new Error("network down"));
+      });
+
+      expect(tapEvents()).toEqual({
+        simulationFailed: 1,
+        liquidityChanged: 0,
+        xlmFee: 0,
+      });
+      expect(
+        screen.queryByTestId("earn-withdraw-amount-fail-banner"),
+      ).not.toBeInTheDocument();
+      expect(isReviewOpen()).toBe(false);
+    });
+
+    it("reports a second tap's events again", async () => {
+      readMock
+        .mockResolvedValueOnce(PLENTY)
+        // The first tap's read, then its read after #1207.
+        .mockResolvedValueOnce(PLENTY)
+        .mockResolvedValueOnce(LIMITED)
+        // The second tap's.
+        .mockResolvedValueOnce(PLENTY)
+        .mockResolvedValueOnce(LOWER);
+      buildMock.mockRejectedValue(new Error(UTIL_RATE_ERROR));
+      renderAmount();
+      await reviewAmount("300", "1,500.1223");
+      await closeReview();
+
+      typeAmount("250");
+      await tapReview();
+
+      await waitFor(() => expect(isReviewOpen()).toBe(true));
+      expect(tapEvents()).toEqual({
+        simulationFailed: 2,
+        liquidityChanged: 2,
+        xlmFee: 0,
+      });
+    });
+
+    it("reports a settings save's failed rebuild exactly once", async () => {
+      renderAmount();
+      await reviewAmount("300", "1,500.1223");
+      expect(tapEvents()).toEqual(NO_TAP_EVENTS);
+      buildMock.mockRejectedValue(new Error("network down"));
+
+      await saveSettingsFromReview();
+
+      expect(simulationFailed.mock.calls).toEqual([
+        [{ ...IDS, reasonCode: "network down" }],
+      ]);
+      expect(tapEvents()).toEqual({
+        simulationFailed: 1,
+        liquidityChanged: 0,
+        xlmFee: 0,
+      });
+    });
+
+    it("reports the warning a settings save's rebuild opens Review on", async () => {
+      readMock
+        .mockResolvedValueOnce(PLENTY)
+        .mockResolvedValueOnce(PLENTY)
+        // The rebuild's read: liquidity dropped while settings were open.
+        .mockResolvedValueOnce(LIMITED);
+      renderAmount();
+      await reviewAmount("300", "1,500.1223");
+
+      await saveSettingsFromReview();
+
+      expect(
+        screen.getByTestId("earn-review-liquidity-alert"),
+      ).toBeInTheDocument();
+      expect(tapEvents()).toEqual({
+        simulationFailed: 0,
+        liquidityChanged: 1,
+        xlmFee: 0,
+      });
+    });
+
+    it.each([
+      ["a normal", PLENTY, "1,500.1223", false],
+      ["a limited", LIMITED, "280.00", true],
+      ["an unavailable", NONE, "0.00", true],
+    ])(
+      "reports Max on %s token, with whether liquidity capped it, and no other chip",
+      async (_, available, shown, isLimited) => {
+        readMock.mockResolvedValue(available);
+        renderAmount();
+        await waitForAvailable(shown);
+
+        fireEvent.click(chip("50%"));
+        expect(maxSelected()).toEqual([]);
+
+        fireEvent.click(chip("Max"));
+        expect(maxSelected()).toEqual([
+          [
+            "earn.withdraw_max_selected",
+            {
+              protocol: "blend",
+              asset_code: SEED.code,
+              pool_id: SEED.poolId,
+              limited: isLimited,
+            },
+          ],
+        ]);
+      },
+    );
+
+    it.each([
+      ["limited", LIMITED, "280.00"],
+      ["unavailable", NONE, "0.00"],
+    ])(
+      "reports the %s sheet opened from the available amount",
+      async (sheet, available, shown) => {
+        readMock.mockResolvedValue(available);
+        renderAmount();
+        await waitForAvailable(shown);
+
+        fireEvent.click(
+          screen.getByTestId("amount-card-available-balance-btn"),
+        );
+
+        expect(infoOpened.mock.calls).toEqual([
+          [{ ...IDS, sheet, source: "amount_screen" }],
+        ]);
+      },
+    );
+
+    it.each([
+      ["limited", LIMITED],
+      ["unavailable", NONE],
+    ])(
+      "reports the %s sheet opened from Review's warning, and the tap's events only once",
+      async (sheet, available) => {
+        readMock.mockResolvedValueOnce(PLENTY).mockResolvedValueOnce(available);
+        renderAmount();
+        await reviewAmount("300", "1,500.1223");
+
+        fireEvent.click(screen.getByTestId("earn-review-liquidity-alert"));
+
+        expect(
+          within(reviewSheet()).getByTestId(`withdraw-info-sheet-${sheet}`),
+        ).toBeInTheDocument();
+        expect(infoOpened.mock.calls).toEqual([
+          [{ ...IDS, sheet, source: "review" }],
+        ]);
+        expect(tapEvents()).toEqual({
+          simulationFailed: 0,
+          liquidityChanged: 1,
+          xlmFee: 0,
+        });
+      },
+    );
   });
 });

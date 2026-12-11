@@ -22,8 +22,17 @@ import {
   trackEarnPoolFrozenInfoOpened,
   trackEarnSimulationFailed,
   trackEarnTokenSelected,
+  trackEarnWithdrawCompleted,
+  trackEarnWithdrawDismissed,
+  trackEarnWithdrawFailed,
+  trackEarnWithdrawLimitedInfoOpened,
+  trackEarnWithdrawLiquidityChangedShown,
+  trackEarnWithdrawPercentSelected,
+  trackEarnWithdrawSimulationFailed,
+  trackEarnWithdrawXlmFeeInsufficientShown,
   trackEarnXlmFeeInsufficientShown,
   POOL_FROZEN_INFO_SOURCE,
+  WITHDRAW_INFO_SOURCE,
 } from "./earn";
 
 jest.mock("helpers/metrics", () => ({
@@ -403,4 +412,251 @@ describe("Earn deposit volume", () => {
     );
     expect(body).not.toHaveProperty("asset_issuer");
   });
+});
+
+// The withdrawal's events, named as mobile names them. Each pins its wire
+// name and its whole payload: the two apps' dashboards read the same fields.
+describe("Earn withdrawal metrics", () => {
+  const USDC_ISSUER =
+    "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
+  // 500 USDC at $2: the amount shown, priced as a deposit's volume is.
+  const volume = {
+    identity: { code: "USDC", issuer: USDC_ISSUER, type: AssetKind.CLASSIC },
+    amount: 500,
+    usdProps: buildSourceLegUsdProps("500", "2", {
+      pricesById: null,
+      source: PriceSource.TOKEN_PRICES_V2,
+      freshness: PriceFreshness.CONFIRMATION_FETCH,
+    }).usdProps,
+  };
+  const volumeProps = {
+    asset_issuer: USDC_ISSUER,
+    asset_type: "classic",
+    amount: 500,
+    amount_usd_status: "ok",
+    amount_usd: 1000,
+    amount_usd_rate: 2,
+    amount_usd_source: "token_prices_v2",
+    amount_usd_price_freshness: "confirmation_fetch",
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("reports a completed withdrawal with its token, pool and USD volume", () => {
+    trackEarnWithdrawCompleted({ assetCode: "USDC", poolId: POOL_ID, volume });
+
+    expect(mockEmitMetric).toHaveBeenCalledWith("earn.withdraw_completed", {
+      protocol: "blend",
+      asset_code: "USDC",
+      pool_id: POOL_ID,
+      ...volumeProps,
+    });
+  });
+
+  it("reports a completed withdrawal without volume by its token and pool alone", () => {
+    trackEarnWithdrawCompleted({ assetCode: "USDC", poolId: POOL_ID });
+
+    expect(mockEmitMetric).toHaveBeenCalledWith("earn.withdraw_completed", {
+      protocol: "blend",
+      asset_code: "USDC",
+      pool_id: POOL_ID,
+    });
+  });
+
+  it.each([true, false])(
+    "reports a failure the network answered, liquidity_failure %s, with its volume and kind",
+    (isLiquidityFailure) => {
+      trackEarnWithdrawFailed({
+        assetCode: "USDC",
+        poolId: POOL_ID,
+        reasonCode: "function_trapped",
+        isLiquidityFailure,
+        volume: { ...volume, failureCategory: FailureCategory.PROTOCOL_OTHER },
+      });
+
+      expect(mockEmitMetric).toHaveBeenCalledWith("earn.withdraw_failed", {
+        protocol: "blend",
+        asset_code: "USDC",
+        pool_id: POOL_ID,
+        reason_code: "function_trapped",
+        liquidity_failure: isLiquidityFailure,
+        failure_category: "protocol_other",
+        ...volumeProps,
+      });
+    },
+  );
+
+  it("reports a failure that never reached the network without volume or a kind", () => {
+    trackEarnWithdrawFailed({
+      assetCode: "USDC",
+      poolId: POOL_ID,
+      reasonCode: "key locked",
+      isLiquidityFailure: false,
+    });
+
+    expect(mockEmitMetric).toHaveBeenCalledWith("earn.withdraw_failed", {
+      protocol: "blend",
+      asset_code: "USDC",
+      pool_id: POOL_ID,
+      reason_code: "key locked",
+      liquidity_failure: false,
+    });
+  });
+
+  it("never ties a withdrawal's outcome to a rate, a swap or an entry point", () => {
+    trackEarnWithdrawCompleted({ assetCode: "USDC", poolId: POOL_ID, volume });
+    trackEarnWithdrawFailed({
+      assetCode: "USDC",
+      poolId: POOL_ID,
+      reasonCode: "tx_bad_seq",
+      isLiquidityFailure: false,
+      volume: { ...volume, failureCategory: FailureCategory.SEQUENCE },
+    });
+
+    expect(mockEmitMetric).toHaveBeenCalledTimes(2);
+    mockEmitMetric.mock.calls.forEach(([, body]) => {
+      expect(body).not.toHaveProperty("apy");
+      expect(body).not.toHaveProperty("via_swap");
+      expect(body).not.toHaveProperty("source");
+    });
+  });
+
+  it("reports an in-flight withdrawal the user stopped watching", () => {
+    trackEarnWithdrawDismissed({ assetCode: "USDC", poolId: POOL_ID });
+
+    expect(mockEmitMetric).toHaveBeenCalledWith(
+      "earn.withdraw_processing_dismissed",
+      { protocol: "blend", asset_code: "USDC", pool_id: POOL_ID },
+    );
+  });
+
+  it.each([true, false])(
+    "reports Max, limited %s, without a percent",
+    (isLimited) => {
+      trackEarnWithdrawPercentSelected({
+        assetCode: "USDC",
+        poolId: POOL_ID,
+        percent: 100,
+        isLimited,
+      });
+
+      expect(mockEmitMetric).toHaveBeenCalledWith(
+        "earn.withdraw_max_selected",
+        {
+          protocol: "blend",
+          asset_code: "USDC",
+          pool_id: POOL_ID,
+          limited: isLimited,
+        },
+      );
+    },
+  );
+
+  it.each([25, 50, 75])("doesn't report a %i%% shortcut", (percent) => {
+    trackEarnWithdrawPercentSelected({
+      assetCode: "USDC",
+      poolId: POOL_ID,
+      percent,
+      isLimited: true,
+    });
+
+    expect(mockEmitMetric).not.toHaveBeenCalled();
+  });
+
+  it("reports which liquidity sheet opened, and where", () => {
+    trackEarnWithdrawLimitedInfoOpened({
+      assetCode: "USDC",
+      poolId: POOL_ID,
+      sheet: "unavailable",
+      source: WITHDRAW_INFO_SOURCE.AMOUNT_SCREEN,
+    });
+
+    expect(mockEmitMetric).toHaveBeenCalledWith(
+      "earn.withdraw_limited_info_opened",
+      {
+        protocol: "blend",
+        asset_code: "USDC",
+        pool_id: POOL_ID,
+        sheet: "unavailable",
+        source: "amount_screen",
+      },
+    );
+  });
+
+  it("reports the pool's restricted alert with no token", () => {
+    trackEarnWithdrawLimitedInfoOpened({
+      assetCode: null,
+      poolId: POOL_ID,
+      sheet: "restricted",
+      source: WITHDRAW_INFO_SOURCE.POOL_SCREEN,
+    });
+
+    expect(mockEmitMetric).toHaveBeenCalledWith(
+      "earn.withdraw_limited_info_opened",
+      {
+        protocol: "blend",
+        asset_code: null,
+        pool_id: POOL_ID,
+        sheet: "restricted",
+        source: "pool_screen",
+      },
+    );
+  });
+
+  it("names every place a liquidity sheet opens from", () => {
+    expect(WITHDRAW_INFO_SOURCE).toEqual({
+      POOL_SCREEN: "pool_screen",
+      TOKEN_SCREEN: "token_screen",
+      AMOUNT_SCREEN: "amount_screen",
+      REVIEW: "review",
+    });
+  });
+
+  it("reports Review's liquidity warning", () => {
+    trackEarnWithdrawLiquidityChangedShown({
+      assetCode: "USDC",
+      poolId: POOL_ID,
+    });
+
+    expect(mockEmitMetric).toHaveBeenCalledWith(
+      "earn.withdraw_liquidity_changed_shown",
+      { protocol: "blend", asset_code: "USDC", pool_id: POOL_ID },
+    );
+  });
+
+  it("reports a failed withdraw simulation with its reason", () => {
+    trackEarnWithdrawSimulationFailed({
+      assetCode: "USDC",
+      poolId: POOL_ID,
+      reasonCode: "HostError: Error(Contract, #1207)",
+    });
+
+    expect(mockEmitMetric).toHaveBeenCalledWith(
+      "earn.withdraw_simulation_failed",
+      {
+        protocol: "blend",
+        asset_code: "USDC",
+        pool_id: POOL_ID,
+        reason_code: "HostError: Error(Contract, #1207)",
+      },
+    );
+  });
+
+  it.each(["no_xlm", "fee_not_covered"] as const)(
+    "reports the %s fee shortfall",
+    (reason) => {
+      trackEarnWithdrawXlmFeeInsufficientShown({
+        assetCode: "USDC",
+        poolId: POOL_ID,
+        reason,
+      });
+
+      expect(mockEmitMetric).toHaveBeenCalledWith(
+        "earn.withdraw_xlm_fee_insufficient_shown",
+        { protocol: "blend", asset_code: "USDC", pool_id: POOL_ID, reason },
+      );
+    },
+  );
 });

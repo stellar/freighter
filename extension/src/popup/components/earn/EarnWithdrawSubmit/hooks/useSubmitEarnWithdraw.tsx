@@ -9,11 +9,13 @@ import { isNativeContract } from "@shared/helpers/assetIdentity";
 import { initialState, reducer } from "helpers/request";
 import { getCanonicalFromAsset } from "helpers/stellar";
 import { scrubStrKeys } from "helpers/stellarStrKey";
+import { getFailureCategory, pickReasonCode } from "helpers/usdVolume";
 import { AppDispatch } from "popup/App";
 import {
   AWAITED_POSITION_CHANGE_DIVISOR,
   AWAITED_POSITION_CHANGE_MS,
 } from "popup/components/earn/helpers/awaitedPositionChange";
+import { getFailureReasonCode } from "popup/components/earn/helpers/failureReasonCode";
 import { useSignAndSubmitEarnTx } from "popup/components/earn/hooks/useSignAndSubmitEarnTx";
 import {
   hardwareWalletTypeSelector,
@@ -33,6 +35,10 @@ import {
 import { cleanAmount } from "popup/helpers/formatters";
 import { getResultCodes } from "popup/helpers/parseTransaction";
 import { formatTokenAmount, parseTokenAmount } from "popup/helpers/soroban";
+import {
+  trackEarnWithdrawCompleted,
+  trackEarnWithdrawFailed,
+} from "popup/metrics/earn";
 
 export type WithdrawOutcome =
   | { status: "success"; hash: string; signedXdr: string }
@@ -82,6 +88,9 @@ const getSeedCanonical = (seed: EarnWithdrawSeed, networkPassphrase: string) =>
  * a refusal is weighed against: the position for "withdraw everything", never
  * the larger request. `fee` is the inclusion fee (XLM) the confirmed
  * withdrawal was built with, which a refusal's re-simulation repeats.
+ *
+ * Reports the outcome, completed or failed, once per submission, from here:
+ * a closure the screen's Close doesn't end.
  */
 export const useSubmitEarnWithdraw = ({
   seed,
@@ -183,6 +192,7 @@ export const useSubmitEarnWithdraw = ({
 
   const submitWithdraw = async (xdr: string): Promise<WithdrawOutcome> => {
     dispatch({ type: "FETCH_DATA_START" });
+    const ids = { assetCode: seed.code, poolId: seed.poolId };
     let failure = FAILED;
     try {
       const result = await signAndSubmit({
@@ -208,6 +218,10 @@ export const useSubmitEarnWithdraw = ({
             expiresAt: Date.now() + AWAITED_POSITION_CHANGE_MS,
           }),
         );
+        // Before the refresh, which can be slow, so closing the popup meanwhile
+        // can't lose it. The refresh catches its own errors: nothing after
+        // this can report the withdrawal as failed too.
+        trackEarnWithdrawCompleted({ ...ids, volume: result.volume });
         await refetchBalances("withdraw");
 
         const outcome: WithdrawSuccess = {
@@ -223,12 +237,34 @@ export const useSubmitEarnWithdraw = ({
       if (result.status === "submit_failed") {
         failure = await classifyRefusal(result.error);
       }
+      // Reported once classified, so `liquidity_failure` is its answer.
+      // Otherwise as the deposit reports a failure: only a refusal carries
+      // volume, and its category reads result codes only.
+      trackEarnWithdrawFailed({
+        ...ids,
+        reasonCode: getFailureReasonCode(result.error),
+        isLiquidityFailure: failure.isLiquidityFailure,
+        volume:
+          result.status === "submit_failed"
+            ? {
+                ...result.volume,
+                failureCategory: getFailureCategory(
+                  result.error,
+                  pickReasonCode(getResultCodes(result.error)),
+                ),
+              }
+            : undefined,
+      });
     } catch (error) {
       // Nothing above throws by design; whatever does is a fault, and the
-      // withdrawal still ends.
-      captureException(
-        `Failed to submit an Earn withdrawal - ${getReportedReason(error)}`,
-      );
+      // withdrawal still ends, reported as failed by its scrubbed message.
+      const reason = getReportedReason(error);
+      captureException(`Failed to submit an Earn withdrawal - ${reason}`);
+      trackEarnWithdrawFailed({
+        ...ids,
+        reasonCode: reason,
+        isLiquidityFailure: false,
+      });
     }
     dispatch({ type: "FETCH_DATA_ERROR", payload: failure });
     return failure;

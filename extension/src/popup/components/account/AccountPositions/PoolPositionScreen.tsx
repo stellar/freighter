@@ -28,6 +28,10 @@ import {
 import { formatPoolName } from "popup/components/earn/helpers/formatPoolName";
 import { getPoolPositionSummary } from "popup/components/earn/helpers/poolPositionSummary";
 import { PositionTokenRow } from "popup/components/earn/helpers/positionRows";
+import {
+  trackEarnWithdrawLimitedInfoOpened,
+  WITHDRAW_INFO_SOURCE,
+} from "popup/metrics/earn";
 
 import { PositionFigures, PositionTokenLine, Section } from "./PositionParts";
 import { formatPositionGain, formatPositionTokens } from "./positionFigures";
@@ -192,7 +196,16 @@ export const PoolPositionScreen = ({
               body={t(
                 "Deposits are temporarily unavailable. Withdrawals may be limited or unavailable for some tokens.",
               )}
-              onOpen={() => setIsRestrictedSheetOpen(true)}
+              onOpen={() => {
+                // For all of the pool's tokens, so no one token's code.
+                trackEarnWithdrawLimitedInfoOpened({
+                  assetCode: null,
+                  poolId: position.id,
+                  sheet: "restricted",
+                  source: WITHDRAW_INFO_SOURCE.POOL_SCREEN,
+                });
+                setIsRestrictedSheetOpen(true);
+              }}
               testId="pool-position-restricted-alert"
             />
           )}

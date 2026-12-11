@@ -4,6 +4,7 @@ import { Route, Routes, useLocation } from "react-router-dom";
 
 import { ActionStatus } from "@shared/api/types";
 import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
+import { emitScreenViewed } from "helpers/metrics";
 import { WITHDRAW_STEPS } from "popup/constants/earn";
 import { ROUTES } from "popup/constants/routes";
 import {
@@ -52,6 +53,12 @@ const mockTerminal: {
 } = {
   onFailed: () => undefined,
 };
+
+jest.mock("helpers/metrics", () => ({
+  ...jest.requireActual("helpers/metrics"),
+  emitMetric: jest.fn(),
+  emitScreenViewed: jest.fn(),
+}));
 
 jest.mock("popup/components/earn/EarnWithdrawAmount", () => ({
   EarnWithdrawAmount: ({
@@ -141,33 +148,34 @@ const LocationProbe = () => (
   <div data-testid="location-probe">{useLocation().pathname}</div>
 );
 
-const renderView = () =>
-  render(
-    <Wrapper
-      routes={[ROUTES.earnWithdraw]}
-      state={{
-        auth: {
-          allAccounts: [{ publicKey: TEST_PUBLIC_KEY }],
-          publicKey: TEST_PUBLIC_KEY,
+const viewTree = () => (
+  <Wrapper
+    routes={[ROUTES.earnWithdraw]}
+    state={{
+      auth: {
+        allAccounts: [{ publicKey: TEST_PUBLIC_KEY }],
+        publicKey: TEST_PUBLIC_KEY,
+      },
+      settings: { networkDetails: TESTNET_NETWORK_DETAILS },
+      transactionSubmission: {
+        ...transactionSubmissionInitialState,
+        transactionData: {
+          ...transactionSubmissionInitialState.transactionData,
+          amount: "500",
         },
-        settings: { networkDetails: TESTNET_NETWORK_DETAILS },
-        transactionSubmission: {
-          ...transactionSubmissionInitialState,
-          transactionData: {
-            ...transactionSubmissionInitialState.transactionData,
-            amount: "500",
-          },
-        },
-        earn: { ...earnInitialState, withdraw: SEED },
-      }}
-    >
-      <Routes>
-        <Route path={ROUTES.earnWithdraw} element={<EarnWithdraw />} />
-        <Route path={ROUTES.account} element={<div data-testid="home" />} />
-      </Routes>
-      <LocationProbe />
-    </Wrapper>,
-  );
+      },
+      earn: { ...earnInitialState, withdraw: SEED },
+    }}
+  >
+    <Routes>
+      <Route path={ROUTES.earnWithdraw} element={<EarnWithdraw />} />
+      <Route path={ROUTES.account} element={<div data-testid="home" />} />
+    </Routes>
+    <LocationProbe />
+  </Wrapper>
+);
+
+const renderView = () => render(viewTree());
 
 const isStepActive = (step: WITHDRAW_STEPS) =>
   document
@@ -349,5 +357,39 @@ describe("EarnWithdraw", () => {
     expect(getTestStore()!.getState().transactionSubmission.submitStatus).toBe(
       ActionStatus.ERROR,
     );
+  });
+
+  describe("screen views", () => {
+    const AMOUNT_VIEW = ["earn_withdraw_amount", { flow: "earn" }];
+    const screenViews = () => (emitScreenViewed as jest.Mock).mock.calls;
+
+    it("reports the amount screen once as it opens, not again as it re-renders", () => {
+      const { rerender } = renderView();
+
+      expect(screenViews()).toEqual([AMOUNT_VIEW]);
+
+      rerender(viewTree());
+
+      expect(screenViews()).toEqual([AMOUNT_VIEW]);
+    });
+
+    it("leaves the terminal's views to it, and reports the amount again after a failed Confirm", () => {
+      renderView();
+
+      fireEvent.click(screen.getByTestId("stub-confirm"));
+
+      expect(isStepActive(WITHDRAW_STEPS.CONFIRM)).toBe(true);
+      expect(screenViews()).toEqual([AMOUNT_VIEW]);
+
+      fireEvent.click(screen.getByTestId("stub-fail"));
+
+      expect(isStepActive(WITHDRAW_STEPS.AMOUNT)).toBe(true);
+      expect(screenViews()).toEqual([AMOUNT_VIEW, AMOUNT_VIEW]);
+
+      // The first edit clears the banner: the same screen, rendered again.
+      fireEvent.click(screen.getByTestId("stub-edit"));
+
+      expect(screenViews()).toEqual([AMOUNT_VIEW, AMOUNT_VIEW]);
+    });
   });
 });
