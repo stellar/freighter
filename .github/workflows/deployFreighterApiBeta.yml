@@ -13,36 +13,82 @@ on:
 # prevent cache poisoning.
 cache-mode: none
 
+# Each job gets only what it needs. Only the publish job can mint the npm
+# trusted-publishing (OIDC) token, and it runs no repo or dependency code: it
+# publishes the tarball the read-only build job packed.
+permissions: {}
+
 jobs:
-  bump-version:
-    name: Checkout code
+  build:
+    name: Build package
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
           ref: release/${{ github.event.inputs.release }}
+          # yarn version needs history to find the merge base with master.
           fetch-depth: 0
+          persist-credentials: false
       - name: Enable Corepack
         run: corepack enable
-      - name: Build package
-        uses: actions/setup-node@v6
+      - name: Set up Node
+        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
         with:
           node-version: 22
-          registry-url: "https://registry.npmjs.org"
-          always-auth: true
       - name: Version npm package
         run: |
           cd @stellar/freighter-api
           yarn version ${{ github.event.inputs.release }}-beta.${{ github.event.inputs.version }}
-          cd ../../
       - run: yarn && yarn build:freighter-api
-      - name: Publish npm package
+      - name: Pack npm package
         run: |
+          mkdir -p "$RUNNER_TEMP/dist"
           cd @stellar/freighter-api
-          npm publish --access public --tag beta
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/dist"
+      - name: Upload package tarball
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: package
+          path: ${{ runner.temp }}/dist/*.tgz
+          if-no-files-found: error
+
+  publish:
+    name: Publish to npm
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # npm trusted publishing (OIDC)
+    steps:
+      # Node 24 bundles npm >= 11.5.1, which trusted publishing needs, so
+      # nothing is installed while this job holds id-token: write.
+      - name: Set up Node
+        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
+        with:
+          node-version: 24
+      - name: Check npm supports trusted publishing
+        run: |
+          v="$(npm --version)"
+          if [ "$(printf '%s\n' 11.5.1 "$v" | sort -V | head -n1)" != 11.5.1 ]; then
+            echo "::error::npm $v is older than 11.5.1, which trusted publishing needs"
+            exit 1
+          fi
+      - name: Download package tarball
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: package
+          path: dist
+      - name: Publish npm package
+        run: npm publish ./dist/*.tgz --access public --tag beta
+
+  notify:
+    name: Slack notification
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
       - name: Slack Notification
         uses: rtCamp/action-slack-notify@e31e87e03dd19038e411e38ae27cbad084a90661 #v2.3.3
         env:
