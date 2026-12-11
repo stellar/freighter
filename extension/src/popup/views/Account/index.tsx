@@ -527,6 +527,7 @@ export const Account = () => {
                     hasError={hasError || !!resolvedData?.hasPositionsError}
                     assetIcons={resolvedIcons}
                     networkDetails={networkDetails}
+                    publicKey={resolvedData?.publicKey || reduxPublicKey}
                     projectedUsd={projection.usd}
                     bestApy={projection.bestApy}
                     onStartEarning={trackPositionsEmptyCtaSelected}

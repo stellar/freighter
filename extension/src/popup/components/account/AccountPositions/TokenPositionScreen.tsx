@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Icon } from "@stellar/design-system";
+import { useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
 
 import { AssetIcons } from "@shared/api/types";
@@ -40,6 +41,7 @@ import { getPositionSummary } from "popup/components/earn/helpers/positionSummar
 import { canSeedEarnWithdraw } from "popup/components/earn/helpers/seedEarnWithdraw";
 import { PoolDetailsTab, WithdrawInfoSheetKind } from "popup/constants/earn";
 import { getBlendAppUrl } from "popup/constants/externalLinks";
+import { awaitedPositionChangeSelector } from "popup/ducks/earn";
 import {
   getStellarExpertUrl,
   isStellarExpertSupported,
@@ -73,6 +75,11 @@ interface TokenPositionScreenProps {
   row: PositionTokenRow;
   assetIcons: AssetIcons;
   networkDetails: NetworkDetails;
+  /**
+   * The account these positions were read for. Withdraw waits while Home
+   * waits for a change to this token on it.
+   */
+  publicKey: string;
   /**
    * Deposit is offered (flag, network, and Earn's own pool in the catalog);
    * otherwise there is no footer.
@@ -137,12 +144,17 @@ interface TokenPositionScreenProps {
  * then disabled under a line that comes before any other, in any pool: it
  * offers to add the token, and adds it through Manage Assets' review, as its
  * own transaction. Once the balances hold the trustline, Withdraw turns on.
+ *
+ * Withdraw also waits, disabled and loading, while Home waits for a deposit
+ * or withdrawal on the token to show in Positions: until then the row holds
+ * the amounts from before it.
  */
 export const TokenPositionScreen = ({
   position,
   row,
   assetIcons,
   networkDetails,
+  publicKey,
   canDeposit,
   hasPoolOverview = true,
   isPoolFrozen = false,
@@ -208,6 +220,18 @@ export const TokenPositionScreen = ({
   // Nothing the pool pays out can arrive without the trustline.
   const isTrustlineMissing =
     canWithdraw && isMissingTrustline(row, heldBalances);
+  // While Home waits for a deposit or withdrawal on this token to show in
+  // Positions, the row still holds the amounts from before it, which a
+  // withdrawal would start from. Home's wait (useGetAccountData) clears the
+  // change when it ends. It follows the account Home shows, and so does
+  // this: Withdraw never waits on a change nothing will clear.
+  const awaitedChange = useSelector(awaitedPositionChangeSelector);
+  const isAwaitingPositionChange =
+    awaitedChange !== null &&
+    awaitedChange.publicKey === publicKey &&
+    awaitedChange.network === networkDetails.network &&
+    awaitedChange.poolId === position.id &&
+    awaitedChange.assetId === row.assetId;
 
   // The restricted alert and the footer line open the liquidity sheets; each
   // open is reported.
@@ -299,7 +323,9 @@ export const TokenPositionScreen = ({
           isDisabled:
             !canConvert ||
             withdrawState === "unavailable" ||
-            isTrustlineMissing,
+            isTrustlineMissing ||
+            isAwaitingPositionChange,
+          isLoading: isAwaitingPositionChange,
           line: getWithdrawLine(),
         }
       : undefined,

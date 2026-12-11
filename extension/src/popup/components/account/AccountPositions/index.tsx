@@ -73,6 +73,11 @@ interface AccountPositionsProps {
   hasError: boolean;
   assetIcons: AssetIcons;
   networkDetails: NetworkDetails;
+  /**
+   * The account these positions were read for. A token's Withdraw waits
+   * while Home waits for a deposit or withdrawal on it to show.
+   */
+  publicKey: string;
   /** Empty state's annual projection in USD; null when there is nothing to total. */
   projectedUsd: string | null;
   /** Empty state's fallback figure — the best rate on offer; null when unknown too. */
@@ -135,6 +140,7 @@ export const AccountPositions = ({
   hasError,
   assetIcons,
   networkDetails,
+  publicKey,
   projectedUsd,
   bestApy,
   onStartEarning,
@@ -414,6 +420,7 @@ export const AccountPositions = ({
                   row={selectedRow}
                   assetIcons={assetIcons}
                   networkDetails={networkDetails}
+                  publicKey={publicKey}
                   canDeposit={canDepositIntoPool}
                   hasPoolOverview={isSupportedPool}
                   isPoolFrozen={isSelectedPoolFrozen}

@@ -29,6 +29,8 @@ export interface TokenPositionFooterProps {
   withdraw?: {
     onWithdraw?: () => void;
     isDisabled: boolean;
+    /** Shows the button's spinner, which also disables it. */
+    isLoading?: boolean;
     line: TokenPositionFooterLine | null;
   };
 }
@@ -82,7 +84,11 @@ export const TokenPositionFooter = (props: TokenPositionFooterProps) => {
   };
   const line = getLine();
   const withdrawAction = withdraw?.onWithdraw
-    ? { onClick: withdraw.onWithdraw, isDisabled: withdraw.isDisabled }
+    ? {
+        onClick: withdraw.onWithdraw,
+        isDisabled: withdraw.isDisabled,
+        isLoading: withdraw.isLoading,
+      }
     : null;
   const isDepositActive = canDeposit && !isDepositDisabled;
 
@@ -120,6 +126,7 @@ export const TokenPositionFooter = (props: TokenPositionFooterProps) => {
                 isRounded
                 onClick={withdrawAction.onClick}
                 disabled={withdrawAction.isDisabled}
+                isLoading={withdrawAction.isLoading}
                 data-testid="token-position-withdraw"
               >
                 {t("Withdraw")}

@@ -18,11 +18,17 @@ import { AssetType } from "@shared/api/types/account-balance";
 import { BlendCatalogPool } from "@shared/api/types/blend";
 import { AccountPositions } from "popup/components/account/AccountPositions";
 import {
+  getTestStore,
   liquidityRead,
   TEST_PUBLIC_KEY,
   TEST_REMOTE_CONFIG,
   Wrapper,
 } from "popup/__testHelpers__";
+import {
+  AwaitedPositionChange,
+  initialState as earnInitialState,
+  saveAwaitedPositionChange,
+} from "popup/ducks/earn";
 import { emitMetric } from "helpers/metrics";
 import {
   readBlendReserveLiquidity,
@@ -137,6 +143,7 @@ const renderTab = (
         hasError={false}
         assetIcons={{}}
         networkDetails={MAINNET_NETWORK_DETAILS}
+        publicKey={TEST_PUBLIC_KEY}
         projectedUsd={null}
         bestApy={null}
         onStartEarning={() => {}}
@@ -1345,6 +1352,133 @@ describe("AccountPositions", () => {
         );
       });
 
+      // A deposit or withdrawal that has landed but that Positions may not
+      // show yet. Until Home sees it, the token's row holds the amounts from
+      // before it, and a withdrawal would start from them.
+      describe("while Home waits for a change to a position", () => {
+        // The screen reads whose change it is, never its bar.
+        const WITHDRAWAL: AwaitedPositionChange = {
+          kind: "withdraw",
+          publicKey: TEST_PUBLIC_KEY,
+          network: MAINNET_NETWORK_DETAILS.network,
+          poolId: POOL_ID,
+          assetId: USDC_SAC,
+          maxTokens: "300",
+          expiresAt: Number.MAX_SAFE_INTEGER,
+        };
+        const DEPOSIT: AwaitedPositionChange = {
+          kind: "deposit",
+          publicKey: TEST_PUBLIC_KEY,
+          network: MAINNET_NETWORK_DETAILS.network,
+          poolId: POOL_ID,
+          assetId: USDC_SAC,
+          minTokens: "750",
+          expiresAt: Number.MAX_SAFE_INTEGER,
+        };
+
+        /** USDC's screen, its liquidity read settled, while Home awaits `change`. */
+        const openAwaiting = async ({
+          change,
+          onWithdraw = jest.fn(),
+          state = {},
+        }: {
+          change: AwaitedPositionChange;
+          onWithdraw?: jest.Mock;
+          state?: Record<string, unknown>;
+        }) => {
+          renderTab({
+            positions: twoAssetPositions,
+            pools: [pool],
+            state: {
+              ...withdrawOn,
+              earn: { ...earnInitialState, awaitedPositionChange: change },
+              ...state,
+            },
+            onWithdraw,
+          });
+          await openPool();
+          await openToken();
+          await settleReads();
+          return screen.getByTestId("token-position-footer");
+        };
+
+        it.each([
+          ["withdrawal", WITHDRAWAL],
+          ["deposit", DEPOSIT],
+        ])(
+          "holds Withdraw back, loading, through a %s on this token, leaving Deposit as it is",
+          async (_, change) => {
+            const onWithdraw = jest.fn();
+            const footer = await openAwaiting({ change, onWithdraw });
+
+            const withdraw = within(footer).getByTestId(
+              "token-position-withdraw",
+            );
+            expect(withdraw).toBeDisabled();
+            expect(withdraw.querySelector(".Loader")).not.toBeNull();
+            expect(
+              within(footer).getByTestId("token-position-deposit"),
+            ).toBeEnabled();
+            fireEvent.click(withdraw);
+            expect(onWithdraw).not.toHaveBeenCalled();
+          },
+        );
+
+        it.each([
+          ["another token", { assetId: XLM_SAC }],
+          ["another pool", { poolId: OTHER_POOL_ID }],
+          ["another account", { publicKey: "GOTHER" }],
+          ["another network", { network: NETWORKS.TESTNET }],
+        ])("leaves Withdraw on through a change to %s", async (_, over) => {
+          const footer = await openAwaiting({
+            change: { ...WITHDRAWAL, ...over },
+          });
+
+          const withdraw = within(footer).getByTestId(
+            "token-position-withdraw",
+          );
+          expect(withdraw).toBeEnabled();
+          expect(withdraw.querySelector(".Loader")).toBeNull();
+        });
+
+        // Home's wait follows the account whose positions Home shows, which
+        // Home passes in. Redux can hold another one: after a quick account
+        // switch, a late write from the load before it puts that load's
+        // account back on Home.
+        it("follows the account Home shows, as Home's wait does, not Redux's", async () => {
+          const footer = await openAwaiting({
+            change: { ...WITHDRAWAL, publicKey: "GOTHER" },
+            state: { auth: { publicKey: "GOTHER" } },
+          });
+          const withdraw = within(footer).getByTestId(
+            "token-position-withdraw",
+          );
+          expect(withdraw).toBeEnabled();
+
+          act(() => {
+            getTestStore()!.dispatch(saveAwaitedPositionChange(WITHDRAWAL));
+          });
+
+          expect(withdraw).toBeDisabled();
+        });
+
+        it("turns Withdraw back on once Home stops waiting", async () => {
+          const onWithdraw = jest.fn();
+          await openAwaiting({ change: WITHDRAWAL, onWithdraw });
+          expect(screen.getByTestId("token-position-withdraw")).toBeDisabled();
+
+          act(() => {
+            getTestStore()!.dispatch(saveAwaitedPositionChange(null));
+          });
+
+          const withdraw = screen.getByTestId("token-position-withdraw");
+          expect(withdraw).toBeEnabled();
+          expect(withdraw.querySelector(".Loader")).toBeNull();
+          fireEvent.click(withdraw);
+          expect(onWithdraw).toHaveBeenCalledTimes(1);
+        });
+      });
+
       describe("without the token's trustline", () => {
         const USDC_ISSUER =
           "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -1494,6 +1628,7 @@ describe("AccountPositions", () => {
                 hasError={false}
                 assetIcons={{}}
                 networkDetails={MAINNET_NETWORK_DETAILS}
+                publicKey={TEST_PUBLIC_KEY}
                 projectedUsd={null}
                 bestApy={null}
                 onStartEarning={() => {}}
