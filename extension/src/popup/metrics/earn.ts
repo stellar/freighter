@@ -441,8 +441,8 @@ export const trackEarnWithdrawDismissed = ({
 };
 
 /**
- * Called for every percentage chip, like trackEarnPercentAmountSelected; only
- * Max (MAX_PERCENT = 100) emits. `isLimited`: the pool's liquidity, not the
+ * Called for a percentage chip that changes the field; only Max
+ * (MAX_PERCENT = 100) emits. `isLimited`: the pool's liquidity, not the
  * position, set what Max filled in.
  */
 export const trackEarnWithdrawPercentSelected = ({

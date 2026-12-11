@@ -179,8 +179,7 @@ export const WithdrawInfoSheet = ({
   totalText,
   availableText,
   onClose,
-  isInline,
-}: WithdrawInfoSheetContentProps & { isOpen: boolean }) => {
+}: Omit<WithdrawInfoSheetContentProps, "isInline"> & { isOpen: boolean }) => {
   const { t } = useTranslation();
 
   return (
@@ -188,7 +187,6 @@ export const WithdrawInfoSheet = ({
       {...getSheetProps(kind, t)}
       isOpen={isOpen}
       onClose={onClose}
-      isInline={isInline}
     >
       <WithdrawInfoSheetBody
         kind={kind}

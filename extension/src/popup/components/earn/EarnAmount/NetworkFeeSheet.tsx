@@ -24,9 +24,9 @@ interface NetworkFeeSheetProps {
  * Blocks review when the account cannot cover the transaction fee.
  *
  * A Soroban invoke's fee is always paid in XLM, so this fires regardless of
- * which asset is being deposited. Deliberately not the swap flow's
+ * which asset is being deposited or withdrawn. Deliberately not the swap flow's
  * XlmReserveSheet: that one's copy is about funding a new trustline's reserve,
- * which a SupplyCollateral deposit never creates.
+ * which an Earn transaction never creates.
  *
  * Laid out like the "Not enough" sheet (Varial 4478:115952), whose
  * stylesheet it imports.

@@ -546,9 +546,9 @@ export const EarnReview = ({
             </div>
           </div>
 
-          {/* Sits between the deposit card and the position rows rather than at
-            the top of the view, so the warning reads against the deposit it is
-            about — the same placement the swap review uses. */}
+          {/* Sits between the amount card and the position rows rather than at
+            the top of the view, so the warning reads against the transaction it
+            is about — the same placement the swap review uses. */}
           {securityLevel && shouldShowTxWarning ? (
             <BlockaidBanner
               securityLevel={securityLevel}

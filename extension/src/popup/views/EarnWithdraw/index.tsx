@@ -28,8 +28,7 @@ import {
 
 // The Earn flow's step transitions, which this flow shares.
 import "../Earn/styles.scss";
-
-type EnterAnim = "from-bottom" | "from-right" | "from-left";
+import type { EnterAnim } from "../Earn";
 
 /**
  * The screen view per step, under mobile's names. CONFIRM is absent, as the
