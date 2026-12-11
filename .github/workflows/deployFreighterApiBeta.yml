@@ -13,39 +13,74 @@ on:
 # prevent cache poisoning.
 cache-mode: none
 
-permissions:
-  id-token: write # npm trusted publishing (OIDC)
-  contents: read
+# Each job gets only what it needs. Only the publish job can mint the npm
+# trusted-publishing (OIDC) token, and it runs no repo or dependency code: it
+# publishes the tarball the read-only build job packed.
+permissions: {}
 
 jobs:
-  bump-version:
-    name: Checkout code
+  build:
+    name: Build package
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
         with:
           ref: release/${{ github.event.inputs.release }}
-          fetch-depth: 0
+          persist-credentials: false
       - name: Enable Corepack
         run: corepack enable
-      - name: Build package
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Version npm package
+        run: |
+          cd @stellar/freighter-api
+          yarn version ${{ github.event.inputs.release }}-beta.${{ github.event.inputs.version }}
+      - run: yarn && yarn build:freighter-api
+      - name: Pack npm package
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist"
+          cd @stellar/freighter-api
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/dist"
+      - name: Upload package tarball
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: package
+          path: ${{ runner.temp }}/dist/*.tgz
+          if-no-files-found: error
+
+  publish:
+    name: Publish to npm
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # npm trusted publishing (OIDC)
+    steps:
+      - name: Set up Node
         uses: actions/setup-node@v6
         with:
           node-version: 22
           registry-url: "https://registry.npmjs.org"
       - name: Upgrade npm for OIDC trusted publishing
         run: npm install -g npm@^11.5.1
-      - name: Version npm package
-        run: |
-          cd @stellar/freighter-api
-          yarn version ${{ github.event.inputs.release }}-beta.${{ github.event.inputs.version }}
-          cd ../../
-      - run: yarn && yarn build:freighter-api
+      - name: Download package tarball
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: package
+          path: dist
       - name: Publish npm package
-        run: |
-          cd @stellar/freighter-api
-          npm publish --access public --tag beta
+        run: npm publish dist/*.tgz --access public --tag beta
+
+  notify:
+    name: Slack notification
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
       - name: Slack Notification
         uses: rtCamp/action-slack-notify@e31e87e03dd19038e411e38ae27cbad084a90661 #v2.3.3
         env:
