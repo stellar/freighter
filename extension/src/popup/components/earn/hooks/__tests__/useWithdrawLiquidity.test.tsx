@@ -247,30 +247,9 @@ describe("useWithdrawLiquidity", () => {
     expect(result.current.availableByAssetId).toEqual({ [USDC]: null });
   });
 
-  it("drops results that land after unmount", async () => {
-    const read = deferredRead();
-    mockRead.mockReturnValue(read.promise);
-    const consoleError = jest
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-
-    const { unmount } = renderLiquidity({
-      poolId: POOL_ID,
-      tokens: [usdc()],
-      isEnabled: true,
-    });
-    unmount();
-    await act(async () => {
-      read.answer(BigInt(5));
-    });
-    await flush();
-
-    expect(consoleError).not.toHaveBeenCalled();
-    consoleError.mockRestore();
-  });
-
-  // What the unmount case can't show: a result for the pool the screen has
-  // left must not land on the pool it shows now.
+  // A result for the pool the screen has left must not land on the pool it
+  // shows now. The same guard drops results that land after unmount, which
+  // React ignores without a trace, so no test can tell that case apart.
   it("drops a pool's results that land after it moved to another", async () => {
     const firstRead = deferredRead();
     const secondRead = deferredRead();

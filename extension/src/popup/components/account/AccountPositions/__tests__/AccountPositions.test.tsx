@@ -1,5 +1,6 @@
 import React from "react";
 import { useLocation } from "react-router-dom";
+import { Icon } from "@stellar/design-system";
 import {
   act,
   render,
@@ -874,6 +875,11 @@ describe("AccountPositions", () => {
       return open[0];
     };
 
+    /** What SDS draws for an icon, to tell which one an element shows. */
+    const drawnIcon = (icon: React.ReactElement) =>
+      render(icon, { container: document.createElement("div") }).container
+        .innerHTML;
+
     beforeEach(() => {
       mockReadLiquidity.mockReset();
       mockReadLiquidity.mockResolvedValue(null);
@@ -1011,6 +1017,11 @@ describe("AccountPositions", () => {
           "token-position-withdraw-line",
         );
         expect(line).toHaveTextContent("Withdrawals temporarily limited");
+        // The info icon: the alert icon is the frozen notice's.
+        expect(
+          within(line).getByTestId("token-position-withdraw-line-info-icon")
+            .innerHTML,
+        ).toBe(drawnIcon(<Icon.InfoCircle />));
         // What can be withdrawn still can be, beside an untouched Deposit.
         const withdraw = within(footer).getByTestId("token-position-withdraw");
         expect(withdraw).toBeEnabled();
@@ -1050,6 +1061,11 @@ describe("AccountPositions", () => {
           "token-position-withdraw-line",
         );
         expect(line).toHaveTextContent("Withdrawals temporarily unavailable");
+        // The info icon: the alert icon is the frozen notice's.
+        expect(
+          within(line).getByTestId("token-position-withdraw-line-info-icon")
+            .innerHTML,
+        ).toBe(drawnIcon(<Icon.InfoCircle />));
         const withdraw = within(footer).getByTestId("token-position-withdraw");
         expect(withdraw).toBeDisabled();
         expect(withdraw).toHaveClass("Button--tertiary");
@@ -1331,6 +1347,28 @@ describe("AccountPositions", () => {
         await settleReads();
 
         expect(mockReadLiquidity).toHaveBeenCalledTimes(2);
+        expect(
+          screen.getByTestId(`pool-card-frozen-${POOL_ID}`),
+        ).toHaveTextContent("Frozen");
+        expect(
+          screen.queryByTestId(`pool-card-restricted-${POOL_ID}`),
+        ).not.toBeInTheDocument();
+      });
+
+      // As on the pool's and the token's screens: restricted only where
+      // Deposit is offered.
+      it("keeps Frozen, and reads nothing, while Deposit isn't offered", async () => {
+        answerReads({ [USDC_SAC]: LIMITED, [XLM_SAC]: ENOUGH });
+        renderTab({
+          positions: twoAssetPositions,
+          pools: [{ ...pool, status: "FROZEN" }],
+          state: {
+            remoteConfig: { ...withdrawOn.remoteConfig, earn_deposit: false },
+          },
+        });
+        await settleReads();
+
+        expect(mockReadLiquidity).not.toHaveBeenCalled();
         expect(
           screen.getByTestId(`pool-card-frozen-${POOL_ID}`),
         ).toHaveTextContent("Frozen");

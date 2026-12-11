@@ -187,7 +187,10 @@ export const AccountPositions = ({
 
   // Earn's pool card says "Restricted" in place of "Frozen" once a read finds
   // it can't pay out one of the account's tokens in full. Home reads only
-  // while that pool is frozen: an open pool restricts nothing.
+  // while that pool is frozen, since an open pool restricts nothing, and only
+  // where Deposit is offered, as its screens do: for Earn's own pool,
+  // `canDeposit` is their `canDepositFromPool`, and a frozen pool has the
+  // catalog entry `canDepositIntoPool` waits for.
   const earnPoolId = getBlendPoolId(networkDetails) ?? null;
   const earnPoolSupply =
     poolPositions.find((position) => position.id === earnPoolId)?.blend
@@ -195,14 +198,14 @@ export const AccountPositions = ({
   const isEarnPoolFrozen = isPoolFrozen(
     pools.find((pool) => pool.id === earnPoolId),
   );
+  const canEarnPoolBeRestricted = canWithdraw && canDeposit && isEarnPoolFrozen;
   const { availableByAssetId: earnPoolAvailable } = useWithdrawLiquidity({
     poolId: earnPoolId,
     tokens: earnPoolSupply,
-    isEnabled: canWithdraw && isEarnPoolFrozen,
+    isEnabled: canEarnPoolBeRestricted,
   });
   const isEarnPoolRestricted =
-    canWithdraw &&
-    isEarnPoolFrozen &&
+    canEarnPoolBeRestricted &&
     earnPoolSupply.some(
       (token) => getWithdrawTokenState(token, earnPoolAvailable) !== "normal",
     );

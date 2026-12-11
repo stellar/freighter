@@ -54,6 +54,7 @@ import {
 import {
   hasTokenPositionFooter,
   TokenPositionFooter,
+  TokenPositionFooterLine,
   TokenPositionFooterProps,
 } from "./TokenPositionFooter";
 
@@ -211,7 +212,7 @@ export const TokenPositionScreen = ({
   };
 
   // In a frozen pool, the frozen notice or the restricted alert speaks.
-  const getWithdrawLine = () => {
+  const getWithdrawLine = (): TokenPositionFooterLine | null => {
     if (isFrozen || withdrawState === "normal") {
       return null;
     }
@@ -222,6 +223,8 @@ export const TokenPositionScreen = ({
         : t("Withdrawals temporarily unavailable"),
       onOpen: () => setWithdrawSheet(isLimited ? "limited" : "unavailable"),
       testId: "token-position-withdraw-line",
+      // The alert icon stays the frozen notice's.
+      icon: "info",
     };
   };
 

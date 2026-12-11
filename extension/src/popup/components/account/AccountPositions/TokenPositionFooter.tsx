@@ -3,8 +3,17 @@ import { Button } from "@stellar/design-system";
 import classnames from "classnames";
 import { useTranslation } from "react-i18next";
 
-import { EarnNotice } from "popup/components/earn/EarnNotice";
+import { EarnNotice, EarnNoticeIcon } from "popup/components/earn/EarnNotice";
 import { PoolFrozenNotice } from "popup/components/earn/PoolFrozen";
+
+/** A line about withdrawing, which takes the frozen notice's place. */
+export interface TokenPositionFooterLine {
+  label: string;
+  onOpen: () => void;
+  testId: string;
+  /** Its icon; the frozen notice's alert icon when left out. */
+  icon?: EarnNoticeIcon;
+}
 
 export interface TokenPositionFooterProps {
   /** Deposit is offered (flag, network, and Earn's own pool in the catalog). */
@@ -20,8 +29,7 @@ export interface TokenPositionFooterProps {
   withdraw?: {
     onWithdraw?: () => void;
     isDisabled: boolean;
-    /** A line about withdrawing, which takes the frozen notice's place. */
-    line: { label: string; onOpen: () => void; testId: string } | null;
+    line: TokenPositionFooterLine | null;
   };
 }
 
@@ -63,6 +71,7 @@ export const TokenPositionFooter = (props: TokenPositionFooterProps) => {
           label={withdraw.line.label}
           onOpen={withdraw.line.onOpen}
           testId={withdraw.line.testId}
+          icon={withdraw.line.icon}
         />
       );
     }
