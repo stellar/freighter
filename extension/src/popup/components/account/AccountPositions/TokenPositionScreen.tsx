@@ -3,9 +3,13 @@ import { Icon } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
 
 import { AssetIcons } from "@shared/api/types";
+import { AssetType } from "@shared/api/types/account-balance";
 import { PoolPosition } from "@shared/api/types/blend";
 import { NetworkDetails } from "@shared/constants/stellar";
+import { getCanonicalFromAsset } from "helpers/stellar";
 import { View } from "popup/basics/layout/View";
+import { AddTokenPrompt } from "popup/components/AddTokenPrompt";
+import { AddTrustlineSheet } from "popup/components/AddTrustlineSheet";
 import { SubviewHeader } from "popup/components/SubviewHeader";
 import { AssetIcon } from "popup/components/account/AccountAssets";
 import { PoolIcon } from "popup/components/earn/PoolIcon";
@@ -28,6 +32,7 @@ import {
 import { formatPoolName } from "popup/components/earn/helpers/formatPoolName";
 import { getGainPercent } from "popup/components/earn/helpers/poolPositionSummary";
 import {
+  isMissingTrustline,
   PositionTokenRow,
   toDisplayTokens,
 } from "popup/components/earn/helpers/positionRows";
@@ -93,6 +98,14 @@ interface TokenPositionScreenProps {
    * liquidity line still shows while `canWithdraw`.
    */
   onWithdraw?: () => void;
+  /**
+   * The account's balances, hidden tokens included; null while they're
+   * unknown. Read while `canWithdraw`: a classic token with no trustline
+   * among them can't be withdrawn until it's added.
+   */
+  heldBalances: AssetType[] | null;
+  /** The token's trustline was added; the caller re-reads the balances. */
+  onTrustlineAdded?: () => void;
   /** Fires on a tap that changes the tab, never on mount. */
   onTabChange: (tab: PoolDetailsTab) => void;
   /** Fires when the frozen notice's tap opens its sheet. */
@@ -113,7 +126,13 @@ interface TokenPositionScreenProps {
  * pool can pay out as it opens. A token it can pay out only in part, or not
  * at all, gets a line above the buttons. In a frozen pool, where Deposit is
  * disabled, an alert at the top says the pool is restricted instead, and
- * takes the place of every line.
+ * takes the place of every liquidity line.
+ *
+ * The pool pays a withdrawal out to the account's trustline to the token, so
+ * a classic token whose trustline was removed can't come back. Withdraw is
+ * then disabled under a line that comes before any other, in any pool: it
+ * offers to add the token, and adds it through Manage Assets' review, as its
+ * own transaction. Once the balances hold the trustline, Withdraw turns on.
  */
 export const TokenPositionScreen = ({
   position,
@@ -127,6 +146,8 @@ export const TokenPositionScreen = ({
   onClose,
   onDeposit,
   onWithdraw,
+  heldBalances,
+  onTrustlineAdded,
   onTabChange,
   onFrozenInfoOpen,
 }: TokenPositionScreenProps) => {
@@ -136,6 +157,8 @@ export const TokenPositionScreen = ({
   const [isFrozenSheetOpen, setIsFrozenSheetOpen] = useState(false);
   const [withdrawSheet, setWithdrawSheet] =
     useState<WithdrawInfoSheetKind | null>(null);
+  const [isAddTokenPromptOpen, setIsAddTokenPromptOpen] = useState(false);
+  const [isAddTrustlineOpen, setIsAddTrustlineOpen] = useState(false);
   const summary = getPositionSummary({
     position,
     focusedAssetId: row.assetId,
@@ -178,6 +201,9 @@ export const TokenPositionScreen = ({
   // Without its decimals or its raw buckets, no amount can be converted. The
   // seed's own rule, so a Withdraw that's enabled always opens the flow.
   const canConvert = canSeedEarnWithdraw({ row, position });
+  // Nothing the pool pays out can arrive without the trustline.
+  const isTrustlineMissing =
+    canWithdraw && isMissingTrustline(row, heldBalances);
 
   const getRestrictedAlert = () => {
     if (!isRestricted) {
@@ -209,8 +235,20 @@ export const TokenPositionScreen = ({
     );
   };
 
-  // In a frozen pool, the frozen notice or the restricted alert speaks.
+  // A missing trustline comes first, in any pool: nothing else can be
+  // withdrawn until it's added. Otherwise, in a frozen pool, the frozen
+  // notice or the restricted alert speaks.
   const getWithdrawLine = (): TokenPositionFooterLine | null => {
+    if (isTrustlineMissing) {
+      return {
+        label: t("Add {{code}} to your wallet to withdraw it.", {
+          code: row.code,
+        }),
+        onOpen: () => setIsAddTokenPromptOpen(true),
+        testId: "token-position-withdraw-line",
+        icon: "info",
+      };
+    }
     if (isFrozen || withdrawState === "normal") {
       return null;
     }
@@ -242,7 +280,10 @@ export const TokenPositionScreen = ({
     withdraw: canWithdraw
       ? {
           onWithdraw,
-          isDisabled: !canConvert || withdrawState === "unavailable",
+          isDisabled:
+            !canConvert ||
+            withdrawState === "unavailable" ||
+            isTrustlineMissing,
           line: getWithdrawLine(),
         }
       : undefined,
@@ -448,6 +489,40 @@ export const TokenPositionScreen = ({
           )}
           onClose={() => setWithdrawSheet(null)}
         />
+      )}
+      {/* Mounted whenever Withdraw is offered for a token with an issuer, not
+          only while its trustline is missing: the add's result screen stays
+          up after the balances gain the trustline, until Done. The prompt
+          comes first so that the sheet, opening as it closes, keeps the
+          focus. */}
+      {canWithdraw && row.issuer && (
+        <>
+          <AddTokenPrompt
+            isOpen={isAddTokenPromptOpen}
+            code={row.code}
+            title={t("Add {{code}} to withdraw it", { code: row.code })}
+            body={t(
+              "You need to add {{code}} to your wallet before you can withdraw it. This requires a 0.5 XLM reserve.",
+              { code: row.code },
+            )}
+            onAdd={() => {
+              setIsAddTokenPromptOpen(false);
+              setIsAddTrustlineOpen(true);
+            }}
+            onClose={() => setIsAddTokenPromptOpen(false)}
+          />
+          <AddTrustlineSheet
+            isOpen={isAddTrustlineOpen}
+            asset={{
+              code: row.code,
+              issuer: row.issuer,
+              image:
+                assetIcons[getCanonicalFromAsset(row.code, row.issuer)] ?? null,
+            }}
+            onClose={() => setIsAddTrustlineOpen(false)}
+            onAdded={() => onTrustlineAdded?.()}
+          />
+        </>
       )}
     </View>
   );

@@ -33,6 +33,14 @@
  *     under the liquidity sentence, with the fresh figure and the CTA
  *     disabled. The above-limit sentence waits for the first edit, which
  *     clears the banner: one message at a time.
+ *  8. A token whose trustline was removed: the pool pays a withdrawal out to
+ *     it, so the token screen's footer says to add USDC, under a disabled
+ *     Withdraw. The line opens a prompt, whose link explains a trustline in
+ *     place; its Add opens the add-token review: the token, the trustline
+ *     it creates, the reserve (which explains the trustline in place too),
+ *     the account, the fee, the token's contract, and the scan's banner.
+ *     Cancel leaves it; the test never confirms, which would submit a
+ *     changeTrust.
  *
  * Paths: tab -> pool card -> pool screen -> a supplied token -> token screen.
  * Both screens are sheets over Home, so closing them needs no navigation.
@@ -49,6 +57,11 @@
  * and it records each one's requests. The signed withdrawal goes to the
  * shared stubBackendSubmitTx, except in tests 6 and 7, which override
  * /submit-tx.
+ *
+ * Balances: tests 1-7 serve XLM and the USDC trustline the position pays out
+ * to (stubUsdcTrustline); without it, the token screen asks to add USDC
+ * before it offers Withdraw. Test 8 keeps the shared stub's XLM alone, and
+ * scans USDC as suspicious (stubScanAssetSuspicious).
  *
  * Login lands on Testnet; every test switches to Mainnet, the network the
  * fixture's pool is Earn's own on, as earnPositions.test.ts explains.
@@ -74,6 +87,13 @@
  *  - token-position-deposit            AccountPositions/TokenPositionFooter.tsx
  *  - token-position-withdraw           AccountPositions/TokenPositionFooter.tsx
  *  - token-position-withdraw-line      AccountPositions/TokenPositionScreen.tsx
+ *  - add-token-prompt(-trustline-link|-add)
+ *                                      AddTokenPrompt
+ *  - trustline-info-sheet              ReviewTransaction/components/TrustlineInfoSheet.tsx
+ *  - ChangeTrustInternal__AddTrustline(__Title|__Code|__CreateTrustline|
+ *    __Reserve|__Account|__Fee|__TokenAddress)
+ *                                      manageAssets/ManageAssetRows/ChangeTrustInternal
+ *  - blockaid-banner-change-trust      manageAssets/ManageAssetRows/ChangeTrustInternal
  *  - earn-pool-frozen-notice           earn/PoolFrozen (both screens)
  *  - withdraw-info-sheet-<KIND>        earn/WithdrawLiquidity (the sheet)
  *  - withdraw-info-sheet-total         earn/WithdrawLiquidity (the sheet)
@@ -114,9 +134,11 @@ import {
   BlendSubmitRequest,
   positionsFixture,
   ReserveFixture,
+  stubAccountBalancesV2,
   stubAmplitudeFlags,
   stubBlendEarn,
   stubBlendSimulateTx,
+  stubScanAssetSuspicious,
 } from "./helpers/stubs";
 
 const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
@@ -181,6 +203,62 @@ const openWithdraw = async (page: Page) => {
 const inOpenSheet = (page: Page, testId: string) =>
   page.locator(`.SlideupModal.open [data-testid="${testId}"]`);
 
+// The fixture's USDC: Circle's, whose SAC is PUBLIC_SACS.USDC.
+const USDC_ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+
+const BENIGN_SCAN = {
+  result_type: "Benign",
+  malicious_score: "0.0",
+  attack_types: {},
+  chain: "stellar",
+  address: "",
+  metadata: { type: "" },
+  fees: {},
+  features: [],
+  trading_limits: {},
+  financial_stats: {},
+};
+
+/**
+ * Balances with XLM and the USDC trustline the position pays out to, all of
+ * its USDC deposited. Both balance endpoints, as the shared stub serves them.
+ */
+const stubUsdcTrustline = async (page: Page) => {
+  const json = {
+    balances: {
+      native: {
+        token: { type: "native", code: "XLM" },
+        total: "10000.0000000",
+        available: "10000.0000000",
+        sellingLiabilities: "0",
+        buyingLiabilities: "0",
+        minimumBalance: "1",
+        blockaidData: BENIGN_SCAN,
+      },
+      [`USDC:${USDC_ISSUER}`]: {
+        token: {
+          type: "credit_alphanum4",
+          code: "USDC",
+          issuer: { key: USDC_ISSUER },
+        },
+        total: "0",
+        available: "0",
+        sellingLiabilities: "0",
+        buyingLiabilities: "0",
+        limit: "922337203685.4775807",
+        blockaidData: { ...BENIGN_SCAN, address: `USDC-${USDC_ISSUER}` },
+      },
+    },
+    isFunded: true,
+    subentryCount: 1,
+    error: { horizon: null, soroban: null },
+  };
+  await page.route("**/account-balances/**", (route) =>
+    route.fulfill({ json }),
+  );
+  await stubAccountBalancesV2(page, json);
+};
+
 // ---------------------------------------------------------------------------
 // 1. A limited token: the pool screen's label, the token screen's line, and
 //    the sheet that explains it
@@ -199,6 +277,7 @@ test("a limited token says so on its pool and token screens, and explains why", 
     extensionId,
     context,
     stubOverrides: async () => {
+      await stubUsdcTrustline(page);
       await stubBlendEarn(page, context, { positions: positionsFixture() });
       await stubBlendSimulateTx(page, {
         reserves: (assetId) => {
@@ -279,6 +358,7 @@ test("a frozen Earn pool with a limited token reads Restricted on its card and s
     extensionId,
     context,
     stubOverrides: async () => {
+      await stubUsdcTrustline(page);
       await stubBlendEarn(page, context, {
         positions: positionsFixture(),
         isPoolFrozen: true,
@@ -380,6 +460,7 @@ test("Withdraw everything from a token's position", async ({
     extensionId,
     context,
     stubOverrides: async () => {
+      await stubUsdcTrustline(page);
       await stubBlendEarn(page, context, { positions: positionsFixture() });
       ({ submits } = await stubBlendSimulateTx(page, {
         reserves: () => PLENTY_RESERVE,
@@ -455,6 +536,7 @@ test("Review opens in its warning state when liquidity dropped", async ({
     extensionId,
     context,
     stubOverrides: async () => {
+      await stubUsdcTrustline(page);
       await stubBlendEarn(page, context, { positions: positionsFixture() });
       ({ submits } = await stubBlendSimulateTx(page, {
         reserves: () => reserve,
@@ -506,6 +588,7 @@ test("the pool refusing a withdrawal at Review says why", async ({
     extensionId,
     context,
     stubOverrides: async () => {
+      await stubUsdcTrustline(page);
       await stubBlendEarn(page, context, { positions: positionsFixture() });
       ({ submits } = await stubBlendSimulateTx(page, {
         // Plenty for every read up to the tap's own; the read after the pool
@@ -544,6 +627,7 @@ test("a failed submission returns to the amount with the amount kept", async ({
     extensionId,
     context,
     stubOverrides: async () => {
+      await stubUsdcTrustline(page);
       await stubBlendEarn(page, context, { positions: positionsFixture() });
       await stubBlendSimulateTx(page, {
         reserves: () => PLENTY_RESERVE,
@@ -591,6 +675,7 @@ test("a liquidity failure after Confirm keeps the amount and says why", async ({
     extensionId,
     context,
     stubOverrides: async () => {
+      await stubUsdcTrustline(page);
       await stubBlendEarn(page, context, { positions: positionsFixture() });
       await stubBlendSimulateTx(page, {
         // Plenty for every read up to the Review tap's own; the read after
@@ -644,4 +729,112 @@ test("a liquidity failure after Confirm keeps the amount and says why", async ({
   await expect(banner).toHaveCount(0);
   await expect(amountScreen.getByText(OVER_LIMIT_280)).toBeVisible();
   await expect(cta).toBeDisabled();
+});
+
+// ---------------------------------------------------------------------------
+// 8. A token whose trustline was removed: the line, the prompt, and the
+//    add-token review, left without confirming
+// ---------------------------------------------------------------------------
+test("a token without its trustline offers to add it", async ({
+  page,
+  extensionId,
+  context,
+}) => {
+  test.slow();
+
+  await stubAmplitudeFlags(context, WITHDRAW_FLAGS);
+  await loginToTestAccount({
+    page,
+    extensionId,
+    context,
+    stubOverrides: async () => {
+      // The shared balances: XLM alone, no USDC trustline.
+      await stubBlendEarn(page, context, { positions: positionsFixture() });
+      await stubBlendSimulateTx(page, { reserves: () => PLENTY_RESERVE });
+      await stubScanAssetSuspicious(page);
+    },
+  });
+  await switchToMainnet(page);
+
+  await page.getByTestId("account-tab-positions").click();
+  await page.getByTestId(`pool-card-${POOL_ID}`).click();
+  await page.getByTestId("position-row-USDC").click();
+
+  const footer = page.getByTestId("token-position-footer");
+  const line = footer.getByTestId("token-position-withdraw-line");
+  await expect(line).toHaveText("Add USDC to your wallet to withdraw it.");
+  await expect(footer.getByTestId("token-position-withdraw")).toBeDisabled();
+  await expect(footer.getByTestId("token-position-deposit")).toBeEnabled();
+
+  // The prompt, and its link's explanation in its place.
+  await line.click();
+  const prompt = inOpenSheet(page, "add-token-prompt");
+  await expect(prompt).toContainText("Add USDC to withdraw it");
+  await expect(prompt).toContainText(
+    "You need to add USDC to your wallet before you can withdraw it. This requires a 0.5 XLM reserve.",
+  );
+  await prompt.getByTestId("add-token-prompt-trustline-link").click();
+  const promptExplanation = inOpenSheet(page, "trustline-info-sheet");
+  await expect(promptExplanation).toContainText(
+    "This will add a trustline to USDC",
+  );
+  await promptExplanation.getByRole("button", { name: "Got it" }).click();
+  const add = prompt.getByTestId("add-token-prompt-add");
+  await expect(add).toHaveText("Add USDC");
+  await add.click();
+
+  // The add-token review, with the scan's banner.
+  const summary = inOpenSheet(page, "ChangeTrustInternal__AddTrustline");
+  await expect(
+    summary.getByTestId("ChangeTrustInternal__AddTrustline__Title"),
+  ).toHaveText("Add token");
+  await expect(
+    summary.getByTestId("ChangeTrustInternal__AddTrustline__Code"),
+  ).toHaveText("USDC");
+  const createTrustline = summary.getByTestId(
+    "ChangeTrustInternal__AddTrustline__CreateTrustline",
+  );
+  await expect(createTrustline).toContainText("Create trustline");
+  await expect(createTrustline).toContainText("USDC");
+  await expect(
+    summary.getByTestId("ChangeTrustInternal__AddTrustline__Reserve"),
+  ).toHaveText("0.5 XLM is required as a reserve");
+  await expect(
+    summary.getByTestId("ChangeTrustInternal__AddTrustline__Account"),
+  ).toContainText("Account");
+  await expect(
+    summary.getByTestId("ChangeTrustInternal__AddTrustline__Fee"),
+  ).toContainText("0.00001 XLM");
+  const tokenAddress = summary.getByTestId(
+    "ChangeTrustInternal__AddTrustline__TokenAddress",
+  );
+  await expect(tokenAddress).toContainText("Token address");
+  await expect(tokenAddress).toContainText("CCW6…MI75");
+  await expect(
+    summary.getByTestId("blockaid-banner-change-trust"),
+  ).toContainText("This token was flagged as suspicious");
+  const review = page.locator(".SlideupModal.open");
+  await expect(
+    review.getByRole("button", { name: "Confirm anyway" }),
+  ).toBeVisible();
+
+  // The reserve explains the trustline in place of the review, and comes
+  // back to it.
+  await summary
+    .getByTestId("ChangeTrustInternal__AddTrustline__Reserve")
+    .click();
+  const reviewExplanation = inOpenSheet(page, "trustline-info-sheet");
+  await expect(reviewExplanation).toContainText(
+    "This will add a trustline to USDC",
+  );
+  await expect(summary).toHaveCount(0);
+  await reviewExplanation.getByRole("button", { name: "Got it" }).click();
+  await expect(summary).toBeVisible();
+
+  // Cancel, never Confirm: confirming would submit a changeTrust.
+  await review.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.locator(".SlideupModal.open")).toHaveCount(0);
+  await expect(page.getByTestId("token-position-screen")).toBeVisible();
+  await expect(line).toHaveText("Add USDC to your wallet to withdraw it.");
+  await expect(footer.getByTestId("token-position-withdraw")).toBeDisabled();
 });

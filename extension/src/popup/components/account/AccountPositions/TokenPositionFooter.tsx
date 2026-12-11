@@ -49,8 +49,9 @@ export const hasTokenPositionFooter = ({
  * and Withdraw side by side, either alone across the whole width.
  *
  * The line, by precedence, is the withdraw line the screen picked, else the
- * frozen notice. The screen passes no notice while its restricted alert says
- * it all, and a limited or unavailable line only when there is no notice.
+ * frozen notice. The screen picks a missing trustline's line first, in any
+ * pool; otherwise it passes no notice while its restricted alert says it all,
+ * and a limited or unavailable line only when there is no notice.
  *
  * Withdraw is the quieter button beside an enabled Deposit, and the
  * emphasized one when Deposit is disabled or absent.

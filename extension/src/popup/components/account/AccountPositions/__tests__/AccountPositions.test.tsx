@@ -10,8 +10,11 @@ import {
   within,
 } from "@testing-library/react";
 
+import BigNumber from "bignumber.js";
+
 import { MAINNET_NETWORK_DETAILS, NETWORKS } from "@shared/constants/stellar";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
+import { AssetType } from "@shared/api/types/account-balance";
 import { BlendCatalogPool } from "@shared/api/types/blend";
 import { AccountPositions } from "popup/components/account/AccountPositions";
 import {
@@ -137,6 +140,7 @@ const renderTab = (
         onDeposit={() => {}}
         onPoolDeposit={() => {}}
         onTokenPositionOpen={() => {}}
+        heldBalances={null}
         {...componentProps}
       />
       <LocationProbe />
@@ -157,6 +161,37 @@ jest.mock("popup/helpers/blendLiquidity", () => ({
 const mockReadLiquidity = readBlendReserveLiquidity as jest.MockedFunction<
   typeof readBlendReserveLiquidity
 >;
+
+// The add-token sheet runs Manage Assets' review, which its own suites cover.
+// Here it stands in with what the token screen hands it, and its two exits.
+jest.mock("popup/components/AddTrustlineSheet", () => ({
+  AddTrustlineSheet: ({
+    isOpen,
+    asset,
+    onClose,
+    onAdded,
+  }: {
+    isOpen: boolean;
+    asset: { code: string; issuer: string; image: string | null };
+    onClose: () => void;
+    onAdded: () => void;
+  }) =>
+    isOpen ? (
+      <div
+        data-testid="add-trustline-sheet"
+        data-code={asset.code}
+        data-issuer={asset.issuer}
+        data-image={String(asset.image)}
+      >
+        <button type="button" onClick={onAdded}>
+          trustline added
+        </button>
+        <button type="button" onClick={onClose}>
+          close sheet
+        </button>
+      </div>
+    ) : null,
+}));
 
 /**
  * The open "Why can't I deposit?" sheet. The pool's screen stays mounted under
@@ -1278,6 +1313,223 @@ describe("AccountPositions", () => {
           expect.objectContaining({ assetId: USDC_SAC, poolId: OTHER_POOL_ID }),
           expect.objectContaining({ id: OTHER_POOL_ID }),
         );
+      });
+
+      describe("without the token's trustline", () => {
+        const USDC_ISSUER =
+          "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+        const USDC_ICON = "https://example.com/usdc.png";
+        // Mainnet USDC, whose SAC its name is checked against: a classic
+        // token, so its payout needs the account's trustline.
+        const classicPositions = withSupply([
+          supply({ name: `USDC:${USDC_ISSUER}` }),
+          supply({
+            assetId: XLM_SAC,
+            symbol: null,
+            name: null,
+            usdValue: 120.04,
+          }),
+        ]);
+        const xlm = {
+          token: { type: "native", code: "XLM" },
+          total: new BigNumber("100"),
+        } as unknown as AssetType;
+        const usdcTrustline = {
+          token: { code: "USDC", issuer: { key: USDC_ISSUER } },
+          total: new BigNumber("0"),
+        } as unknown as AssetType;
+
+        /** The open add-token prompt. Closed, it stays mounted under the screen. */
+        const openPrompt = () => {
+          const prompt = screen.getByTestId("add-token-prompt");
+          expect(prompt.closest(".SlideupModal")).toHaveClass("open");
+          return prompt;
+        };
+
+        it("says to add the token in place of any liquidity line, and holds Withdraw back", async () => {
+          answerReads({ [USDC_SAC]: LIMITED, [XLM_SAC]: ENOUGH });
+          renderTab({
+            positions: classicPositions,
+            pools: [pool],
+            state: withdrawOn,
+            onWithdraw: jest.fn(),
+            heldBalances: [xlm],
+          });
+          await openPool();
+          await openToken();
+          await settleReads();
+
+          const footer = screen.getByTestId("token-position-footer");
+          const line = within(footer).getByTestId(
+            "token-position-withdraw-line",
+          );
+          expect(line).toHaveTextContent(
+            "Add {{code}} to your wallet to withdraw it.",
+          );
+          expect(
+            within(line).getByTestId("token-position-withdraw-line-info-icon")
+              .innerHTML,
+          ).toBe(drawnIcon(<Icon.InfoCircle />));
+          expect(footer).not.toHaveTextContent(
+            "Withdrawals temporarily limited",
+          );
+          expect(
+            within(footer).getByTestId("token-position-withdraw"),
+          ).toBeDisabled();
+          expect(
+            within(footer).getByTestId("token-position-deposit"),
+          ).toBeEnabled();
+        });
+
+        it("keeps a frozen pool's restricted alert over the line", async () => {
+          answerReads({ [USDC_SAC]: LIMITED, [XLM_SAC]: ENOUGH });
+          renderTab({
+            positions: classicPositions,
+            pools: [{ ...pool, status: "FROZEN" }],
+            state: withdrawOn,
+            onWithdraw: jest.fn(),
+            heldBalances: [xlm],
+          });
+          await openPool();
+          const tokenScreen = await openToken();
+
+          expect(
+            await within(tokenScreen).findByTestId(
+              "token-position-restricted-alert",
+            ),
+          ).toHaveTextContent("Deposits and withdrawals restrictions");
+          const footer = screen.getByTestId("token-position-footer");
+          expect(
+            within(footer).getByTestId("token-position-withdraw-line"),
+          ).toHaveTextContent("Add {{code}} to your wallet to withdraw it.");
+          expect(
+            within(footer).queryByTestId("earn-pool-frozen-notice"),
+          ).not.toBeInTheDocument();
+          expect(
+            within(footer).getByTestId("token-position-withdraw"),
+          ).toBeDisabled();
+        });
+
+        it("opens the prompt from the line, then the add-token sheet with the position's token", async () => {
+          renderTab({
+            positions: classicPositions,
+            pools: [pool],
+            state: withdrawOn,
+            onWithdraw: jest.fn(),
+            heldBalances: [xlm],
+            assetIcons: { [`USDC:${USDC_ISSUER}`]: USDC_ICON },
+          });
+          await openPool();
+          await openToken();
+
+          fireEvent.click(screen.getByTestId("token-position-withdraw-line"));
+
+          const prompt = openPrompt();
+          expect(prompt).toHaveTextContent("Add {{code}} to withdraw it");
+          expect(prompt).toHaveTextContent(
+            "You need to add {{code}} to your wallet before you can withdraw it. This requires a 0.5 XLM reserve.",
+          );
+          expect(
+            screen.queryByTestId("add-trustline-sheet"),
+          ).not.toBeInTheDocument();
+
+          fireEvent.click(within(prompt).getByTestId("add-token-prompt-add"));
+
+          expect(prompt.closest(".SlideupModal")).toHaveClass("closed");
+          const sheet = screen.getByTestId("add-trustline-sheet");
+          expect(sheet).toHaveAttribute("data-code", "USDC");
+          expect(sheet).toHaveAttribute("data-issuer", USDC_ISSUER);
+          expect(sheet).toHaveAttribute("data-image", USDC_ICON);
+
+          // Closing it leaves the token's screen as it was.
+          fireEvent.click(within(sheet).getByText("close sheet"));
+          expect(
+            screen.queryByTestId("add-trustline-sheet"),
+          ).not.toBeInTheDocument();
+          expect(
+            screen.getByTestId("token-position-screen"),
+          ).toBeInTheDocument();
+        });
+
+        it("turns Withdraw on once the token is added and the balances hold it", async () => {
+          const onTrustlineAdded = jest.fn();
+          const onWithdraw = jest.fn();
+          // Home re-reads the balances when told the token was added.
+          const Host = () => {
+            const [held, setHeld] = React.useState<AssetType[]>([xlm]);
+            return (
+              <AccountPositions
+                positions={classicPositions}
+                isLoading={false}
+                hasError={false}
+                assetIcons={{}}
+                networkDetails={MAINNET_NETWORK_DETAILS}
+                projectedUsd={null}
+                bestApy={null}
+                onStartEarning={() => {}}
+                pools={[pool]}
+                onDeposit={() => {}}
+                onPoolDeposit={() => {}}
+                onTokenPositionOpen={() => {}}
+                onWithdraw={onWithdraw}
+                heldBalances={held}
+                onTrustlineAdded={() => {
+                  onTrustlineAdded();
+                  setHeld([xlm, usdcTrustline]);
+                }}
+              />
+            );
+          };
+          render(
+            <Wrapper state={{ ...defaultState, ...withdrawOn }} routes={["/"]}>
+              <Host />
+            </Wrapper>,
+          );
+          await openPool();
+          await openToken();
+          await settleReads();
+          const footer = screen.getByTestId("token-position-footer");
+          expect(
+            within(footer).getByTestId("token-position-withdraw"),
+          ).toBeDisabled();
+
+          fireEvent.click(
+            within(footer).getByTestId("token-position-withdraw-line"),
+          );
+          fireEvent.click(
+            within(openPrompt()).getByTestId("add-token-prompt-add"),
+          );
+          fireEvent.click(screen.getByText("trustline added"));
+
+          expect(onTrustlineAdded).toHaveBeenCalledTimes(1);
+          expect(
+            within(footer).queryByTestId("token-position-withdraw-line"),
+          ).not.toBeInTheDocument();
+          const withdraw = within(footer).getByTestId(
+            "token-position-withdraw",
+          );
+          expect(withdraw).toBeEnabled();
+          fireEvent.click(withdraw);
+          expect(onWithdraw).toHaveBeenCalledTimes(1);
+        });
+
+        it("asks nothing of XLM, which needs no trustline", async () => {
+          renderTab({
+            positions: classicPositions,
+            pools: [pool],
+            state: withdrawOn,
+            onWithdraw: jest.fn(),
+            heldBalances: [],
+          });
+          await openPool();
+          await openToken("XLM");
+          await settleReads();
+
+          expect(
+            screen.queryByTestId("token-position-withdraw-line"),
+          ).not.toBeInTheDocument();
+          expect(screen.getByTestId("token-position-withdraw")).toBeEnabled();
+        });
       });
 
       it("offers no Withdraw, labels nothing and reads nothing with the flag off", async () => {

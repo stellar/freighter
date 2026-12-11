@@ -1,0 +1,17 @@
+@use "../../styles/utils.scss" as *;
+
+.AddTokenPrompt {
+  // "What is a trustline?": a link at the end of the body's sentence, in the
+  // body's type, set apart by the accent colour and weight.
+  &__link {
+    display: inline;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--sds-clr-lilac-09);
+    font: inherit;
+    font-weight: var(--sds-fw-semi-bold);
+    text-align: left;
+    cursor: pointer;
+  }
+}

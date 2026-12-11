@@ -9,6 +9,7 @@ import {
   PoolPosition,
 } from "@shared/api/types/blend";
 import { AssetIcons } from "@shared/api/types";
+import { AssetType } from "@shared/api/types/account-balance";
 import {
   getBlendPoolId,
   isEarnSupportedNetwork,
@@ -101,6 +102,14 @@ interface AccountPositionsProps {
   /** Withdraw tapped on a token's position screen. Without it, no Withdraw button shows. */
   onWithdraw?: (row: PositionTokenRow, position: PoolPosition) => void;
   /**
+   * The account's balances, hidden tokens included; null while they're
+   * unknown. A token's screen looks for its token's trustline among them,
+   * since a withdrawal is paid out to it.
+   */
+  heldBalances: AssetType[] | null;
+  /** A token's screen added its token's trustline: Home re-reads the balances. */
+  onTrustlineAdded?: () => void;
+  /**
    * Set while Earn's pool is frozen: the tab's entries into Earn (the Deposit
    * button under the cards, the empty state's Start Earning) run it, with
    * their source, to say why instead of opening Earn.
@@ -135,6 +144,8 @@ export const AccountPositions = ({
   onTokenPositionOpen,
   onPoolPositionOpen,
   onWithdraw,
+  heldBalances,
+  onTrustlineAdded,
   onDepositUnavailable,
 }: AccountPositionsProps) => {
   const { t } = useTranslation();
@@ -418,6 +429,8 @@ export const AccountPositions = ({
                       ? () => onWithdraw(selectedRow, selectedPosition)
                       : undefined
                   }
+                  heldBalances={heldBalances}
+                  onTrustlineAdded={onTrustlineAdded}
                   onTabChange={(tab) =>
                     trackEarnPoolDetailsTabSelected({
                       poolId: selectedPosition.id,

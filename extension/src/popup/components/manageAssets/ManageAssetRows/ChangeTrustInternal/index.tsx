@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Icon, Loader, Notification } from "@stellar/design-system";
-import { BASE_FEE, Transaction, TransactionBuilder } from "stellar-sdk";
+import { Asset, BASE_FEE, Transaction, TransactionBuilder } from "stellar-sdk";
 
 import { NetworkDetails } from "@shared/constants/stellar";
 import { RequestState } from "constants/request";
 import {
   getCanonicalFromAsset,
   stroopToXlm,
+  truncateString,
   xlmToStroop,
 } from "helpers/stellar";
 import { SheetHeader, SheetHeaderLayout } from "popup/components/SheetHeader";
@@ -15,6 +16,9 @@ import { SheetLayout } from "popup/components/SheetLayout";
 import { useNetworkFees } from "popup/helpers/useNetworkFees";
 import { MultiPaneSlider } from "popup/components/SlidingPaneSwitcher";
 import { KeyIdenticon } from "popup/components/identicons/KeyIdenticon";
+import { AssetIcon } from "popup/components/account/AccountAssets";
+import { CopyValue } from "popup/components/CopyValue";
+import { TrustlineInfoSheet } from "popup/components/InternalTransaction/ReviewTransaction/components/TrustlineInfoSheet";
 import { TransactionDetailsButton } from "popup/components/TransactionDetailsButton";
 import { View } from "popup/basics/layout/View";
 import StellarLogo from "popup/assets/stellar-logo.png";
@@ -84,6 +88,17 @@ interface ChangeTrustInternalProps {
   /** Rendered as a page (AddToken's trustline review) rather than inside a
    * sheet: gets its own scroll region and fills the page height. */
   isStandalone?: boolean;
+  /**
+   * The confirm pane's summary. `addTrustline` is the add-token sheet's, for
+   * a classic token added from elsewhere in the app (a position whose
+   * trustline was removed): "Add token" over the token and its code, with no
+   * domain line; the trustline it creates; the reserve it locks, which opens
+   * the trustline's explanation in place; the account, the fee and the
+   * token's contract. Everything else (the Blockaid banner and its gating,
+   * the settings, the submit and its result screens) is the review's own.
+   * Defaults to Manage Assets' summary.
+   */
+  summaryLayout?: "default" | "addTrustline";
 }
 
 export const ChangeTrustInternal = ({
@@ -98,6 +113,7 @@ export const ChangeTrustInternal = ({
   initialFee,
   hideCloseTabHint = false,
   isStandalone = false,
+  summaryLayout = "default",
 }: ChangeTrustInternalProps) => {
   const activeOptionsRef = useRef<HTMLDivElement>(null);
   const [activePaneIndex, setActivePaneIndex] = useState(0);
@@ -105,6 +121,9 @@ export const ChangeTrustInternal = ({
   // body in place) rather than as a horizontal slider pane. Its own boolean
   // gate keeps it out of the slider.
   const [isOnBlockaidSheet, setIsOnBlockaidSheet] = useState(false);
+  // The add-trustline summary's reserve row opens the trustline's
+  // explanation in-flow too, in place of the review and its actions.
+  const [isOnTrustlineSheet, setIsOnTrustlineSheet] = useState(false);
   const [activeBodyContent, setActiveBodyContent] = useState(
     ActiveBodyContent.details,
   );
@@ -265,8 +284,136 @@ export const ChangeTrustInternal = ({
     />
   );
 
+  const blockaidBanner = (
+    <BlockaidBanner
+      securityLevel={getAssetSecurityLevel({
+        blockaidData: state.data.scanResult,
+        blockaidOverrideState,
+        networkDetails,
+      })}
+      entity="token"
+      onClick={() => setIsOnBlockaidSheet(true)}
+      dataTestId="blockaid-banner-change-trust"
+    />
+  );
+
+  const isAddTrustlineSummary = summaryLayout === "addTrustline";
+  // A classic token's contract is its SAC, which its code and issuer derive.
+  // Only the add-trustline summary shows it; the build never uses it.
+  const tokenAddress = isAddTrustlineSummary
+    ? new Asset(asset.code, asset.issuer).contractId(
+        networkDetails.networkPassphrase,
+      )
+    : "";
+
   // Confirm Transaction pane
-  const confirmPane = (
+  const confirmPane = isAddTrustlineSummary ? (
+    <div
+      className="ChangeTrustInternal__Body"
+      data-testid="ChangeTrustInternal__Body"
+    >
+      <div
+        className="ChangeTrustInternal__Body__Wrapper ChangeTrustInternal__AddTrustline"
+        data-testid="ChangeTrustInternal__AddTrustline"
+      >
+        <div className="ChangeTrustInternal__AddTrustline__Header">
+          <span
+            className="ChangeTrustInternal__AddTrustline__Title"
+            data-testid="ChangeTrustInternal__AddTrustline__Title"
+          >
+            {t("Add token")}
+          </span>
+          <div className="ChangeTrustInternal__AddTrustline__Logo">
+            <AssetIcon
+              assetIcons={icons}
+              code={asset.code}
+              issuerKey={asset.issuer}
+            />
+          </div>
+          <span
+            className="ChangeTrustInternal__AddTrustline__Code"
+            data-testid="ChangeTrustInternal__AddTrustline__Code"
+          >
+            {asset.code}
+          </span>
+        </div>
+        {blockaidBanner}
+        <div className="ChangeTrustInternal__Metadata">
+          <div
+            className="ChangeTrustInternal__Metadata__Row"
+            data-testid="ChangeTrustInternal__AddTrustline__CreateTrustline"
+          >
+            <div className="ChangeTrustInternal__Metadata__Label">
+              <span>{t("Create trustline")}</span>
+            </div>
+            <div className="ChangeTrustInternal__Metadata__Value ChangeTrustInternal__AddTrustline__Token">
+              <span>{asset.code}</span>
+              <AssetIcon
+                assetIcons={icons}
+                code={asset.code}
+                issuerKey={asset.issuer}
+              />
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="ChangeTrustInternal__AddTrustline__Reserve"
+          onClick={() => setIsOnTrustlineSheet(true)}
+          data-testid="ChangeTrustInternal__AddTrustline__Reserve"
+        >
+          <span className="ChangeTrustInternal__AddTrustline__Reserve__Label">
+            <Icon.InfoCircle />
+            {t("0.5 XLM is required as a reserve")}
+          </span>
+          <Icon.ChevronRight />
+        </button>
+        <div className="ChangeTrustInternal__Metadata">
+          <div
+            className="ChangeTrustInternal__Metadata__Row"
+            data-testid="ChangeTrustInternal__AddTrustline__Account"
+          >
+            <div className="ChangeTrustInternal__Metadata__Label">
+              <span>{t("Account")}</span>
+            </div>
+            <div className="ChangeTrustInternal__Metadata__Value">
+              <KeyIdenticon publicKey={publicKey} />
+            </div>
+          </div>
+          <div
+            className="ChangeTrustInternal__Metadata__Row"
+            data-testid="ChangeTrustInternal__AddTrustline__Fee"
+          >
+            <div className="ChangeTrustInternal__Metadata__Label">
+              <span>{t("Fee")}</span>
+            </div>
+            <div className="ChangeTrustInternal__Metadata__Value">
+              <span>{`${fee} XLM`}</span>
+            </div>
+          </div>
+          <div
+            className="ChangeTrustInternal__Metadata__Row"
+            data-testid="ChangeTrustInternal__AddTrustline__TokenAddress"
+          >
+            <div className="ChangeTrustInternal__Metadata__Label">
+              <span>{t("Token address")}</span>
+            </div>
+            <div className="ChangeTrustInternal__Metadata__Value">
+              <CopyValue
+                value={tokenAddress}
+                displayValue={truncateString(tokenAddress)}
+              />
+            </div>
+          </div>
+        </div>
+        <TransactionDetailsButton
+          className="ChangeTrustInternal__TransactionDetailsBtn"
+          testId="change-trust-details-btn"
+          onClick={() => setActivePaneIndex(paneConfig.detailsIndex)}
+        />
+      </div>
+    </div>
+  ) : (
     <div
       className="ChangeTrustInternal__Body"
       data-testid="ChangeTrustInternal__Body"
@@ -289,16 +436,7 @@ export const ChangeTrustInternal = ({
             </span>
           </div>
         </div>
-        <BlockaidBanner
-          securityLevel={getAssetSecurityLevel({
-            blockaidData: state.data.scanResult,
-            blockaidOverrideState,
-            networkDetails,
-          })}
-          entity="token"
-          onClick={() => setIsOnBlockaidSheet(true)}
-          dataTestId="blockaid-banner-change-trust"
-        />
+        {blockaidBanner}
         {trustlineChanges.length > 0 && (
           <Trustline operations={trustlineChanges} icons={icons} />
         )}
@@ -477,6 +615,8 @@ export const ChangeTrustInternal = ({
     activeBodyContent === ActiveBodyContent.memo ||
     activeBodyContent === ActiveBodyContent.submitTx;
 
+  const isOnReview = activeBodyContent === ActiveBodyContent.details;
+
   const sheet = (
     <div
       data-testid="ChangeTrustInternal"
@@ -484,7 +624,17 @@ export const ChangeTrustInternal = ({
         isStandalone ? " ChangeTrustInternal--standalone" : ""
       }`}
     >
-      {activeBodyContent === ActiveBodyContent.details && (
+      {isOnReview && isOnTrustlineSheet && (
+        // The reserve's explanation, in place of the review and its actions:
+        // it has its own X and Got it, as in the swap review.
+        <SheetLayout>
+          <TrustlineInfoSheet
+            tokenCode={asset.code}
+            onClose={() => setIsOnTrustlineSheet(false)}
+          />
+        </SheetLayout>
+      )}
+      {isOnReview && !isOnTrustlineSheet && (
         <SheetLayout
           fill={isStandalone}
           header={isOnDetailsPane ? detailsHeader : undefined}

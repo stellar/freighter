@@ -290,6 +290,14 @@ export const Account = () => {
   // which replaced Home with a full-screen spinner every time a token sheet
   // was dismissed.
   const reloadBalances = () => refreshBalances();
+  // What the account holds, hidden tokens included: a position's token screen
+  // looks for its token's trustline here. Unknown until the balances load,
+  // and while Horizon fails, since its classic balances are then missing and
+  // every trustline would read as removed.
+  const heldBalances =
+    accountBalances && !accountBalances.error?.horizon
+      ? (accountBalances.unfilteredBalances ?? accountBalances.balances)
+      : null;
 
   const { totalUsd: totalBalanceUsd, hasPrices } = getTotalUsd(
     tokenPrices ?? {},
@@ -526,6 +534,8 @@ export const Account = () => {
                     onDeposit={onDepositFromPosition}
                     onPoolDeposit={onDepositFromPool}
                     onWithdraw={onWithdrawFromPosition}
+                    heldBalances={heldBalances}
+                    onTrustlineAdded={reloadBalances}
                     onTokenPositionOpen={refreshPositionData}
                     onPoolPositionOpen={refreshPositionData}
                     onDepositUnavailable={onDepositUnavailable}

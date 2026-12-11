@@ -5,6 +5,7 @@ import {
   waitFor,
   screen,
   fireEvent,
+  within,
 } from "@testing-library/react";
 import BigNumber from "bignumber.js";
 import * as ReactRouterDom from "react-router-dom";
@@ -29,6 +30,7 @@ import * as ExtensionMessaging from "@shared/api/helpers/extensionMessaging";
 import { defaultBlockaidScanAssetResult } from "@shared/helpers/stellar";
 import * as UseAssetDomain from "popup/helpers/useAssetDomain";
 import * as BlendLiquidity from "popup/helpers/blendLiquidity";
+import * as AddTrustlineSheetModule from "popup/components/AddTrustlineSheet";
 import { INDEXER_URL } from "@shared/constants/mercury";
 import { SERVICE_TYPES } from "@shared/constants/services";
 import { HorizonOperation, Response, SettingsState } from "@shared/api/types";
@@ -2113,7 +2115,23 @@ describe("Account view", () => {
             allowList: ApiInternal.DEFAULT_ALLOW_LIST,
             isScanAppended: true,
             collectibles: { collections: [] },
-            balances: { balances: [], isFunded: true, subentryCount: 0 },
+            // Its trustline, which the pool pays the withdrawal out to.
+            balances: {
+              balances: [
+                {
+                  token: {
+                    type: "credit_alphanum4",
+                    code: "USDC",
+                    issuer: { key: usdcIssuer },
+                  },
+                  total: new BigNumber("0"),
+                  available: new BigNumber("0"),
+                  blockaidData: defaultBlockaidScanAssetResult,
+                },
+              ],
+              isFunded: true,
+              subentryCount: 1,
+            },
             tokenPrices: {},
             pools: [],
             hasLoadedPositions: true,
@@ -2226,6 +2244,224 @@ describe("Account view", () => {
 
     accountDataSpy.mockRestore();
     readSpy.mockRestore();
+  });
+
+  describe("a supplied token's trustline", () => {
+    const poolId = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
+    const usdcIssuer =
+      "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+    const usdcTrustline = {
+      token: {
+        type: "credit_alphanum4",
+        code: "USDC",
+        issuer: { key: usdcIssuer },
+      },
+      total: new BigNumber("0"),
+      available: new BigNumber("0"),
+      blockaidData: defaultBlockaidScanAssetResult,
+    };
+
+    /** Home's data: a USDC position in Earn's pool, beside `balances`. */
+    const mockAccountData = (
+      balances: Record<string, unknown>,
+      refreshBalances = jest.fn(),
+    ) =>
+      jest.spyOn(AccountDataHooks, "useGetAccountData").mockReturnValue({
+        state: {
+          state: RequestState.SUCCESS,
+          error: null,
+          data: {
+            type: AppDataType.RESOLVED,
+            publicKey: TEST_PUBLIC_KEY,
+            applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
+            networkDetails: MAINNET_NETWORK_DETAILS,
+            allowList: ApiInternal.DEFAULT_ALLOW_LIST,
+            isScanAppended: true,
+            collectibles: { collections: [] },
+            balances: { isFunded: true, subentryCount: 0, ...balances },
+            tokenPrices: {},
+            pools: [],
+            hasLoadedPositions: true,
+            hasPositionsError: false,
+            positions: {
+              address: TEST_PUBLIC_KEY,
+              totalValueUsd: 500.12,
+              netApy: 0.16,
+              positions: [
+                {
+                  protocol: "blend",
+                  id: poolId,
+                  name: "Fixed v2.1",
+                  netUsd: 500.12,
+                  suppliedUsd: 500.12,
+                  borrowedUsd: 0,
+                  netApy: 0.16,
+                  blend: {
+                    supply: [
+                      {
+                        assetId:
+                          "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+                        symbol: "USDC",
+                        name: `USDC:${usdcIssuer}`,
+                        decimals: 7,
+                        suppliedTokens: "0",
+                        collateralTokens: "5001223000",
+                        totalTokens: "5001223000",
+                        usdValue: 500.12,
+                        apy: 0.1694,
+                        emissionsApr: 0,
+                        interestEarned: "1234000",
+                        interestEarnedUsd: 0.12,
+                        claimableBlnd: "0",
+                        claimableUsd: null,
+                        priceUsd: 1,
+                      },
+                    ],
+                    borrow: [],
+                  },
+                },
+              ],
+              backstop: [],
+            },
+          },
+        },
+        fetchData: jest.fn(),
+        refreshAppData: jest.fn(),
+        refreshBalances,
+        refreshPositionData: jest.fn(),
+      } as any);
+
+    const renderHome = () =>
+      render(
+        <Wrapper
+          routes={[ROUTES.account]}
+          state={{
+            auth: {
+              error: null,
+              applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
+              publicKey: TEST_PUBLIC_KEY,
+              allAccounts: mockAccounts,
+            },
+            settings: {
+              networkDetails: MAINNET_NETWORK_DETAILS,
+              networksList: DEFAULT_NETWORKS,
+            },
+            remoteConfig: {
+              ...TEST_REMOTE_CONFIG,
+              positions_enabled: true,
+              earn_withdraw: true,
+            },
+          }}
+        >
+          <ActiveTabProvider>
+            <Account />
+          </ActiveTabProvider>
+        </Wrapper>,
+      );
+
+    /** Home -> Positions -> the pool -> USDC's screen, its read landed. */
+    const openUsdcFooter = async (readSpy: jest.SpyInstance) => {
+      fireEvent.click(await screen.findByTestId("account-tab-positions"));
+      fireEvent.click(await screen.findByTestId(`pool-card-${poolId}`));
+      fireEvent.click(await screen.findByTestId("position-row-USDC"));
+      await waitFor(() => expect(readSpy).toHaveBeenCalled());
+      await act(async () => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 0);
+        });
+      });
+      return screen.getByTestId("token-position-footer");
+    };
+
+    let readSpy: jest.SpyInstance;
+    beforeEach(() => {
+      // Unknown liquidity holds nothing back.
+      readSpy = jest
+        .spyOn(BlendLiquidity, "readBlendReserveLiquidity")
+        .mockResolvedValue(null);
+    });
+    afterEach(() => {
+      readSpy.mockRestore();
+    });
+
+    // Home hides a hidden token from its list, but the account still holds
+    // its trustline, and the pool can pay it out.
+    it("counts a token hidden from Home as held", async () => {
+      const accountDataSpy = mockAccountData({
+        balances: [],
+        unfilteredBalances: [usdcTrustline],
+      });
+      renderHome();
+
+      const footer = await openUsdcFooter(readSpy);
+
+      expect(
+        within(footer).queryByTestId("token-position-withdraw-line"),
+      ).not.toBeInTheDocument();
+      expect(
+        within(footer).getByTestId("token-position-withdraw"),
+      ).toBeEnabled();
+      accountDataSpy.mockRestore();
+    });
+
+    it("says to add a removed token, and re-reads the balances once it's added", async () => {
+      const refreshBalances = jest.fn();
+      const accountDataSpy = mockAccountData(
+        { balances: [], unfilteredBalances: [] },
+        refreshBalances,
+      );
+      const sheetSpy = jest
+        .spyOn(AddTrustlineSheetModule, "AddTrustlineSheet")
+        .mockImplementation(({ isOpen, onAdded }) =>
+          isOpen ? (
+            <button type="button" onClick={onAdded}>
+              trustline added
+            </button>
+          ) : (
+            <></>
+          ),
+        );
+      renderHome();
+
+      const footer = await openUsdcFooter(readSpy);
+      const line = within(footer).getByTestId("token-position-withdraw-line");
+      expect(line).toHaveTextContent(
+        "Add {{code}} to your wallet to withdraw it.",
+      );
+      expect(
+        within(footer).getByTestId("token-position-withdraw"),
+      ).toBeDisabled();
+
+      fireEvent.click(line);
+      fireEvent.click(screen.getByTestId("add-token-prompt-add"));
+      fireEvent.click(screen.getByText("trustline added"));
+
+      expect(refreshBalances).toHaveBeenCalledTimes(1);
+      sheetSpy.mockRestore();
+      accountDataSpy.mockRestore();
+    });
+
+    // Horizon's half of the read failed: the classic balances may be missing,
+    // so a trustline the account holds would read as removed. Unknown, as
+    // before the balances load; the Review's own check still catches it.
+    it("says nothing of a trustline while Horizon couldn't read the balances", async () => {
+      const accountDataSpy = mockAccountData({
+        balances: [],
+        unfilteredBalances: [],
+        error: { horizon: "Horizon is down", soroban: null },
+      });
+      renderHome();
+
+      const footer = await openUsdcFooter(readSpy);
+
+      expect(
+        within(footer).queryByTestId("token-position-withdraw-line"),
+      ).not.toBeInTheDocument();
+      expect(
+        within(footer).getByTestId("token-position-withdraw"),
+      ).toBeEnabled();
+      accountDataSpy.mockRestore();
+    });
   });
 
   // The Tokens tab dictates which button style the Collectibles tab uses, and
