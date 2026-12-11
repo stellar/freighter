@@ -15,8 +15,11 @@ import {
 } from "popup/metrics/earn";
 import { getFailureReasonCode } from "popup/components/earn/helpers/failureReasonCode";
 import { useSignAndSubmitEarnTx } from "popup/components/earn/hooks/useSignAndSubmitEarnTx";
-import { earnSelector, saveAwaitedDeposit } from "popup/ducks/earn";
-import { AWAITED_DEPOSIT_MS } from "popup/components/earn/helpers/awaitedDeposit";
+import { earnSelector, saveAwaitedPositionChange } from "popup/ducks/earn";
+import {
+  AWAITED_POSITION_CHANGE_DIVISOR,
+  AWAITED_POSITION_CHANGE_MS,
+} from "popup/components/earn/helpers/awaitedPositionChange";
 
 interface SubmitEarnTxData {
   status: "success";
@@ -124,22 +127,27 @@ export function useSubmitEarnTxData({
         volume: result.volume,
       });
 
-      // Positions trail the ledger (see AwaitedDeposit), so rather than read
-      // them once now, too early, tell Home what to wait for.
+      // Positions trail the ledger (see AwaitedPositionChange), so rather
+      // than read them once now, too early, tell Home what to wait for.
       reduxDispatch(
-        saveAwaitedDeposit({
+        saveAwaitedPositionChange({
+          kind: "deposit",
           publicKey,
           network: networkDetails.network,
           poolId,
           assetId: selectedAssetId,
-          // Unknown before-balance, unknown bar: see AwaitedDeposit.
+          // Unknown before-balance, unknown bar: see AwaitedPositionChange.
           minTokens:
             currentPositionTokens === null
               ? null
               : new BigNumber(currentPositionTokens)
-                  .plus(new BigNumber(amount).dividedBy(2))
+                  .plus(
+                    new BigNumber(amount).dividedBy(
+                      AWAITED_POSITION_CHANGE_DIVISOR,
+                    ),
+                  )
                   .toString(),
-          expiresAt: Date.now() + AWAITED_DEPOSIT_MS,
+          expiresAt: Date.now() + AWAITED_POSITION_CHANGE_MS,
         }),
       );
 

@@ -457,7 +457,10 @@ describe("useSubmitEarnTxData", () => {
   // rather than reading them itself: the position before it (100) plus half
   // the 0.5 deposited.
   it("tells Home which deposit to wait for once it lands", async () => {
-    const saveAwaitedDeposit = jest.spyOn(EarnDuck, "saveAwaitedDeposit");
+    const saveAwaitedPositionChange = jest.spyOn(
+      EarnDuck,
+      "saveAwaitedPositionChange",
+    );
     mockFetch.mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ status: "PENDING", hash: "abc123" }),
@@ -468,7 +471,8 @@ describe("useSubmitEarnTxData", () => {
       await result.current.fetchData();
     });
 
-    expect(saveAwaitedDeposit).toHaveBeenCalledWith({
+    expect(saveAwaitedPositionChange).toHaveBeenCalledWith({
+      kind: "deposit",
       publicKey: TEST_PUBLIC_KEY,
       network: TESTNET_NETWORK_DETAILS.network,
       poolId: POOL_ID,
@@ -482,7 +486,10 @@ describe("useSubmitEarnTxData", () => {
   it("sets no bar for Home when the balance before the deposit is unknown", async () => {
     // Its read failed. A bar from 0 would pass on the old balance at Home's
     // first read, so Home re-reads until the wait runs out instead.
-    const saveAwaitedDeposit = jest.spyOn(EarnDuck, "saveAwaitedDeposit");
+    const saveAwaitedPositionChange = jest.spyOn(
+      EarnDuck,
+      "saveAwaitedPositionChange",
+    );
     mockFetch.mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ status: "PENDING", hash: "abc123" }),
@@ -495,13 +502,16 @@ describe("useSubmitEarnTxData", () => {
       await result.current.fetchData();
     });
 
-    expect(saveAwaitedDeposit).toHaveBeenCalledWith(
+    expect(saveAwaitedPositionChange).toHaveBeenCalledWith(
       expect.objectContaining({ assetId: "CUSDC", minTokens: null }),
     );
   });
 
   it("leaves Home nothing to wait for when the network rejects the deposit", async () => {
-    const saveAwaitedDeposit = jest.spyOn(EarnDuck, "saveAwaitedDeposit");
+    const saveAwaitedPositionChange = jest.spyOn(
+      EarnDuck,
+      "saveAwaitedPositionChange",
+    );
     mockFetch.mockResolvedValue({
       ok: false,
       json: () => Promise.resolve({ extras: { result_codes: {} } }),
@@ -512,7 +522,7 @@ describe("useSubmitEarnTxData", () => {
       await result.current.fetchData();
     });
 
-    expect(saveAwaitedDeposit).not.toHaveBeenCalled();
+    expect(saveAwaitedPositionChange).not.toHaveBeenCalled();
     expect(mockFetchBalances).not.toHaveBeenCalled();
   });
 

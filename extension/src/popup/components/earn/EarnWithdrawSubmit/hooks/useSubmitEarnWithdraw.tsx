@@ -1,6 +1,7 @@
 import { useReducer } from "react";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { captureException } from "@sentry/browser";
+import BigNumber from "bignumber.js";
 
 import { ErrorMessage } from "@shared/api/types";
 import { State } from "constants/request";
@@ -8,12 +9,17 @@ import { isNativeContract } from "@shared/helpers/assetIdentity";
 import { initialState, reducer } from "helpers/request";
 import { getCanonicalFromAsset } from "helpers/stellar";
 import { scrubStrKeys } from "helpers/stellarStrKey";
+import { AppDispatch } from "popup/App";
+import {
+  AWAITED_POSITION_CHANGE_DIVISOR,
+  AWAITED_POSITION_CHANGE_MS,
+} from "popup/components/earn/helpers/awaitedPositionChange";
 import { useSignAndSubmitEarnTx } from "popup/components/earn/hooks/useSignAndSubmitEarnTx";
 import {
   hardwareWalletTypeSelector,
   publicKeySelector,
 } from "popup/ducks/accountServices";
-import { EarnWithdrawSeed } from "popup/ducks/earn";
+import { EarnWithdrawSeed, saveAwaitedPositionChange } from "popup/ducks/earn";
 import { settingsNetworkDetailsSelector } from "popup/ducks/settings";
 import { transactionDataSelector } from "popup/ducks/transactionSubmission";
 import { readBlendReserveLiquidity } from "popup/helpers/blendLiquidity";
@@ -26,7 +32,7 @@ import {
 } from "popup/helpers/blendWithdraw";
 import { cleanAmount } from "popup/helpers/formatters";
 import { getResultCodes } from "popup/helpers/parseTransaction";
-import { parseTokenAmount } from "popup/helpers/soroban";
+import { formatTokenAmount, parseTokenAmount } from "popup/helpers/soroban";
 
 export type WithdrawOutcome =
   | { status: "success"; hash: string; signedXdr: string }
@@ -89,6 +95,7 @@ export const useSubmitEarnWithdraw = ({
   state: State<WithdrawSuccess, WithdrawFailure>;
   submitWithdraw: (xdr: string) => Promise<WithdrawOutcome>;
 } => {
+  const reduxDispatch = useDispatch<AppDispatch>();
   const publicKey = useSelector(publicKeySelector);
   const networkDetails = useSelector(settingsNetworkDetailsSelector);
   const hardwareWalletType = useSelector(hardwareWalletTypeSelector);
@@ -184,6 +191,23 @@ export const useSubmitEarnWithdraw = ({
         amount,
       });
       if (result.status === "success") {
+        // Positions trail the ledger (see AwaitedPositionChange), so tell
+        // Home what to wait for, as the deposit does, before the balances.
+        reduxDispatch(
+          saveAwaitedPositionChange({
+            kind: "withdraw",
+            publicKey,
+            network: networkDetails.network,
+            poolId: seed.poolId,
+            assetId: seed.assetId,
+            maxTokens: new BigNumber(
+              formatTokenAmount(new BigNumber(seed.totalTokens), seed.decimals),
+            )
+              .minus(new BigNumber(amount).div(AWAITED_POSITION_CHANGE_DIVISOR))
+              .toFixed(),
+            expiresAt: Date.now() + AWAITED_POSITION_CHANGE_MS,
+          }),
+        );
         await refetchBalances("withdraw");
 
         const outcome: WithdrawSuccess = {

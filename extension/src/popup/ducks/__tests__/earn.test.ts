@@ -1,11 +1,12 @@
 import {
-  AwaitedDeposit,
+  AwaitedPositionChange,
+  awaitedPositionChangeSelector,
   EarnWithdrawSeed,
   earnWithdrawSeedSelector,
   initialState,
   reducer,
   resetEarn,
-  saveAwaitedDeposit,
+  saveAwaitedPositionChange,
   saveEarnWithdraw,
 } from "../earn";
 
@@ -24,12 +25,14 @@ const SEED: EarnWithdrawSeed = {
   priceUsd: 1,
 };
 
-const AWAITED: AwaitedDeposit = {
+// All of SEED withdrawn: its own Done resets the flow while Home waits.
+const AWAITED: AwaitedPositionChange = {
+  kind: "withdraw",
   publicKey: "GABC",
   network: "PUBLIC",
   poolId: "CPOOL",
   assetId: "CUSDC",
-  minTokens: "125",
+  maxTokens: "750.06115",
   expiresAt: 0,
 };
 
@@ -44,15 +47,15 @@ describe("the earn duck's withdrawal", () => {
     expect(earnWithdrawSeedSelector({ earn: state })).toEqual(SEED);
   });
 
-  it("drops the withdrawal on a reset, and keeps the deposit Home awaits", () => {
+  it("drops the withdrawal on a reset, and keeps the change Home awaits", () => {
     const seeded = reducer(
-      reducer(initialState, saveAwaitedDeposit(AWAITED)),
+      reducer(initialState, saveAwaitedPositionChange(AWAITED)),
       saveEarnWithdraw(SEED),
     );
 
     const state = reducer(seeded, resetEarn());
 
     expect(earnWithdrawSeedSelector({ earn: state })).toBeNull();
-    expect(state.awaitedDeposit).toEqual(AWAITED);
+    expect(awaitedPositionChangeSelector({ earn: state })).toEqual(AWAITED);
   });
 });

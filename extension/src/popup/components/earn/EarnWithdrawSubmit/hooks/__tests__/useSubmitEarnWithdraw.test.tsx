@@ -289,6 +289,55 @@ describe("useSubmitEarnWithdraw", () => {
     );
   });
 
+  describe("once the withdrawal lands", () => {
+    const NOW = 1_765_400_000_000;
+    let now: jest.SpyInstance;
+
+    beforeEach(() => {
+      now = jest.spyOn(Date, "now").mockReturnValue(NOW);
+    });
+
+    afterEach(() => {
+      now.mockRestore();
+    });
+
+    // Positions trail the ledger, so the withdrawal hands Home what to wait
+    // for: the position shown (500) less half the amount (500), for 30 s.
+    it("tells Home which withdrawal to wait for, before refreshing the balances", async () => {
+      const awaitedChange = () =>
+        getTestStore()!.getState().earn.awaitedPositionChange;
+      const awaitedAtRefresh: unknown[] = [];
+      mockFetchBalances.mockImplementation(() => {
+        awaitedAtRefresh.push(awaitedChange());
+        return Promise.resolve({ balances: {} });
+      });
+
+      await submitWithdraw(
+        renderSubmit({
+          seed: {
+            ...SEED,
+            collateralTokens: "5000000000",
+            totalTokens: "5000000000",
+          },
+          amount: "500",
+        }),
+      );
+
+      const expected = {
+        kind: "withdraw",
+        publicKey: TEST_PUBLIC_KEY,
+        network: TESTNET_NETWORK_DETAILS.network,
+        poolId: SEED.poolId,
+        assetId: SEED.assetId,
+        maxTokens: "250",
+        expiresAt: NOW + 30_000,
+      };
+      expect(awaitedChange()).toEqual(expected);
+      // Already saved when the one balances refresh starts.
+      expect(awaitedAtRefresh).toEqual([expected]);
+    });
+  });
+
   it("fails, and not for liquidity, when the network rejects it", async () => {
     answerSubmit(false);
     const hook = renderSubmit();
@@ -302,6 +351,7 @@ describe("useSubmitEarnWithdraw", () => {
       error: FAILED,
     });
     expect(mockFetchBalances).not.toHaveBeenCalled();
+    expect(getTestStore()!.getState().earn.awaitedPositionChange).toBeNull();
     expectNoRead();
   });
 

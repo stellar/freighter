@@ -3,32 +3,50 @@ import { createSlice } from "@reduxjs/toolkit";
 import { BlendCatalogPool } from "@shared/api/types/blend";
 import { EARN_SOURCE, EarnSource } from "popup/constants/earn";
 
-/**
- * A deposit that has landed on the ledger but may not be in Positions yet.
- *
- * Positions come from an indexer that trails the ledger by a few seconds, so a
- * read straight after the deposit can still return the old amount. Home keeps
- * re-reading until the deposited reserve holds at least `minTokens`.
- */
-export interface AwaitedDeposit {
+interface AwaitedChangeBase {
   publicKey: string;
   network: string;
   poolId: string;
   /** The reserve's contract address (its SAC), as Positions rows carry it. */
   assetId: string;
-  /**
-   * The least the reserve must hold once the deposit shows, in display units:
-   * the position before it plus half the deposit. Half, because interest only
-   * adds to the amount, while a full-amount bar could miss by a rounding unit.
-   *
-   * Null when the position before it is unknown (its read failed): a bar set
-   * from 0 would pass on the old balance alone, so Home re-reads until
-   * `expiresAt` instead.
-   */
-  minTokens: string | null;
   /** Epoch ms after which Home stops waiting and leaves it to the 30s poll. */
   expiresAt: number;
 }
+
+/**
+ * A deposit or withdrawal that has landed on the ledger but may not be in
+ * Positions yet.
+ *
+ * Positions come from an indexer that trails the ledger by a few seconds, so a
+ * read straight after the change can still return the old amount. Home keeps
+ * re-reading until the reserve shows it (`hasPositionChangeLanded`). Only the
+ * Home of `publicKey` on `network` acts on it.
+ */
+export type AwaitedPositionChange =
+  | (AwaitedChangeBase & {
+      kind: "deposit";
+      /**
+       * The least the reserve must hold once the deposit shows, in display
+       * units: the position before it plus half the deposit. Half, because
+       * interest only adds to the amount, while a full-amount bar could miss
+       * by a rounding unit.
+       *
+       * Null when the position before it is unknown (its read failed): a bar
+       * set from 0 would pass on the old balance alone, so Home re-reads until
+       * `expiresAt` instead.
+       */
+      minTokens: string | null;
+    })
+  | (AwaitedChangeBase & {
+      kind: "withdraw";
+      /**
+       * The most the reserve may hold once the withdrawal shows, in display
+       * units: the position shown before it less half the amount withdrawn,
+       * for the same reason as the deposit's half. A row or pool that is gone
+       * shows it too.
+       */
+      maxTokens: string;
+    });
 
 /**
  * The withdrawal a Positions token row opened: the token, the pool, and the
@@ -91,7 +109,7 @@ export interface EarnState {
    * The account's existing balance in the pool for the chosen asset, in
    * display units — the "before" side of Review's `0.00 -> 500.00`. Defaults
    * to "0"; null when the read failed, which Review shows as 0 but the deposit
-   * wait (`AwaitedDeposit.minTokens`) can't measure from.
+   * wait (`AwaitedPositionChange.minTokens`) can't measure from.
    */
   currentPositionTokens: string | null;
   /** null until the background flag has been read; avoids flashing the intro. */
@@ -135,11 +153,11 @@ export interface EarnState {
    */
   reviewedAmount: string | null;
   /**
-   * Set when a deposit lands, cleared by Home once Positions show it or the
-   * wait expires. Survives `resetEarn()`: the flow resets as it closes, which is
-   * exactly when Home starts waiting.
+   * Set when a deposit or withdrawal lands, cleared by Home once Positions
+   * show it or the wait expires. Survives `resetEarn()`: the flow resets as it
+   * closes, which is exactly when Home starts waiting.
    */
-  awaitedDeposit: AwaitedDeposit | null;
+  awaitedPositionChange: AwaitedPositionChange | null;
   /** The withdrawal in progress; null outside the withdrawal flow. */
   withdraw: EarnWithdrawSeed | null;
 }
@@ -154,7 +172,7 @@ export const initialState: EarnState = {
   didSwapInFlow: false,
   source: EARN_SOURCE.HOME,
   reviewedAmount: null,
-  awaitedDeposit: null,
+  awaitedPositionChange: null,
   withdraw: null,
 };
 
@@ -189,8 +207,11 @@ const earnSlice = createSlice({
     saveReviewedAmount: (state, action: { payload: string | null }) => {
       state.reviewedAmount = action.payload;
     },
-    saveAwaitedDeposit: (state, action: { payload: AwaitedDeposit | null }) => {
-      state.awaitedDeposit = action.payload;
+    saveAwaitedPositionChange: (
+      state,
+      action: { payload: AwaitedPositionChange | null },
+    ) => {
+      state.awaitedPositionChange = action.payload;
     },
     saveEarnWithdraw: (state, action: { payload: EarnWithdrawSeed | null }) => {
       state.withdraw = action.payload;
@@ -209,15 +230,16 @@ const earnSlice = createSlice({
       state.reviewedAmount = initialState.reviewedAmount;
     },
     /**
-     * Resets everything except `hasSeenIntro` and `awaitedDeposit`.
+     * Resets everything except `hasSeenIntro` and `awaitedPositionChange`.
      * `hasSeenIntro` is persisted in the background store, and re-reading it on
      * every flow entry would reintroduce the interstitial flash it exists to
-     * prevent. `awaitedDeposit` belongs to Home from the moment it is set.
+     * prevent. `awaitedPositionChange` belongs to Home from the moment it is
+     * set.
      */
     resetEarn: (state) => ({
       ...initialState,
       hasSeenIntro: state.hasSeenIntro,
-      awaitedDeposit: state.awaitedDeposit,
+      awaitedPositionChange: state.awaitedPositionChange,
     }),
   },
 });
@@ -232,7 +254,7 @@ export const {
   setDidSwapInFlow,
   saveEarnSource,
   saveReviewedAmount,
-  saveAwaitedDeposit,
+  saveAwaitedPositionChange,
   saveEarnWithdraw,
   resetEarnAttempt,
   resetEarn,
@@ -241,8 +263,8 @@ export const {
 export const { reducer } = earnSlice;
 
 export const earnSelector = (state: { earn: EarnState }) => state.earn;
-export const awaitedDepositSelector = (state: { earn: EarnState }) =>
-  state.earn.awaitedDeposit;
+export const awaitedPositionChangeSelector = (state: { earn: EarnState }) =>
+  state.earn.awaitedPositionChange;
 // Not `earnWithdrawSelector`: that name is the remote-config flag's.
 export const earnWithdrawSeedSelector = (state: { earn: EarnState }) =>
   state.earn.withdraw;
