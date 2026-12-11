@@ -1,0 +1,335 @@
+import React from "react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+
+import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
+import { WalletType } from "@shared/constants/hardwareWallet";
+import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
+import { EarnWithdrawSubmit } from "popup/components/earn/EarnWithdrawSubmit";
+import {
+  EarnWithdrawSeed,
+  initialState as earnInitialState,
+} from "popup/ducks/earn";
+import { initialState as transactionSubmissionInitialState } from "popup/ducks/transactionSubmission";
+import { TEST_PUBLIC_KEY, Wrapper } from "popup/__testHelpers__";
+
+const USDC_ISSUER = "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
+
+// Two distinguishable envelopes, so the assertions can tell "what the flow was
+// handed" apart from "what in-page signing produced".
+const UNSIGNED_XDR = "AAAA-unsigned";
+const HW_SIGNED_XDR = "AAAA-signed-by-device";
+const SOFTWARE_SIGNED_XDR = "AAAA-signed-in-page";
+
+const SEED: EarnWithdrawSeed = {
+  publicKey: TEST_PUBLIC_KEY,
+  network: TESTNET_NETWORK_DETAILS.network,
+  poolId: "CPOOL",
+  poolName: "Fixed v2",
+  assetId: "CUSDC",
+  code: "USDC",
+  issuer: USDC_ISSUER,
+  decimals: 7,
+  collateralTokens: "5001223000",
+  suppliedTokens: "0",
+  totalTokens: "5001223000",
+  priceUsd: 1,
+};
+
+const mockSignSoroban = jest.fn();
+const mockGetTokenPrices = jest.fn();
+const mockFetchBalances = jest.fn();
+const mockFetch = jest.fn();
+
+jest.mock("@shared/api/internal", () => ({
+  ...jest.requireActual("@shared/api/internal"),
+  signFreighterSorobanTransaction: (...args: unknown[]) =>
+    mockSignSoroban(...args),
+  getTokenPrices: (...args: unknown[]) => mockGetTokenPrices(...args),
+}));
+jest.mock("helpers/hooks/useGetBalances", () => ({
+  ...jest.requireActual("helpers/hooks/useGetBalances"),
+  useGetBalances: () => ({ fetchData: mockFetchBalances }),
+}));
+jest.mock("helpers/metrics", () => ({
+  ...jest.requireActual("helpers/metrics"),
+  emitMetric: jest.fn(),
+  emitScreenViewed: jest.fn(),
+}));
+// The details sheet reads the date and fee from Horizon; nothing answers here.
+jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
+  stellarSdkServer: jest.fn(),
+}));
+// The global mock returns keys as is, which would hide the caption's figures.
+jest.mock("react-i18next", () => ({
+  ...jest.requireActual("react-i18next"),
+  useTranslation: () => ({
+    t: (key: string, values: Record<string, unknown> = {}) =>
+      Object.entries(values).reduce(
+        (text, [name, value]) => text.split(`{{${name}}}`).join(String(value)),
+        key,
+      ),
+    i18n: { changeLanguage: () => Promise.resolve() },
+  }),
+}));
+
+const submittedXdrs = () =>
+  mockFetch.mock.calls
+    .filter(([url]) => String(url).includes("/submit-tx"))
+    .map(([, options]) => JSON.parse(options.body).signed_xdr);
+
+const answerSubmit = (isOk: boolean) =>
+  mockFetch.mockImplementation((url: string) =>
+    Promise.resolve(
+      String(url).includes("/submit-tx")
+        ? {
+            ok: isOk,
+            json: () =>
+              Promise.resolve(
+                isOk
+                  ? { status: "PENDING", hash: "abc123" }
+                  : { extras: { result_codes: {} } },
+              ),
+          }
+        : { ok: true, json: () => Promise.resolve({}) },
+    ),
+  );
+
+/** A submission that has left but not landed; settle it with the result. */
+const holdSubmission = () => {
+  let settle: (value: unknown) => void = () => {};
+  mockFetch.mockImplementation((url: string) =>
+    String(url).includes("/submit-tx")
+      ? new Promise((resolve) => {
+          settle = resolve;
+        })
+      : Promise.resolve({ ok: true, json: () => Promise.resolve({}) }),
+  );
+  return {
+    succeed: () =>
+      settle({
+        ok: true,
+        json: () => Promise.resolve({ status: "PENDING", hash: "abc123" }),
+      }),
+    fail: () =>
+      settle({
+        ok: false,
+        json: () => Promise.resolve({ extras: { result_codes: {} } }),
+      }),
+  };
+};
+
+interface RenderParams {
+  hardwareWalletType?: WalletType;
+  /** What HardwareSign leaves in the store; the flow's prop predates it. */
+  preparedTransaction?: string;
+  lastSubmitFailed?: boolean;
+  onExit?: () => void;
+  onFailed?: (isLiquidityFailure: boolean) => void;
+  isStrict?: boolean;
+}
+
+const renderSubmit = ({
+  hardwareWalletType = WalletType.NONE,
+  preparedTransaction = UNSIGNED_XDR,
+  lastSubmitFailed = false,
+  onExit = jest.fn(),
+  onFailed = jest.fn(),
+  isStrict = false,
+}: RenderParams = {}) => {
+  const screenUnderTest = (
+    <EarnWithdrawSubmit
+      seed={SEED}
+      amount="500"
+      xdr={UNSIGNED_XDR}
+      onExit={onExit}
+      onFailed={onFailed}
+    />
+  );
+  return render(
+    <Wrapper
+      routes={["/"]}
+      state={{
+        auth: {
+          allAccounts: [{ publicKey: TEST_PUBLIC_KEY, hardwareWalletType }],
+          publicKey: TEST_PUBLIC_KEY,
+          bipPath: "44'/148'/0'",
+        },
+        settings: {
+          networkDetails: TESTNET_NETWORK_DETAILS,
+          isHashSigningEnabled: false,
+        },
+        transactionSubmission: {
+          ...transactionSubmissionInitialState,
+          transactionSimulation: { response: null, preparedTransaction },
+        },
+        earn: { ...earnInitialState, withdraw: SEED, lastSubmitFailed },
+      }}
+    >
+      {isStrict ? (
+        <React.StrictMode>{screenUnderTest}</React.StrictMode>
+      ) : (
+        screenUnderTest
+      )}
+    </Wrapper>,
+  );
+};
+
+describe("EarnWithdrawSubmit", () => {
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGetTokenPrices.mockResolvedValue({});
+    mockSignSoroban.mockResolvedValue({
+      signedTransaction: SOFTWARE_SIGNED_XDR,
+    });
+    mockFetchBalances.mockResolvedValue({ balances: {} });
+    (stellarSdkServer as jest.Mock).mockReturnValue({
+      transactions: () => ({
+        transaction: () => ({ call: () => new Promise(() => undefined) }),
+      }),
+    });
+    answerSubmit(true);
+    global.fetch = mockFetch as unknown as typeof global.fetch;
+  });
+
+  afterAll(() => {
+    global.fetch = originalFetch;
+  });
+
+  it("signs in the popup and submits once per mount, even when effects run twice", async () => {
+    // StrictMode runs the mount effect twice; the screen must post once.
+    renderSubmit({ isStrict: true });
+
+    await screen.findByTestId("earn-withdraw-submit-done");
+    expect(submittedXdrs()).toEqual([SOFTWARE_SIGNED_XDR]);
+    expect(mockSignSoroban).toHaveBeenCalledTimes(1);
+    expect(mockSignSoroban).toHaveBeenCalledWith(
+      expect.objectContaining({ transactionXDR: UNSIGNED_XDR }),
+    );
+  });
+
+  it("submits the device-signed envelope without signing again", async () => {
+    renderSubmit({
+      hardwareWalletType: WalletType.LEDGER,
+      preparedTransaction: HW_SIGNED_XDR,
+    });
+
+    await waitFor(() => expect(submittedXdrs()).toEqual([HW_SIGNED_XDR]));
+    expect(mockSignSoroban).not.toHaveBeenCalled();
+  });
+
+  it("shows the withdrawal in progress, then complete", async () => {
+    const submission = holdSubmission();
+    renderSubmit();
+
+    await waitFor(() => expect(submittedXdrs()).toHaveLength(1));
+    const view = screen.getByTestId("earn-withdraw-submit");
+    expect(view).toHaveTextContent("Withdraw in progress");
+    expect(
+      screen.getByTestId("earn-withdraw-submit-caption"),
+    ).toHaveTextContent("Withdrawing 500.00 USDC from Fixed v2 Pool");
+    expect(view).toHaveTextContent(
+      "You can close this screen, your transaction should be complete in less than a minute.",
+    );
+    expect(
+      screen.getByTestId("earn-withdraw-submit-close"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("earn-withdraw-submit-done"),
+    ).not.toBeInTheDocument();
+
+    await act(async () => {
+      submission.succeed();
+    });
+
+    await screen.findByTestId("earn-withdraw-submit-done");
+    expect(view).toHaveTextContent("Withdraw complete");
+    expect(
+      screen.getByTestId("earn-withdraw-submit-caption"),
+    ).toHaveTextContent("Withdrew 500.00 USDC from Fixed v2 Pool");
+    expect(
+      screen.queryByTestId("earn-withdraw-submit-close"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("leaves with Close while in flight and with Done once complete", async () => {
+    const submission = holdSubmission();
+    const onExit = jest.fn();
+    renderSubmit({ onExit });
+
+    fireEvent.click(await screen.findByTestId("earn-withdraw-submit-close"));
+    expect(onExit).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      submission.succeed();
+    });
+    fireEvent.click(await screen.findByTestId("earn-withdraw-submit-done"));
+    expect(onExit).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens the withdrawal's own record from View transaction", async () => {
+    renderSubmit();
+
+    fireEvent.click(await screen.findByTestId("earn-withdraw-submit-view-tx"));
+
+    const sheet = screen.getByTestId("earn-withdraw-details");
+    expect(sheet.closest(".SlideupModal")).toHaveClass("open");
+    expect(sheet).toHaveTextContent("Withdrew USDC");
+    expect(screen.getByTestId("earn-withdraw-details-pool")).toHaveTextContent(
+      "Fixed v2 Pool",
+    );
+    expect(
+      screen.getByTestId("earn-withdraw-details-amount"),
+    ).toHaveTextContent("500.00 USDC");
+  });
+
+  it("refreshes the balances once the withdrawal lands", async () => {
+    renderSubmit();
+
+    await screen.findByTestId("earn-withdraw-submit-done");
+    expect(mockFetchBalances).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands a failure back to the flow, not as a liquidity one", async () => {
+    answerSubmit(false);
+    const onFailed = jest.fn();
+    renderSubmit({ onFailed });
+
+    await waitFor(() => expect(onFailed).toHaveBeenCalledWith(false));
+    expect(onFailed).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByTestId("earn-withdraw-submit-done"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hands back a failure that lands after the screen is gone", async () => {
+    // Close leaves the screen, not the withdrawal: it was already submitted.
+    const submission = holdSubmission();
+    const onFailed = jest.fn();
+    const { unmount } = renderSubmit({ onFailed });
+
+    await waitFor(() => expect(submittedXdrs()).toHaveLength(1));
+    unmount();
+    await act(async () => {
+      submission.fail();
+    });
+
+    await waitFor(() => expect(onFailed).toHaveBeenCalledWith(false));
+  });
+
+  it("does not resubmit an envelope the network already rejected", async () => {
+    renderSubmit({ lastSubmitFailed: true });
+
+    expect(screen.getByTestId("earn-withdraw-submit")).toBeInTheDocument();
+    await act(async () => {});
+    expect(submittedXdrs()).toEqual([]);
+    expect(mockSignSoroban).not.toHaveBeenCalled();
+  });
+});

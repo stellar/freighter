@@ -6,6 +6,8 @@ import { formatRate } from "popup/components/earn/helpers/formatPoolStats";
 import { formatPoolName } from "popup/components/earn/helpers/formatPoolName";
 import { PoolIcon } from "popup/components/earn/PoolIcon";
 
+import "./PoolCard.scss";
+
 interface PoolCardProps {
   poolName: string | null;
   /**

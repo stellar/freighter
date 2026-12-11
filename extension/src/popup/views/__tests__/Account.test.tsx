@@ -28,6 +28,7 @@ import * as ApiInternal from "@shared/api/internal";
 import * as ExtensionMessaging from "@shared/api/helpers/extensionMessaging";
 import { defaultBlockaidScanAssetResult } from "@shared/helpers/stellar";
 import * as UseAssetDomain from "popup/helpers/useAssetDomain";
+import * as BlendLiquidity from "popup/helpers/blendLiquidity";
 import { INDEXER_URL } from "@shared/constants/mercury";
 import { SERVICE_TYPES } from "@shared/constants/services";
 import { HorizonOperation, Response, SettingsState } from "@shared/api/types";
@@ -2085,6 +2086,146 @@ describe("Account view", () => {
     expect(refreshPositionData).toHaveBeenCalledTimes(1);
 
     accountDataSpy.mockRestore();
+  });
+
+  // The token screen hands its row and pool up; only this view turns them
+  // into the withdrawal it seeds and opens.
+  it("opens a token's withdrawal from Withdraw, seeded for this account and network", async () => {
+    const poolId = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
+    const usdcSac = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
+    const usdcIssuer =
+      "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+    // Unknown liquidity holds nothing back.
+    const readSpy = jest
+      .spyOn(BlendLiquidity, "readBlendReserveLiquidity")
+      .mockResolvedValue(null);
+    const accountDataSpy = jest
+      .spyOn(AccountDataHooks, "useGetAccountData")
+      .mockReturnValue({
+        state: {
+          state: RequestState.SUCCESS,
+          error: null,
+          data: {
+            type: AppDataType.RESOLVED,
+            publicKey: TEST_PUBLIC_KEY,
+            applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
+            networkDetails: MAINNET_NETWORK_DETAILS,
+            allowList: ApiInternal.DEFAULT_ALLOW_LIST,
+            isScanAppended: true,
+            collectibles: { collections: [] },
+            balances: { balances: [], isFunded: true, subentryCount: 0 },
+            tokenPrices: {},
+            pools: [],
+            hasLoadedPositions: true,
+            hasPositionsError: false,
+            positions: {
+              address: TEST_PUBLIC_KEY,
+              totalValueUsd: 500.12,
+              netApy: 0.16,
+              positions: [
+                {
+                  protocol: "blend",
+                  id: poolId,
+                  name: "Fixed v2.1",
+                  netUsd: 500.12,
+                  suppliedUsd: 500.12,
+                  borrowedUsd: 0,
+                  netApy: 0.16,
+                  blend: {
+                    supply: [
+                      {
+                        assetId: usdcSac,
+                        symbol: "USDC",
+                        name: `USDC:${usdcIssuer}`,
+                        decimals: 7,
+                        suppliedTokens: "0",
+                        collateralTokens: "5001223000",
+                        totalTokens: "5001223000",
+                        usdValue: 500.12,
+                        apy: 0.1694,
+                        emissionsApr: 0,
+                        interestEarned: "1234000",
+                        interestEarnedUsd: 0.12,
+                        claimableBlnd: "0",
+                        claimableUsd: null,
+                        priceUsd: 1,
+                      },
+                    ],
+                    borrow: [],
+                  },
+                },
+              ],
+              backstop: [],
+            },
+          },
+        },
+        fetchData: jest.fn(),
+        refreshAppData: jest.fn(),
+        refreshBalances: jest.fn(),
+        refreshPositionData: jest.fn(),
+      } as any);
+    const LocationProbe = () => (
+      <div data-testid="location-probe">
+        {ReactRouterDom.useLocation().pathname}
+      </div>
+    );
+
+    render(
+      <Wrapper
+        routes={[ROUTES.account]}
+        state={{
+          auth: {
+            error: null,
+            applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
+            publicKey: TEST_PUBLIC_KEY,
+            allAccounts: mockAccounts,
+          },
+          settings: {
+            networkDetails: MAINNET_NETWORK_DETAILS,
+            networksList: DEFAULT_NETWORKS,
+          },
+          remoteConfig: {
+            ...TEST_REMOTE_CONFIG,
+            positions_enabled: true,
+            earn_withdraw: true,
+          },
+        }}
+      >
+        <ActiveTabProvider>
+          <Account />
+          <LocationProbe />
+        </ActiveTabProvider>
+      </Wrapper>,
+    );
+
+    fireEvent.click(await screen.findByTestId("account-tab-positions"));
+    fireEvent.click(await screen.findByTestId(`pool-card-${poolId}`));
+    fireEvent.click(await screen.findByTestId("position-row-USDC"));
+    const withdraw = await screen.findByTestId("token-position-withdraw");
+    await waitFor(() => expect(readSpy).toHaveBeenCalled());
+    await waitFor(() => expect(withdraw).toBeEnabled());
+    fireEvent.click(withdraw);
+
+    expect(screen.getByTestId("location-probe")).toHaveTextContent(
+      ROUTES.earnWithdraw,
+    );
+    expect(getTestStore()!.getState().earn.withdraw).toEqual({
+      publicKey: TEST_PUBLIC_KEY,
+      network: MAINNET_NETWORK_DETAILS.network,
+      poolId,
+      poolName: "Fixed v2.1",
+      assetId: usdcSac,
+      code: "USDC",
+      issuer: usdcIssuer,
+      decimals: 7,
+      collateralTokens: "5001223000",
+      suppliedTokens: "0",
+      totalTokens: "5001223000",
+      priceUsd: 1,
+    });
+
+    accountDataSpy.mockRestore();
+    readSpy.mockRestore();
   });
 
   // The Tokens tab dictates which button style the Collectibles tab uses, and

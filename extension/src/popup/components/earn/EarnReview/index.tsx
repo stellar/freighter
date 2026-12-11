@@ -48,7 +48,7 @@ import "./styles.scss";
  * Withdraw's warning state: the Review tap found less available than the
  * amount, so nothing was built.
  */
-interface EarnReviewLiquidityAlert {
+export interface EarnReviewLiquidityAlert {
   /** Bare figures, formatted, without the code ("280.00"). */
   availableText: string;
   totalText: string;

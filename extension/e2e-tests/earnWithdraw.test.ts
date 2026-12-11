@@ -1,5 +1,5 @@
 /**
- * E2E spec: withdrawal limits on Positions
+ * E2E spec: withdrawing from a position, and its limits on Positions
  *
  * Covers:
  *  1. A token the pool can pay back only in part: its pool screen labels it
@@ -14,21 +14,39 @@
  *     restrictions alert takes the frozen notice's place over its disabled
  *     Deposit, and the token screen's alert, with its "View details" link,
  *     the footer line's. Both alerts open the restrictions sheet.
+ *  3. Withdrawing a whole position: Max, then Review, whose transaction asks
+ *     for 0.5% more so the interest accrued since the read comes out too.
+ *     Only Review's Transaction details, decoded from that transaction,
+ *     shows the larger figure; every other screen shows the position. Confirm
+ *     signs and submits it, and Done returns Home.
+ *  4. Liquidity that dropped under the amount before the Review tap: Review
+ *     opens in its warning state, with nothing built and Confirm disabled,
+ *     and Back to edit shows the new figure.
+ *  5. The pool refusing the withdrawal at Review (Blend's #1207, its
+ *     utilization cap) when a fresh read can't say why: the banner asks for
+ *     a smaller amount, and Review stays closed.
+ *  6. A submission the network rejects: back to the amount, which is kept,
+ *     under "Transaction failed. Try again."
  *
  * Paths: tab -> pool card -> pool screen -> a supplied token -> token screen.
  * Both screens are sheets over Home, so closing them needs no navigation.
+ * Tests 3-6 then press the token screen's Withdraw, which opens the
+ * withdrawal's own route.
  *
  * Stubs: the positions, pool catalog and earn options come from stubBlendEarn
  * (see earnPositions.test.ts for those routes). The liquidity reads are
  * simulations of the pool's `get_reserve` through /simulate-tx, which the
  * popup fetches itself, so stubBlendSimulateTx answers them on the PAGE,
- * after stubAllExternalApis, with LIMITED_RESERVE for every token.
+ * after stubAllExternalApis, with the reserve each test gives. It answers the
+ * withdrawal's own simulation, the pool's `submit`, too: with a prepared
+ * envelope made from the posted transaction, or with the error a test gives,
+ * and it records each one's requests. The signed withdrawal goes to the
+ * shared stubBackendSubmitTx, except in test 6, which overrides /submit-tx.
  *
- * Login lands on Testnet; both tests switch to Mainnet, the network the
+ * Login lands on Testnet; every test switches to Mainnet, the network the
  * fixture's pool is Earn's own on, as earnPositions.test.ts explains.
  * stubAmplitudeFlags pins `positions_enabled`, `earn_deposit` and
- * `earn_withdraw` on before login. These tests read the states; they never
- * press Withdraw.
+ * `earn_withdraw` on before login.
  *
  * testid index:
  *  - account-tab-positions             AccountTabs/index.tsx
@@ -47,15 +65,35 @@
  *                                      AccountPositions/TokenPositionScreen.tsx
  *  - token-position-footer             AccountPositions/TokenPositionFooter.tsx
  *  - token-position-deposit            AccountPositions/TokenPositionFooter.tsx
+ *  - token-position-withdraw           AccountPositions/TokenPositionFooter.tsx
  *  - token-position-withdraw-line      AccountPositions/TokenPositionScreen.tsx
  *  - earn-pool-frozen-notice           earn/PoolFrozen (both screens)
  *  - withdraw-info-sheet-<KIND>        earn/WithdrawLiquidity (the sheet)
  *  - withdraw-info-sheet-total         earn/WithdrawLiquidity (the sheet)
  *  - withdraw-info-sheet-available     earn/WithdrawLiquidity (the sheet)
  *  - withdraw-info-sheet-action        earn/WithdrawLiquidity (Got it)
+ *  - earn-withdraw-amount              earn/EarnWithdrawAmount
+ *  - earn-withdraw-amount-btn-continue earn/EarnWithdrawAmount (Review)
+ *  - earn-withdraw-amount-fail-banner  earn/EarnWithdrawAmount
+ *  - send-amount-amount-input          amount/AmountCard
+ *  - SendAmountSetMax                  amount/PercentageButtons (Max)
+ *  - earn-review                       earn/EarnReview (its summary)
+ *  - earn-review-amount                earn/EarnReview
+ *  - earn-review-position              earn/EarnReview
+ *  - earn-review-details-btn           earn/EarnReview
+ *  - earn-review-details-body          earn/EarnTransactionDetails
+ *  - earn-review-details-close         earn/EarnTransactionDetails
+ *  - earn-review-liquidity-alert       earn/EarnReview
+ *  - earn-review-cancel                earn/EarnReview (Back to edit)
+ *  - earn-review-confirm               earn/EarnReview
+ *  - earn-withdraw-submit              earn/EarnWithdrawSubmit
+ *  - earn-withdraw-submit-caption      earn/EarnWithdrawSubmit
+ *  - earn-withdraw-submit-done         earn/EarnWithdrawSubmit
  *
  * Execution: `yarn test:e2e earnWithdraw.test.ts` from repo root.
  */
+
+import { Page } from "@playwright/test";
 
 import { PUBLIC_SACS } from "@shared/api/__tests__/fixtures/sac";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
@@ -63,7 +101,9 @@ import { NETWORKS } from "@shared/constants/stellar";
 
 import { test, expect } from "./test-fixtures";
 import { loginToTestAccount, switchToMainnet } from "./helpers/login";
+import { expectHomeReady } from "./helpers/network";
 import {
+  BlendSubmitRequest,
   positionsFixture,
   ReserveFixture,
   stubAmplitudeFlags,
@@ -91,6 +131,43 @@ const LIMITED_RESERVE: ReserveFixture = {
   dRate: RATE,
   dSupply: "99999990000",
 };
+// Nothing lent: the pool can pay out all 10,000 USDC it holds, far more than
+// the position.
+const PLENTY_RESERVE: ReserveFixture = {
+  bRate: RATE,
+  bSupply: "100000000000",
+  dRate: RATE,
+  dSupply: "0",
+};
+
+// Blend's request type for taking collateral out (BlendRequestType in
+// @shared/helpers/soroban/blend), the bucket the fixture's position is in.
+const WITHDRAW_COLLATERAL = 3;
+// Withdrawing everything asks for 0.5% more than the position, so the
+// interest accrued since the read comes out too: ceil(5,001,223,000 x 1.005).
+const WITHDRAW_ALL_REQUEST_AMOUNT = "5026229115";
+
+const LOWER_AMOUNT_BANNER =
+  "The pool can't process this withdrawal right now. Please try again with a smaller amount.";
+
+/** Home -> Positions -> the pool -> USDC's screen -> Withdraw. */
+const openWithdraw = async (page: Page) => {
+  await page.getByTestId("account-tab-positions").click();
+  await page.getByTestId(`pool-card-${POOL_ID}`).click();
+  await page.getByTestId("position-row-USDC").click();
+  await page
+    .getByTestId("token-position-footer")
+    .getByTestId("token-position-withdraw")
+    .click();
+  const amountScreen = page.getByTestId("earn-withdraw-amount");
+  // The screen's own read has landed.
+  await expect(amountScreen.getByText("500.1223 USDC available")).toBeVisible();
+  return amountScreen;
+};
+
+/** A test id inside whichever sheet is open. */
+const inOpenSheet = (page: Page, testId: string) =>
+  page.locator(`.SlideupModal.open [data-testid="${testId}"]`);
 
 // ---------------------------------------------------------------------------
 // 1. A limited token: the pool screen's label, the token screen's line, and
@@ -272,4 +349,215 @@ test("a frozen Earn pool with a limited token reads Restricted on its card and s
   await openSheetAction.click();
   await expect(page.locator(".SlideupModal.open")).toHaveCount(0);
   await expect(page.getByTestId("token-position-screen")).toBeVisible();
+});
+
+// ---------------------------------------------------------------------------
+// 3. Withdrawing a whole position, from Max to Home
+// ---------------------------------------------------------------------------
+test("Withdraw everything from a token's position", async ({
+  page,
+  extensionId,
+  context,
+}) => {
+  test.slow();
+
+  let submits: BlendSubmitRequest[][] = [];
+  await stubAmplitudeFlags(context, WITHDRAW_FLAGS);
+  await loginToTestAccount({
+    page,
+    extensionId,
+    context,
+    stubOverrides: async () => {
+      await stubBlendEarn(page, context, { positions: positionsFixture() });
+      ({ submits } = await stubBlendSimulateTx(page, {
+        reserves: () => PLENTY_RESERVE,
+        submit: "ok",
+      }));
+    },
+  });
+  await switchToMainnet(page);
+  const amountScreen = await openWithdraw(page);
+
+  await amountScreen.getByTestId("SendAmountSetMax").click();
+  await expect(
+    amountScreen.getByTestId("send-amount-amount-input"),
+  ).toHaveValue("500.1223");
+  await amountScreen.getByTestId("earn-withdraw-amount-btn-continue").click();
+
+  const review = inOpenSheet(page, "earn-review");
+  await expect(review).toContainText("You are withdrawing");
+  await expect(review.getByTestId("earn-review-amount")).toContainText(
+    "500.1223 USDC",
+  );
+  await expect(review.getByTestId("earn-review-position")).toContainText(
+    "500.1223 → 0.00 USDC",
+  );
+  expect(submits).toEqual([
+    [
+      {
+        address: PUBLIC_SACS.USDC,
+        amount: WITHDRAW_ALL_REQUEST_AMOUNT,
+        requestType: WITHDRAW_COLLATERAL,
+      },
+    ],
+  ]);
+  await expect(review).not.toContainText(WITHDRAW_ALL_REQUEST_AMOUNT);
+
+  // Only the transaction itself carries the larger figure.
+  await review.getByTestId("earn-review-details-btn").click();
+  await expect(inOpenSheet(page, "earn-review-details-body")).toContainText(
+    WITHDRAW_ALL_REQUEST_AMOUNT,
+  );
+  await inOpenSheet(page, "earn-review-details-close").click();
+  await expect(review).toBeVisible();
+
+  await inOpenSheet(page, "earn-review-confirm").click();
+
+  const submitScreen = page.getByTestId("earn-withdraw-submit");
+  const done = submitScreen.getByTestId("earn-withdraw-submit-done");
+  await expect(done).toBeVisible({ timeout: 30000 });
+  await expect(submitScreen).toContainText("Withdraw complete");
+  await expect(
+    submitScreen.getByTestId("earn-withdraw-submit-caption"),
+  ).toHaveText("Withdrew 500.1223 USDC from Fixed Pool");
+
+  await done.click();
+  await expectHomeReady(page);
+});
+
+// ---------------------------------------------------------------------------
+// 4. Liquidity that dropped before the Review tap: the warning state
+// ---------------------------------------------------------------------------
+test("Review opens in its warning state when liquidity dropped", async ({
+  page,
+  extensionId,
+  context,
+}) => {
+  test.slow();
+
+  let reserve = PLENTY_RESERVE;
+  let submits: BlendSubmitRequest[][] = [];
+  await stubAmplitudeFlags(context, WITHDRAW_FLAGS);
+  await loginToTestAccount({
+    page,
+    extensionId,
+    context,
+    stubOverrides: async () => {
+      await stubBlendEarn(page, context, { positions: positionsFixture() });
+      ({ submits } = await stubBlendSimulateTx(page, {
+        reserves: () => reserve,
+        submit: "ok",
+      }));
+    },
+  });
+  await switchToMainnet(page);
+  const amountScreen = await openWithdraw(page);
+  const amountInput = amountScreen.getByTestId("send-amount-amount-input");
+
+  await amountInput.fill("400");
+  // Borrowers take more out before the tap reads the pool again.
+  reserve = LIMITED_RESERVE;
+  await amountScreen.getByTestId("earn-withdraw-amount-btn-continue").click();
+
+  const alert = inOpenSheet(page, "earn-review-liquidity-alert");
+  await expect(alert).toContainText("Available liquidity changed");
+  await expect(alert).toContainText(
+    "Only 280.00 USDC is available to withdraw right now. Please try a smaller amount.",
+  );
+  await expect(inOpenSheet(page, "earn-review-confirm")).toBeDisabled();
+  // Nothing was built.
+  expect(submits).toEqual([]);
+
+  const backToEdit = inOpenSheet(page, "earn-review-cancel");
+  await expect(backToEdit).toHaveText("Back to edit");
+  await backToEdit.click();
+
+  await expect(page.locator(".SlideupModal.open")).toHaveCount(0);
+  await expect(amountScreen.getByText("280.00 USDC available")).toBeVisible();
+  await expect(amountInput).toHaveValue("400");
+});
+
+// ---------------------------------------------------------------------------
+// 5. The pool refusing a withdrawal at Review
+// ---------------------------------------------------------------------------
+test("the pool refusing a withdrawal at Review says why", async ({
+  page,
+  extensionId,
+  context,
+}) => {
+  test.slow();
+
+  let submits: BlendSubmitRequest[][] = [];
+  await stubAmplitudeFlags(context, WITHDRAW_FLAGS);
+  await loginToTestAccount({
+    page,
+    extensionId,
+    context,
+    stubOverrides: async () => {
+      await stubBlendEarn(page, context, { positions: positionsFixture() });
+      ({ submits } = await stubBlendSimulateTx(page, {
+        // Plenty for every read up to the tap's own; the read after the pool
+        // refused fails, so nothing says liquidity dropped.
+        reserves: () => (submits.length > 0 ? "fail" : PLENTY_RESERVE),
+        submit: { error: "HostError: Error(Contract, #1207)" },
+      }));
+    },
+  });
+  await switchToMainnet(page);
+  const amountScreen = await openWithdraw(page);
+
+  await amountScreen.getByTestId("send-amount-amount-input").fill("400");
+  await amountScreen.getByTestId("earn-withdraw-amount-btn-continue").click();
+
+  await expect(
+    amountScreen.getByTestId("earn-withdraw-amount-fail-banner"),
+  ).toContainText(LOWER_AMOUNT_BANNER);
+  expect(submits).toHaveLength(1);
+  await expect(page.locator(".SlideupModal.open")).toHaveCount(0);
+});
+
+// ---------------------------------------------------------------------------
+// 6. A submission the network rejects
+// ---------------------------------------------------------------------------
+test("a failed submission returns to the amount with the amount kept", async ({
+  page,
+  extensionId,
+  context,
+}) => {
+  test.slow();
+
+  await stubAmplitudeFlags(context, WITHDRAW_FLAGS);
+  await loginToTestAccount({
+    page,
+    extensionId,
+    context,
+    stubOverrides: async () => {
+      await stubBlendEarn(page, context, { positions: positionsFixture() });
+      await stubBlendSimulateTx(page, {
+        reserves: () => PLENTY_RESERVE,
+        submit: "ok",
+      });
+      // Registered after the shared stub, so it wins the match.
+      await page.route("**/submit-tx**", (route) =>
+        route.fulfill({
+          status: 400,
+          json: {
+            extras: { result_codes: { transaction: "tx_failed" } },
+          },
+        }),
+      );
+    },
+  });
+  await switchToMainnet(page);
+  const amountScreen = await openWithdraw(page);
+  const amountInput = amountScreen.getByTestId("send-amount-amount-input");
+
+  await amountInput.fill("100");
+  await amountScreen.getByTestId("earn-withdraw-amount-btn-continue").click();
+  await inOpenSheet(page, "earn-review-confirm").click();
+
+  await expect(
+    amountScreen.getByTestId("earn-withdraw-amount-fail-banner"),
+  ).toContainText("Transaction failed. Try again.", { timeout: 30000 });
+  await expect(amountInput).toHaveValue("100");
 });

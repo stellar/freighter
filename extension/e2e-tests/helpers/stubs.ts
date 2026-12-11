@@ -6,8 +6,11 @@ import {
   Contract,
   Networks,
   Operation,
+  SorobanDataBuilder,
+  Transaction,
   TransactionBuilder,
   XdrLargeInt,
+  scValToNative,
   xdr,
 } from "stellar-sdk";
 import { USDC_TOKEN_ADDRESS, TEST_TOKEN_ADDRESS } from "./test-token";
@@ -3942,24 +3945,29 @@ export interface ReserveFixture {
   dSupply: string;
 }
 
+/** A posted simulation whose one operation is a contract call. */
+interface PostedContractCall {
+  envelope: string;
+  tx: Transaction;
+  func: xdr.HostFunction;
+  call: xdr.InvokeContractArgs;
+}
+
 /**
- * The token a posted simulation reads, when its one operation is the pool's
- * `get_reserve` (Positions' liquidity read); else null.
+ * The contract call a posted simulation makes, when that call is its one
+ * operation; else null.
  */
-const decodeGetReserveCall = (
-  body: unknown,
-): { envelope: string; assetId: string } | null => {
+const decodeContractCall = (body: unknown): PostedContractCall | null => {
   try {
     const { xdr: envelope, network_passphrase: passphrase } = body as {
       xdr: string;
       network_passphrase: string;
     };
     const tx = TransactionBuilder.fromXDR(envelope, passphrase);
-    const operations = "operations" in tx ? tx.operations : [];
-    if (operations.length !== 1) {
+    if (!(tx instanceof Transaction) || tx.operations.length !== 1) {
       return null;
     }
-    const [op] = operations;
+    const [op] = tx.operations;
     if (
       op.type !== "invokeHostFunction" ||
       op.func.type !== "hostFunctionTypeInvokeContract"
@@ -3970,14 +3978,96 @@ const decodeGetReserveCall = (
       op.func,
       "hostFunctionTypeInvokeContract",
     ).invokeContract;
-    if (call.functionName.toString() !== "get_reserve") {
-      return null;
-    }
-    return { envelope, assetId: Address.fromScVal(call.args[0]).toString() };
+    return { envelope, tx, func: op.func, call };
   } catch {
     return null;
   }
 };
+
+/**
+ * The token a pool's `get_reserve` reads (Positions' liquidity read), when
+ * that's the call; else null.
+ */
+const getReserveAssetId = ({ call }: PostedContractCall): string | null => {
+  if (call.functionName.toString() !== "get_reserve") {
+    return null;
+  }
+  try {
+    return Address.fromScVal(call.args[0]).toString();
+  } catch {
+    return null;
+  }
+};
+
+/** One of the requests a pool `submit` carries, decoded. */
+export interface BlendSubmitRequest {
+  /** The token's contract. */
+  address: string;
+  /** Raw units. */
+  amount: string;
+  /** Blend's request type: 3 is WithdrawCollateral, 1 Withdraw. */
+  requestType: number;
+}
+
+/**
+ * The requests a pool `submit` (a withdrawal's build) carries, its fourth
+ * argument after from, spender and to, when that's the call; else null.
+ */
+const getSubmitRequests = ({
+  call,
+}: PostedContractCall): BlendSubmitRequest[] | null => {
+  if (call.functionName.toString() !== "submit") {
+    return null;
+  }
+  try {
+    const requests = scValToNative(call.args[3]) as {
+      address: string;
+      amount: bigint;
+      request_type: number;
+    }[];
+    return requests.map(({ address, amount, request_type: requestType }) => ({
+      address,
+      amount: amount.toString(),
+      requestType,
+    }));
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * One auth entry for `call` itself, with the source account's credentials
+ * and nothing nested: what simulation returns when from and spender are the
+ * transaction's source.
+ */
+const sourceAccountEntry = (call: xdr.InvokeContractArgs) =>
+  new xdr.SorobanAuthorizationEntry({
+    credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+    rootInvocation: new xdr.SorobanAuthorizedInvocation({
+      function:
+        xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+          call,
+        ),
+      subInvocations: [],
+    }),
+  });
+
+/**
+ * The prepared envelope the backend returns for a posted `submit`: the same
+ * transaction and call, with the call's auth entry and (empty) Soroban data,
+ * which is what the withdrawal's signing guard accepts.
+ */
+const prepareSubmit = ({ tx, func, call }: PostedContractCall) =>
+  TransactionBuilder.cloneFrom(tx, {
+    fee: tx.fee,
+    sorobanData: new SorobanDataBuilder().build(),
+  })
+    .clearOperations()
+    .addOperation(
+      Operation.invokeHostFunction({ func, auth: [sourceAccountEntry(call)] }),
+    )
+    .build()
+    .toXDR();
 
 const i128Entry = (symbol: string, value: string) => ({
   key: { symbol },
@@ -3985,12 +4075,20 @@ const i128Entry = (symbol: string, value: string) => ({
 });
 
 /**
- * Answers Positions' liquidity reads: each `get_reserve` simulation on a
- * Blend pool, with the reserve `reserves` gives for its token. `readIndex`
- * counts that token's reads from 0, so a spec can change the answer between
- * reads; "fail" answers as the backend does a rejected simulation (a 400
- * with text). Every other simulation goes on to the routes registered before
- * this one.
+ * Answers the Blend simulations Positions and Withdraw make.
+ *
+ * Each `get_reserve` on a pool (a liquidity read) gets the reserve
+ * `reserves` gives for its token. `readIndex` counts that token's reads from
+ * 0, so a spec can change the answer between reads; "fail" answers as the
+ * backend does a rejected simulation (a 400 with text).
+ *
+ * With `submit`, each pool `submit` (a withdrawal's build) is recorded in the
+ * returned `submits`, its requests decoded, and answered: "ok" with a
+ * prepared envelope made from the posted transaction, which the withdrawal's
+ * signing guard accepts, and a deposit's measured resource fee; an `error`
+ * as the backend answers a rejected simulation, with that host error first.
+ *
+ * Every other simulation goes on to the routes registered before this one.
  *
  * /simulate-tx is a backend-v1 endpoint the popup fetches itself, so this is
  * a PAGE route, registered after `stubAllExternalApis` (in
@@ -4000,20 +4098,52 @@ export const stubBlendSimulateTx = async (
   page: Page,
   {
     reserves,
+    submit,
   }: {
     reserves: (assetId: string, readIndex: number) => ReserveFixture | "fail";
+    submit?: "ok" | { error: string };
   },
-) => {
+): Promise<{ submits: BlendSubmitRequest[][] }> => {
   const readCounts = new Map<string, number>();
+  const submits: BlendSubmitRequest[][] = [];
   await page.route("**/simulate-tx**", async (route) => {
-    const call = decodeGetReserveCall(route.request().postDataJSON());
-    if (!call) {
+    const posted = decodeContractCall(route.request().postDataJSON());
+    const requests = posted && submit ? getSubmitRequests(posted) : null;
+    if (posted && submit && requests) {
+      submits.push(requests);
+      if (submit === "ok") {
+        await route.fulfill({
+          json: {
+            preparedTransaction: prepareSubmit(posted),
+            simulationResponse: {
+              minResourceFee: EARN_SIMULATED_RESOURCE_FEE_STROOPS,
+              cost: {
+                cpuInsns: "2000000",
+                memBytes: "5000",
+              },
+              latestLedger: "10000",
+            },
+          },
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 400,
+        contentType: "text/plain",
+        body: `Error: BadRequest - simulation incorrect: ${JSON.stringify({
+          error: `${submit.error}\nEvent log (newest first):`,
+        })}\n    at simulateTx`,
+      });
+      return;
+    }
+    const assetId = posted && getReserveAssetId(posted);
+    if (!posted || !assetId) {
       await route.fallback();
       return;
     }
-    const readIndex = readCounts.get(call.assetId) ?? 0;
-    readCounts.set(call.assetId, readIndex + 1);
-    const reserve = reserves(call.assetId, readIndex);
+    const readIndex = readCounts.get(assetId) ?? 0;
+    readCounts.set(assetId, readIndex + 1);
+    const reserve = reserves(assetId, readIndex);
     if (reserve === "fail") {
       await route.fulfill({
         status: 400,
@@ -4024,7 +4154,7 @@ export const stubBlendSimulateTx = async (
     }
     await route.fulfill({
       json: {
-        preparedTransaction: call.envelope,
+        preparedTransaction: posted.envelope,
         simulationResponse: {
           result: {
             retval: {
@@ -4049,6 +4179,7 @@ export const stubBlendSimulateTx = async (
       },
     });
   });
+  return { submits };
 };
 
 /**

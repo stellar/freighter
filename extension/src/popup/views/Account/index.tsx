@@ -35,10 +35,14 @@ import { isMainnet } from "helpers/stellar";
 import { onAccountValue } from "helpers/accountFunding";
 import { newTabHref } from "helpers/urls";
 import { getTotalUsd, getTotalUsdLabel } from "popup/helpers/balance";
-import { BlendCatalogPool } from "@shared/api/types/blend";
+import { BlendCatalogPool, PoolPosition } from "@shared/api/types/blend";
 import { projectAnnualEarnings } from "popup/components/earn/helpers/earnProjection";
 import { PositionTokenRow } from "popup/components/earn/helpers/positionRows";
 import { seedEarnDeposit } from "popup/components/earn/helpers/seedEarnDeposit";
+import {
+  seedEarnWithdraw,
+  toEarnWithdrawSeed,
+} from "popup/components/earn/helpers/seedEarnWithdraw";
 import { reRouteOnboarding } from "popup/helpers/route";
 import { ROUTES } from "popup/constants/routes";
 import { AppDataType } from "helpers/hooks/useGetAppData";
@@ -371,6 +375,24 @@ export const Account = () => {
       `?${EARN_SOURCE_KEY}=${EARN_SOURCE.POOL_CARD}`,
     );
 
+  // A token screen's Withdraw: the withdrawal, seeded for the account and
+  // network these positions were read for, which its route holds it to.
+  const onWithdrawFromPosition = (
+    row: PositionTokenRow,
+    position: PoolPosition,
+  ) => {
+    const seed = toEarnWithdrawSeed({
+      row,
+      position,
+      publicKey: resolvedData?.publicKey || reduxPublicKey,
+      networkDetails: resolvedData?.networkDetails ?? networkDetails,
+    });
+    if (seed) {
+      seedEarnWithdraw(dispatch, seed);
+      navigateTo(ROUTES.earnWithdraw, navigate);
+    }
+  };
+
   return (
     <>
       <AccountHeader
@@ -503,6 +525,7 @@ export const Account = () => {
                     pools={resolvedData?.pools ?? []}
                     onDeposit={onDepositFromPosition}
                     onPoolDeposit={onDepositFromPool}
+                    onWithdraw={onWithdrawFromPosition}
                     onTokenPositionOpen={refreshPositionData}
                     onPoolPositionOpen={refreshPositionData}
                     onDepositUnavailable={onDepositUnavailable}
