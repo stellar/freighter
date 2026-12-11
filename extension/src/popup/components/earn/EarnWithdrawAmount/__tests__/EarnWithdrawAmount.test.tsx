@@ -26,7 +26,11 @@ import {
   EarnWithdrawAmount,
   WithdrawLiquidityUpdate,
 } from "popup/components/earn/EarnWithdrawAmount";
-import { EarnWithdrawSeed } from "popup/ducks/earn";
+import {
+  EarnWithdrawSeed,
+  initialState as earnInitialState,
+} from "popup/ducks/earn";
+import { saveAmount, saveSimulation } from "popup/ducks/transactionSubmission";
 import {
   readBlendReserveLiquidity,
   WithdrawLiquidityRead,
@@ -43,6 +47,7 @@ import {
   trackEarnWithdrawSimulationFailed,
   trackEarnWithdrawXlmFeeInsufficientShown,
 } from "popup/metrics/earn";
+import { EarnWithdraw } from "popup/views/EarnWithdraw";
 import {
   getTestStore,
   liquidityRead,
@@ -510,6 +515,68 @@ describe("EarnWithdrawAmount", () => {
 
     await waitFor(() => expect(isReviewOpen()).toBe(true));
     expect(cta().querySelector(".Loader")).toBeNull();
+  });
+
+  // X resets Earn and the submission, and the flow drops the screen in that
+  // same render, so the screen never sees the reset amount. Swap's and
+  // Deposit's Confirm sign whatever the submission holds.
+  it("leaves the submission alone when a tap ends after X closed its screen", async () => {
+    // What Swap's Review leaves there for its Confirm to sign.
+    const SWAP_XDR = "AAAA-prepared-swap";
+    const SWAP_AMOUNT = "12";
+    let answerBuild: (value: unknown) => void = () => {};
+    buildMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answerBuild = resolve;
+        }),
+    );
+    render(
+      <Wrapper
+        routes={["/"]}
+        state={{
+          auth: {
+            allAccounts: [{ publicKey: TEST_PUBLIC_KEY }],
+            publicKey: TEST_PUBLIC_KEY,
+          },
+          settings: { networkDetails: TESTNET_NETWORK_DETAILS },
+          earn: { ...earnInitialState, withdraw: SEED },
+        }}
+      >
+        <EarnWithdraw />
+      </Wrapper>,
+    );
+    await reviewAmount("300", "1,500.1223");
+    expect(buildMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("BackButton"));
+    });
+    expect(
+      screen.queryByTestId("earn-withdraw-amount"),
+    ).not.toBeInTheDocument();
+    const store = getTestStore()!;
+    act(() => {
+      store.dispatch(
+        saveSimulation({ preparedTransaction: SWAP_XDR, response: null }),
+      );
+      store.dispatch(saveAmount(SWAP_AMOUNT));
+    });
+
+    await act(async () => {
+      answerBuild({
+        preparedTransaction: PREPARED,
+        simulationResponse: { minResourceFee: "100" },
+      });
+      // Everything after the build is promises: one macrotask lets the tap
+      // run to its end.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const { transactionSimulation, transactionData } =
+      store.getState().transactionSubmission;
+    expect(transactionSimulation.preparedTransaction).toBe(SWAP_XDR);
+    expect(transactionData.amount).toBe(SWAP_AMOUNT);
   });
 
   it("puts the pool's refusal in the banner, and opens no Review", async () => {

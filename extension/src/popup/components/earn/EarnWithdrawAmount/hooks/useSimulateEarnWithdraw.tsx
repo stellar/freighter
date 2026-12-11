@@ -62,7 +62,10 @@ export type ReviewTapResult =
   | { kind: "warning"; available: bigint; simulationFailed?: string }
   | { kind: "needs_xlm"; reason: "no_xlm" | "fee_not_covered" }
   | { kind: "failed"; message: string; simulationFailed?: string }
-  /** The amount changed while the tap ran; nothing was saved. */
+  /**
+   * The amount changed, or the screen closed, while the tap ran; nothing was
+   * saved.
+   */
   | { kind: "stale"; simulationFailed?: string };
 
 interface ReviewWithdrawParams {
@@ -75,7 +78,10 @@ interface ReviewWithdrawParams {
   spendableXlmBeforeFee: string;
   /** Spendable XLM net of the inclusion fee. */
   spendableXlm: string;
-  /** False once the amount field changed after this tap began. */
+  /**
+   * False once the amount field changed after this tap began, or its screen
+   * closed.
+   */
   isCurrent: () => boolean;
 }
 

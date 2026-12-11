@@ -470,7 +470,12 @@ export const EarnWithdrawAmount = ({
         timeout,
         spendableXlmBeforeFee: getSpendableXlm("0"),
         spendableXlm: getSpendableXlm(inclusionFee),
+        // Stale once the field changed, or once the screen is gone: X resets
+        // the stores and the flow drops the screen in that same render, so
+        // the screen never sees the reset amount. A tap ending after it would
+        // save its withdrawal where Swap's and Deposit's Confirm sign from.
         isCurrent: () =>
+          isMountedRef.current &&
           new BigNumber(
             cleanAmount(latestAmountRef.current || DEFAULT_AMOUNT),
           ).eq(amountToReview),
