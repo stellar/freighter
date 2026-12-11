@@ -22,6 +22,7 @@ import {
   useGetTokenPriceHistory,
 } from "helpers/hooks/useGetTokenPriceHistory";
 import { emitMetric } from "helpers/metrics";
+import { formatTokenPrice } from "popup/helpers/formatters";
 import { Shimmer, ShimmerVariant } from "popup/components/Shimmer";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
 import { getChartAssetIdentity } from "popup/helpers/token";
@@ -63,6 +64,9 @@ import "./styles.scss";
 /**
  * Byte-identical to mobile's `formatPriceHistoryLabel`. Below a dollar the
  * decimals adapt so micro-priced tokens don't all render as "$0.00".
+ *
+ * Only the range delta uses it. A token price (header and high/low labels)
+ * uses `formatTokenPrice`.
  */
 export const formatChartPrice = (value: BigNumber): string => {
   const absValue = value.abs();
@@ -93,10 +97,6 @@ export const formatChartPrice = (value: BigNumber): string => {
     ),
   );
 };
-
-/** The detail header's text for an inspected point's raw price. */
-export const formatInspectedPriceLabel = (price: string): string =>
-  `$${formatChartPrice(new BigNumber(price))}`;
 
 /** True when the formatted price parses to zero (grouping separators stripped). */
 export const isFormattedZero = (formatted: string): boolean =>
@@ -747,8 +747,8 @@ export const TokenPriceChart = ({
       });
 
       return {
-        highLabel: `$${formatChartPrice(values[maxIndex])}`,
-        lowLabel: `$${formatChartPrice(values[minIndex])}`,
+        highLabel: formatTokenPrice(values[maxIndex]),
+        lowLabel: formatTokenPrice(values[minIndex]),
         highLabelX: coordinates[maxIndex]?.x ?? 0,
         lowLabelX: coordinates[minIndex]?.x ?? 0,
         pointXs: coordinates.map((coordinate) => coordinate.x),
