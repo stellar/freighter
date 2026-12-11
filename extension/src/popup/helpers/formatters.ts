@@ -194,6 +194,58 @@ export const roundUsdValue = (fullValue: string) => {
  */
 export const NO_FIAT_VALUE = "--";
 
+/** Significant digits that a token price below $1 shows. */
+const TOKEN_PRICE_SIGNIFICANT_DIGITS = 4;
+/** Fewest decimal places that a token price shows. */
+const TOKEN_PRICE_MIN_DECIMALS = 2;
+
+/**
+ * Formats the USD price of one token for display. Mobile has the same rule.
+ * Ref: wallet-eng-monorepo/design-docs/token-price-display/requirements.md
+ *
+ * - $10 or more shows 2 decimal places.
+ * - $1 up to $10 shows 4 decimal places.
+ * - Below $1 shows 4 significant digits.
+ * - The price is truncated, not rounded.
+ * - Trailing zeros are removed, but at least 2 decimal places stay.
+ * - Zero, a negative price and a non-number show {@link NO_FIAT_VALUE}.
+ *
+ * Use it for the price of one token only. Values, deltas and token amounts
+ * keep their own formatters. Pass the price string that the backend sends:
+ * a `number` can change the last digit.
+ *
+ * @example formatTokenPrice("68432.1789")  // "$68,432.17"
+ * @example formatTokenPrice("1.23456")     // "$1.2345"
+ * @example formatTokenPrice("0.000012345") // "$0.00001234"
+ * @example formatTokenPrice("0")           // "--"
+ */
+export const formatTokenPrice = (price?: BigNumber.Value | null): string => {
+  const value = new BigNumber(price ?? NaN);
+  if (!value.isFinite() || value.lte(0)) {
+    return NO_FIAT_VALUE;
+  }
+
+  let places: number;
+  if (value.gte(10)) {
+    places = 2;
+  } else if (value.gte(1)) {
+    places = 4;
+  } else {
+    // `BigNumber.e` is floor(log10(value)): 0.0123 → e = -2 → 5 places.
+    places = TOKEN_PRICE_SIGNIFICANT_DIGITS - 1 - (value.e ?? 0);
+  }
+
+  const truncated = value.decimalPlaces(places, BigNumber.ROUND_DOWN);
+  // `decimalPlaces()` counts the places without trailing zeros.
+  const shownPlaces = Math.max(
+    truncated.decimalPlaces() ?? 0,
+    TOKEN_PRICE_MIN_DECIMALS,
+  );
+
+  // `toFormat` keeps every digit. It uses the `en-US` separators.
+  return `$${truncated.toFormat(shownPlaces)}`;
+};
+
 /**
  * Formats a USD amount for display. Anything that is not a finite number —
  * `undefined`, `null`, or the empty string some callers use for "no value" —

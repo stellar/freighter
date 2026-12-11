@@ -2,6 +2,7 @@ import BigNumber from "bignumber.js";
 import {
   formatAmountPreserveCursor,
   formatFiatAmount,
+  formatTokenPrice,
   formattedBuffer,
   getValidBigNumber,
   isValidPositiveAmount,
@@ -212,5 +213,63 @@ describe("roundUsdValue", () => {
   it("never returns a negative zero", () => {
     expect(roundUsdValue("-0.004")).toBe("0.00");
     expect(roundUsdValue("-0.005")).toBe("-0.01");
+  });
+});
+
+/**
+ * The shared test values from
+ * wallet-eng-monorepo/design-docs/token-price-display/requirements.md (§4).
+ * Mobile tests the same rows. Keep the two lists the same.
+ */
+describe("formatTokenPrice", () => {
+  it.each([
+    ["68432.1789", "$68,432.17"],
+    ["1234.5678", "$1,234.56"],
+    ["67100", "$67,100.00"],
+    ["12.3456", "$12.34"],
+    ["12.0034", "$12.00"],
+    ["1.23456", "$1.2345"],
+    ["1.0022", "$1.0022"],
+    ["1.9999", "$1.9999"],
+    ["1.0002", "$1.0002"],
+    ["1.00015", "$1.0001"],
+    ["1.00005", "$1.00"],
+    ["1.5", "$1.50"],
+    ["1", "$1.00"],
+    ["0.99999", "$0.9999"],
+    ["0.889234", "$0.8892"],
+    ["0.176421", "$0.1764"],
+    ["0.100023", "$0.10"],
+    ["0.17", "$0.17"],
+    ["0.0123456", "$0.01234"],
+    ["0.0100002", "$0.01"],
+    ["0.000012345", "$0.00001234"],
+    ["0.0000118", "$0.0000118"],
+    ["0", "--"],
+  ])("formats %s as %s", (input, expected) => {
+    expect(formatTokenPrice(input)).toBe(expected);
+  });
+
+  it("truncates and does not round", () => {
+    expect(formatTokenPrice("9.99999")).toBe("$9.9999");
+    expect(formatTokenPrice("0.99999999")).toBe("$0.9999");
+  });
+
+  it("shows -- for a negative or non-numeric price", () => {
+    expect(formatTokenPrice("-1.5")).toBe("--");
+    expect(formatTokenPrice("abc")).toBe("--");
+    expect(formatTokenPrice("")).toBe("--");
+    expect(formatTokenPrice(undefined)).toBe("--");
+    expect(formatTokenPrice(null)).toBe("--");
+  });
+
+  it("accepts a BigNumber", () => {
+    expect(formatTokenPrice(new BigNumber("0.176421"))).toBe("$0.1764");
+  });
+
+  it("keeps every digit of a price above 2^53", () => {
+    expect(formatTokenPrice("9007199254740993.129")).toBe(
+      "$9,007,199,254,740,993.12",
+    );
   });
 });

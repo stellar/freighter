@@ -4,9 +4,9 @@ import { formatChartPrice } from "popup/components/account/TokenPriceChart";
 
 /**
  * Price-label parity with mobile's `formatPriceHistoryLabel`. The chart's
- * high/low axis labels and its absolute delta both read this, so a change
- * here silently desyncs the two platforms' rendering of the same token —
- * these cases are the contract, mirrored by the mobile suite.
+ * absolute delta reads this, so a change here silently desyncs the two
+ * platforms' rendering of the same token — these cases are the contract,
+ * mirrored by the mobile suite.
  */
 describe("formatChartPrice", () => {
   it.each([
