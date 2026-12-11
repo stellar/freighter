@@ -13,6 +13,10 @@ on:
 # prevent cache poisoning.
 cache-mode: none
 
+permissions:
+  id-token: write # npm trusted publishing (OIDC)
+  contents: read
+
 jobs:
   bump-version:
     name: Checkout code
@@ -30,7 +34,8 @@ jobs:
         with:
           node-version: 22
           registry-url: "https://registry.npmjs.org"
-          always-auth: true
+      - name: Upgrade npm for OIDC trusted publishing
+        run: npm install -g npm@^11.5.1
       - name: Version npm package
         run: |
           cd @stellar/freighter-api
@@ -41,8 +46,6 @@ jobs:
         run: |
           cd @stellar/freighter-api
           npm publish --access public --tag beta
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: Slack Notification
         uses: rtCamp/action-slack-notify@e31e87e03dd19038e411e38ae27cbad084a90661 #v2.3.3
         env:

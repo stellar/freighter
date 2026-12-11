@@ -9,6 +9,11 @@ on:
 # prevent cache poisoning.
 cache-mode: none
 
+permissions:
+  id-token: write # npm trusted publishing (OIDC)
+  contents: write # create-pull-request version bump
+  pull-requests: write
+
 jobs:
   bump-version:
     name: Checkout code
@@ -25,7 +30,8 @@ jobs:
         with:
           node-version: 22
           registry-url: "https://registry.npmjs.org"
-          always-auth: true
+      - name: Upgrade npm for OIDC trusted publishing
+        run: npm install -g npm@^11.5.1
       - name: Version npm package
         run: |
           git config --local user.email "action@github.com"
@@ -38,13 +44,11 @@ jobs:
         run: |
           cd @stellar/freighter-api
           npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: Create Pull Request
         uses: peter-evans/create-pull-request@84ae59a2cdc2258d6fa0732dd66352dddae2a412 #v7.0.9
         with:
           title:
-            Bump @stellar/varial-sdk version to ${{ github.event.inputs.version
+            Bump @stellar/varial-sdk version to ${{ github.event.inputs.release
             }}
       - name: Slack Notification
         uses: rtCamp/action-slack-notify@e31e87e03dd19038e411e38ae27cbad084a90661 #v2.3.3
