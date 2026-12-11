@@ -762,7 +762,7 @@ export const EarnAmount = ({
         ariaLabel={t("Review deposit")}
       >
         <EarnReview
-          pool={pool}
+          poolName={pool?.name ?? null}
           assetCode={selected?.code || ""}
           assetIssuer={selected?.issuer}
           // Without this the sheet builds an empty icon map, which AssetIcon

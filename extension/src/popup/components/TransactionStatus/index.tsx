@@ -10,7 +10,12 @@ interface TransactionStatusProps {
   /** What leaves the account and where it goes, either side of the arrow. */
   fromIcon: React.ReactNode;
   toIcon: React.ReactNode;
-  /** The caption reads `amount`, then `verb` in secondary, then `target`. */
+  /**
+   * The caption reads `leadingVerb` (when given) and `verb` in secondary,
+   * either side of `amount`, then `target`: "Withdrawing 500.00 USDC from
+   * Fixed Pool v2".
+   */
+  leadingVerb?: string;
   amount: string;
   verb: string;
   target: string;
@@ -29,6 +34,7 @@ export const TransactionStatus = ({
   title,
   fromIcon,
   toIcon,
+  leadingVerb,
   amount,
   verb,
   target,
@@ -51,6 +57,9 @@ export const TransactionStatus = ({
         {toIcon}
       </div>
       <div className="TransactionStatus__caption" data-testid={captionTestId}>
+        {leadingVerb && (
+          <span className="TransactionStatus__caption-verb">{`${leadingVerb} `}</span>
+        )}
         <span>{amount}</span>
         <span className="TransactionStatus__caption-verb">{` ${verb} `}</span>
         <span>{target}</span>

@@ -6,7 +6,6 @@ import { useDispatch, useSelector } from "react-redux";
 import { Transaction, TransactionBuilder } from "stellar-sdk";
 
 import { NetworkDetails } from "@shared/constants/stellar";
-import { BlendCatalogPool } from "@shared/api/types/blend";
 import { RequestState, State } from "constants/request";
 import { SimulateTxData } from "types/transactions";
 import { SecurityLevel } from "popup/constants/blockaid";
@@ -16,6 +15,11 @@ import { HardwareSign } from "popup/components/hardwareConnect/HardwareSign";
 import { PoolIcon } from "popup/components/earn/PoolIcon";
 import { TransactionDetailsButton } from "popup/components/TransactionDetailsButton";
 import { EarnTransactionDetails } from "popup/components/earn/EarnTransactionDetails";
+import {
+  getWithdrawInfoSheetTitle,
+  WithdrawAlert,
+  WithdrawInfoSheetContent,
+} from "popup/components/earn/WithdrawLiquidity";
 import { AssetIcon } from "popup/components/account/AccountAssets";
 import {
   getTransactionSecurityLevel,
@@ -40,17 +44,32 @@ import { formatProjection, projectEarnings } from "./helpers/projectEarnings";
 
 import "./styles.scss";
 
+/**
+ * Withdraw's warning state: the Review tap found less available than the
+ * amount, so nothing was built.
+ */
+interface EarnReviewLiquidityAlert {
+  /** Bare figures, formatted, without the code ("280.00"). */
+  availableText: string;
+  totalText: string;
+  /** None is available, so the alert asks why not rather than why so little. */
+  isUnavailable: boolean;
+  /** A tap that opens the explanation, for its event. */
+  onInfoOpen?: () => void;
+}
+
 interface EarnReviewProps {
-  pool: BlendCatalogPool | null;
+  /** The pool's on-chain name; null reads "Blend pool". */
+  poolName: string | null;
   assetCode: string;
   assetIssuer?: string;
   assetIcon?: string | null;
-  /** Deposit amount in token units, unformatted ("1234.56"). */
+  /** Amount in token units, unformatted ("1234.56"). */
   amount: string;
   /**
-   * USD value of the deposit, unformatted ("1234.56"): it is added to the
-   * position's value and formatted here. Null when the asset has no fresh
-   * price.
+   * USD value of the amount, unformatted ("1234.56"): a deposit adds it to the
+   * position's value, and it is formatted here. Null when the asset has no
+   * fresh price.
    */
   amountUsd: string | null;
   apy: number | null;
@@ -67,20 +86,31 @@ interface EarnReviewProps {
   networkDetails: NetworkDetails;
   onCancel: () => void;
   onConfirm: () => void;
-  /** Opens the fee/timeout settings sheet, which rebuilds the deposit. */
+  /** Opens the fee/timeout settings sheet, which rebuilds the transaction. */
   onEditSettings: () => void;
+  /** "withdraw" reviews a withdrawal: from the pool, and what stays in it. */
+  variant?: "deposit" | "withdraw";
+  /** Withdraw's warning state; see {@link EarnReviewLiquidityAlert}. */
+  liquidityAlert?: EarnReviewLiquidityAlert | null;
+  /** Called as the Transaction details pane opens, for its screen view. */
+  onTransactionDetailsOpen?: () => void;
 }
 
 /**
- * The gate before signing: what is being deposited, where, what it becomes, and
- * what it is projected to earn.
+ * The gate before signing: what is being deposited or withdrawn, where to or
+ * from, and what the position becomes; a deposit also shows what it is
+ * projected to earn.
+ *
+ * A withdrawal whose amount no longer fits the pool's liquidity opens in a
+ * warning state instead: nothing was built, so there is nothing to scan, show
+ * or sign, and the way on is back to the amount.
  *
  * Builds its own transaction-details and fees panes from the shared
  * Summary/Details/AuthEntries/FeesPane pieces rather than adding an Earn mode
  * to ReviewTx, which hardcodes its CTA copy and a fixed two-row summary.
  */
 export const EarnReview = ({
-  pool,
+  poolName,
   assetCode,
   assetIssuer,
   assetIcon,
@@ -95,11 +125,16 @@ export const EarnReview = ({
   onCancel,
   onConfirm,
   onEditSettings,
+  variant = "deposit",
+  liquidityAlert = null,
+  onTransactionDetailsOpen,
 }: EarnReviewProps) => {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const [isOnDetailsPane, setIsOnDetailsPane] = useState(false);
   const [isOnBlockaidSheet, setIsOnBlockaidSheet] = useState(false);
+  const [isOnLiquiditySheet, setIsOnLiquiditySheet] = useState(false);
+  const isWithdraw = variant === "withdraw";
   // True from this review's Confirm until the device overlay closes. The
   // overlay's status is global, and this sheet stays mounted behind the token
   // picker, where the Earn swap's own review can start a signature: without
@@ -119,7 +154,10 @@ export const EarnReview = ({
     }
   }, [hwStatus]);
 
-  const preparedXdr = simulationState.data?.transactionXdr;
+  // A warning has no transaction behind it. One an earlier tap staged isn't
+  // this review's, so none of it is shown, scanned or signed.
+  const stagedTx = liquidityAlert ? null : simulationState.data;
+  const preparedXdr = stagedTx?.transactionXdr;
   // Nothing to sign unless the latest build succeeded. A settings save whose
   // rebuild failed brings Review back with the old transaction still staged,
   // and Confirm must not sign it.
@@ -129,7 +167,7 @@ export const EarnReview = ({
     !!preparedXdr;
 
   /*
-   * The Blockaid verdict on the deposit the user is about to sign. Only the
+   * The Blockaid verdict on the transaction the user is about to sign. Only the
    * transaction scan applies here — Earn's reserves come from the backend's
    * allowlist and there is no counterparty token to scan — so this reads
    * getTransactionSecurityLevel directly instead of merging several verdicts
@@ -138,14 +176,17 @@ export const EarnReview = ({
    * shouldTreatTxAsUnableToScan carries the network gate, so off-mainnet (where
    * the scan is a no-op and comes back null) never warns.
    */
-  const txScanResult = simulationState.data?.scanResult;
+  const txScanResult = stagedTx?.scanResult;
   const shouldTreatTxAsUnableToScan = useShouldTreatTxAsUnableToScan();
   const blockaidOverrideState = useBlockaidOverrideState();
-  const securityLevel = getTransactionSecurityLevel(
-    txScanResult,
-    shouldTreatTxAsUnableToScan(txScanResult),
-    blockaidOverrideState,
-  );
+  // With nothing built there is no verdict, not even "unable to scan".
+  const securityLevel = liquidityAlert
+    ? null
+    : getTransactionSecurityLevel(
+        txScanResult,
+        shouldTreatTxAsUnableToScan(txScanResult),
+        blockaidOverrideState,
+      );
   const isMalicious = securityLevel === SecurityLevel.MALICIOUS;
   const isSuspicious = securityLevel === SecurityLevel.SUSPICIOUS;
   /*
@@ -206,9 +247,13 @@ export const EarnReview = ({
     }
   }, [preparedXdr, networkDetails.networkPassphrase]);
 
-  const positionAfter = new BigNumber(currentPosition)
-    .plus(amount || "0")
-    .toFixed();
+  // What stays after a withdrawal reads 0 at the least, never below it.
+  const positionBefore = new BigNumber(currentPosition);
+  const positionAfter = (
+    isWithdraw
+      ? BigNumber.max(0, positionBefore.minus(amount || "0"))
+      : positionBefore.plus(amount || "0")
+  ).toFixed();
 
   // What the whole position is projected to earn once the deposit lands, as on
   // mobile: one estimate, not a before -> after pair.
@@ -298,7 +343,9 @@ export const EarnReview = ({
           wrapper, not on Button: SDS spreads incoming props after its own
           className, so passing one through would wipe the base Button classes.
           Its colors are custom properties, so overriding them on an ancestor
-          carries hover, focus and disabled along for free. */}
+          carries hover, focus and disabled along for free. A withdrawal the
+          pool can't cover has no verdict to tint it; going back to the amount
+          is its only way on, so Cancel says so, filled. */}
       <div
         className={`EarnReview__action${
           warningTone ? ` EarnReview__action--cancel-${warningTone}` : ""
@@ -306,13 +353,19 @@ export const EarnReview = ({
       >
         <Button
           size="lg"
-          variant={warningTone === "malicious" ? "destructive" : "tertiary"}
+          variant={
+            liquidityAlert
+              ? "secondary"
+              : warningTone === "malicious"
+                ? "destructive"
+                : "tertiary"
+          }
           isRounded
           isFullWidth
           onClick={onCancel}
           data-testid="earn-review-cancel"
         >
-          {t("Cancel")}
+          {liquidityAlert ? t("Back to edit") : t("Cancel")}
         </Button>
       </div>
       {/* Confirm stays reachable but is demoted to an outline in the severity
@@ -347,8 +400,10 @@ export const EarnReview = ({
    * here, as the review's own Confirm would. When the scan could not run, there
    * is no verdict to acknowledge, so "Continue" only returns to the review,
    * whose Confirm stays the one way to sign.
+   *
+   * A warning state has no verdict, so the sheet never shows over one.
    */
-  if (isOnBlockaidSheet) {
+  if (isOnBlockaidSheet && !liquidityAlert) {
     const isUnableToScan = securityLevel === SecurityLevel.UNABLE_TO_SCAN;
     const backToReview = () => setIsOnBlockaidSheet(false);
 
@@ -392,6 +447,71 @@ export const EarnReview = ({
     );
   }
 
+  /*
+   * Why the pool can't cover the amount, with the position and what can be
+   * withdrawn of it now. It replaces the review the way the Blockaid sheet
+   * does, rather than opening a sheet over this one, and Got it comes back.
+   */
+  if (isOnLiquiditySheet && liquidityAlert) {
+    return (
+      <SheetLayout>
+        <WithdrawInfoSheetContent
+          kind={liquidityAlert.isUnavailable ? "unavailable" : "limited"}
+          totalText={`${liquidityAlert.totalText} ${assetCode}`}
+          availableText={`${liquidityAlert.availableText} ${assetCode}`}
+          onClose={() => setIsOnLiquiditySheet(false)}
+          isInline
+        />
+      </SheetLayout>
+    );
+  }
+
+  const tokenRow = (
+    <div className="EarnReview__asset">
+      <AssetIcon
+        assetIcons={assetIcon ? { [assetCode]: assetIcon } : {}}
+        code={assetCode}
+        issuerKey={assetIssuer}
+        icon={assetIcon || undefined}
+      />
+      <div>
+        <div className="EarnReview__primary" data-testid="earn-review-amount">
+          {formatEarnAmount(amount)} {assetCode}
+        </div>
+        {/* A withdrawal of a token with no price leaves the line out, as on
+            mobile; a deposit keeps it, reading "--". */}
+        {(amountUsd !== null || !isWithdraw) && (
+          <div
+            className="EarnReview__secondary"
+            data-testid="earn-review-amount-usd"
+          >
+            {amountUsd === null ? NO_FIAT_VALUE : formatFiatAmount(amountUsd)}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  const poolRow = (
+    <div className="EarnReview__asset">
+      <PoolIcon />
+      <div>
+        <div className="EarnReview__secondary">
+          {isWithdraw ? t("From") : t("To")}
+        </div>
+        <div className="EarnReview__primary" data-testid="earn-review-pool">
+          {formatPoolName(poolName, t)}
+        </div>
+      </div>
+    </div>
+  );
+
+  const arrow = (
+    <div className="EarnReview__arrow">
+      <Icon.ArrowDown />
+    </div>
+  );
+
   // The title scrolls away with the review, as on Send and Swap's; only the
   // actions pin, so Confirm stays in reach however tall the review gets (a
   // Blockaid banner takes it past the popup's height).
@@ -400,53 +520,29 @@ export const EarnReview = ({
       <div className="EarnReview" data-testid="earn-review">
         <SheetHeader
           layout={SheetHeaderLayout.Centered}
-          title={t("Review deposit")}
+          title={isWithdraw ? t("Review withdraw") : t("Review deposit")}
         />
 
         <div className="EarnReview__blocks">
-          <div className="EarnReview__group EarnReview__group--deposit">
+          <div className="EarnReview__group EarnReview__group--flow">
             <div className="EarnReview__group-title">
-              {t("You are depositing")}
+              {isWithdraw ? t("You are withdrawing") : t("You are depositing")}
             </div>
+            {/* Where the funds start, an arrow, and where they end up. */}
             <div className="EarnReview__flow">
-              <div className="EarnReview__asset">
-                <AssetIcon
-                  assetIcons={assetIcon ? { [assetCode]: assetIcon } : {}}
-                  code={assetCode}
-                  issuerKey={assetIssuer}
-                  icon={assetIcon || undefined}
-                />
-                <div>
-                  <div
-                    className="EarnReview__primary"
-                    data-testid="earn-review-amount"
-                  >
-                    {formatEarnAmount(amount)} {assetCode}
-                  </div>
-                  <div className="EarnReview__secondary">
-                    {amountUsd === null
-                      ? NO_FIAT_VALUE
-                      : formatFiatAmount(amountUsd)}
-                  </div>
-                </div>
-              </div>
-
-              <div className="EarnReview__arrow">
-                <Icon.ArrowDown />
-              </div>
-
-              <div className="EarnReview__asset">
-                <PoolIcon />
-                <div>
-                  <div className="EarnReview__secondary">{t("To")}</div>
-                  <div
-                    className="EarnReview__primary"
-                    data-testid="earn-review-pool"
-                  >
-                    {formatPoolName(pool?.name, t)}
-                  </div>
-                </div>
-              </div>
+              {isWithdraw ? (
+                <>
+                  {poolRow}
+                  {arrow}
+                  {tokenRow}
+                </>
+              ) : (
+                <>
+                  {tokenRow}
+                  {arrow}
+                  {poolRow}
+                </>
+              )}
             </div>
           </div>
 
@@ -475,28 +571,58 @@ export const EarnReview = ({
                 </>
               }
             />
-            <StatRow
-              label={t("Current APY")}
-              value={formatRate(apy)}
-              isPositive
-              testId="earn-review-apy"
-            />
-            <StatRow
-              label={t("Monthly earnings (est.)")}
-              testId="earn-review-monthly"
-              value={formatEstimate(monthly)}
-            />
-            <StatRow
-              label={t("Yearly earnings (est.)")}
-              testId="earn-review-yearly"
-              value={formatEstimate(yearly)}
-            />
+            {/* A withdrawal earns nothing more, so only a deposit projects. */}
+            {!isWithdraw && (
+              <>
+                <StatRow
+                  label={t("Current APY")}
+                  value={formatRate(apy)}
+                  isPositive
+                  testId="earn-review-apy"
+                />
+                <StatRow
+                  label={t("Monthly earnings (est.)")}
+                  testId="earn-review-monthly"
+                  value={formatEstimate(monthly)}
+                />
+                <StatRow
+                  label={t("Yearly earnings (est.)")}
+                  testId="earn-review-yearly"
+                  value={formatEstimate(yearly)}
+                />
+              </>
+            )}
           </div>
 
           {detailTx && (
             <TransactionDetailsButton
               testId="earn-review-details-btn"
-              onClick={() => setIsOnDetailsPane(true)}
+              onClick={() => {
+                onTransactionDetailsOpen?.();
+                setIsOnDetailsPane(true);
+              }}
+            />
+          )}
+
+          {/* Last, under the position it is about, as on mobile. The link
+              names the sheet a tap anywhere on the alert opens. */}
+          {liquidityAlert && (
+            <WithdrawAlert
+              title={t("Available liquidity changed")}
+              body={t(
+                "Only {{available}} {{code}} is available to withdraw right now. Please try a smaller amount.",
+                { available: liquidityAlert.availableText, code: assetCode },
+              )}
+              linkLabel={getWithdrawInfoSheetTitle(
+                liquidityAlert.isUnavailable ? "unavailable" : "limited",
+                t,
+              )}
+              isLinkBelow
+              onOpen={() => {
+                liquidityAlert.onInfoOpen?.();
+                setIsOnLiquiditySheet(true);
+              }}
+              testId="earn-review-liquidity-alert"
             />
           )}
         </div>

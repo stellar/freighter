@@ -52,4 +52,39 @@ describe("TransactionStatus", () => {
       "100 XLM was swapped for 149.99 USDC",
     );
   });
+
+  it("starts the caption with the amount without a leading verb", () => {
+    renderStatus(false);
+
+    const caption = screen.getByTestId("status-caption");
+    expect(caption.firstElementChild).toHaveTextContent("100 XLM");
+    expect(caption.firstElementChild).not.toHaveClass(
+      "TransactionStatus__caption-verb",
+    );
+  });
+
+  it("leads the caption with a verb, in the verb's style, when given one", () => {
+    render(
+      <TransactionStatus
+        isPending
+        title="Withdraw in progress"
+        fromIcon={<span data-testid="from-icon" />}
+        toIcon={<span data-testid="to-icon" />}
+        leadingVerb="Withdrawing"
+        amount="500.00 USDC"
+        verb="from"
+        target="Fixed Pool v2"
+        captionTestId="status-caption"
+      />,
+    );
+
+    const caption = screen.getByTestId("status-caption");
+    expect(caption).toHaveTextContent(
+      "Withdrawing 500.00 USDC from Fixed Pool v2",
+    );
+    expect(caption.firstElementChild).toHaveTextContent("Withdrawing");
+    expect(caption.firstElementChild).toHaveClass(
+      "TransactionStatus__caption-verb",
+    );
+  });
 });

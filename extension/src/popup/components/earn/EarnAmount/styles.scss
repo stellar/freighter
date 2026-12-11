@@ -73,6 +73,11 @@
     border-radius: pxToRem(16);
   }
 
+  // Nothing opens from it, so no pointer suggests otherwise.
+  &__body--static {
+    cursor: default;
+  }
+
   .PoolIcon {
     border-radius: 50%;
   }
@@ -89,8 +94,9 @@
     color: var(--sds-clr-gray-12);
   }
 
-  // Text/XS/500, secondary.
-  &__provider {
+  // Text/XS/500, secondary: "by Blend" under the name, or a label above it.
+  &__provider,
+  &__label {
     @include text(xs, medium);
     color: var(--sds-clr-gray-11);
   }

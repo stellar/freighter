@@ -16,6 +16,8 @@ interface NetworkFeeSheetProps {
   onClose: () => void;
   /** Onramp is mainnet-only; elsewhere only receiving is offered. */
   canBuyXlm: boolean;
+  /** What the missing fee holds up; the deposit's sentence by default. */
+  body?: string;
 }
 
 /**
@@ -32,6 +34,7 @@ interface NetworkFeeSheetProps {
 export const NetworkFeeSheet = ({
   onClose,
   canBuyXlm,
+  body,
 }: NetworkFeeSheetProps) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -58,9 +61,10 @@ export const NetworkFeeSheet = ({
         />
 
         <div className="NotEnoughTokenSheet__body">
-          {t(
-            "You don’t have enough available XLM to cover the transaction fee. Add XLM to continue with your deposit.",
-          )}
+          {body ??
+            t(
+              "You don’t have enough available XLM to cover the transaction fee. Add XLM to continue with your deposit.",
+            )}
         </div>
 
         <div className="NotEnoughTokenSheet__actions">

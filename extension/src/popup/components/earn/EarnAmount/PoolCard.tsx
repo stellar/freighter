@@ -8,39 +8,72 @@ import { PoolIcon } from "popup/components/earn/PoolIcon";
 
 interface PoolCardProps {
   poolName: string | null;
-  /** The chosen asset's headline rate; null when there is no fresh price. */
-  apy: number | null;
-  onOpenDetails: () => void;
+  /**
+   * The chosen asset's headline rate, on a ribbon above the card; null when
+   * there is no fresh price. Leave it out for no ribbon, as a withdrawal does.
+   */
+  apy?: number | null;
+  /** Opens the pool details sheet. Without it the card is a plain row, with
+   * no chevron. */
+  onOpenDetails?: () => void;
+  /** A secondary line above the name, e.g. a withdrawal's "From", in place
+   * of "by Blend" under it. */
+  label?: string;
 }
 
 /**
- * The destination pool, with its current rate on a ribbon above the card.
- * Tapping it opens the pool details sheet.
+ * The deposit's destination pool, with its current rate on a ribbon above the
+ * card; tapping it opens the pool details sheet. A withdrawal shows the pool
+ * it comes from on the same card: labelled, with no ribbon, and nothing to
+ * open.
  */
-export const PoolCard = ({ poolName, apy, onOpenDetails }: PoolCardProps) => {
+export const PoolCard = ({
+  poolName,
+  apy,
+  onOpenDetails,
+  label,
+}: PoolCardProps) => {
   const { t } = useTranslation();
+
+  const identity = (
+    <>
+      <PoolIcon size={40} />
+      <div className="PoolCard__identity">
+        {label && <div className="PoolCard__label">{label}</div>}
+        <div className="PoolCard__name">{formatPoolName(poolName, t)}</div>
+        {!label && <div className="PoolCard__provider">{t("by Blend")}</div>}
+      </div>
+    </>
+  );
 
   return (
     <div className="PoolCard">
-      <div className="PoolCard__ribbon" data-testid="earn-pool-apy">
-        {t("Current APY: {{rate}}", { rate: formatRate(apy) })}
-      </div>
+      {apy !== undefined && (
+        <div className="PoolCard__ribbon" data-testid="earn-pool-apy">
+          {t("Current APY: {{rate}}", { rate: formatRate(apy) })}
+        </div>
+      )}
 
-      <button
-        type="button"
-        className="PoolCard__body"
-        onClick={onOpenDetails}
-        data-testid="earn-pool-card"
-      >
-        <PoolIcon size={40} />
-        <div className="PoolCard__identity">
-          <div className="PoolCard__name">{formatPoolName(poolName, t)}</div>
-          <div className="PoolCard__provider">{t("by Blend")}</div>
+      {onOpenDetails ? (
+        <button
+          type="button"
+          className="PoolCard__body"
+          onClick={onOpenDetails}
+          data-testid="earn-pool-card"
+        >
+          {identity}
+          <div className="PoolCard__chevron">
+            <Icon.ChevronRight />
+          </div>
+        </button>
+      ) : (
+        <div
+          className="PoolCard__body PoolCard__body--static"
+          data-testid="earn-pool-card"
+        >
+          {identity}
         </div>
-        <div className="PoolCard__chevron">
-          <Icon.ChevronRight />
-        </div>
-      </button>
+      )}
     </div>
   );
 };

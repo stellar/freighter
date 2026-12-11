@@ -70,7 +70,7 @@ const renderReview = ({
       }}
     >
       <EarnReview
-        pool={null}
+        poolName={null}
         assetCode="USDC"
         assetIssuer={USDC_SAC}
         assetIcon={null}
