@@ -45,7 +45,7 @@ const SHEET_COPY: Record<WithdrawInfoSheetKind, (t: TFunction) => SheetCopy> = {
   restricted: (t) => ({
     title: t("Why are deposits and withdrawals restricted?"),
     intro: t("This pool is currently frozen and isn't accepting new deposits."),
-    lead: t("You can still withdraw a portion of your existing deposits"),
+    lead: t("You can still withdraw a portion of your existing deposits,"),
     rest: t("subject to available liquidity."),
   }),
   restricted_unavailable: (t) => ({

@@ -1045,7 +1045,7 @@
   "You can choose to merge your current account into the new accounts after the migration, which will effectively destroy your current account.": "You can choose to merge your current account into the new accounts after the migration, which will effectively destroy your current account.",
   "You can close this screen, your transaction should be complete in less than a minute.": "You can close this screen, your transaction should be complete in less than a minute.",
   "You can reset Varial with your recovery phrase, set a new password, and re-import.": "You can reset Varial with your recovery phrase, set a new password, and re-import.",
-  "You can still withdraw a portion of your existing deposits": "You can still withdraw a portion of your existing deposits",
+  "You can still withdraw a portion of your existing deposits,": "You can still withdraw a portion of your existing deposits,",
   "You can still withdraw your existing deposits, subject to available liquidity.": "You can still withdraw your existing deposits, subject to available liquidity.",
   "You can't remove this token yet. To remove a token, your balance for this token must be 0. You must send or sell the remaining balance before trying again.": "You can't remove this token yet. To remove a token, your balance for this token must be 0. You must send or sell the remaining balance before trying again.",
   "You cannot send to yourself": "You cannot send to yourself",

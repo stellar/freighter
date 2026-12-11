@@ -412,7 +412,7 @@ test("a frozen Earn pool with a limited token reads Restricted on its card and s
     "This pool is currently frozen and isn't accepting new deposits.",
   );
   await expect(openSheet).toContainText(
-    "You can still withdraw a portion of your existing deposits subject to available liquidity.",
+    "You can still withdraw a portion of your existing deposits, subject to available liquidity.",
   );
   await expect(openSheet.getByTestId("withdraw-info-sheet-total")).toHaveCount(
     0,

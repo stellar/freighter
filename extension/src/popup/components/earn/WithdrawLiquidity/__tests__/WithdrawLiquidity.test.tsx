@@ -39,7 +39,7 @@ const COPY: Record<
   restricted: {
     title: "Why are deposits and withdrawals restricted?",
     intro: "This pool is currently frozen and isn't accepting new deposits.",
-    lead: "You can still withdraw a portion of your existing deposits",
+    lead: "You can still withdraw a portion of your existing deposits,",
     rest: "subject to available liquidity.",
   },
   restricted_unavailable: {
