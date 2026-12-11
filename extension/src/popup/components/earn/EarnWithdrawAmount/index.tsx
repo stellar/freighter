@@ -721,22 +721,28 @@ export const EarnWithdrawAmount = ({
           <PercentageButtons
             isDisabled={!hasRead}
             onSelect={(pct) => {
-              // Only Max reports, with whether the pool's liquidity capped it.
-              trackEarnWithdrawPercentSelected({
-                assetCode: seed.code,
-                poolId: seed.poolId,
-                percent: pct,
-                isLimited,
-              });
-              clearFailureOnEdit();
               // A share of what can be withdrawn now, rounded down.
-              applyAmount(
-                getPercentageAmount({
-                  availableBalance: withdrawableDisplay,
-                  pct,
-                  decimals: seed.decimals,
-                }),
-              );
+              const nextAmount = getPercentageAmount({
+                availableBalance: withdrawableDisplay,
+                pct,
+                decimals: seed.decimals,
+              });
+              // Only Max reports, with whether the pool's liquidity capped
+              // it, and only when the click changes the field: a double
+              // click or a held Enter is one choice.
+              if (
+                amountRaw !==
+                BigInt(parseTokenAmount(nextAmount, seed.decimals).toFixed(0))
+              ) {
+                trackEarnWithdrawPercentSelected({
+                  assetCode: seed.code,
+                  poolId: seed.poolId,
+                  percent: pct,
+                  isLimited,
+                });
+              }
+              clearFailureOnEdit();
+              applyAmount(nextAmount);
             }}
           />
         </div>

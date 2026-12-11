@@ -126,12 +126,13 @@ const renderCore = ({
 const signAndSubmit = async (
   hook: ReturnType<typeof renderCore>,
   xdr = UNSIGNED_XDR,
+  asset = USDC,
 ) => {
   let result: SignAndSubmitEarnTxResult | undefined;
   await act(async () => {
     result = await hook.result.current.signAndSubmit({
       xdr,
-      asset: USDC,
+      asset,
       amount: "0.5",
     });
   });
@@ -245,6 +246,48 @@ describe("useSignAndSubmitEarnTx", () => {
       error: { errorMessage: REJECTED, response: REJECTED },
       volume: USDC_VOLUME,
     });
+  });
+
+  // The SDK refuses the code, but only analytics reads it: the transaction
+  // goes on, and the volume can't be priced.
+  it("signs and submits a token whose code the SDK refuses, its volume unpriced", async () => {
+    const result = await signAndSubmit(
+      renderCore(),
+      UNSIGNED_XDR,
+      `USDC.e:${USDC_ISSUER}`,
+    );
+
+    expect(submittedXdrs()).toEqual([SOFTWARE_SIGNED_XDR]);
+    expect(result).toEqual({
+      status: "success",
+      signedXdr: SOFTWARE_SIGNED_XDR,
+      response: SUBMITTED,
+      volume: {
+        identity: { code: "USDC.e", issuer: USDC_ISSUER, type: "classic" },
+        amount: 0.5,
+        usdProps: { amount_usd_status: "no_price" },
+      },
+    });
+    expect(mockGetTokenPrices).not.toHaveBeenCalled();
+    expect(captureException).toHaveBeenCalledWith(
+      expect.stringContaining("Failed to classify an earn transaction's token"),
+    );
+  });
+
+  it("reports a token the SDK refuses with its StrKeys scrubbed", async () => {
+    const unreadableIssuer = `G${"A".repeat(55)}`;
+
+    const result = await signAndSubmit(
+      renderCore(),
+      UNSIGNED_XDR,
+      `USDC:${unreadableIssuer}`,
+    );
+
+    expect(result.status).toBe("success");
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(captureException).toHaveBeenCalledWith(
+      "Failed to classify an earn transaction's token - Error: invalid asset canonical id: USDC:G*** TESTNET",
+    );
   });
 
   it("drops the price fetch when something throws, and throws on", async () => {

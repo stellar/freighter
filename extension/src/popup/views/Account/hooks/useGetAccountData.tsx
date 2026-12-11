@@ -557,9 +557,7 @@ function useGetAccountData(options: {
       fetchHistoryRef
         .current(publicKey, networkDetails, false, { throwOnFailure: true })
         .catch((error) => {
-          captureException(
-            `Error refreshing a token's activity on Account - ${error}`,
-          );
+          captureException(`Error refreshing History on Account - ${error}`);
         }),
     [],
   );

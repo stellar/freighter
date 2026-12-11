@@ -3,8 +3,10 @@ import { captureException } from "@sentry/browser";
 import BigNumber from "bignumber.js";
 import { rpc as SorobanRpc } from "stellar-sdk";
 
+import { isContractId } from "@shared/api/helpers/soroban";
 import { ErrorMessage } from "@shared/api/types";
 import { NetworkDetails } from "@shared/constants/stellar";
+import { splitCanonical } from "@shared/helpers/stellar";
 import { AppDispatch } from "popup/App";
 import {
   getAssetFromCanonical,
@@ -12,14 +14,18 @@ import {
   isMainnet,
 } from "helpers/stellar";
 import {
+  AssetIdentity,
+  AssetKind,
   buildSourceLegUsdProps,
   classifyAssetIdentity,
+  LegUsdStatus,
 } from "helpers/usdVolume";
 import {
   ConfirmationSnapshotHandle,
   startConfirmationPriceSnapshot,
 } from "helpers/confirmationPriceSnapshot";
 import { useGetBalances } from "helpers/hooks/useGetBalances";
+import { scrubStrKeys } from "helpers/stellarStrKey";
 import { balancesSelector, tokenPricesSelector } from "popup/ducks/cache";
 import {
   signFreighterSorobanTransaction,
@@ -93,6 +99,47 @@ export const useSignAndSubmitEarnTx = ({
   });
 
   /**
+   * The token as the volume reports it, classified as a payment's source is,
+   * and the canonical id its price is read by. Only analytics reads it, and
+   * analytics must not stop a signature: a token the SDK refuses (a code like
+   * "USDC.e") is reported, its StrKeys scrubbed as the Earn flows report
+   * faults, and goes on unclassified, as its canonical id splits, with no
+   * price.
+   */
+  const getVolumeToken = (
+    asset: string,
+  ): { identity: AssetIdentity; canonicalId: string | null } => {
+    try {
+      const sourceAsset = getAssetFromCanonical(asset);
+      const identity = classifyAssetIdentity(
+        sourceAsset.code,
+        sourceAsset.issuer,
+        networkDetails.networkPassphrase,
+        allBalancesCache[networkDetails.network]?.[publicKey]?.balances ?? null,
+      );
+      return {
+        identity,
+        canonicalId: getCanonicalFromAsset(identity.code, identity.issuer),
+      };
+    } catch (error) {
+      captureException(
+        `Failed to classify an earn transaction's token - ${scrubStrKeys(
+          String(error),
+        )} ${networkDetails.network}`,
+      );
+      const { code, issuer } = splitCanonical(asset);
+      return {
+        identity: {
+          code,
+          ...(issuer ? { issuer } : {}),
+          type: isContractId(issuer) ? AssetKind.SOROBAN : AssetKind.CLASSIC,
+        },
+        canonicalId: null,
+      };
+    }
+  };
+
+  /**
    * `asset`: the token's canonical id. `amount`: as shown and confirmed, which
    * the volume reports.
    */
@@ -108,15 +155,7 @@ export const useSignAndSubmitEarnTx = ({
     // Declared outside the try so the catch can drop the price fetch.
     let snapshotHandle: ConfirmationSnapshotHandle | null = null;
     try {
-      // The token, classified as a payment's source is.
-      const sourceAsset = getAssetFromCanonical(asset);
-      const identity = classifyAssetIdentity(
-        sourceAsset.code,
-        sourceAsset.issuer,
-        networkDetails.networkPassphrase,
-        allBalancesCache[networkDetails.network]?.[publicKey]?.balances ?? null,
-      );
-      const canonicalId = getCanonicalFromAsset(identity.code, identity.issuer);
+      const { identity, canonicalId } = getVolumeToken(asset);
 
       let signedXDR = transactionSimulation.preparedTransaction || xdr;
 
@@ -163,13 +202,17 @@ export const useSignAndSubmitEarnTx = ({
         });
       }
 
-      snapshotHandle = startConfirmationPriceSnapshot({
-        canonicalIds: [canonicalId],
-        networkDetails,
-        cachedDisplayPrices:
-          allTokenPricesCache[networkDetails.networkPassphrase]?.[publicKey] ??
-          null,
-      });
+      // A token with no canonical id has no price to fetch.
+      if (canonicalId !== null) {
+        snapshotHandle = startConfirmationPriceSnapshot({
+          canonicalIds: [canonicalId],
+          networkDetails,
+          cachedDisplayPrices:
+            allTokenPricesCache[networkDetails.networkPassphrase]?.[
+              publicKey
+            ] ?? null,
+        });
+      }
 
       const submitResp = await reduxDispatch(
         submitFreighterSorobanTransaction({
@@ -180,15 +223,18 @@ export const useSignAndSubmitEarnTx = ({
       );
 
       // Frozen for whichever outcome event fires.
-      const snapshot = snapshotHandle.resolve();
+      const snapshot = snapshotHandle?.resolve();
       const volume: EarnDepositVolume = {
         identity,
         amount: new BigNumber(amount || 0).toNumber(),
-        usdProps: buildSourceLegUsdProps(
-          amount,
-          snapshot.pricesById?.[canonicalId]?.currentPrice,
-          snapshot,
-        ).usdProps,
+        usdProps:
+          canonicalId !== null && snapshot
+            ? buildSourceLegUsdProps(
+                amount,
+                snapshot.pricesById?.[canonicalId]?.currentPrice,
+                snapshot,
+              ).usdProps
+            : { amount_usd_status: LegUsdStatus.NO_PRICE },
       };
 
       if (!submitFreighterSorobanTransaction.fulfilled.match(submitResp)) {

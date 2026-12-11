@@ -1483,6 +1483,8 @@ describe("EarnWithdrawAmount", () => {
         fireEvent.click(chip("50%"));
         expect(maxSelected()).toEqual([]);
 
+        // An amount Max then changes, the unavailable token's 0 included.
+        typeAmount("1");
         fireEvent.click(chip("Max"));
         expect(maxSelected()).toEqual([
           [
@@ -1497,6 +1499,34 @@ describe("EarnWithdrawAmount", () => {
         ]);
       },
     );
+
+    // A double click, a held Enter or a repeat click is one choice.
+    it("reports Max once while the field already holds it", async () => {
+      readMock.mockResolvedValue(PLENTY);
+      renderAmount();
+      await waitForAvailable("1,500.1223");
+
+      fireEvent.click(chip("Max"), { detail: 1 });
+      fireEvent.click(chip("Max"), { detail: 2 });
+      fireEvent.click(chip("Max"));
+
+      expect(maxSelected()).toHaveLength(1);
+      expect(
+        getTestStore()!.getState().transactionSubmission.transactionData.amount,
+      ).toBe("1500.1223");
+    });
+
+    it("reports Max again once an edit changed the field", async () => {
+      readMock.mockResolvedValue(PLENTY);
+      renderAmount();
+      await waitForAvailable("1,500.1223");
+
+      fireEvent.click(chip("Max"));
+      typeAmount("100");
+      fireEvent.click(chip("Max"));
+
+      expect(maxSelected()).toHaveLength(2);
+    });
 
     it.each([
       ["limited", LIMITED, "280.00"],

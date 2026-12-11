@@ -8,6 +8,7 @@ import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { NETWORKS, TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { BlendRequestType } from "@shared/helpers/soroban/blend";
 import { RequestState } from "constants/request";
+import * as ConfirmationPriceSnapshot from "helpers/confirmationPriceSnapshot";
 import { emitMetric } from "helpers/metrics";
 import { EarnWithdrawSeed } from "popup/ducks/earn";
 import { initialState as transactionSubmissionInitialState } from "popup/ducks/transactionSubmission";
@@ -242,6 +243,19 @@ const expectNoRead = () => {
   expect(buildMock).not.toHaveBeenCalled();
 };
 
+/**
+ * A fault in the shared steps, which throw nothing by design: the price fetch
+ * throws as it starts, once the withdrawal is signed and before it's
+ * submitted, with the token's issuer in its message. Restore the returned spy
+ * once the withdrawal ends.
+ */
+const breakSharedSteps = () =>
+  jest
+    .spyOn(ConfirmationPriceSnapshot, "startConfirmationPriceSnapshot")
+    .mockImplementationOnce(() => {
+      throw new Error(`No price source for USDC:${USDC_ISSUER}`);
+    });
+
 describe("useSubmitEarnWithdraw", () => {
   const originalFetch = global.fetch;
 
@@ -383,21 +397,19 @@ describe("useSubmitEarnWithdraw", () => {
     expectNoRead();
   });
 
-  it("reports a fault to Sentry, scrubbed, and fails without reading the pool", async () => {
-    // An issuer the asset parser refuses makes the shared steps throw before
-    // anything is signed.
-    const unreadableIssuer = `G${"A".repeat(55)}`;
+  it("reports a fault to Sentry, scrubbed, and fails without submitting or reading the pool", async () => {
+    const fault = breakSharedSteps();
 
-    const outcome = await submitWithdraw(
-      renderSubmit({ seed: { ...SEED, issuer: unreadableIssuer } }),
-    );
+    const outcome = await submitWithdraw(renderSubmit());
+    fault.mockRestore();
 
     expect(outcome).toEqual(FAILED);
     expect(captureException).toHaveBeenCalledTimes(1);
     expect(captureException).toHaveBeenCalledWith(
-      "Failed to submit an Earn withdrawal - invalid asset canonical id: USDC:G***",
+      "Failed to submit an Earn withdrawal - No price source for USDC:G***",
     );
-    expect(mockSignSoroban).not.toHaveBeenCalled();
+    expect(mockSignSoroban).toHaveBeenCalledTimes(1);
+    expect(submittedXdrs()).toEqual([]);
     expectNoRead();
   });
 
@@ -746,6 +758,26 @@ describe("useSubmitEarnWithdraw", () => {
       expect(eventsNamed("earn.withdraw_failed")).toEqual([]);
     });
 
+    // The backend's symbol for the token isn't an asset code the SDK takes.
+    // Only the volume reads the code, and it can't stop the signature.
+    it("withdraws a token whose code the SDK refuses, its volume unpriced", async () => {
+      await submitWithdraw(
+        renderSubmit({ seed: { ...SEED_500, code: "USDC.e" }, amount: "500" }),
+      );
+
+      expect(submittedXdrs()).toEqual([SOFTWARE_SIGNED_XDR]);
+      expect(mockGetTokenPrices).not.toHaveBeenCalled();
+      expect(theOne("earn.withdraw_completed")).toEqual({
+        ...IDS,
+        asset_code: "USDC.e",
+        asset_issuer: USDC_ISSUER,
+        asset_type: "classic",
+        amount: 500,
+        amount_usd_status: "no_price",
+      });
+      expect(eventsNamed("earn.withdraw_failed")).toEqual([]);
+    });
+
     it("reports a failed signature without volume, and not as liquidity", async () => {
       mockSignSoroban.mockRejectedValue(new Error("key locked"));
 
@@ -818,15 +850,14 @@ describe("useSubmitEarnWithdraw", () => {
     });
 
     it("reports a fault once, by its scrubbed message, without volume", async () => {
-      const unreadableIssuer = `G${"A".repeat(55)}`;
+      const fault = breakSharedSteps();
 
-      await submitWithdraw(
-        renderSubmit({ seed: { ...SEED, issuer: unreadableIssuer } }),
-      );
+      await submitWithdraw(renderSubmit());
+      fault.mockRestore();
 
       expect(theOne("earn.withdraw_failed")).toEqual({
         ...IDS,
-        reason_code: "invalid asset canonical id: USDC:G***",
+        reason_code: "No price source for USDC:G***",
         liquidity_failure: false,
       });
       expect(eventsNamed("earn.withdraw_completed")).toEqual([]);

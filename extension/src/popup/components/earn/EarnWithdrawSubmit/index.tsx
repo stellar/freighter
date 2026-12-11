@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button } from "@stellar/design-system";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { useSelector } from "react-redux";
 
 import { View } from "popup/basics/layout/View";
@@ -93,6 +93,17 @@ export const EarnWithdrawSubmit = ({
   const success = state.state === RequestState.SUCCESS ? state.data : null;
   const isPending = success === null;
 
+  // Whole sentences, so each language orders them its own way: pt's success
+  // puts the amount first. The values are escaped for the markup the sentence
+  // is parsed from, then unescaped, so a pool named "A/B" shows as is.
+  const captionValues = {
+    amount: `${formatEarnAmount(amount)} ${seed.code}`,
+    pool: formatPoolName(seed.poolName, t),
+  };
+  const captionComponents = {
+    verb: <span className="TransactionStatus__caption-verb" />,
+  };
+
   // Once per mount, which is once per Confirm, even when the effect runs
   // twice.
   useEffect(() => {
@@ -134,7 +145,14 @@ export const EarnWithdrawSubmit = ({
                   isFullWidth
                   isRounded
                   variant="tertiary"
-                  onClick={() => {
+                  onClick={(event) => {
+                    // The second click of a double click on Review's Confirm
+                    // lands here, as this screen replaces Review under the
+                    // pointer. Only a single click (detail 1) or Enter or
+                    // Space (detail 0) closes.
+                    if (event.detail > 1) {
+                      return;
+                    }
                     // The user stops watching; the withdrawal goes on, and
                     // the hook still reports how it ends.
                     trackEarnWithdrawDismissed({
@@ -193,10 +211,23 @@ export const EarnWithdrawSubmit = ({
                 issuerKey={seed.issuer}
               />
             }
-            leadingVerb={isPending ? t("Withdrawing") : t("Withdrew")}
-            amount={`${formatEarnAmount(amount)} ${seed.code}`}
-            verb={t("from")}
-            target={formatPoolName(seed.poolName, t)}
+            caption={
+              isPending ? (
+                <Trans
+                  i18nKey="<verb>Withdrawing</verb> {{amount}} <verb>from</verb> {{pool}}"
+                  values={captionValues}
+                  components={captionComponents}
+                  shouldUnescape
+                />
+              ) : (
+                <Trans
+                  i18nKey="<verb>Withdrew</verb> {{amount}} <verb>from</verb> {{pool}}"
+                  values={captionValues}
+                  components={captionComponents}
+                  shouldUnescape
+                />
+              )
+            }
             captionTestId="earn-withdraw-submit-caption"
           />
         </div>

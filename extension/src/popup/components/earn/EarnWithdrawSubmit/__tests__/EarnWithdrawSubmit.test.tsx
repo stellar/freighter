@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { setI18n } from "react-i18next";
 import { Account, Asset, Operation, TransactionBuilder } from "stellar-sdk";
 
 import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
@@ -21,6 +22,8 @@ import { initialState as transactionSubmissionInitialState } from "popup/ducks/t
 import { readBlendReserveLiquidity } from "popup/helpers/blendLiquidity";
 import { buildAndSimulateBlendWithdraw } from "popup/helpers/blendWithdraw";
 import { liquidityRead, TEST_PUBLIC_KEY, Wrapper } from "popup/__testHelpers__";
+import en from "popup/locales/en/translation.json";
+import pt from "popup/locales/pt/translation.json";
 
 const USDC_ISSUER = "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
 
@@ -98,6 +101,13 @@ jest.mock("react-i18next", () => ({
   }),
 }));
 
+// The caption's Trans needs an i18next instance, which the jest setup
+// replaces with an identity mock. This real one runs over the shipped
+// bundles, so the caption reads as it ships, in en and in pt.
+const { createInstance } =
+  jest.requireActual<typeof import("i18next")>("i18next");
+const captionI18n = createInstance();
+
 const submittedXdrs = () =>
   mockFetch.mock.calls
     .filter(([url]) => String(url).includes("/submit-tx"))
@@ -162,6 +172,7 @@ const holdSubmission = () => {
 };
 
 interface RenderParams {
+  seed?: EarnWithdrawSeed;
   hardwareWalletType?: WalletType;
   /** What HardwareSign leaves in the store; the flow's prop predates it. */
   preparedTransaction?: string;
@@ -172,6 +183,7 @@ interface RenderParams {
 }
 
 const renderSubmit = ({
+  seed = SEED,
   hardwareWalletType = WalletType.NONE,
   preparedTransaction = UNSIGNED_XDR,
   lastSubmitFailed = false,
@@ -181,7 +193,7 @@ const renderSubmit = ({
 }: RenderParams = {}) => {
   const screenUnderTest = (
     <EarnWithdrawSubmit
-      seed={SEED}
+      seed={seed}
       amount="500"
       xdr={UNSIGNED_XDR}
       fee={FEE}
@@ -206,7 +218,7 @@ const renderSubmit = ({
           ...transactionSubmissionInitialState,
           transactionSimulation: { response: null, preparedTransaction },
         },
-        earn: { ...earnInitialState, withdraw: SEED, lastSubmitFailed },
+        earn: { ...earnInitialState, withdraw: seed, lastSubmitFailed },
       }}
     >
       {isStrict ? (
@@ -218,8 +230,24 @@ const renderSubmit = ({
   );
 };
 
+const captionVerbs = () =>
+  Array.from(
+    screen
+      .getByTestId("earn-withdraw-submit-caption")
+      .querySelectorAll(".TransactionStatus__caption-verb"),
+  ).map((verb) => verb.textContent);
+
 describe("EarnWithdrawSubmit", () => {
   const originalFetch = global.fetch;
+
+  beforeAll(async () => {
+    await captionI18n.init({
+      lng: "en",
+      fallbackLng: "en",
+      resources: { en: { translation: en }, pt: { translation: pt } },
+    });
+    setI18n(captionI18n);
+  });
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -273,6 +301,7 @@ describe("EarnWithdrawSubmit", () => {
     expect(
       screen.getByTestId("earn-withdraw-submit-caption"),
     ).toHaveTextContent("Withdrawing 500.00 USDC from Fixed v2 Pool");
+    expect(captionVerbs()).toEqual(["Withdrawing", "from"]);
     expect(view).toHaveTextContent(
       "You can close this screen, your transaction should be complete in less than a minute.",
     );
@@ -292,9 +321,49 @@ describe("EarnWithdrawSubmit", () => {
     expect(
       screen.getByTestId("earn-withdraw-submit-caption"),
     ).toHaveTextContent("Withdrew 500.00 USDC from Fixed v2 Pool");
+    expect(captionVerbs()).toEqual(["Withdrew", "from"]);
     expect(
       screen.queryByTestId("earn-withdraw-submit-close"),
     ).not.toBeInTheDocument();
+  });
+
+  it("reads as a sentence in pt, the amount first once complete", async () => {
+    await captionI18n.changeLanguage("pt");
+    try {
+      const submission = holdSubmission();
+      // A name that already ends with Pool reads the same in either language.
+      renderSubmit({ seed: { ...SEED, poolName: "YieldBlox Pool" } });
+
+      await waitFor(() => expect(submittedXdrs()).toHaveLength(1));
+      expect(
+        screen.getByTestId("earn-withdraw-submit-caption"),
+      ).toHaveTextContent("Sacando 500.00 USDC de YieldBlox Pool");
+      expect(captionVerbs()).toEqual(["Sacando", "de"]);
+
+      await act(async () => {
+        submission.succeed();
+      });
+
+      await screen.findByTestId("earn-withdraw-submit-done");
+      expect(
+        screen.getByTestId("earn-withdraw-submit-caption"),
+      ).toHaveTextContent("500.00 USDC sacado de YieldBlox Pool");
+      expect(captionVerbs()).toEqual(["sacado de"]);
+    } finally {
+      await captionI18n.changeLanguage("en");
+    }
+  });
+
+  it("shows the pool's name as it is, even with characters markup escapes", async () => {
+    renderSubmit({ seed: { ...SEED, poolName: "A/B & Co's <b>Pool</b>" } });
+
+    await screen.findByTestId("earn-withdraw-submit-done");
+    expect(
+      screen.getByTestId("earn-withdraw-submit-caption"),
+    ).toHaveTextContent(
+      "Withdrew 500.00 USDC from A/B & Co's <b>Pool</b> Pool",
+    );
+    expect(captionVerbs()).toEqual(["Withdrew", "from"]);
   });
 
   it("leaves with Close while in flight and with Done once complete", async () => {
@@ -310,6 +379,41 @@ describe("EarnWithdrawSubmit", () => {
     });
     fireEvent.click(await screen.findByTestId("earn-withdraw-submit-done"));
     expect(onExit).toHaveBeenCalledTimes(2);
+  });
+
+  // The second click of a double click on Review's Confirm lands on Close,
+  // which takes Confirm's place under the pointer.
+  it("stays open for the second click of a double click", async () => {
+    const submission = holdSubmission();
+    const onExit = jest.fn();
+    renderSubmit({ onExit });
+    const close = await screen.findByTestId("earn-withdraw-submit-close");
+
+    fireEvent.click(close, { detail: 2 });
+
+    expect(onExit).not.toHaveBeenCalled();
+    expect(
+      (emitMetric as jest.Mock).mock.calls.filter(
+        ([name]) => name === "earn.withdraw_processing_dismissed",
+      ),
+    ).toEqual([]);
+    expect(screen.getByTestId("earn-withdraw-submit")).toHaveTextContent(
+      "Withdraw in progress",
+    );
+
+    // A click of its own still closes.
+    fireEvent.click(close, { detail: 1 });
+
+    expect(onExit).toHaveBeenCalledTimes(1);
+    expect(
+      (emitMetric as jest.Mock).mock.calls.filter(
+        ([name]) => name === "earn.withdraw_processing_dismissed",
+      ),
+    ).toHaveLength(1);
+
+    await act(async () => {
+      submission.succeed();
+    });
   });
 
   it("opens the withdrawal's own record from View transaction", async () => {

@@ -16,6 +16,7 @@ import { formatActivityDate } from "popup/components/earn/helpers/formatActivity
 import { formatEarnAmount } from "popup/components/earn/helpers/formatEarnAmount";
 import { toDisplayTokens } from "popup/components/earn/helpers/positionRows";
 import { NO_FIAT_VALUE } from "popup/helpers/formatters";
+import { emitScreenViewed } from "helpers/metrics";
 import {
   trackPositionActivityDetailsActionSelected,
   trackPositionActivityRowSelected,
@@ -224,12 +225,22 @@ export const PositionActivity = ({
             occurredAt={selected.occurredAt}
             networkDetails={networkDetails}
             onClose={() => setSelected(null)}
-            onAction={(action) =>
+            onAction={(action) => {
               trackPositionActivityDetailsActionSelected({
                 ...eventProps(selected),
                 action,
-              })
-            }
+              });
+              // A withdrawal's Transaction details are one view wherever
+              // they open: here, Review and the receipt, as on mobile.
+              if (
+                action === "transaction_details" &&
+                selectedType === "withdraw"
+              ) {
+                emitScreenViewed("earn_withdraw_transaction_details", {
+                  flow: "earn",
+                });
+              }
+            }}
           />
         ) : (
           <></>
