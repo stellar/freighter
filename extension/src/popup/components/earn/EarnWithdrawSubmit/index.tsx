@@ -159,12 +159,7 @@ export const EarnWithdrawSubmit = ({
                   isFullWidth
                   isRounded
                   variant="tertiary"
-                  onClick={() => {
-                    emitScreenViewed("earn_withdraw_transaction_details", {
-                      flow: "earn",
-                    });
-                    setIsDetailsOpen(true);
-                  }}
+                  onClick={() => setIsDetailsOpen(true)}
                   data-testid="earn-withdraw-submit-view-tx"
                 >
                   {t("View transaction")}
@@ -224,6 +219,15 @@ export const EarnWithdrawSubmit = ({
             xdr={success.signedXdr}
             networkDetails={networkDetails}
             onClose={() => setIsDetailsOpen(false)}
+            // As on mobile, the view is the record's Transaction details,
+            // each time they open; opening the record isn't one.
+            onAction={(action) => {
+              if (action === "transaction_details") {
+                emitScreenViewed("earn_withdraw_transaction_details", {
+                  flow: "earn",
+                });
+              }
+            }}
           />
         ) : (
           <></>

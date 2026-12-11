@@ -859,6 +859,8 @@ describe("EarnWithdrawAmount", () => {
     const LOWER = BigInt("2000000000");
     // 100 XLM, in stroops: more than the 99 the account can spend.
     const RESOURCE_FEE_ABOVE_SPENDABLE = "1000000000";
+    // The 300 USDC these tests review, in raw units.
+    const REVIEWED_RAW = "3000000000";
 
     const simulationFailed = trackEarnWithdrawSimulationFailed as jest.Mock;
     const liquidityChanged =
@@ -911,7 +913,7 @@ describe("EarnWithdrawAmount", () => {
             requests: [
               buildBlendRequestScVal({
                 assetId: StrKey.encodeContract(Buffer.alloc(32, 1)),
-                amount: "3000000000",
+                amount: REVIEWED_RAW,
                 requestType: BlendRequestType.WithdrawCollateral,
                 networkPassphrase,
               }),
@@ -969,6 +971,83 @@ describe("EarnWithdrawAmount", () => {
         REVIEW_VIEW,
         REVIEW_VIEW,
       ]);
+    });
+
+    // A session runs from a Review tap to a close that isn't the gear's:
+    // Review comes back from its settings in the same session.
+    describe("one Review view per session", () => {
+      const openSettings = async () => {
+        await act(async () => {
+          fireEvent.click(screen.getByTestId("earn-review-settings-btn"));
+        });
+        await waitFor(() => expect(isReviewOpen()).toBe(false));
+      };
+
+      it("reports none again when Review comes back from a save", async () => {
+        renderAmount();
+        await reviewAmount("300", "1,500.1223");
+
+        await saveSettingsFromReview();
+
+        expect(viewsOf("earn_withdraw_review")).toEqual([REVIEW_VIEW]);
+      });
+
+      it("reports none again when Review comes back from settings left unsaved", async () => {
+        renderAmount();
+        await reviewAmount("300", "1,500.1223");
+        await openSettings();
+        await screen.findByTestId("edit-tx-settings-fee-input");
+
+        await act(async () => {
+          fireEvent.keyDown(document, { key: "Escape" });
+        });
+
+        await waitFor(() => expect(isReviewOpen()).toBe(true));
+        expect(viewsOf("earn_withdraw_review")).toEqual([REVIEW_VIEW]);
+      });
+
+      it("reports none again when Review comes back from a save whose rebuild failed", async () => {
+        renderAmount();
+        await reviewAmount("300", "1,500.1223");
+        buildMock.mockRejectedValue(new Error("network down"));
+
+        await saveSettingsFromReview();
+
+        expect(screen.getByTestId("earn-review-confirm")).toBeDisabled();
+        expect(viewsOf("earn_withdraw_review")).toEqual([REVIEW_VIEW]);
+      });
+
+      it("reports a Review tap after Cancel as a new session, settings visited or not", async () => {
+        renderAmount();
+        await reviewAmount("300", "1,500.1223");
+        await saveSettingsFromReview();
+
+        await closeReview();
+        await tapReview();
+
+        await waitFor(() => expect(isReviewOpen()).toBe(true));
+        expect(viewsOf("earn_withdraw_review")).toEqual([
+          REVIEW_VIEW,
+          REVIEW_VIEW,
+        ]);
+      });
+
+      it("reports a Review tap after Confirm as a new session", async () => {
+        renderAmount();
+        await reviewAmount("300", "1,500.1223");
+
+        await act(async () => {
+          fireEvent.click(screen.getByTestId("earn-review-confirm"));
+        });
+        await waitFor(() => expect(isReviewOpen()).toBe(false));
+        await tapReview();
+
+        await waitFor(() => expect(isReviewOpen()).toBe(true));
+        expect(viewsOf("earn_withdraw_review")).toEqual([
+          REVIEW_VIEW,
+          REVIEW_VIEW,
+        ]);
+      });
     });
 
     it("reports Review's transaction details as they open", async () => {
@@ -1132,6 +1211,35 @@ describe("EarnWithdrawAmount", () => {
         screen.queryByTestId("earn-withdraw-amount-fail-banner"),
       ).not.toBeInTheDocument();
       expect(isReviewOpen()).toBe(false);
+    });
+
+    it("reports only the failed simulation of a tap that ends after the screen closed", async () => {
+      let failBuild: (error: Error) => void = () => {};
+      buildMock.mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            failBuild = reject;
+          }),
+      );
+      readMock
+        .mockResolvedValueOnce(PLENTY)
+        .mockResolvedValueOnce(PLENTY)
+        // The read after #1207: a warning no one is left to see.
+        .mockResolvedValueOnce(LIMITED);
+      const { unmount } = renderAmount();
+      await reviewAmount("300", "1,500.1223");
+
+      unmount();
+      await act(async () => {
+        failBuild(new Error(UTIL_RATE_ERROR));
+      });
+
+      await waitFor(() => expect(simulationFailed).toHaveBeenCalledTimes(1));
+      expect(tapEvents()).toEqual({
+        simulationFailed: 1,
+        liquidityChanged: 0,
+        xlmFee: 0,
+      });
     });
 
     it("reports a second tap's events again", async () => {

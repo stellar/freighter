@@ -37,10 +37,13 @@ const emitEarnMetric = (
  * `network`, `surface` and the account fields are stamped by buildCommonContext.
  */
 
-/** A deposit's USD volume, for an outcome that reached the network. */
+/**
+ * A deposit's USD volume, for an outcome that reached the network. A
+ * withdrawal's is the same shape (`EarnWithdrawVolume`).
+ */
 export interface EarnDepositVolume {
   identity: AssetIdentity;
-  /** Deposited token amount, whole units. */
+  /** The token amount deposited or withdrawn, whole units. */
   amount: number;
   /** The `amount_usd` family, from `buildSourceLegUsdProps`. */
   usdProps: Record<string, unknown>;

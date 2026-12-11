@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { Account, Asset, Operation, TransactionBuilder } from "stellar-sdk";
 
 import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
 import { WalletType } from "@shared/constants/hardwareWallet";
@@ -436,30 +437,53 @@ describe("EarnWithdrawSubmit", () => {
       expect(viewsOf("earn_withdraw_success")).toEqual([SUCCESS_VIEW]);
     });
 
-    it("reports the transaction's details each time View transaction opens them", async () => {
+    it("reports the transaction's details each time the record opens them, and not the record itself", async () => {
       const DETAILS_VIEW = [
         "earn_withdraw_transaction_details",
         { flow: "earn" },
       ];
+      // An envelope the record can decode, so it offers Transaction details.
+      const signedEnvelope = new TransactionBuilder(
+        new Account(TEST_PUBLIC_KEY, "1"),
+        {
+          fee: "100",
+          networkPassphrase: TESTNET_NETWORK_DETAILS.networkPassphrase,
+        },
+      )
+        .addOperation(
+          Operation.payment({
+            destination: USDC_ISSUER,
+            asset: Asset.native(),
+            amount: "1",
+          }),
+        )
+        .setTimeout(0)
+        .build()
+        .toXDR();
+      mockSignSoroban.mockResolvedValue({ signedTransaction: signedEnvelope });
       renderSubmit();
 
       fireEvent.click(
         await screen.findByTestId("earn-withdraw-submit-view-tx"),
       );
 
-      const modal = screen
-        .getByTestId("earn-withdraw-details")
-        .closest(".SlideupModal");
-      expect(modal).toHaveClass("open");
+      expect(
+        screen.getByTestId("earn-withdraw-details").closest(".SlideupModal"),
+      ).toHaveClass("open");
+      expect(viewsOf("earn_withdraw_transaction_details")).toEqual([]);
+
+      fireEvent.click(screen.getByTestId("earn-withdraw-details-btn"));
+
+      expect(
+        screen.getByTestId("earn-withdraw-details-pane"),
+      ).toBeInTheDocument();
       expect(viewsOf("earn_withdraw_transaction_details")).toEqual([
         DETAILS_VIEW,
       ]);
 
-      fireEvent.keyDown(document, { key: "Escape" });
-      await waitFor(() => expect(modal).toHaveClass("closed"));
-      fireEvent.click(screen.getByTestId("earn-withdraw-submit-view-tx"));
-
-      expect(modal).toHaveClass("open");
+      // Back to the record, then into its details again.
+      fireEvent.click(screen.getByTestId("earn-withdraw-details-close"));
+      fireEvent.click(screen.getByTestId("earn-withdraw-details-btn"));
 
       expect(viewsOf("earn_withdraw_transaction_details")).toEqual([
         DETAILS_VIEW,

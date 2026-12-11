@@ -209,6 +209,12 @@ export const EarnWithdrawAmount = ({
   // covers the settings sheet so the input comes back with it.
   const [draftFee, setDraftFee] = useState<string | null>(null);
   const wasReviewOpenRef = useRef(false);
+  // Whether this Review session's view was reported. A session runs from a
+  // Review tap to any close but the gear's: Review comes back from its
+  // settings in the same session.
+  const isReviewViewReportedRef = useRef(false);
+  // Set by the gear, so the close it causes keeps the session.
+  const isSettingsHandoffRef = useRef(false);
   // Review in its warning state: nothing was built, so leaving it rejects
   // nothing.
   const isWarningReviewRef = useRef(false);
@@ -222,6 +228,22 @@ export const EarnWithdrawAmount = ({
       setIsEditingSettings,
       skipRejectionRef,
     });
+  // Review's gear: Review closes for its settings and comes back to the same
+  // session.
+  const openSettingsInSession = () => {
+    isSettingsHandoffRef.current = true;
+    openSettingsFromReview();
+  };
+
+  // Whether the screen is still up. A tap that ends after it closed shows no
+  // warning or fee sheet, so it reports neither.
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // The field as it is now. A tap reads it once it finishes, because the
   // amount stays editable while the withdrawal is being built.
@@ -243,8 +265,9 @@ export const EarnWithdrawAmount = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- applied once per update, which `key` names
   }, [liquidityUpdate?.key]);
 
-  // Each open of Review is a view of the confirm step, warning or not, as
-  // Deposit's is; a re-render isn't. Closing a Review that holds a
+  // One view of the confirm step per Review session, warning or not, as on
+  // mobile, where Review stays open under its settings: neither the trip to
+  // them and back nor a re-render is a new one. Closing a Review that holds a
   // transaction, without approving it, is the signing rejection Deposit's
   // Review reports.
   useEffect(() => {
@@ -252,10 +275,14 @@ export const EarnWithdrawAmount = ({
       if (!wasReviewOpenRef.current) {
         wasReviewOpenRef.current = true;
         skipRejectionRef.current = false;
-        emitScreenViewed("earn_withdraw_review", {
-          flow: "earn",
-          step: "confirm",
-        });
+        isSettingsHandoffRef.current = false;
+        if (!isReviewViewReportedRef.current) {
+          isReviewViewReportedRef.current = true;
+          emitScreenViewed("earn_withdraw_review", {
+            flow: "earn",
+            step: "confirm",
+          });
+        }
       }
       return;
     }
@@ -263,6 +290,10 @@ export const EarnWithdrawAmount = ({
       return;
     }
     wasReviewOpenRef.current = false;
+    // Every close but the gear's ends the session.
+    if (!isSettingsHandoffRef.current) {
+      isReviewViewReportedRef.current = false;
+    }
     if (!skipRejectionRef.current && !isWarningReviewRef.current) {
       emitSigningRejected(SigningKind.Transaction, {
         source: SigningSource.Internal,
@@ -392,7 +423,8 @@ export const EarnWithdrawAmount = ({
   /**
    * A tap's own events, once per tap: Review's tap and a settings save's
    * rebuild both run through `runTap`, which reports here. A failed
-   * simulation is reported whatever the tap then showed.
+   * simulation is reported whatever the tap then showed, even once the screen
+   * is gone; the warning and the fee sheet only while someone can see them.
    */
   const reportTap = (result: ReviewTapResult) => {
     const ids = { assetCode: seed.code, poolId: seed.poolId };
@@ -401,6 +433,9 @@ export const EarnWithdrawAmount = ({
         ...ids,
         reasonCode: result.simulationFailed,
       });
+    }
+    if (!isMountedRef.current) {
+      return;
     }
     if (result.kind === "warning") {
       trackEarnWithdrawLiquidityChangedShown(ids);
@@ -742,7 +777,7 @@ export const EarnWithdrawAmount = ({
             setIsReviewOpen(false);
             onConfirm({ xdr, amount: reviewedAmount, fee: builtFee });
           }}
-          onEditSettings={openSettingsFromReview}
+          onEditSettings={openSettingsInSession}
         />
       </SlideupModal>
 
