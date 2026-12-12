@@ -1,6 +1,11 @@
 import BigNumber from "bignumber.js";
 
 import { PoolPosition } from "@shared/api/types/blend";
+import { isEarnSupportedPool } from "@shared/constants/blend";
+import { NetworkDetails } from "@shared/constants/stellar";
+import { compareByValueDesc, ItemValue } from "popup/helpers/compareByValue";
+
+import { getSupplyRowDecimals, toDisplayTokens } from "./positionRows";
 
 export interface PoolPositionSummary {
   /** The pool's total value to this account. Null when unpriced. */
@@ -90,4 +95,49 @@ export const getPoolPositionSummary = (
     gainPercent,
     apy: position.netApy ?? null,
   };
+};
+
+/**
+ * A pool's worth for ordering: the USD total its card shows, else the sum of
+ * its tokens' amounts. That sum adds up different tokens, so it only ranks
+ * pools that have no price, never against a priced one.
+ */
+const getPoolValue = (
+  position: PoolPosition,
+  networkDetails: NetworkDetails,
+): ItemValue => ({
+  usd: getPoolPositionSummary(position).totalUsd,
+  amount: (position.blend?.supply || []).reduce(
+    (sum, row) =>
+      sum.plus(
+        toDisplayTokens(
+          row.totalTokens,
+          getSupplyRowDecimals(row, networkDetails),
+        ) ?? 0,
+      ),
+    new BigNumber(0),
+  ),
+});
+
+/**
+ * The Positions tab's order, as on mobile: the pool Earn deposits into first,
+ * then the rest. Within each group the highest USD value comes first, then the
+ * pools with no price, by amount (see `compareByValueDesc`). Equal values keep
+ * the backend's order.
+ */
+export const sortPositionsByValue = (
+  positions: PoolPosition[],
+  networkDetails: NetworkDetails,
+): PoolPosition[] => {
+  const isEarnPool = (position: PoolPosition) =>
+    isEarnSupportedPool(position.id, networkDetails);
+
+  return [...positions].sort(
+    (a, b) =>
+      Number(isEarnPool(b)) - Number(isEarnPool(a)) ||
+      compareByValueDesc(
+        getPoolValue(a, networkDetails),
+        getPoolValue(b, networkDetails),
+      ),
+  );
 };

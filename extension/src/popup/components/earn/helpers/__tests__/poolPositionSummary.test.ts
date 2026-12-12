@@ -1,4 +1,10 @@
-import { getPoolPositionSummary } from "../poolPositionSummary";
+import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
+import { MAINNET_NETWORK_DETAILS, NETWORKS } from "@shared/constants/stellar";
+
+import {
+  getPoolPositionSummary,
+  sortPositionsByValue,
+} from "../poolPositionSummary";
 
 const supply = (over: Record<string, unknown> = {}) => ({
   assetId: "CUSDC",
@@ -149,5 +155,47 @@ describe("getPoolPositionSummary", () => {
       gainPercent: null,
       apy: null,
     });
+  });
+});
+
+describe("sortPositionsByValue", () => {
+  const FIXED_POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
+  const pool = (id: string, suppliedUsd: number | null, totalTokens = "0") =>
+    position([supply({ totalTokens, usdValue: suppliedUsd })], {
+      id,
+      suppliedUsd,
+      netUsd: suppliedUsd,
+    });
+  const ids = (positions: unknown[]) =>
+    (positions as { id: string }[]).map((p) => p.id);
+
+  it("lists Earn's pool first, then the others by USD value, then the unpriced ones by amount", () => {
+    const sorted = sortPositionsByValue(
+      [
+        pool("C_SMALL_UNPRICED", null, "50000000"),
+        pool("C_LARGE", 2000),
+        pool(FIXED_POOL_ID, 10),
+        pool("C_LARGE_UNPRICED", null, "3000000000"),
+        pool("C_MID", 50),
+      ],
+      MAINNET_NETWORK_DETAILS,
+    );
+
+    expect(ids(sorted)).toEqual([
+      FIXED_POOL_ID,
+      "C_LARGE",
+      "C_MID",
+      "C_LARGE_UNPRICED",
+      "C_SMALL_UNPRICED",
+    ]);
+  });
+
+  it("keeps Earn's pool first when it has no price", () => {
+    const sorted = sortPositionsByValue(
+      [pool("C_LARGE", 2000), pool(FIXED_POOL_ID, null)],
+      MAINNET_NETWORK_DETAILS,
+    );
+
+    expect(ids(sorted)).toEqual([FIXED_POOL_ID, "C_LARGE"]);
   });
 });
