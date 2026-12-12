@@ -7,7 +7,9 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Account, Asset, Operation, TransactionBuilder } from "stellar-sdk";
 
+import * as StellarSdkServer from "@shared/api/helpers/stellarSdkServer";
 import { WalletType } from "@shared/constants/hardwareWallet";
 import { TESTNET_NETWORK_DETAILS, NETWORKS } from "@shared/constants/stellar";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
@@ -59,7 +61,7 @@ jest.mock("helpers/metrics", () => ({
 
 const mockFetch = jest.fn();
 
-const { emitMetric } =
+const { emitMetric, emitScreenViewed } =
   jest.requireMock<typeof import("helpers/metrics")>("helpers/metrics");
 
 const emittedMetricNames = () =>
@@ -360,6 +362,62 @@ describe("EarnSubmit", () => {
     );
     expect(submittedXdrs()).toEqual([]);
     expect(mockSignSoroban).not.toHaveBeenCalled();
+  });
+
+  it("reports the transaction's details each time the record opens them, and not the record itself", async () => {
+    const DETAILS_VIEW = ["earn_transaction_details", { flow: "earn" }];
+    const detailsViews = () =>
+      (emitScreenViewed as jest.Mock).mock.calls.filter(
+        ([name]) => name === "earn_transaction_details",
+      );
+    // Horizon's read stays in flight; the record has the envelope already.
+    const horizon = jest
+      .spyOn(StellarSdkServer, "stellarSdkServer")
+      .mockReturnValue({
+        transactions: () => ({
+          transaction: () => ({ call: () => new Promise(() => undefined) }),
+        }),
+      } as any);
+    // An envelope the record can decode, so it offers Transaction details.
+    const envelope = new TransactionBuilder(new Account(TEST_PUBLIC_KEY, "1"), {
+      fee: "100",
+      networkPassphrase: TESTNET_NETWORK_DETAILS.networkPassphrase,
+    })
+      .addOperation(
+        Operation.payment({
+          destination: USDC_ISSUER,
+          asset: Asset.native(),
+          amount: "1",
+        }),
+      )
+      .setTimeout(0)
+      .build()
+      .toXDR();
+    renderSubmit({ xdr: envelope });
+
+    await userEvent.click(await screen.findByTestId("earn-submit-view-tx"));
+
+    expect(
+      screen.getByTestId("earn-deposit-details").closest(".SlideupModal"),
+    ).toHaveClass("open");
+    expect(detailsViews()).toEqual([]);
+
+    await userEvent.click(screen.getByTestId("earn-deposit-details-btn"));
+
+    expect(screen.getByTestId("earn-deposit-details-pane")).toBeInTheDocument();
+    expect(detailsViews()).toEqual([DETAILS_VIEW]);
+
+    // Back to the record, then into its details again.
+    await userEvent.click(screen.getByTestId("earn-deposit-details-close"));
+    await userEvent.click(screen.getByTestId("earn-deposit-details-btn"));
+
+    expect(detailsViews()).toEqual([DETAILS_VIEW, DETAILS_VIEW]);
+    expect(
+      (emitScreenViewed as jest.Mock).mock.calls.filter(
+        ([name]) => name === "earn_withdraw_transaction_details",
+      ),
+    ).toEqual([]);
+    horizon.mockRestore();
   });
 
   it("attributes a completed deposit to where the flow started", async () => {

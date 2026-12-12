@@ -227,10 +227,9 @@ describe("PositionActivity", () => {
   });
 
   describe("Transaction details", () => {
-    const detailsViews = () =>
-      (emitScreenViewed as jest.Mock).mock.calls.filter(
-        ([name]) => name === "earn_withdraw_transaction_details",
-      );
+    // Every screen view, so a record's details never count as the other
+    // flow's.
+    const detailsViews = () => (emitScreenViewed as jest.Mock).mock.calls;
 
     // The same view Review and the receipt send for a withdrawal's details,
     // as mobile sends it from Activity too.
@@ -253,13 +252,17 @@ describe("PositionActivity", () => {
       });
     });
 
-    it("reports a deposit's only as the Activity action", () => {
+    // Deposit's own view, as Review and the receipt send it.
+    it("reports a deposit's as the deposit details view, once", () => {
       renderList();
 
       fireEvent.click(screen.getAllByTestId("position-activity-row")[1]);
+      expect(detailsViews()).toEqual([]);
       fireEvent.click(screen.getByTestId("earn-deposit-details-btn"));
 
-      expect(emitScreenViewed).not.toHaveBeenCalled();
+      expect(detailsViews()).toEqual([
+        ["earn_transaction_details", { flow: "earn" }],
+      ]);
       expect(trackPositionActivityDetailsActionSelected).toHaveBeenCalledWith({
         poolId: "CPOOL",
         protocol: "blend",

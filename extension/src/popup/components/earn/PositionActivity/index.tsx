@@ -230,15 +230,16 @@ export const PositionActivity = ({
                 ...eventProps(selected),
                 action,
               });
-              // A withdrawal's Transaction details are one view wherever
-              // they open: here, Review and the receipt, as on mobile.
-              if (
-                action === "transaction_details" &&
-                selectedType === "withdraw"
-              ) {
-                emitScreenViewed("earn_withdraw_transaction_details", {
-                  flow: "earn",
-                });
+              // A record's Transaction details are its flow's one view
+              // wherever they open: here, Review and the receipt, as on
+              // mobile.
+              if (action === "transaction_details") {
+                emitScreenViewed(
+                  selectedType === "withdraw"
+                    ? "earn_withdraw_transaction_details"
+                    : "earn_transaction_details",
+                  { flow: "earn" },
+                );
               }
             }}
           />

@@ -227,6 +227,13 @@ export const EarnSubmit = ({ xdr, onExit }: EarnSubmitProps) => {
             xdr={xdr}
             networkDetails={networkDetails}
             onClose={() => setIsDetailsOpen(false)}
+            // As on mobile, the view is the record's Transaction details,
+            // each time they open; opening the record isn't one.
+            onAction={(action) => {
+              if (action === "transaction_details") {
+                emitScreenViewed("earn_transaction_details", { flow: "earn" });
+              }
+            }}
           />
         ) : (
           <></>

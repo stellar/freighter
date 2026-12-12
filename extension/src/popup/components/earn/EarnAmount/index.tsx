@@ -783,6 +783,9 @@ export const EarnAmount = ({
           simulationState={simulationState}
           isBuildCurrent={isBuildCurrent}
           networkDetails={data.networkDetails}
+          onTransactionDetailsOpen={() =>
+            emitScreenViewed("earn_transaction_details", { flow: "earn" })
+          }
           onCancel={() => setIsReviewOpen(false)}
           onConfirm={() => {
             skipRejectionRef.current = true;
