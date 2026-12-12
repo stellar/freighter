@@ -1,4 +1,5 @@
 import React from "react";
+import BigNumber from "bignumber.js";
 import { Button } from "@stellar/design-system";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
@@ -33,9 +34,11 @@ interface EmptyStateProps {
  * empty card, as Tokens and Collectibles show theirs, with an "Earn up to" row.
  *
  * "Earn up to" is what the account's own depositable tokens would earn in a
- * year at each token's best rate (`projectAnnualEarnings`). With nothing
- * depositable held it falls back to the best rate on offer, and with neither
- * figure known the row is left out.
+ * year at each token's best rate (`projectAnnualEarnings`, already rounded to
+ * cents), shown when that figure is $1.00 or more. Under $1.00, or with
+ * nothing depositable held, it shows the best rate on offer instead; a figure
+ * under $1.00 still shows when that rate is unknown. With neither figure known
+ * the row is left out.
  *
  * The CTA follows the same flag and network gate as every entry into Earn.
  * With it off the card stays: it is informational, not an offer.
@@ -53,6 +56,10 @@ export const EmptyState = ({
   const canDeposit =
     isEarnDepositEnabled && isEarnSupportedNetwork(networkDetails);
   const hasProjection = projectedUsd !== null || bestApy !== null;
+  // "$0.00 / year" says nothing, so a figure under $1 gives way to the rate.
+  const isShowingUsd =
+    projectedUsd !== null &&
+    (bestApy === null || new BigNumber(projectedUsd).isGreaterThanOrEqualTo(1));
 
   return (
     <HomeEmptyState
@@ -73,7 +80,7 @@ export const EmptyState = ({
             <div className="PositionsEmpty__projection__value">
               <span className="PositionsEmpty__projection__figure">
                 {`${
-                  projectedUsd !== null
+                  isShowingUsd
                     ? `$${formatAmount(projectedUsd)}`
                     : formatRate(bestApy)
                 } /`}
