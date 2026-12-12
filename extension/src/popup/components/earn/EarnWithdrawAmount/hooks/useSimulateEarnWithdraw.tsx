@@ -137,8 +137,9 @@ export const useSimulateEarnWithdraw = ({
 
   /**
    * What a failed build tells the user. A contract code is the pool's own
-   * answer; anything without one (the guard's refusal included) is a fault,
-   * reported to Sentry whether or not the tap is still current.
+   * answer, which the screen explains, so Sentry gets it as a warning;
+   * anything without one (the guard's refusal included) is a fault, reported
+   * as an error. Either is reported whether or not the tap is still current.
    */
   const describeFailure = async ({
     error,
@@ -153,8 +154,11 @@ export const useSimulateEarnWithdraw = ({
     const scrubbed = scrubStrKeys(message) || UNKNOWN_REASON;
     const isUnexpected = error instanceof UnexpectedWithdrawTransactionError;
     const code = isUnexpected ? null : getBlendContractErrorCode(message);
+    const report = `Failed to simulate an Earn withdrawal - ${scrubbed}`;
     if (code === null) {
-      captureException(`Failed to simulate an Earn withdrawal - ${scrubbed}`);
+      captureException(report);
+    } else {
+      captureException(report, { level: "warning" });
     }
     const simulationFailed = isUnexpected
       ? UNEXPECTED_TRANSACTION_REASON

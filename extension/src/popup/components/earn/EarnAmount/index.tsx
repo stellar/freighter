@@ -82,6 +82,7 @@ import {
 import { getBlendSuppliedTokens } from "@shared/api/helpers/blend";
 import { isNativeAssetId } from "@shared/helpers/assetIdentity";
 import { formatTokenAmount } from "popup/helpers/soroban";
+import { getBlendContractErrorCode } from "popup/helpers/blendWithdraw";
 
 import { PoolCard } from "./PoolCard";
 import { NetworkFeeSheet } from "./NetworkFeeSheet";
@@ -473,16 +474,21 @@ export const EarnAmount = ({
         assetCode: selected?.code || "",
         reasonCode: scrubStrKeys(message) || "unknown",
       });
-      // The raw reason (a pool's host error, or a network failure) goes to
-      // Sentry; the user gets a plain one, as on mobile. A balance rejection on
-      // an XLM deposit is the fee, not the amount: the CTA already gates
-      // anything above the spendable balance, so what is left is a deposit
-      // that cannot also pay for itself. On any other token it is that token's
-      // balance. Every other rejection (a supply cap, a frozen pool, a stale
-      // oracle, the network) is one to retry later.
-      captureException(
-        `Failed to simulate an Earn deposit - ${scrubStrKeys(message)}`,
-      );
+      // The raw reason goes to Sentry: a pool's own refusal (a contract error
+      // code) as a warning, since the user is told why; anything else (the
+      // network, a malformed reply) as an error. The user gets a plain reason,
+      // as on mobile. A balance rejection on an XLM deposit is the fee, not
+      // the amount: the CTA already gates anything above the spendable
+      // balance, so what is left is a deposit that cannot also pay for itself.
+      // On any other token it is that token's balance. Every other rejection
+      // (a supply cap, a frozen pool, a stale oracle, the network) is one to
+      // retry later.
+      const report = `Failed to simulate an Earn deposit - ${scrubStrKeys(message)}`;
+      if (getBlendContractErrorCode(message) === null) {
+        captureException(report);
+      } else {
+        captureException(report, { level: "warning" });
+      }
       if (isInsufficientBalanceFailure(message)) {
         return {
           kind: "message",

@@ -135,7 +135,7 @@ const rejectSimulation = (reason: string) =>
   });
 
 // A rejected simulation says why in plain words, as on mobile; the pool's own
-// error goes to Sentry.
+// error goes to Sentry as a warning, any other failure as an error.
 describe("EarnAmount's simulation errors", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -163,9 +163,30 @@ describe("EarnAmount's simulation errors", () => {
         "The pool can’t take this deposit right now. Try again later.",
       ),
     ).toBeInTheDocument();
-    expect(captureException).toHaveBeenCalledWith(
-      "Failed to simulate an Earn deposit - HostError: Error(Contract, #1206)",
+    expect((captureException as jest.Mock).mock.calls).toEqual([
+      [
+        "Failed to simulate an Earn deposit - HostError: Error(Contract, #1206)",
+        { level: "warning" },
+      ],
+    ]);
+  });
+
+  it("reports a failure without a contract code as an error", async () => {
+    // The account in the reason is scrubbed before it's reported.
+    (simulateTransaction as jest.Mock).mockRejectedValue(
+      new Error(`Failed to fetch for ${TEST_PUBLIC_KEY}`),
     );
+
+    await continueWithUsdc();
+
+    expect(
+      await screen.findByText(
+        "The pool can’t take this deposit right now. Try again later.",
+      ),
+    ).toBeInTheDocument();
+    expect((captureException as jest.Mock).mock.calls).toEqual([
+      ["Failed to simulate an Earn deposit - Failed to fetch for G***"],
+    ]);
   });
 
   it("says when there isn't enough of the token", async () => {
@@ -180,5 +201,11 @@ describe("EarnAmount's simulation errors", () => {
         "Not enough {{code}} for this deposit. Try a smaller amount.",
       ),
     ).toBeInTheDocument();
+    expect((captureException as jest.Mock).mock.calls).toEqual([
+      [
+        "Failed to simulate an Earn deposit - HostError: Error(Contract, #10)",
+        { level: "warning" },
+      ],
+    ]);
   });
 });

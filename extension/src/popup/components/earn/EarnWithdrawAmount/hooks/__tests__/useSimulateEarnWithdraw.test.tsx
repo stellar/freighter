@@ -58,6 +58,13 @@ const USDC_ISSUER = "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
 const POOL_ID = "CPOOL";
 const ASSET_ID = "CUSDC";
 
+/** Every Sentry report, with its level when it has one. */
+const sentryReports = () => (captureException as jest.Mock).mock.calls;
+/** A pool's own refusal: a warning, not an error. */
+const reportedAsWarning = (reason: string) => [
+  [`Failed to simulate an Earn withdrawal - ${reason}`, { level: "warning" }],
+];
+
 // 1,000 USDC of collateral and 500.1223 USDC supplied: 1,500.1223 in all.
 const SEED: EarnWithdrawSeed = {
   publicKey: TEST_PUBLIC_KEY,
@@ -297,8 +304,8 @@ describe("useSimulateEarnWithdraw", () => {
       available: SHORT.available,
       simulationFailed: message,
     });
-    // A contract code is the pool's answer, not a fault to report.
-    expect(captureException).not.toHaveBeenCalled();
+    // A contract code is the pool's answer: a warning, not a fault.
+    expect(sentryReports()).toEqual(reportedAsWarning(message));
     expectNothingSaved();
   });
 
@@ -321,7 +328,7 @@ describe("useSimulateEarnWithdraw", () => {
         message: SMALLER,
         simulationFailed: message,
       });
-      expect(captureException).not.toHaveBeenCalled();
+      expect(sentryReports()).toEqual(reportedAsWarning(message));
     },
   );
 
@@ -336,7 +343,7 @@ describe("useSimulateEarnWithdraw", () => {
       message: "Add USDC to your wallet to withdraw it.",
       simulationFailed: message,
     });
-    expect(captureException).not.toHaveBeenCalled();
+    expect(sentryReports()).toEqual(reportedAsWarning(message));
   });
 
   it("refuses a prepared transaction that isn't the one built, and reports it", async () => {
@@ -349,7 +356,12 @@ describe("useSimulateEarnWithdraw", () => {
       message: TRY_LATER,
       simulationFailed: "unexpected_transaction",
     });
-    expect(captureException).toHaveBeenCalledTimes(1);
+    // The guard's refusal is a fault: an error.
+    expect(sentryReports()).toEqual([
+      [
+        "Failed to simulate an Earn withdrawal - The prepared withdrawal is not the transaction that was built",
+      ],
+    ]);
     expect(mockScanTx).not.toHaveBeenCalled();
     expect(saveSimulation).not.toHaveBeenCalled();
     expectNothingSaved();
@@ -368,9 +380,10 @@ describe("useSimulateEarnWithdraw", () => {
       message: TRY_LATER,
       simulationFailed: "Failed to fetch for G***",
     });
-    expect(captureException).toHaveBeenCalledWith(
-      "Failed to simulate an Earn withdrawal - Failed to fetch for G***",
-    );
+    // Without a contract code it's a fault: an error.
+    expect(sentryReports()).toEqual([
+      ["Failed to simulate an Earn withdrawal - Failed to fetch for G***"],
+    ]);
   });
 
   it("saves nothing once the amount has changed", async () => {
@@ -407,6 +420,7 @@ describe("useSimulateEarnWithdraw", () => {
     );
 
     expect(result).toEqual({ kind: "stale", simulationFailed: message });
+    expect(sentryReports()).toEqual(reportedAsWarning(message));
   });
 
   describe("the requests it builds", () => {
@@ -510,8 +524,10 @@ describe("useSimulateEarnWithdraw", () => {
       expect(mockScanTx).not.toHaveBeenCalled();
       // The tap's read and the read after the refusal.
       expect(readMock).toHaveBeenCalledTimes(2);
-      // The pool's own answer, not a fault.
-      expect(captureException).not.toHaveBeenCalled();
+      // Reported as the pool's own answer would be: a warning.
+      expect(sentryReports()).toEqual(
+        reportedAsWarning("HostError: Error(Contract, #1207)"),
+      );
       expectNothingSaved();
       expect(hook.result.current.simulationState.state).toBe(
         RequestState.ERROR,
