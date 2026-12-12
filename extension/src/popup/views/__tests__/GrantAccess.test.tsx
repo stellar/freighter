@@ -20,6 +20,7 @@ import * as ApiInternal from "@shared/api/internal";
 import { DEFAULT_ASSETS_LISTS } from "@shared/constants/soroban/asset-list";
 import { DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES } from "@shared/constants/autoLock";
 import { CUSTOM_NETWORK } from "@shared/helpers/stellar";
+import { SheetVisibilityContext } from "popup/helpers/sidebarOverlay";
 
 const mockLoadAccount = () =>
   Promise.resolve({
@@ -116,6 +117,51 @@ describe("Grant Access view", () => {
 
     await waitFor(() => screen.getByTestId("grant-access-view"));
     expect(screen.getByTestId("grant-access-view")).toBeDefined();
+  });
+
+  it("loads over Home in the sidebar, without a spinner of its own", async () => {
+    jest.spyOn(blockAidHelpers, "useScanSite").mockImplementation(() => ({
+      error: null,
+      isLoading: false,
+      data: { is_malicious: false } as BlockAidScanSiteResult,
+      scanSite: () =>
+        Promise.resolve({ is_malicious: false } as BlockAidScanSiteResult),
+    }));
+    const registerRequestLoading = jest.fn(() => () => undefined);
+    render(
+      <Wrapper
+        routes={[ROUTES.welcome]}
+        state={{
+          auth: {
+            error: null,
+            applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
+            publicKey:
+              "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF",
+            hasPrivateKey: true,
+            allAccounts: mockAccounts,
+          },
+          settings: {
+            networkDetails: TESTNET_NETWORK_DETAILS,
+            networksList: DEFAULT_NETWORKS,
+          },
+        }}
+      >
+        <SheetVisibilityContext.Provider
+          value={{
+            isHidden: false,
+            registerRequestLoading,
+            homeState: "ready",
+          }}
+        >
+          <GrantAccess />
+        </SheetVisibilityContext.Provider>
+      </Wrapper>,
+    );
+
+    // Home shows while it loads: the request layer knows it is loading.
+    expect(registerRequestLoading).toHaveBeenCalled();
+    expect(screen.queryByTestId("Loading")).toBeNull();
+    await waitFor(() => screen.getByTestId("grant-access-view"));
   });
 
   // not applicable right now, but we may show this warning in the future
