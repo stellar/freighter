@@ -211,6 +211,52 @@ describe("AccountPositions", () => {
     ).toHaveTextContent("16.94%");
   });
 
+  // A yearly figure under $1 reads as "Earn up to $0.00 / year", so the rate
+  // says more.
+  it("promises the rate instead when the yearly figure is under $1", () => {
+    renderTab({
+      positions: noPositions,
+      projectedUsd: "0.99",
+      bestApy: 0.1185,
+    });
+
+    const projection = screen.getByTestId("account-positions-projection");
+    expect(projection).toHaveTextContent("11.85%");
+    expect(projection).not.toHaveTextContent("$");
+  });
+
+  it("promises the dollar figure from exactly $1", () => {
+    renderTab({
+      positions: noPositions,
+      projectedUsd: "1.00",
+      bestApy: 0.1185,
+    });
+
+    const projection = screen.getByTestId("account-positions-projection");
+    expect(projection).toHaveTextContent("$1.00");
+    expect(projection).not.toHaveTextContent("%");
+  });
+
+  it("promises a dollar figure over $1", () => {
+    renderTab({
+      positions: noPositions,
+      projectedUsd: "25.00",
+      bestApy: 0.1185,
+    });
+
+    const projection = screen.getByTestId("account-positions-projection");
+    expect(projection).toHaveTextContent("$25.00");
+    expect(projection).not.toHaveTextContent("%");
+  });
+
+  it("keeps a figure under $1 when the rate is unknown", () => {
+    renderTab({ positions: noPositions, projectedUsd: "0.99", bestApy: null });
+
+    expect(
+      screen.getByTestId("account-positions-projection"),
+    ).toHaveTextContent("$0.99");
+  });
+
   it("omits the card entirely when neither figure is known", () => {
     renderTab({ positions: noPositions, projectedUsd: null, bestApy: null });
 
