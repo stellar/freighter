@@ -4322,12 +4322,14 @@ export const blendActivityHistory = ({
   address?: string;
   networkPassphrase?: string;
   events: BlendActivityEvent[];
-}): object[] => {
+}) => {
   const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
   const user = new Address(address).toScVal();
 
   return events.map((event) => {
-    const assetId = PUBLIC_SACS[event.assetCode];
+    // Both codes have a mainnet SAC; the fixture's type is optional only
+    // because testnet lacks USDC.
+    const assetId = PUBLIC_SACS[event.assetCode]!;
     const request = xdr.ScVal.scvMap([
       new xdr.ScMapEntry({
         key: xdr.ScVal.scvSymbol("address"),
