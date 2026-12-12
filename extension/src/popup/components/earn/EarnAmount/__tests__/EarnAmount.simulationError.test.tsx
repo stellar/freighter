@@ -9,6 +9,8 @@ import { getBlendSuppliedTokens } from "@shared/api/helpers/blend";
 import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
 import { simulateTransaction } from "@shared/api/internal";
 import { captureException } from "@sentry/browser";
+import { emitMetric } from "helpers/metrics";
+import { METRIC_NAMES } from "popup/constants/metricsNames";
 import { RequestState } from "constants/request";
 import { AppDataType } from "helpers/hooks/useGetAppData";
 import { EarnAmount } from "popup/components/earn/EarnAmount";
@@ -134,8 +136,8 @@ const rejectSimulation = (reason: string) =>
     })}\n    at simulateTx (soroban.ts:1:1)`,
   });
 
-// A rejected simulation says why in plain words, as on mobile; the pool's own
-// error goes to Sentry as a warning, any other failure as an error.
+// A rejected simulation says why in plain words, as on mobile. The pool's own
+// refusal isn't sent to Sentry, as on mobile; any other failure is.
 describe("EarnAmount's simulation errors", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -153,7 +155,7 @@ describe("EarnAmount's simulation errors", () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
-  it("says the pool can't take the deposit, and reports the pool's error", async () => {
+  it("says the pool can't take the deposit, and sends the pool's refusal to analytics only", async () => {
     rejectSimulation("HostError: Error(Contract, #1206)");
 
     await continueWithUsdc();
@@ -163,12 +165,13 @@ describe("EarnAmount's simulation errors", () => {
         "The pool can’t take this deposit right now. Try again later.",
       ),
     ).toBeInTheDocument();
-    expect((captureException as jest.Mock).mock.calls).toEqual([
-      [
-        "Failed to simulate an Earn deposit - HostError: Error(Contract, #1206)",
-        { level: "warning" },
-      ],
-    ]);
+    expect(captureException).not.toHaveBeenCalled();
+    expect(emitMetric).toHaveBeenCalledWith(
+      METRIC_NAMES.earnSimulationFailed,
+      expect.objectContaining({
+        reason_code: "HostError: Error(Contract, #1206)",
+      }),
+    );
   });
 
   it("reports a failure without a contract code as an error", async () => {
@@ -201,11 +204,6 @@ describe("EarnAmount's simulation errors", () => {
         "Not enough {{code}} for this deposit. Try a smaller amount.",
       ),
     ).toBeInTheDocument();
-    expect((captureException as jest.Mock).mock.calls).toEqual([
-      [
-        "Failed to simulate an Earn deposit - HostError: Error(Contract, #10)",
-        { level: "warning" },
-      ],
-    ]);
+    expect(captureException).not.toHaveBeenCalled();
   });
 });

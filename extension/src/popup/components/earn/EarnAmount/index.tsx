@@ -474,20 +474,19 @@ export const EarnAmount = ({
         assetCode: selected?.code || "",
         reasonCode: scrubStrKeys(message) || "unknown",
       });
-      // The raw reason goes to Sentry: a pool's own refusal (a contract error
-      // code) as a warning, since the user is told why; anything else (the
-      // network, a malformed reply) as an error. The user gets a plain reason,
-      // as on mobile. A balance rejection on an XLM deposit is the fee, not
-      // the amount: the CTA already gates anything above the spendable
-      // balance, so what is left is a deposit that cannot also pay for itself.
-      // On any other token it is that token's balance. Every other rejection
-      // (a supply cap, a frozen pool, a stale oracle, the network) is one to
-      // retry later.
-      const report = `Failed to simulate an Earn deposit - ${scrubStrKeys(message)}`;
+      // A pool's own refusal (a contract error code) isn't sent to Sentry, as
+      // on mobile: the user is told why, and the event above records the
+      // code. Any other failure (the network, a malformed reply) is. The user
+      // gets a plain reason, as on mobile. A balance rejection on an XLM
+      // deposit is the fee, not the amount: the CTA already gates anything
+      // above the spendable balance, so what is left is a deposit that cannot
+      // also pay for itself. On any other token it is that token's balance.
+      // Every other rejection (a supply cap, a frozen pool, a stale oracle,
+      // the network) is one to retry later.
       if (getBlendContractErrorCode(message) === null) {
-        captureException(report);
-      } else {
-        captureException(report, { level: "warning" });
+        captureException(
+          `Failed to simulate an Earn deposit - ${scrubStrKeys(message)}`,
+        );
       }
       if (isInsufficientBalanceFailure(message)) {
         return {
