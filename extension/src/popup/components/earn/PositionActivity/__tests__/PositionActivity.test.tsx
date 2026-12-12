@@ -11,6 +11,7 @@ import {
 
 import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
+import { emitScreenViewed } from "helpers/metrics";
 import { PositionActivity } from "popup/components/earn/PositionActivity";
 import {
   PositionActivityItem,
@@ -33,6 +34,10 @@ jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
 jest.mock("popup/metrics/positions", () => ({
   trackPositionActivityRowSelected: jest.fn(),
   trackPositionActivityDetailsActionSelected: jest.fn(),
+}));
+jest.mock("helpers/metrics", () => ({
+  ...jest.requireActual("helpers/metrics"),
+  emitScreenViewed: jest.fn(),
 }));
 jest.mock("popup/helpers/navigate", () => ({
   ...jest.requireActual("popup/helpers/navigate"),
@@ -218,6 +223,53 @@ describe("PositionActivity", () => {
       assetCode: "USDC",
       activityType: PositionActivityType.DEPOSIT,
       action: "explorer",
+    });
+  });
+
+  describe("Transaction details", () => {
+    // Every screen view, so a record's details never count as the other
+    // flow's.
+    const detailsViews = () => (emitScreenViewed as jest.Mock).mock.calls;
+
+    // The same view Review and the receipt send for a withdrawal's details,
+    // as mobile sends it from Activity too.
+    it("reports a withdrawal's as the withdrawal details view, once", () => {
+      renderList();
+
+      fireEvent.click(screen.getAllByTestId("position-activity-row")[0]);
+      expect(detailsViews()).toEqual([]);
+      fireEvent.click(screen.getByTestId("earn-withdraw-details-btn"));
+
+      expect(detailsViews()).toEqual([
+        ["earn_withdraw_transaction_details", { flow: "earn" }],
+      ]);
+      expect(trackPositionActivityDetailsActionSelected).toHaveBeenCalledWith({
+        poolId: "CPOOL",
+        protocol: "blend",
+        assetCode: "USDC",
+        activityType: PositionActivityType.WITHDRAW,
+        action: "transaction_details",
+      });
+    });
+
+    // Deposit's own view, as Review and the receipt send it.
+    it("reports a deposit's as the deposit details view, once", () => {
+      renderList();
+
+      fireEvent.click(screen.getAllByTestId("position-activity-row")[1]);
+      expect(detailsViews()).toEqual([]);
+      fireEvent.click(screen.getByTestId("earn-deposit-details-btn"));
+
+      expect(detailsViews()).toEqual([
+        ["earn_transaction_details", { flow: "earn" }],
+      ]);
+      expect(trackPositionActivityDetailsActionSelected).toHaveBeenCalledWith({
+        poolId: "CPOOL",
+        protocol: "blend",
+        assetCode: "USDC",
+        activityType: PositionActivityType.DEPOSIT,
+        action: "transaction_details",
+      });
     });
   });
 });

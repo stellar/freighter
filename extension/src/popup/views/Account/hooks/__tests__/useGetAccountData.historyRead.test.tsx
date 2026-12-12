@@ -132,7 +132,7 @@ describe("useGetAccountData: the token screen's History re-read", () => {
 
     expect(cachedHistory(store)).toEqual([CACHED]);
     expect(captureException).toHaveBeenCalledWith(
-      expect.stringContaining("Error refreshing a token's activity on Account"),
+      expect.stringContaining("Error refreshing History on Account"),
     );
   });
 

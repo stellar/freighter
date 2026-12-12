@@ -70,7 +70,7 @@ import { expectHomeReady, goToSettings } from "./helpers/network";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { NETWORKS } from "@shared/constants/stellar";
 import {
-  EARN_SIMULATED_RESOURCE_FEE_STROOPS,
+  EARN_MARGINED_RESOURCE_FEE_STROOPS,
   positionsFixture,
   TEST_ACCOUNT_PUBLIC_KEY,
   stubAmplitudeFlags,
@@ -304,8 +304,9 @@ test("depositing a held token reaches the success screen", async ({
   const maxAmount = new BigNumber(
     (await amountInput.inputValue()).replace(/,/g, ""),
   );
+  // The resource fee as signed: the simulation's, with the instruction margin.
   const resourceFee = new BigNumber(
-    EARN_SIMULATED_RESOURCE_FEE_STROOPS,
+    EARN_MARGINED_RESOURCE_FEE_STROOPS,
   ).shiftedBy(-7);
 
   // A typed amount that leaves too little for the fee is the user's to lower.

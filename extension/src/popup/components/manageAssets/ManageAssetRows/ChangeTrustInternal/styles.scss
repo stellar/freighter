@@ -216,6 +216,85 @@
     margin-top: pxToRem(12px);
   }
 
+  // The add-token sheet's summary (summaryLayout="addTrustline"): a centred
+  // header over the review's cards, the reserve row between them, all 12px
+  // apart.
+  &__AddTrustline {
+    gap: pxToRem(12);
+
+    // The gap spaces the cards here, not their own top margins.
+    .ChangeTrustInternal__Metadata,
+    .ChangeTrustInternal__TransactionDetailsBtn {
+      margin-top: 0;
+    }
+
+    &__Header {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: pxToRem(12);
+      margin-bottom: pxToRem(4);
+    }
+
+    &__Title,
+    &__Code {
+      @include text(lg, semi-bold);
+      color: var(--sds-clr-gray-12);
+    }
+
+    // The token at 56px with the design's ring.
+    &__Logo .AccountAssets__asset--logo {
+      @include asset-logo-size(56);
+      margin: 0;
+
+      @include asset-logo-ring;
+    }
+
+    // The trustline's token: its code, then its logo at 24px.
+    &__Token {
+      display: flex;
+      align-items: center;
+      gap: pxToRem(8);
+      color: var(--sds-clr-gray-12);
+
+      .AccountAssets__asset--logo {
+        @include asset-logo-size(24);
+        margin: 0;
+      }
+    }
+
+    // The reserve the trustline locks; opens the trustline's explanation.
+    &__Reserve {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: pxToRem(8);
+      width: 100%;
+      padding: pxToRem(12) pxToRem(16);
+      border: 1px solid var(--sds-clr-lilac-06);
+      border-radius: pxToRem(16);
+      background: var(--sds-clr-lilac-03);
+      color: var(--sds-clr-gray-09);
+      font: inherit;
+      cursor: pointer;
+
+      svg {
+        width: pxToRem(16);
+        height: pxToRem(16);
+        flex-shrink: 0;
+      }
+
+      &__Label {
+        display: flex;
+        align-items: center;
+        gap: pxToRem(8);
+        @include text(sm, medium);
+        color: var(--sds-clr-lilac-09);
+        text-align: left;
+      }
+    }
+  }
+
   &__TransactionDetails {
     display: flex;
     flex-direction: column;

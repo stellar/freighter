@@ -1,21 +1,30 @@
 import React, { useState } from "react";
-import { Button, Icon } from "@stellar/design-system";
+import { Icon } from "@stellar/design-system";
+import { useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
-import classnames from "classnames";
 
 import { AssetIcons } from "@shared/api/types";
+import { AssetType } from "@shared/api/types/account-balance";
 import { PoolPosition } from "@shared/api/types/blend";
 import { NetworkDetails } from "@shared/constants/stellar";
+import { getCanonicalFromAsset } from "helpers/stellar";
 import { View } from "popup/basics/layout/View";
+import { AddTokenPrompt } from "popup/components/AddTokenPrompt";
+import { AddTrustlineSheet } from "popup/components/AddTrustlineSheet";
 import { SubviewHeader } from "popup/components/SubviewHeader";
 import { AssetIcon } from "popup/components/account/AccountAssets";
 import { PoolIcon } from "popup/components/earn/PoolIcon";
 import { PositionActivity } from "popup/components/earn/PositionActivity";
-import {
-  PoolFrozenNotice,
-  PoolFrozenSheet,
-} from "popup/components/earn/PoolFrozen";
+import { PoolFrozenSheet } from "popup/components/earn/PoolFrozen";
 import { StatRow } from "popup/components/earn/StatRow";
+import {
+  WithdrawAlert,
+  WithdrawInfoSheet,
+} from "popup/components/earn/WithdrawLiquidity";
+import {
+  getWithdrawTokenState,
+  useWithdrawLiquidity,
+} from "popup/components/earn/hooks/useWithdrawLiquidity";
 import { formatProjection } from "popup/components/earn/EarnReview/helpers/projectEarnings";
 import {
   formatAccountUsd,
@@ -23,15 +32,25 @@ import {
 } from "popup/components/earn/helpers/formatPoolStats";
 import { formatPoolName } from "popup/components/earn/helpers/formatPoolName";
 import { getGainPercent } from "popup/components/earn/helpers/poolPositionSummary";
-import { PositionTokenRow } from "popup/components/earn/helpers/positionRows";
+import {
+  isMissingTrustline,
+  PositionTokenRow,
+  toDisplayTokens,
+} from "popup/components/earn/helpers/positionRows";
 import { getPositionSummary } from "popup/components/earn/helpers/positionSummary";
-import { PoolDetailsTab } from "popup/constants/earn";
+import { canSeedEarnWithdraw } from "popup/components/earn/helpers/seedEarnWithdraw";
+import { PoolDetailsTab, WithdrawInfoSheetKind } from "popup/constants/earn";
 import { getBlendAppUrl } from "popup/constants/externalLinks";
+import { awaitedPositionChangeSelector } from "popup/ducks/earn";
 import {
   getStellarExpertUrl,
   isStellarExpertSupported,
 } from "popup/helpers/account";
 import { openTab } from "popup/helpers/navigate";
+import {
+  trackEarnWithdrawLimitedInfoOpened,
+  WITHDRAW_INFO_SOURCE,
+} from "popup/metrics/earn";
 
 import { NO_FIAT_VALUE } from "popup/helpers/formatters";
 
@@ -43,6 +62,12 @@ import {
   formatPositionTokens,
   getGainModifier,
 } from "./positionFigures";
+import {
+  hasTokenPositionFooter,
+  TokenPositionFooter,
+  TokenPositionFooterLine,
+  TokenPositionFooterProps,
+} from "./TokenPositionFooter";
 
 interface TokenPositionScreenProps {
   position: PoolPosition;
@@ -50,6 +75,11 @@ interface TokenPositionScreenProps {
   row: PositionTokenRow;
   assetIcons: AssetIcons;
   networkDetails: NetworkDetails;
+  /**
+   * The account these positions were read for. Withdraw waits while Home
+   * waits for a change to this token on it.
+   */
+  publicKey: string;
   /**
    * Deposit is offered (flag, network, and Earn's own pool in the catalog);
    * otherwise there is no footer.
@@ -67,8 +97,26 @@ interface TokenPositionScreenProps {
    * offered.
    */
   isPoolFrozen?: boolean;
+  /**
+   * Positions offers Withdraw: the screen reads the token's liquidity as it
+   * opens, and says when it can be withdrawn only in part or not at all.
+   */
+  canWithdraw: boolean;
   onClose: () => void;
   onDeposit: () => void;
+  /**
+   * Withdraw tapped. Without it there is no Withdraw button, but the
+   * liquidity line still shows while `canWithdraw`.
+   */
+  onWithdraw?: () => void;
+  /**
+   * The account's balances, hidden tokens included; null while they're
+   * unknown. Read while `canWithdraw`: a classic token with no trustline
+   * among them can't be withdrawn until it's added.
+   */
+  heldBalances: AssetType[] | null;
+  /** The token's trustline was added; the caller re-reads the balances. */
+  onTrustlineAdded?: () => void;
   /** Fires on a tap that changes the tab, never on mount. */
   onTabChange: (tab: PoolDetailsTab) => void;
   /** Fires when the frozen notice's tap opens its sheet. */
@@ -82,19 +130,40 @@ interface TokenPositionScreenProps {
  * doesn't support gets no tabs: the "Your position" content alone.
  *
  * Deposits are principal and earnings are interest, so the two add up to the
- * balance at the top. Withdraw is not offered yet. A frozen pool's notice sits
- * above Deposit (Figma Varial 5131:158212).
+ * balance at the top. A frozen pool's notice sits above Deposit (Figma Varial
+ * 5131:158212).
+ *
+ * Where Positions offers Withdraw, the screen reads how much of the token the
+ * pool can pay out as it opens. A token it can pay out only in part, or not
+ * at all, gets a line above the buttons. In a frozen pool, where Deposit is
+ * disabled, an alert at the top says the pool is restricted instead, and
+ * takes the place of every liquidity line.
+ *
+ * The pool pays a withdrawal out to the account's trustline to the token, so
+ * a classic token whose trustline was removed can't come back. Withdraw is
+ * then disabled under a line that comes before any other, in any pool: it
+ * offers to add the token, and adds it through Manage Assets' review, as its
+ * own transaction. Once the balances hold the trustline, Withdraw turns on.
+ *
+ * Withdraw also waits, disabled and loading, while Home waits for a deposit
+ * or withdrawal on the token to show in Positions: until then the row holds
+ * the amounts from before it.
  */
 export const TokenPositionScreen = ({
   position,
   row,
   assetIcons,
   networkDetails,
+  publicKey,
   canDeposit,
   hasPoolOverview = true,
   isPoolFrozen = false,
+  canWithdraw,
   onClose,
   onDeposit,
+  onWithdraw,
+  heldBalances,
+  onTrustlineAdded,
   onTabChange,
   onFrozenInfoOpen,
 }: TokenPositionScreenProps) => {
@@ -102,6 +171,10 @@ export const TokenPositionScreen = ({
   const [tab, setTab] = useState<PoolDetailsTab>("your_position");
   const activeTab = hasPoolOverview ? tab : "your_position";
   const [isFrozenSheetOpen, setIsFrozenSheetOpen] = useState(false);
+  const [withdrawSheet, setWithdrawSheet] =
+    useState<WithdrawInfoSheetKind | null>(null);
+  const [isAddTokenPromptOpen, setIsAddTokenPromptOpen] = useState(false);
+  const [isAddTrustlineOpen, setIsAddTrustlineOpen] = useState(false);
   const summary = getPositionSummary({
     position,
     focusedAssetId: row.assetId,
@@ -121,6 +194,144 @@ export const TokenPositionScreen = ({
     <AssetIcon assetIcons={assetIcons} code={row.code} issuerKey={row.issuer} />
   );
 
+  // The account's raw position in the token: what the liquidity read needs,
+  // and what Withdraw converts between display and raw units.
+  const supplyRow =
+    (position.blend?.supply ?? []).find(
+      (supply) => supply.assetId === row.assetId,
+    ) ?? null;
+  const { availableByAssetId } = useWithdrawLiquidity({
+    poolId: position.id,
+    tokens: supplyRow ? [supplyRow] : [],
+    isEnabled: canWithdraw,
+  });
+  const withdrawState =
+    canWithdraw && supplyRow
+      ? getWithdrawTokenState(supplyRow, availableByAssetId)
+      : "normal";
+  const available = supplyRow ? availableByAssetId[supplyRow.assetId] : null;
+  // Frozen, and so restricted, only where Deposit is offered: that's where
+  // the frozen notice has always explained a disabled Deposit.
+  const isFrozen = canDeposit && isPoolFrozen;
+  const isRestricted = isFrozen && withdrawState !== "normal";
+  // Without its decimals or its raw buckets, no amount can be converted. The
+  // seed's own rule, so a Withdraw that's enabled always opens the flow.
+  const canConvert = canSeedEarnWithdraw({ row, position });
+  // Nothing the pool pays out can arrive without the trustline.
+  const isTrustlineMissing =
+    canWithdraw && isMissingTrustline(row, heldBalances);
+  // While Home waits for a deposit or withdrawal on this token to show in
+  // Positions, the row still holds the amounts from before it, which a
+  // withdrawal would start from. Home's wait (useGetAccountData) clears the
+  // change when it ends. It follows the account Home shows, and so does
+  // this: only a rare race on an account switch can leave Withdraw waiting
+  // on a change nothing will clear, until Home remounts.
+  const awaitedChange = useSelector(awaitedPositionChangeSelector);
+  const isAwaitingPositionChange =
+    awaitedChange !== null &&
+    awaitedChange.publicKey === publicKey &&
+    awaitedChange.network === networkDetails.network &&
+    awaitedChange.poolId === position.id &&
+    awaitedChange.assetId === row.assetId;
+
+  // The restricted alert and the footer line open the liquidity sheets; each
+  // open is reported.
+  const openWithdrawSheet = (kind: WithdrawInfoSheetKind) => {
+    trackEarnWithdrawLimitedInfoOpened({
+      assetCode: row.code,
+      poolId: position.id,
+      sheet: kind,
+      source: WITHDRAW_INFO_SOURCE.TOKEN_SCREEN,
+    });
+    setWithdrawSheet(kind);
+  };
+
+  const getRestrictedAlert = () => {
+    if (!isRestricted) {
+      return null;
+    }
+    const isLimited = withdrawState === "limited";
+    return (
+      <WithdrawAlert
+        title={
+          isLimited
+            ? t("Deposits and withdrawals restrictions")
+            : t("Deposits and withdrawals unavailable")
+        }
+        body={
+          isLimited
+            ? t(
+                "Deposits are temporarily unavailable. Only partial withdrawals are available.",
+              )
+            : t(
+                "This pool is frozen and has insufficient liquidity for withdrawals.",
+              )
+        }
+        linkLabel={t("View details")}
+        onOpen={() =>
+          openWithdrawSheet(isLimited ? "restricted" : "restricted_unavailable")
+        }
+        testId="token-position-restricted-alert"
+      />
+    );
+  };
+
+  // A missing trustline comes first, in any pool: nothing else can be
+  // withdrawn until it's added. Otherwise, in a frozen pool, the frozen
+  // notice or the restricted alert speaks.
+  const getWithdrawLine = (): TokenPositionFooterLine | null => {
+    if (isTrustlineMissing) {
+      return {
+        label: t("Add {{code}} to your wallet to withdraw it.", {
+          code: row.code,
+        }),
+        onOpen: () => setIsAddTokenPromptOpen(true),
+        testId: "token-position-withdraw-line",
+        icon: "info",
+      };
+    }
+    if (isFrozen || withdrawState === "normal") {
+      return null;
+    }
+    const isLimited = withdrawState === "limited";
+    return {
+      label: isLimited
+        ? t("Withdrawals temporarily limited")
+        : t("Withdrawals temporarily unavailable"),
+      onOpen: () => openWithdrawSheet(isLimited ? "limited" : "unavailable"),
+      testId: "token-position-withdraw-line",
+      // The alert icon stays the frozen notice's.
+      icon: "info",
+    };
+  };
+
+  const footer: TokenPositionFooterProps = {
+    canDeposit,
+    isDepositDisabled: isPoolFrozen,
+    onDeposit,
+    frozenNotice:
+      isFrozen && !isRestricted
+        ? {
+            onOpen: () => {
+              setIsFrozenSheetOpen(true);
+              onFrozenInfoOpen?.();
+            },
+          }
+        : null,
+    withdraw: canWithdraw
+      ? {
+          onWithdraw,
+          isDisabled:
+            !canConvert ||
+            withdrawState === "unavailable" ||
+            isTrustlineMissing ||
+            isAwaitingPositionChange,
+          isLoading: isAwaitingPositionChange,
+          line: getWithdrawLine(),
+        }
+      : undefined,
+  };
+
   return (
     <View>
       {/* Floating, so what scrolls up under it fades out, as it fades out
@@ -134,33 +345,8 @@ export const TokenPositionScreen = ({
       <View.Content
         hasNoTopPadding
         contentFooter={
-          canDeposit ? (
-            <div
-              className={classnames("PositionScreen__footer", {
-                "PositionScreen__footer--frozen": isPoolFrozen,
-              })}
-              data-testid="token-position-footer"
-            >
-              {isPoolFrozen && (
-                <PoolFrozenNotice
-                  onOpen={() => {
-                    setIsFrozenSheetOpen(true);
-                    onFrozenInfoOpen?.();
-                  }}
-                />
-              )}
-              <Button
-                size="md"
-                variant="secondary"
-                isFullWidth
-                isRounded
-                onClick={onDeposit}
-                disabled={isPoolFrozen}
-                data-testid="token-position-deposit"
-              >
-                {t("Deposit")}
-              </Button>
-            </div>
+          hasTokenPositionFooter(footer) ? (
+            <TokenPositionFooter {...footer} />
           ) : undefined
         }
       >
@@ -171,6 +357,8 @@ export const TokenPositionScreen = ({
             gain={gain}
             testIdPrefix="token-position"
           />
+
+          {getRestrictedAlert()}
 
           {hasPoolOverview && (
             <PositionTabs
@@ -332,6 +520,53 @@ export const TokenPositionScreen = ({
         onClose={() => setIsFrozenSheetOpen(false)}
         title={t("Why can’t I deposit?")}
       />
+      {canWithdraw && (
+        <WithdrawInfoSheet
+          isOpen={withdrawSheet !== null}
+          // Closing keeps the copy it opened with while it slides out.
+          kind={withdrawSheet ?? "limited"}
+          totalText={formatPositionTokens(row.suppliedTokens, row.code)}
+          availableText={formatPositionTokens(
+            toDisplayTokens(available?.toString() ?? null, row.decimals),
+            row.code,
+          )}
+          onClose={() => setWithdrawSheet(null)}
+        />
+      )}
+      {/* Mounted whenever Withdraw is offered for a token with an issuer, not
+          only while its trustline is missing: the add's result screen stays
+          up after the balances gain the trustline, until Done. The prompt
+          comes first so that the sheet, opening as it closes, keeps the
+          focus. */}
+      {canWithdraw && row.issuer && (
+        <>
+          <AddTokenPrompt
+            isOpen={isAddTokenPromptOpen}
+            code={row.code}
+            title={t("Add {{code}} to withdraw it", { code: row.code })}
+            body={t(
+              "You need to add {{code}} to your wallet before you can withdraw it. This requires a 0.5 XLM reserve.",
+              { code: row.code },
+            )}
+            onAdd={() => {
+              setIsAddTokenPromptOpen(false);
+              setIsAddTrustlineOpen(true);
+            }}
+            onClose={() => setIsAddTokenPromptOpen(false)}
+          />
+          <AddTrustlineSheet
+            isOpen={isAddTrustlineOpen}
+            asset={{
+              code: row.code,
+              issuer: row.issuer,
+              image:
+                assetIcons[getCanonicalFromAsset(row.code, row.issuer)] ?? null,
+            }}
+            onClose={() => setIsAddTrustlineOpen(false)}
+            onAdded={() => onTrustlineAdded?.()}
+          />
+        </>
+      )}
     </View>
   );
 };

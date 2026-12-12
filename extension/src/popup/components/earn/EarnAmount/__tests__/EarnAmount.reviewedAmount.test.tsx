@@ -16,7 +16,7 @@ import { getBlendSuppliedTokens } from "@shared/api/helpers/blend";
 import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
 import { simulateTransaction } from "@shared/api/internal";
 import { showToast } from "popup/basics/shadcn/Toast";
-import { emitMetric } from "helpers/metrics";
+import { emitMetric, emitScreenViewed } from "helpers/metrics";
 import { RequestState } from "constants/request";
 import { AppDataType } from "helpers/hooks/useGetAppData";
 import { EarnAmount } from "popup/components/earn/EarnAmount";
@@ -29,6 +29,7 @@ import {
   saveAmount,
 } from "popup/ducks/transactionSubmission";
 import {
+  assembleSimulatedTx,
   getTestStore,
   TEST_PUBLIC_KEY,
   TEST_USDC_CANONICAL,
@@ -184,13 +185,23 @@ const lastToastText = () => {
 const deferSimulation = () => {
   let resolve: () => void = () => {};
   (simulateTransaction as jest.Mock).mockImplementationOnce(
-    ({ xdr }: { xdr: string }) =>
+    ({
+      xdr,
+      networkDetails,
+    }: {
+      xdr: string;
+      networkDetails: { networkPassphrase: string };
+    }) =>
       new Promise((done) => {
         resolve = () =>
           done({
             ok: true,
             response: {
-              preparedTransaction: xdr,
+              preparedTransaction: assembleSimulatedTx({
+                xdr,
+                networkPassphrase: networkDetails.networkPassphrase,
+                resourceFee: "10000",
+              }),
               simulationResponse: { minResourceFee: "10000" },
             },
           });
@@ -221,10 +232,20 @@ describe("EarnAmount reviewed amount", () => {
         .mockResolvedValue(new Account(TEST_PUBLIC_KEY, "1")),
     });
     (simulateTransaction as jest.Mock).mockImplementation(
-      async ({ xdr }: { xdr: string }) => ({
+      async ({
+        xdr,
+        networkDetails,
+      }: {
+        xdr: string;
+        networkDetails: { networkPassphrase: string };
+      }) => ({
         ok: true,
         response: {
-          preparedTransaction: xdr,
+          preparedTransaction: assembleSimulatedTx({
+            xdr,
+            networkPassphrase: networkDetails.networkPassphrase,
+            resourceFee: "10000",
+          }),
           simulationResponse: { minResourceFee: "10000" },
         },
       }),
@@ -375,6 +396,38 @@ describe("EarnAmount reviewed amount", () => {
     expect(lastToastText()).toContain("Not enough XLM for network fees");
     // Nothing was simulated with a fee the account cannot pay.
     expect(BlendDeposit.buildAndSimulateBlendDeposit).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports Review's transaction details each time they open", async () => {
+    const DETAILS_VIEW = ["earn_transaction_details", { flow: "earn" }];
+    const detailsViews = () =>
+      (emitScreenViewed as jest.Mock).mock.calls.filter(
+        ([name]) => name === "earn_transaction_details",
+      );
+    await openReview();
+    expect(detailsViews()).toEqual([]);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("earn-review-details-btn"));
+    });
+
+    expect(screen.getByTestId("earn-review-details-pane")).toBeInTheDocument();
+    expect(detailsViews()).toEqual([DETAILS_VIEW]);
+
+    // Back to Review, then into its details again.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("earn-review-details-close"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("earn-review-details-btn"));
+    });
+
+    expect(detailsViews()).toEqual([DETAILS_VIEW, DETAILS_VIEW]);
+    expect(
+      (emitScreenViewed as jest.Mock).mock.calls.filter(
+        ([name]) => name === "earn_withdraw_transaction_details",
+      ),
+    ).toEqual([]);
   });
 
   describe("leaving Review", () => {

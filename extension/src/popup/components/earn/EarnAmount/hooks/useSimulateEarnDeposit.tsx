@@ -2,7 +2,6 @@ import { useReducer } from "react";
 import BigNumber from "bignumber.js";
 import { useDispatch } from "react-redux";
 
-import { EARN_REQUEST_TIMEOUT_MS } from "@shared/constants/blend";
 import { NetworkDetails } from "@shared/constants/stellar";
 import { initialState, reducer } from "helpers/request";
 import { SimulateTxData } from "types/transactions";
@@ -10,12 +9,9 @@ import {
   CLASSIC_ASSET_DECIMALS,
   formatTokenAmount,
 } from "popup/helpers/soroban";
-import { useScanTx } from "popup/helpers/blockaid";
 import { buildAndSimulateBlendDeposit } from "popup/helpers/blendDeposit";
 import { saveSimulation } from "popup/ducks/transactionSubmission";
-import { TimeoutError, withTimeout } from "popup/helpers/withTimeout";
-
-const scanUrlstub = "internal";
+import { useScanEarnTx } from "popup/components/earn/hooks/useScanEarnTx";
 
 interface SimulateEarnDepositParams {
   publicKey: string;
@@ -45,39 +41,28 @@ export function useSimulateEarnDeposit() {
     initialState,
   );
   const reduxDispatch = useDispatch();
-  const { scanTx } = useScanTx();
+  const { scanEarnTx } = useScanEarnTx();
 
   const simulate = async (params: SimulateEarnDepositParams) => {
     dispatch({ type: "FETCH_DATA_START" });
     try {
-      const { preparedTransaction, simulationResponse } =
-        await buildAndSimulateBlendDeposit(params);
+      const {
+        preparedTransaction,
+        resourceFee: resourceFeeStroops,
+        simulationResponse,
+      } = await buildAndSimulateBlendDeposit(params);
 
-      // minResourceFee comes back in stroops; the fee UI works in XLM.
+      // The fee as signed: the prepared envelope's resource fee, instruction
+      // margin included. It comes back in stroops; the fee UI works in XLM.
       const resourceFee = formatTokenAmount(
-        new BigNumber(simulationResponse.minResourceFee),
+        new BigNumber(resourceFeeStroops),
         CLASSIC_ASSET_DECIMALS,
       );
 
-      // Scanned on the PREPARED transaction — the thing the user actually
-      // signs — not the pre-assembly build. A scan that never answers counts
-      // as one that failed: no result, which Review shows as unable to scan.
-      const scanResult = await withTimeout(
-        scanTx(
-          preparedTransaction,
-          // Blockaid's `url` is the originating dApp's URL. An in-wallet
-          // deposit has no originating dApp, so use the same stub Send and
-          // Swap pass.
-          scanUrlstub,
-          params.networkDetails,
-        ),
-        EARN_REQUEST_TIMEOUT_MS,
-        "Earn deposit scan",
-      ).catch((error) => {
-        if (error instanceof TimeoutError) {
-          return null;
-        }
-        throw error;
+      const scanResult = await scanEarnTx({
+        xdr: preparedTransaction,
+        networkDetails: params.networkDetails,
+        label: "Earn deposit scan",
       });
 
       reduxDispatch(

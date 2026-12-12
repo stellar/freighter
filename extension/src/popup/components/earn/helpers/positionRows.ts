@@ -1,8 +1,11 @@
 import BigNumber from "bignumber.js";
+import { StrKey } from "stellar-sdk";
 
+import { AssetType } from "@shared/api/types/account-balance";
 import { BlendSupplyRow, PoolPosition } from "@shared/api/types/blend";
 import { NetworkDetails } from "@shared/constants/stellar";
 import { isNativeContract } from "@shared/helpers/assetIdentity";
+import { findAssetBalance } from "popup/helpers/balance";
 import { compareByValueDesc } from "popup/helpers/compareByValue";
 import {
   CLASSIC_ASSET_DECIMALS,
@@ -75,6 +78,23 @@ export const getSupplyRowIdentity = (
     decimals: getSupplyRowDecimals(row, networkDetails),
   };
 };
+
+/**
+ * A classic token (its issuer checked against its own SAC) with no trustline
+ * among the held balances: the pool pays a withdrawal out to that trustline,
+ * so without it nothing can come back. XLM has no issuer and a contract-only
+ * token carries its contract as one; neither needs a trustline, so never.
+ * Unknown, so false, until the balances load. Hidden tokens count as held:
+ * callers pass the unfiltered balances.
+ */
+export const isMissingTrustline = (
+  { code, issuer }: Pick<PositionTokenRow, "code" | "issuer">,
+  heldBalances: AssetType[] | null,
+): boolean =>
+  issuer !== undefined &&
+  StrKey.isValidEd25519PublicKey(issuer) &&
+  heldBalances !== null &&
+  !findAssetBalance(heldBalances, { code, issuer });
 
 /**
  * An integer amount in the token's smallest unit, in display units: the app's

@@ -7,7 +7,9 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Account, Asset, Operation, TransactionBuilder } from "stellar-sdk";
 
+import * as StellarSdkServer from "@shared/api/helpers/stellarSdkServer";
 import { WalletType } from "@shared/constants/hardwareWallet";
 import { TESTNET_NETWORK_DETAILS, NETWORKS } from "@shared/constants/stellar";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
@@ -59,7 +61,7 @@ jest.mock("helpers/metrics", () => ({
 
 const mockFetch = jest.fn();
 
-const { emitMetric } =
+const { emitMetric, emitScreenViewed } =
   jest.requireMock<typeof import("helpers/metrics")>("helpers/metrics");
 
 const emittedMetricNames = () =>
@@ -362,6 +364,71 @@ describe("EarnSubmit", () => {
     expect(mockSignSoroban).not.toHaveBeenCalled();
   });
 
+  it("reports the transaction's details each time the record opens them, and not the record itself", async () => {
+    const DETAILS_VIEW = ["earn_transaction_details", { flow: "earn" }];
+    const detailsViews = () =>
+      (emitScreenViewed as jest.Mock).mock.calls.filter(
+        ([name]) => name === "earn_transaction_details",
+      );
+    // Horizon's read stays in flight; the record has the envelope already.
+    const horizon = jest
+      .spyOn(StellarSdkServer, "stellarSdkServer")
+      .mockReturnValue({
+        transactions: () => ({
+          transaction: () => ({ call: () => new Promise(() => undefined) }),
+        }),
+      } as any);
+    try {
+      // An envelope the record can decode, so it offers Transaction details.
+      const envelope = new TransactionBuilder(
+        new Account(TEST_PUBLIC_KEY, "1"),
+        {
+          fee: "100",
+          networkPassphrase: TESTNET_NETWORK_DETAILS.networkPassphrase,
+        },
+      )
+        .addOperation(
+          Operation.payment({
+            destination: USDC_ISSUER,
+            asset: Asset.native(),
+            amount: "1",
+          }),
+        )
+        .setTimeout(0)
+        .build()
+        .toXDR();
+      renderSubmit({ xdr: envelope });
+
+      await userEvent.click(await screen.findByTestId("earn-submit-view-tx"));
+
+      expect(
+        screen.getByTestId("earn-deposit-details").closest(".SlideupModal"),
+      ).toHaveClass("open");
+      expect(detailsViews()).toEqual([]);
+
+      await userEvent.click(screen.getByTestId("earn-deposit-details-btn"));
+
+      expect(
+        screen.getByTestId("earn-deposit-details-pane"),
+      ).toBeInTheDocument();
+      expect(detailsViews()).toEqual([DETAILS_VIEW]);
+
+      // Back to the record, then into its details again.
+      await userEvent.click(screen.getByTestId("earn-deposit-details-close"));
+      await userEvent.click(screen.getByTestId("earn-deposit-details-btn"));
+
+      expect(detailsViews()).toEqual([DETAILS_VIEW, DETAILS_VIEW]);
+      expect(
+        (emitScreenViewed as jest.Mock).mock.calls.filter(
+          ([name]) => name === "earn_withdraw_transaction_details",
+        ),
+      ).toEqual([]);
+    } finally {
+      // Restored even if an assertion fails, so later tests get Horizon back.
+      horizon.mockRestore();
+    }
+  });
+
   it("attributes a completed deposit to where the flow started", async () => {
     // The submit hook is two screens and one resetSubmission() away from
     // wherever the flow began, so it reads `source` off the earn slice rather
@@ -457,7 +524,10 @@ describe("useSubmitEarnTxData", () => {
   // rather than reading them itself: the position before it (100) plus half
   // the 0.5 deposited.
   it("tells Home which deposit to wait for once it lands", async () => {
-    const saveAwaitedDeposit = jest.spyOn(EarnDuck, "saveAwaitedDeposit");
+    const saveAwaitedPositionChange = jest.spyOn(
+      EarnDuck,
+      "saveAwaitedPositionChange",
+    );
     mockFetch.mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ status: "PENDING", hash: "abc123" }),
@@ -468,7 +538,8 @@ describe("useSubmitEarnTxData", () => {
       await result.current.fetchData();
     });
 
-    expect(saveAwaitedDeposit).toHaveBeenCalledWith({
+    expect(saveAwaitedPositionChange).toHaveBeenCalledWith({
+      kind: "deposit",
       publicKey: TEST_PUBLIC_KEY,
       network: TESTNET_NETWORK_DETAILS.network,
       poolId: POOL_ID,
@@ -482,7 +553,10 @@ describe("useSubmitEarnTxData", () => {
   it("sets no bar for Home when the balance before the deposit is unknown", async () => {
     // Its read failed. A bar from 0 would pass on the old balance at Home's
     // first read, so Home re-reads until the wait runs out instead.
-    const saveAwaitedDeposit = jest.spyOn(EarnDuck, "saveAwaitedDeposit");
+    const saveAwaitedPositionChange = jest.spyOn(
+      EarnDuck,
+      "saveAwaitedPositionChange",
+    );
     mockFetch.mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ status: "PENDING", hash: "abc123" }),
@@ -495,13 +569,16 @@ describe("useSubmitEarnTxData", () => {
       await result.current.fetchData();
     });
 
-    expect(saveAwaitedDeposit).toHaveBeenCalledWith(
+    expect(saveAwaitedPositionChange).toHaveBeenCalledWith(
       expect.objectContaining({ assetId: "CUSDC", minTokens: null }),
     );
   });
 
   it("leaves Home nothing to wait for when the network rejects the deposit", async () => {
-    const saveAwaitedDeposit = jest.spyOn(EarnDuck, "saveAwaitedDeposit");
+    const saveAwaitedPositionChange = jest.spyOn(
+      EarnDuck,
+      "saveAwaitedPositionChange",
+    );
     mockFetch.mockResolvedValue({
       ok: false,
       json: () => Promise.resolve({ extras: { result_codes: {} } }),
@@ -512,7 +589,7 @@ describe("useSubmitEarnTxData", () => {
       await result.current.fetchData();
     });
 
-    expect(saveAwaitedDeposit).not.toHaveBeenCalled();
+    expect(saveAwaitedPositionChange).not.toHaveBeenCalled();
     expect(mockFetchBalances).not.toHaveBeenCalled();
   });
 

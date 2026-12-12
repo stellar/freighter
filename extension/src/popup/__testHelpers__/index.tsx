@@ -3,6 +3,11 @@ import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import BigNumber from "bignumber.js";
 import { configureStore, combineReducers } from "@reduxjs/toolkit";
+import {
+  SorobanDataBuilder,
+  Transaction,
+  TransactionBuilder,
+} from "stellar-sdk";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import { Balances } from "@shared/api/types/backend-api";
 
@@ -17,6 +22,7 @@ import {
 import { reducer as tokenPaymentSimulation } from "popup/ducks/token-payment";
 import { reducer as remoteConfig } from "popup/ducks/remoteConfig";
 import { reducer as earn } from "popup/ducks/earn";
+import type { WithdrawLiquidityRead } from "popup/helpers/blendLiquidity";
 import { WalletType } from "@shared/constants/hardwareWallet";
 import { Account } from "@shared/api/types";
 
@@ -63,6 +69,7 @@ export const TEST_REMOTE_CONFIG = {
   use_token_price_history: false,
   earn_deposit: false,
   positions_enabled: false,
+  earn_withdraw: false,
   maintenance_banner: { enabled: false, payload: undefined },
   maintenance_screen: { enabled: false, payload: undefined },
 };
@@ -318,6 +325,38 @@ export const mockSelector = <T,>(
 ) => {
   (selector as unknown as jest.Mock).mockImplementation(implementation);
 };
+
+/**
+ * A liquidity read, raw units: the app offers `available` of a pool that
+ * could pay `payable`, the same amount unless a test sets it higher.
+ */
+export const liquidityRead = (
+  available: bigint,
+  payable: bigint = available,
+): WithdrawLiquidityRead => ({ available, payable });
+
+/**
+ * The envelope the backend's /simulate-tx prepares from a built Soroban one:
+ * the same transaction, carrying Soroban data that declares `resourceFee`
+ * stroops, which its fee then includes, as assembleTransaction does.
+ */
+export const assembleSimulatedTx = ({
+  xdr,
+  networkPassphrase,
+  resourceFee,
+}: {
+  xdr: string;
+  networkPassphrase: string;
+  resourceFee: string;
+}): string =>
+  TransactionBuilder.cloneFrom(
+    TransactionBuilder.fromXDR(xdr, networkPassphrase) as Transaction,
+    {
+      sorobanData: new SorobanDataBuilder().setResourceFee(resourceFee).build(),
+    },
+  )
+    .build()
+    .toXDR();
 
 export const mockCollectibles = [
   // Stellar Frogs Collection

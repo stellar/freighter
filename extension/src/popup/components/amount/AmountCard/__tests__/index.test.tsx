@@ -1,9 +1,20 @@
 import React from "react";
-import { act, render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent, within } from "@testing-library/react";
+import { Icon } from "@stellar/design-system";
 
 import { Wrapper } from "popup/__testHelpers__";
 import { AmountCard } from "popup/components/amount/AmountCard";
 import { SecurityLevel } from "popup/constants/blockaid";
+
+/** The markup an SDS icon draws, to tell which one a wrapper holds. */
+const drawnIcon = (icon: React.ReactElement) =>
+  render(icon, { container: document.createElement("div") }).container
+    .innerHTML;
+
+const INSUFFICIENT_BALANCE =
+  "Insufficient balance. Maximum spendable: {{amount}} {{symbol}}";
+const ABOVE_LIQUIDITY =
+  "Only 280.00 USDC is available to withdraw right now. Please try a smaller amount.";
 
 const baseProps = {
   label: "Sending",
@@ -206,6 +217,128 @@ describe("AmountCard", () => {
     expect(screen.getByTestId("send-amount-amount-input")).toBeDisabled();
     fireEvent.click(screen.getByTestId("send-amount-edit-dest-asset"));
     expect(onSelectAsset).toHaveBeenCalledTimes(1);
+  });
+
+  describe("a withdrawal's additions", () => {
+    it("keeps the available balance plain text without a handler", () => {
+      render(
+        <Wrapper state={{}} routes={["/"]}>
+          <AmountCard {...baseProps} />
+        </Wrapper>,
+      );
+
+      expect(
+        screen.queryByTestId("amount-card-available-balance-btn"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByText("100 XLM available").closest("button"),
+      ).toBeNull();
+    });
+
+    it("makes the available balance a button that explains it, behind a warning (i)", () => {
+      const onAvailableBalanceClick = jest.fn();
+      render(
+        <Wrapper state={{}} routes={["/"]}>
+          <AmountCard
+            {...baseProps}
+            onAvailableBalanceClick={onAvailableBalanceClick}
+          />
+        </Wrapper>,
+      );
+
+      const button = screen.getByTestId("amount-card-available-balance-btn");
+      expect(button.tagName).toBe("BUTTON");
+      expect(button).toHaveAttribute("type", "button");
+      expect(button).toHaveTextContent("100 XLM available");
+      expect(
+        within(button).getByTestId("amount-card-available-balance-info-icon")
+          .innerHTML,
+      ).toBe(drawnIcon(<Icon.InfoCircle />));
+
+      fireEvent.click(screen.getByText("100 XLM available"));
+
+      expect(onAvailableBalanceClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("says why the amount is too high in its own words when given them", () => {
+      render(
+        <Wrapper state={{}} routes={["/"]}>
+          <AmountCard
+            {...baseProps}
+            isAmountTooHigh
+            maxSpendableText="500.00"
+            invalidText={ABOVE_LIQUIDITY}
+          />
+        </Wrapper>,
+      );
+
+      expect(screen.getByText(ABOVE_LIQUIDITY)).toBeInTheDocument();
+      expect(screen.queryByText(INSUFFICIENT_BALANCE)).not.toBeInTheDocument();
+    });
+
+    it("shows those words only while the amount is too high", () => {
+      render(
+        <Wrapper state={{}} routes={["/"]}>
+          <AmountCard {...baseProps} invalidText={ABOVE_LIQUIDITY} />
+        </Wrapper>,
+      );
+
+      expect(screen.queryByText(ABOVE_LIQUIDITY)).not.toBeInTheDocument();
+    });
+
+    it("puts a notice under the fiat row, and hides it while the amount is too high", () => {
+      const renderCard = (isAmountTooHigh: boolean) => (
+        <Wrapper state={{}} routes={["/"]}>
+          <AmountCard
+            {...baseProps}
+            supportsUsd
+            fiatLineText="$1.23"
+            isAmountTooHigh={isAmountTooHigh}
+            notice={<span>Withdrawals temporarily limited</span>}
+          />
+        </Wrapper>
+      );
+      const { rerender } = render(renderCard(false));
+
+      const notice = screen.getByTestId("amount-card-notice");
+      expect(notice).toHaveTextContent("Withdrawals temporarily limited");
+      expect(
+        screen
+          .getByTestId("amount-fiat-toggle")
+          .compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+
+      rerender(renderCard(true));
+
+      expect(
+        screen.queryByTestId("amount-card-notice"),
+      ).not.toBeInTheDocument();
+      expect(screen.getByText(INSUFFICIENT_BALANCE)).toBeInTheDocument();
+    });
+
+    it("drops the fiat row and its toggle without a fiat line", () => {
+      const { container } = render(
+        <Wrapper state={{}} routes={["/"]}>
+          <AmountCard
+            {...baseProps}
+            supportsUsd
+            fiatLineText="$1.23"
+            hasFiatLine={false}
+            notice={<span>Withdrawals temporarily limited</span>}
+          />
+        </Wrapper>,
+      );
+
+      expect(screen.queryByText("$1.23")).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("amount-fiat-toggle"),
+      ).not.toBeInTheDocument();
+      expect(container.querySelector(".AmountCard__balance-row")).toBeNull();
+      // The notice keeps its place, now right under the amount.
+      expect(screen.getByTestId("amount-card-notice")).toHaveTextContent(
+        "Withdrawals temporarily limited",
+      );
+    });
   });
 
   // jsdom has no layout, so the mirrors' widths and the observer are stubbed.

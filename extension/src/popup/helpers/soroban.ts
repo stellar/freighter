@@ -1534,3 +1534,69 @@ export const isAssetSac = ({
     networkDetails.networkPassphrase,
   );
 };
+
+/**
+ * How much a prepared Blend submit's declared instructions and resource fee
+ * are raised before signing: the RPC's own 4% margin no longer covers them.
+ * It costs about 85 stroops on a Blend submit; the unused resource fee is
+ * refunded.
+ */
+export const INSTRUCTION_MARGIN_PERCENT = 15;
+
+const PERCENT = BigInt(100);
+const MARGIN_SCALE = PERCENT + BigInt(INSTRUCTION_MARGIN_PERCENT);
+
+/** ceil(value × (100 + INSTRUCTION_MARGIN_PERCENT) / 100), exact. */
+const withInstructionMargin = (value: bigint): bigint =>
+  (value * MARGIN_SCALE + PERCENT - BigInt(1)) / PERCENT;
+
+/**
+ * Raises a prepared Soroban transaction's declared instructions and resource
+ * fee by INSTRUCTION_MARGIN_PERCENT, rounding up. The resource fee is scaled
+ * as a whole, so the fee grows by that increase alone and the inclusion fee
+ * stays what it was. The footprint, the read and write bytes, the operations
+ * (auth included), the source, the sequence and the time bounds are kept.
+ *
+ * Returns the new envelope, unsigned (its hash changed), and its resource fee
+ * in stroops.
+ */
+export const addInstructionMargin = ({
+  preparedXdr,
+  networkPassphrase,
+}: {
+  preparedXdr: string;
+  networkPassphrase: string;
+}): { preparedTransaction: string; resourceFee: string } => {
+  const Sdk = getSdk(networkPassphrase);
+  const tx = Sdk.TransactionBuilder.fromXDR(preparedXdr, networkPassphrase);
+  if (tx instanceof Sdk.FeeBumpTransaction) {
+    throw new Error(
+      "Can't add an instruction margin to a fee bump transaction",
+    );
+  }
+  const { ext } = tx.tx;
+  if (ext.type !== "sorobanData") {
+    throw new Error(
+      "Can't add an instruction margin: the transaction has no Soroban data",
+    );
+  }
+  const data = ext.sorobanData;
+  const { instructions, diskReadBytes, writeBytes } = data.resources;
+  const resourceFee = withInstructionMargin(data.resourceFee);
+  const sorobanData = new Sdk.SorobanDataBuilder(data)
+    .setResources(
+      Number(withInstructionMargin(BigInt(instructions))),
+      diskReadBytes,
+      writeBytes,
+    )
+    .setResourceFee(resourceFee)
+    .build();
+
+  return {
+    // build() adds the new resource fee to the inclusion fee cloneFrom kept.
+    preparedTransaction: Sdk.TransactionBuilder.cloneFrom(tx, { sorobanData })
+      .build()
+      .toXDR(),
+    resourceFee: resourceFee.toString(),
+  };
+};

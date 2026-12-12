@@ -1,0 +1,43 @@
+@use "../../../styles/utils.scss" as *;
+@use "../compactAmountCard" as *;
+
+.EarnWithdrawAmount {
+  display: flex;
+  flex-direction: column;
+  gap: pxToRem(12);
+
+  &__error {
+    margin-bottom: pxToRem(4);
+  }
+
+  &__loader {
+    display: flex;
+    justify-content: center;
+    padding-top: pxToRem(48);
+  }
+
+  // The amount card as the deposit screen draws it.
+  @include compact-amount-card(
+    $amount-size: 20,
+    $amount-line-height: 28,
+    $pill-background: var(--sds-clr-base-00)
+  );
+
+  // The card's line about the pool's liquidity: Text/SM/500 in amber, a
+  // label rather than a link (the available figure above it opens the
+  // explanation).
+  &__notice {
+    @include text(sm, medium);
+    color: var(--sds-clr-amber-11);
+  }
+}
+
+// The deposit screen's header: 72px, with the X 16px from the left edge.
+[data-step="earn-withdraw-amount"] .View {
+  @include compact-view-header;
+}
+
+.EarnWithdrawAmount__title {
+  @include text(md, semi-bold);
+  color: var(--sds-clr-gray-12);
+}

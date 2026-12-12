@@ -4,6 +4,7 @@ import {
   EarnSource,
   NotEnoughVariant,
   PoolDetailsTab,
+  WithdrawInfoSheetKind,
 } from "popup/constants/earn";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
 
@@ -21,31 +22,37 @@ const emitEarnMetric = (
 ) => emitMetric(name, { ...props, protocol: EARN_PROTOCOL });
 
 /**
- * Emitters for the Earn deposit funnel.
+ * Emitters for the Earn deposit and withdrawal funnels.
  *
  * Kept in one module — the way `send.ts` holds the Send flow's trackers — so the
  * property names each event carries are declared once and unit-testable, rather
- * than spelled out at eight call sites across the flow. Every emitter here takes
+ * than spelled out at every call site across the flows. Every emitter here takes
  * camelCase arguments and is the only place their snake_case wire names appear.
  *
- * The funnel steps carry no amount or fiat value. A deposit that reached the
- * network carries its USD volume on its outcome event, under the names
- * `payment.completed` and `payment.failed` use, so one `SUM(amount_usd)`
- * covers deposits too.
+ * The funnel steps carry no amount or fiat value. A deposit or withdrawal that
+ * reached the network carries its USD volume on its outcome event, under the
+ * names `payment.completed` and `payment.failed` use, so one `SUM(amount_usd)`
+ * covers Earn too.
  *
  * `network`, `surface` and the account fields are stamped by buildCommonContext.
  */
 
-/** A deposit's USD volume, for an outcome that reached the network. */
+/**
+ * A deposit's USD volume, for an outcome that reached the network. A
+ * withdrawal's is the same shape (`EarnWithdrawVolume`).
+ */
 export interface EarnDepositVolume {
   identity: AssetIdentity;
-  /** Deposited token amount, whole units. */
+  /** The token amount deposited or withdrawn, whole units. */
   amount: number;
   /** The `amount_usd` family, from `buildSourceLegUsdProps`. */
   usdProps: Record<string, unknown>;
 }
 
-const depositVolumeProps = (volume: EarnDepositVolume) => ({
+/** A withdrawal's USD volume: the deposit's fields, for the amount shown on screen. */
+export type EarnWithdrawVolume = EarnDepositVolume;
+
+const earnVolumeProps = (volume: EarnDepositVolume) => ({
   ...(volume.identity.issuer ? { asset_issuer: volume.identity.issuer } : {}),
   asset_type: volume.identity.type,
   amount: volume.amount,
@@ -86,6 +93,23 @@ export const POOL_FROZEN_INFO_SOURCE = {
 
 export type PoolFrozenInfoSource =
   (typeof POOL_FROZEN_INFO_SOURCE)[keyof typeof POOL_FROZEN_INFO_SOURCE];
+
+/**
+ * Where a sheet explaining a withdrawal's limits opened: a pool's position
+ * screen, a token's, the withdrawal's amount screen, or its Review.
+ */
+export const WITHDRAW_INFO_SOURCE = {
+  POOL_SCREEN: "pool_screen",
+  TOKEN_SCREEN: "token_screen",
+  AMOUNT_SCREEN: "amount_screen",
+  REVIEW: "review",
+} as const;
+
+export type WithdrawInfoSource =
+  (typeof WITHDRAW_INFO_SOURCE)[keyof typeof WITHDRAW_INFO_SOURCE];
+
+/** The percentage chip that is Max: the only one the Max events report. */
+const MAX_PERCENT = 100;
 
 export const trackEarnTokenSelected = ({
   assetCode,
@@ -245,7 +269,7 @@ export const trackEarnPercentAmountSelected = ({
   assetCode: string;
   percent: number;
 }) => {
-  if (percent !== 100) {
+  if (percent !== MAX_PERCENT) {
     return;
   }
 
@@ -302,7 +326,7 @@ export const trackEarnDepositCompleted = ({
     apy,
     via_swap: viaSwap,
     source,
-    ...(volume ? depositVolumeProps(volume) : {}),
+    ...(volume ? earnVolumeProps(volume) : {}),
   });
 };
 
@@ -335,9 +359,188 @@ export const trackEarnDepositFailed = ({
     source,
     ...(volume
       ? {
-          ...depositVolumeProps(volume),
+          ...earnVolumeProps(volume),
           failure_category: volume.failureCategory,
         }
       : {}),
+  });
+};
+
+// -- Withdrawal ---------------------------------------------------------------
+// The same events mobile sends, under the same names. A withdrawal's events
+// carry the position's pool; none ties it to a rate, a swap or an entry point,
+// which describe a deposit.
+
+/**
+ * The withdrawal landed. Its volume is the amount Review showed: for
+ * "withdraw everything", the position, never the larger amount requested.
+ */
+export const trackEarnWithdrawCompleted = ({
+  assetCode,
+  poolId,
+  volume,
+}: {
+  assetCode: string;
+  poolId: string;
+  volume?: EarnWithdrawVolume;
+}) => {
+  emitEarnMetric(METRIC_NAMES.earnWithdrawCompleted, {
+    asset_code: assetCode,
+    pool_id: poolId,
+    ...(volume ? earnVolumeProps(volume) : {}),
+  });
+};
+
+/**
+ * The withdrawal failed, once per submission. `isLiquidityFailure`: the pool's
+ * liquidity explains the refusal, as the submit hook classified it. Only a
+ * failure the network returned carries volume and a category.
+ */
+export const trackEarnWithdrawFailed = ({
+  assetCode,
+  poolId,
+  reasonCode,
+  isLiquidityFailure,
+  volume,
+}: {
+  assetCode: string;
+  poolId: string;
+  reasonCode: string;
+  isLiquidityFailure: boolean;
+  volume?: EarnWithdrawVolume & { failureCategory: FailureCategory };
+}) => {
+  emitEarnMetric(METRIC_NAMES.earnWithdrawFailed, {
+    asset_code: assetCode,
+    pool_id: poolId,
+    reason_code: reasonCode,
+    liquidity_failure: isLiquidityFailure,
+    ...(volume
+      ? {
+          ...earnVolumeProps(volume),
+          failure_category: volume.failureCategory,
+        }
+      : {}),
+  });
+};
+
+/**
+ * Close pressed while the withdrawal was in flight. As with the deposit, the
+ * withdrawal goes on, and its completed or failed event normally follows.
+ */
+export const trackEarnWithdrawDismissed = ({
+  assetCode,
+  poolId,
+}: {
+  assetCode: string;
+  poolId: string;
+}) => {
+  emitEarnMetric(METRIC_NAMES.earnWithdrawDismissed, {
+    asset_code: assetCode,
+    pool_id: poolId,
+  });
+};
+
+/**
+ * Called for a percentage chip that changes the field; only Max
+ * (MAX_PERCENT = 100) emits. `isLimited`: the pool's liquidity, not the
+ * position, set what Max filled in.
+ */
+export const trackEarnWithdrawPercentSelected = ({
+  assetCode,
+  poolId,
+  percent,
+  isLimited,
+}: {
+  assetCode: string;
+  poolId: string;
+  percent: number;
+  isLimited: boolean;
+}) => {
+  if (percent !== MAX_PERCENT) {
+    return;
+  }
+
+  emitEarnMetric(METRIC_NAMES.earnWithdrawMaxSelected, {
+    asset_code: assetCode,
+    pool_id: poolId,
+    limited: isLimited,
+  });
+};
+
+/**
+ * A sheet explaining a withdrawal's limits opened. `assetCode` is null for the
+ * pool screen's alert, which speaks for all of the pool's tokens.
+ */
+export const trackEarnWithdrawLimitedInfoOpened = ({
+  assetCode,
+  poolId,
+  sheet,
+  source,
+}: {
+  assetCode: string | null;
+  poolId: string;
+  sheet: WithdrawInfoSheetKind;
+  source: WithdrawInfoSource;
+}) => {
+  emitEarnMetric(METRIC_NAMES.earnWithdrawLimitedInfoOpened, {
+    asset_code: assetCode,
+    pool_id: poolId,
+    sheet,
+    source,
+  });
+};
+
+/** Review opened on a warning: the pool can pay out less than the amount. */
+export const trackEarnWithdrawLiquidityChangedShown = ({
+  assetCode,
+  poolId,
+}: {
+  assetCode: string;
+  poolId: string;
+}) => {
+  emitEarnMetric(METRIC_NAMES.earnWithdrawLiquidityChangedShown, {
+    asset_code: assetCode,
+    pool_id: poolId,
+  });
+};
+
+/**
+ * A Review tap's simulation failed, whatever the tap then showed. Never sent
+ * for the re-simulation that classifies a refused withdrawal.
+ */
+export const trackEarnWithdrawSimulationFailed = ({
+  assetCode,
+  poolId,
+  reasonCode,
+}: {
+  assetCode: string;
+  poolId: string;
+  reasonCode: string;
+}) => {
+  emitEarnMetric(METRIC_NAMES.earnWithdrawSimulationFailed, {
+    asset_code: assetCode,
+    pool_id: poolId,
+    reason_code: reasonCode,
+  });
+};
+
+/**
+ * The withdrawal could not cover its own network fee, told apart as the
+ * deposit's is: `no_xlm` (no spendable XLM for the fee) or `fee_not_covered`
+ * (spendable XLM short of the simulated fee).
+ */
+export const trackEarnWithdrawXlmFeeInsufficientShown = ({
+  assetCode,
+  poolId,
+  reason,
+}: {
+  assetCode: string;
+  poolId: string;
+  reason: "no_xlm" | "fee_not_covered";
+}) => {
+  emitEarnMetric(METRIC_NAMES.earnWithdrawXlmFeeInsufficientShown, {
+    asset_code: assetCode,
+    pool_id: poolId,
+    reason,
   });
 };

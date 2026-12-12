@@ -89,7 +89,7 @@ export const getXlmFeeShortfall = ({
    * not XLM, since none of the XLM balance is being spent on the deposit.
    */
   amount: string;
-  /** `minResourceFee` from simulation, in XLM. */
+  /** The prepared envelope's resource fee, the one signed, in XLM. */
   resourceFee: string;
 }) => {
   const remaining = new BigNumber(spendableXlm).minus(new BigNumber(amount));

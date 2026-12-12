@@ -39,7 +39,7 @@ export const CongestionIndicator = ({
           [`level-${level}`]: true,
           highlighted: shouldHaveColor(level, congestion),
         });
-        return <div className={classes}></div>;
+        return <div key={level} className={classes}></div>;
       })}
     </div>
   );

@@ -85,6 +85,28 @@ export const METRIC_NAMES = {
   // event for the same attempt normally still follows. Only closing the popup
   // outright loses the outcome.
   earnDepositDismissed: "earn.deposit_processing_dismissed",
+  // The withdrawal, opened from a token's position. Its funnel is read from
+  // `screen.viewed` as the deposit's is (earn_withdraw_amount →
+  // earn_withdraw_review → earn_withdraw_processing → earn_withdraw_success),
+  // under mobile's names. Emitted through popup/metrics/earn.ts, never inline.
+  earnWithdrawCompleted: "earn.withdraw_completed",
+  // `liquidity_failure` tells a refusal the pool's liquidity explains from
+  // every other failure.
+  earnWithdrawFailed: "earn.withdraw_failed",
+  // As the deposit's: the withdrawal goes on, and its outcome still follows.
+  earnWithdrawDismissed: "earn.withdraw_processing_dismissed",
+  // The Max tap only; `limited` says the pool's liquidity capped it.
+  earnWithdrawMaxSelected: "earn.withdraw_max_selected",
+  // A sheet explaining why a withdrawal is limited, unavailable or restricted
+  // opened; `sheet` is which, `source` where from.
+  earnWithdrawLimitedInfoOpened: "earn.withdraw_limited_info_opened",
+  // Review opened on a warning: the pool can pay out less than the amount.
+  earnWithdrawLiquidityChangedShown: "earn.withdraw_liquidity_changed_shown",
+  // A Review tap's simulation failed, whatever the tap then showed.
+  earnWithdrawSimulationFailed: "earn.withdraw_simulation_failed",
+  // As the deposit's: no spendable XLM, or not enough for the fee.
+  earnWithdrawXlmFeeInsufficientShown:
+    "earn.withdraw_xlm_fee_insufficient_shown",
 
   // -- Positions -----------------------------------------------------------
   // The Home tab listing the account's supplied pools. `earn.*` events cover

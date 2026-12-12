@@ -52,7 +52,7 @@ import { useTranslation } from "react-i18next";
 
 import "./styles.scss";
 
-type EnterAnim = "from-bottom" | "from-right" | "from-left";
+export type EnterAnim = "from-bottom" | "from-right" | "from-left";
 
 /**
  * Screen-view metric per step. Names are kept in sync with freighter-mobile so

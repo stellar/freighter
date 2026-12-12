@@ -1,6 +1,9 @@
+import BigNumber from "bignumber.js";
+
+import { AssetType } from "@shared/api/types/account-balance";
 import { MAINNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { PUBLIC_SACS } from "@shared/api/__tests__/fixtures/sac";
-import { toPositionTokenRows } from "../positionRows";
+import { isMissingTrustline, toPositionTokenRows } from "../positionRows";
 
 const networkDetails = MAINNET_NETWORK_DETAILS;
 const USDC_SAC = PUBLIC_SACS.USDC!;
@@ -250,6 +253,92 @@ describe("toPositionTokenRows", () => {
       "XLM",
       "FOO",
       "BAR",
+    ]);
+  });
+});
+
+describe("isMissingTrustline", () => {
+  const USDC_ISSUER =
+    "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const OTHER_ISSUER =
+    "GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2";
+  const FOO_CONTRACT =
+    "CAJJZSGMMM3PD7N33TAPHGBUGTB43OC73HVIK2L2G6BNGGGYOSSYBXBD";
+
+  const native = {
+    token: { code: "XLM", type: "native" },
+    total: new BigNumber("100"),
+  } as unknown as AssetType;
+  const classic = (code: string, issuer: string, total = "0"): AssetType =>
+    ({
+      token: { code, issuer: { key: issuer } },
+      total: new BigNumber(total),
+    }) as unknown as AssetType;
+
+  const usdcRow = { code: "USDC", issuer: USDC_ISSUER };
+
+  it("flags a classic token with no trustline among the balances", () => {
+    expect(isMissingTrustline(usdcRow, [native])).toBe(true);
+  });
+
+  it("matches the code and the issuer both: a lookalike's trustline is not its own", () => {
+    expect(
+      isMissingTrustline(usdcRow, [native, classic("USDC", OTHER_ISSUER)]),
+    ).toBe(true);
+  });
+
+  // The account view passes the unfiltered balances, so a token hidden from
+  // Home still counts, and a trustline left at 0 after depositing it all is
+  // still a trustline.
+  it("leaves a token alone when its trustline is held, empty or hidden", () => {
+    expect(
+      isMissingTrustline(usdcRow, [native, classic("USDC", USDC_ISSUER)]),
+    ).toBe(false);
+    expect(
+      isMissingTrustline(usdcRow, [
+        native,
+        classic("USDC", USDC_ISSUER, "12.5"),
+      ]),
+    ).toBe(false);
+  });
+
+  it("never flags XLM, which has no issuer", () => {
+    expect(isMissingTrustline({ code: "XLM", issuer: undefined }, [])).toBe(
+      false,
+    );
+  });
+
+  // A Soroban-only token carries its own contract as issuer (see above), and
+  // needs no trustline: nothing in the balances will ever match it.
+  it("never flags a contract-only token", () => {
+    expect(isMissingTrustline({ code: "FOO", issuer: FOO_CONTRACT }, [])).toBe(
+      false,
+    );
+  });
+
+  it("stays unknown (not missing) until the balances load", () => {
+    expect(isMissingTrustline(usdcRow, null)).toBe(false);
+  });
+
+  it("reads a real position row's identity", () => {
+    const [usdc, foo, xlm] = toPositionTokenRows({
+      position: poolPosition([
+        supplyRow({ usdValue: 900 }),
+        supplyRow({
+          assetId: FOO_CONTRACT,
+          symbol: "FOO",
+          name: "Foo Token",
+          usdValue: 800,
+        }),
+        supplyRow({ assetId: XLM_SAC, symbol: null, name: null, usdValue: 1 }),
+      ]),
+      networkDetails,
+    });
+
+    expect([usdc, foo, xlm].map((row) => isMissingTrustline(row, []))).toEqual([
+      true,
+      false,
+      false,
     ]);
   });
 });

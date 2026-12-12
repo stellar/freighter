@@ -32,6 +32,7 @@ const BOOLEAN_FLAGS = [
   "use_balances_v2",
   "earn_deposit",
   "positions_enabled",
+  "earn_withdraw",
   "use_token_price_history",
 ] as const;
 
@@ -101,6 +102,10 @@ const initialState: RemoteConfigState = {
   // Home's Positions tab, and the requests behind it. Same defaults as
   // `earn_deposit`, and back to OFF with it.
   positions_enabled: DEV_EXTENSION,
+  // Withdraw on Positions. OFF in production until Amplitude turns it on.
+  // ON in dev builds for now, while the Withdraw PR is in review, then OFF in
+  // every build again before it merges.
+  earn_withdraw: DEV_EXTENSION,
   // Token price-history chart on AssetDetail. Ships ON — a kill switch, not
   // launch choreography (§11 of the token-price-graphs design).
   use_token_price_history: true,
@@ -278,6 +283,14 @@ export const earnDepositSelector = killSwitchSelector("earn_deposit");
  * Read fail-closed too, so the tab never flashes in before the flags settle.
  */
 export const positionsEnabledSelector = killSwitchSelector("positions_enabled");
+
+/**
+ * Whether Positions offers Withdraw: off until Amplitude turns it on, except
+ * in dev builds for now (see its default above). Read fail-closed, so the
+ * button stays hidden until the flags settle rather than flashing in before
+ * Amplitude has answered.
+ */
+export const earnWithdrawSelector = killSwitchSelector("earn_withdraw");
 
 /**
  * Returns true once the Experiment flags have been fetched (or failed).

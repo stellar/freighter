@@ -63,6 +63,8 @@ import { VerifyAccount } from "popup/views/VerifyAccount";
 import { Swap } from "popup/views/Swap";
 import { Earn } from "popup/views/Earn";
 import { EarnRoute } from "popup/views/Earn/EarnRoute";
+import { EarnWithdraw } from "popup/views/EarnWithdraw";
+import { EarnWithdrawRoute } from "popup/views/EarnWithdraw/EarnWithdrawRoute";
 import { ManageNetwork } from "popup/views/ManageNetwork";
 import { LeaveFeedback } from "popup/views/LeaveFeedback";
 import { AccountMigration } from "popup/views/AccountMigration";
@@ -70,6 +72,7 @@ import { AddFunds } from "popup/views/AddFunds";
 import { ConfirmSidebarRequest } from "popup/views/ConfirmSidebarRequest";
 
 import { DEV_SERVER } from "@shared/constants/services";
+import { isDev } from "@shared/helpers/dev";
 import { isSidebarMode } from "popup/helpers/isSidebarMode";
 import { SidebarSigningListener } from "popup/components/SidebarSigningListener";
 import { SessionLockListener } from "popup/components/SessionLockListener";
@@ -288,6 +291,16 @@ const appRoutes = (
         </EarnRoute>
       }
     ></Route>
+    {/* Outside /earn, so Earn's own guard (the deposit flag) can't turn a
+        withdrawal away. */}
+    <Route
+      path={ROUTES.earnWithdraw}
+      element={
+        <EarnWithdrawRoute>
+          <EarnWithdraw />
+        </EarnWithdrawRoute>
+      }
+    ></Route>
     <Route
       path={`${ROUTES.manageNetwork}/*`}
       element={<ManageNetwork />}
@@ -318,14 +331,15 @@ const appRoutes = (
       element={<Navigate to={ROUTES.account} replace />}
     />
 
+    {/* Dev builds (the dev server and `yarn build:extension`) only: the
+        Debug page and its overrides. The integration test page clears
+        the app's data, so only the dev server serves it. */}
+    {isDev && <Route path={ROUTES.debug} element={<Debug />}></Route>}
     {DEV_SERVER && (
-      <>
-        <Route path={ROUTES.debug} element={<Debug />}></Route>
-        <Route
-          path={ROUTES.integrationTest}
-          element={<IntegrationTest />}
-        ></Route>
-      </>
+      <Route
+        path={ROUTES.integrationTest}
+        element={<IntegrationTest />}
+      ></Route>
     )}
     <Route path={ROUTES.welcome} element={<Welcome />} />
 

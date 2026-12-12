@@ -37,11 +37,14 @@ import {
   readEarnPools,
 } from "popup/components/earn/helpers/earnCatalog";
 import { makeAccountActive } from "popup/ducks/accountServices";
-import { awaitedDepositSelector, saveAwaitedDeposit } from "popup/ducks/earn";
 import {
-  AWAITED_DEPOSIT_POLL_MS,
-  hasDepositLanded,
-} from "popup/components/earn/helpers/awaitedDeposit";
+  awaitedPositionChangeSelector,
+  saveAwaitedPositionChange,
+} from "popup/ducks/earn";
+import {
+  AWAITED_POSITION_CHANGE_POLL_MS,
+  hasPositionChangeLanded,
+} from "popup/components/earn/helpers/awaitedPositionChange";
 import { changeNetwork, saveBackendSettingsAction } from "popup/ducks/settings";
 import { useGetTokenPrices } from "helpers/hooks/useGetTokenPrices";
 import { useGetHistory } from "helpers/hooks/useGetHistory";
@@ -145,23 +148,29 @@ function useGetAccountData(options: {
   // itself (`getCachedPositions`) while its fresh read runs.
   const { fetchData: fetchPositions } = useGetPositions({ useCache: false });
   const { fetchData: fetchHistory } = useGetHistory();
+  // `useGetHistory` hands out a new `fetchData` on every render, so the
+  // History re-read below reads it from here, and the effect that follows a
+  // position change doesn't start over on every render.
+  const fetchHistoryRef = useRef(fetchHistory);
+  fetchHistoryRef.current = fetchHistory;
   const store = useStore<AppState>();
-  const awaitedDeposit = useSelector(awaitedDepositSelector);
-  // Writes that outlive the render they started in (the deposit follow-up,
-  // the refreshes, collectibles landing late) read the data they merge into
-  // from here. `dispatchData` also sets it, so two writes landing before the
-  // next render don't undo each other.
+  const awaitedChange = useSelector(awaitedPositionChangeSelector);
+  // Writes that outlive the render they started in (the position change
+  // follow-up, the refreshes, collectibles landing late) read the data they
+  // merge into from here. `dispatchData` also sets it, so two writes landing
+  // before the next render don't undo each other.
   const latestDataRef = useRef(state.data);
   latestDataRef.current = state.data;
 
   // Several readers write positions here, and they overlap: Home's load, the
-  // 30s poll, the deposit follow-up below, and the re-read when a token's
-  // position screen opens (`refreshPositionData`). Each writes a whole copy of
-  // the data, so a slow writer could put back older positions than a faster
-  // one already showed; the load's Blockaid-scanned balances take seconds, and
-  // their write would carry the positions the load read before the deposit
-  // was indexed. So every positions read is numbered when it starts, and
-  // every write carries the positions of the read that started last.
+  // 30s poll, the position change follow-up below, and the re-read when a
+  // position screen opens (`refreshPositionData`). Each writes a
+  // whole copy of the data, so a slow writer could put back older positions
+  // than a faster one already showed; the load's Blockaid-scanned balances
+  // take seconds, and their write would carry the positions the load read
+  // before the deposit was indexed. So every positions read is numbered when
+  // it starts, and every write carries the positions of the read that started
+  // last.
   const positionsReadCountRef = useRef(0);
   const newestPositionsRef = useRef<{
     account: string;
@@ -537,7 +546,24 @@ function useGetAccountData(options: {
   };
 
   /**
-   * Re-read positions and the account's History as a token's position screen
+   * Re-read the account's History into its cache, which a token's Activity is
+   * built from. A read that fails is reported and leaves the cached History
+   * as it is.
+   */
+  const refreshHistory = useCallback(
+    (publicKey: string, networkDetails: NetworkDetails) =>
+      // Asked to throw: otherwise a failed read comes back as an empty
+      // History, which would replace the cached one.
+      fetchHistoryRef
+        .current(publicKey, networkDetails, false, { throwOnFailure: true })
+        .catch((error) => {
+          captureException(`Error refreshing History on Account - ${error}`);
+        }),
+    [],
+  );
+
+  /**
+   * Re-read positions and the account's History as a position screen
    * opens, so its figures and Activity (built from the History cache) are
    * current. The two reads run side by side and land on their own: positions
    * onto the data on screen, through the numbered reads above, so an older
@@ -562,29 +588,23 @@ function useGetAccountData(options: {
         },
         (error) => {
           captureException(
-            `Error refreshing a token's position on Account - ${error}`,
+            `Error refreshing a position screen's positions on Account - ${error}`,
           );
         },
       ),
-      // Asked to throw: otherwise a failed read comes back as an empty
-      // History, which would replace the cached one.
-      fetchHistory(publicKey, networkDetails, false, {
-        throwOnFailure: true,
-      }).catch((error) => {
-        captureException(
-          `Error refreshing a token's activity on Account - ${error}`,
-        );
-      }),
+      refreshHistory(publicKey, networkDetails),
     ]);
   };
 
-  // Once Home has this account's positions on screen, follow a deposit until
-  // Positions show it. Positions trail the ledger by a few seconds (see
-  // AwaitedDeposit), so the copy shown at load, cached or freshly read, can
-  // still be missing it. Re-read every few seconds, putting each read on
-  // screen, until the deposit shows or the wait expires; the 30s poll carries
-  // on from there. Always reads at least once, even after the wait expired:
-  // the load's own read may have run before the deposit was indexed.
+  // Once Home has this account's positions on screen, follow a deposit or a
+  // withdrawal until Positions show it. Positions trail the ledger by a few
+  // seconds (see AwaitedPositionChange), so the copy shown at load, cached or
+  // freshly read, can still be missing it. Re-read every few seconds, putting
+  // each read on screen, until the change shows or the wait expires; the 30s
+  // poll carries on from there. A read that fails, or can't tell, keeps the
+  // wait going. Always reads at least once, even after the wait expired: the
+  // load's own read may have run before the change was indexed. Once the
+  // change shows, History is read again, once, so Activity lists it too.
   const loadedAccount =
     state.data?.type === AppDataType.RESOLVED && state.data.hasLoadedPositions
       ? accountKey(state.data.networkDetails.network, state.data.publicKey)
@@ -592,9 +612,9 @@ function useGetAccountData(options: {
 
   useEffect(() => {
     if (
-      !awaitedDeposit ||
+      !awaitedChange ||
       loadedAccount !==
-        accountKey(awaitedDeposit.network, awaitedDeposit.publicKey)
+        accountKey(awaitedChange.network, awaitedChange.publicKey)
     ) {
       return undefined;
     }
@@ -617,16 +637,21 @@ function useGetAccountData(options: {
         if (
           isCancelled ||
           latest?.type !== AppDataType.RESOLVED ||
-          latest.publicKey !== awaitedDeposit.publicKey ||
-          latest.networkDetails.network !== awaitedDeposit.network
+          latest.publicKey !== awaitedChange.publicKey ||
+          latest.networkDetails.network !== awaitedChange.network
         ) {
           return;
         }
         dispatchData({ ...latest, positions, hasPositionsError: false });
         if (
-          hasDepositLanded(positions, awaitedDeposit, latest.networkDetails)
+          hasPositionChangeLanded(
+            positions,
+            awaitedChange,
+            latest.networkDetails,
+          )
         ) {
-          reduxDispatch(saveAwaitedDeposit(null));
+          reduxDispatch(saveAwaitedPositionChange(null));
+          refreshHistory(latest.publicKey, latest.networkDetails);
           return;
         }
       } catch {
@@ -635,11 +660,11 @@ function useGetAccountData(options: {
           return;
         }
       }
-      if (Date.now() >= awaitedDeposit.expiresAt) {
-        reduxDispatch(saveAwaitedDeposit(null));
+      if (Date.now() >= awaitedChange.expiresAt) {
+        reduxDispatch(saveAwaitedPositionChange(null));
         return;
       }
-      timer = setTimeout(check, AWAITED_DEPOSIT_POLL_MS);
+      timer = setTimeout(check, AWAITED_POSITION_CHANGE_POLL_MS);
     };
 
     check();
@@ -648,11 +673,12 @@ function useGetAccountData(options: {
       clearTimeout(timer);
     };
   }, [
-    awaitedDeposit,
+    awaitedChange,
     loadedAccount,
     readPositions,
     dispatchData,
     reduxDispatch,
+    refreshHistory,
   ]);
 
   useEffect(() => {

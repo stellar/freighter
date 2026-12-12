@@ -8,10 +8,10 @@ import { AccountPositions } from "@shared/api/types/blend";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { NETWORKS } from "@shared/constants/stellar";
 import {
-  AwaitedDeposit,
+  AwaitedPositionChange,
   initialState as earnInitialState,
 } from "popup/ducks/earn";
-import { AWAITED_DEPOSIT_POLL_MS } from "popup/components/earn/helpers/awaitedDeposit";
+import { AWAITED_POSITION_CHANGE_POLL_MS } from "popup/components/earn/helpers/awaitedPositionChange";
 import { getCachedEarnCatalog } from "popup/components/earn/helpers/earnCatalog";
 import { reducer as cacheReducer } from "popup/ducks/cache";
 import { AppDataType } from "helpers/hooks/useGetAppData";
@@ -219,7 +219,8 @@ const holding = (tokens: string): AccountPositions => ({
   ],
 });
 
-const AWAITED: AwaitedDeposit = {
+const AWAITED: AwaitedPositionChange = {
+  kind: "deposit",
   publicKey: TEST_PUBLIC_KEY,
   network: MAINNET_NETWORK_DETAILS.network,
   poolId: POOL_ID,
@@ -229,10 +230,10 @@ const AWAITED: AwaitedDeposit = {
   expiresAt: Number.MAX_SAFE_INTEGER,
 };
 
-const storeAwaiting = (awaitedDeposit: AwaitedDeposit) =>
+const storeAwaiting = (awaitedPositionChange: AwaitedPositionChange) =>
   makeDummyStore({
     remoteConfig: { ...TEST_REMOTE_CONFIG, positions_enabled: true },
-    earn: { ...earnInitialState, awaitedDeposit },
+    earn: { ...earnInitialState, awaitedPositionChange },
   });
 
 const storeWrapper =
@@ -264,6 +265,23 @@ const totalTokens = (result: {
 }) =>
   (result.current.state.data as any)?.positions?.positions[0]?.blend?.supply[0]
     ?.totalTokens;
+
+/** The same read with its pools' detail missing: what they hold is unknown. */
+const withoutDetail = (read: AccountPositions): AccountPositions => ({
+  ...read,
+  positions: read.positions.map((pool) => ({ ...pool, blend: undefined })),
+});
+
+/** History read once, as a token's screen reads it: fresh, asked to throw. */
+const expectHistoryReadOnce = () => {
+  expect(mockFetchHistory).toHaveBeenCalledTimes(1);
+  expect(mockFetchHistory).toHaveBeenCalledWith(
+    TEST_PUBLIC_KEY,
+    MAINNET_NETWORK_DETAILS,
+    false,
+    { throwOnFailure: true },
+  );
+};
 
 /** A store whose cache holds this account's positions, saved at `updatedAt`. */
 const storeWithCachedPositions = (
@@ -526,11 +544,11 @@ describe("useGetAccountData", () => {
       await waitFor(() => expect(mockFetchPositions).toHaveBeenCalledTimes(2));
 
       await act(async () => {
-        await jest.advanceTimersByTimeAsync(AWAITED_DEPOSIT_POLL_MS);
+        await jest.advanceTimersByTimeAsync(AWAITED_POSITION_CHANGE_POLL_MS);
       });
 
       await waitFor(() =>
-        expect(store.getState().earn.awaitedDeposit).toBeNull(),
+        expect(store.getState().earn.awaitedPositionChange).toBeNull(),
       );
       expect(
         (result.current.state.data as any).positions.positions[0].blend
@@ -542,7 +560,9 @@ describe("useGetAccountData", () => {
       );
 
       await act(async () => {
-        await jest.advanceTimersByTimeAsync(AWAITED_DEPOSIT_POLL_MS * 3);
+        await jest.advanceTimersByTimeAsync(
+          AWAITED_POSITION_CHANGE_POLL_MS * 3,
+        );
       });
       expect(mockFetchPositions).toHaveBeenCalledTimes(3);
     });
@@ -560,7 +580,7 @@ describe("useGetAccountData", () => {
       });
 
       await waitFor(() =>
-        expect(store.getState().earn.awaitedDeposit).toBeNull(),
+        expect(store.getState().earn.awaitedPositionChange).toBeNull(),
       );
       expect(mockFetchPositions).toHaveBeenCalledTimes(2);
     });
@@ -574,7 +594,7 @@ describe("useGetAccountData", () => {
       });
 
       expect(mockFetchPositions).toHaveBeenCalledTimes(1);
-      expect(store.getState().earn.awaitedDeposit).not.toBeNull();
+      expect(store.getState().earn.awaitedPositionChange).not.toBeNull();
     });
 
     // The load goes on writing after its positions land, and its scanned
@@ -611,7 +631,7 @@ describe("useGetAccountData", () => {
         load = result.current.fetchData({ useAppDataCache: false });
       });
       await waitFor(() =>
-        expect(store.getState().earn.awaitedDeposit).toBeNull(),
+        expect(store.getState().earn.awaitedPositionChange).toBeNull(),
       );
       expect(heldTokens()).toBe("1500000000");
 
@@ -622,6 +642,158 @@ describe("useGetAccountData", () => {
 
       expect((result.current.state.data as any).isScanAppended).toBe(true);
       expect(heldTokens()).toBe("1500000000");
+    });
+
+    // A token's Activity is built from History, which has the deposit's
+    // record by the time Positions show it.
+    it("re-reads History once when the deposit shows", async () => {
+      jest.useFakeTimers();
+      mockFetchPositions
+        .mockResolvedValueOnce(holding("1000000000")) // load: 100
+        .mockResolvedValueOnce(holding("1500000000")); // 150: it shows
+      const store = storeAwaiting(AWAITED);
+      const { result } = renderWithStore(store);
+
+      await act(async () => {
+        await result.current.fetchData({ useAppDataCache: false });
+      });
+      await waitFor(() =>
+        expect(store.getState().earn.awaitedPositionChange).toBeNull(),
+      );
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(
+          AWAITED_POSITION_CHANGE_POLL_MS * 3,
+        );
+      });
+
+      expectHistoryReadOnce();
+    });
+  });
+
+  describe("after a withdrawal", () => {
+    // 500 held, 300 withdrawn: it shows once the row holds 350 or less.
+    const WITHDRAWAL: AwaitedPositionChange = {
+      kind: "withdraw",
+      publicKey: TEST_PUBLIC_KEY,
+      network: MAINNET_NETWORK_DETAILS.network,
+      poolId: POOL_ID,
+      assetId: "CUSDC",
+      maxTokens: "350",
+      expiresAt: Number.MAX_SAFE_INTEGER,
+    };
+
+    /** Home loaded: the load's read and the wait's first read made. */
+    const loadHome = async (store: ReturnType<typeof makeDummyStore>) => {
+      const rendered = renderWithStore(store);
+      await act(async () => {
+        await rendered.result.current.fetchData({ useAppDataCache: false });
+      });
+      await waitFor(() => expect(mockFetchPositions).toHaveBeenCalledTimes(2));
+      return rendered;
+    };
+
+    const advanceBy = (ms: number) =>
+      act(async () => {
+        await jest.advanceTimersByTimeAsync(ms);
+      });
+
+    it("re-reads Positions every 3 s until the withdrawal shows, then stops", async () => {
+      jest.useFakeTimers();
+      mockFetchPositions
+        .mockResolvedValueOnce(holding("5000000000")) // load: 500
+        .mockResolvedValueOnce(holding("5000000000")) // not indexed yet
+        .mockResolvedValueOnce(holding("5000000000")) // still not
+        .mockResolvedValueOnce(holding("2000000000")); // 200: it shows
+      const store = storeAwaiting(WITHDRAWAL);
+      const { result } = await loadHome(store);
+
+      await advanceBy(AWAITED_POSITION_CHANGE_POLL_MS);
+      expect(mockFetchPositions).toHaveBeenCalledTimes(3);
+      expect(store.getState().earn.awaitedPositionChange).toEqual(WITHDRAWAL);
+
+      await advanceBy(AWAITED_POSITION_CHANGE_POLL_MS);
+      await waitFor(() =>
+        expect(store.getState().earn.awaitedPositionChange).toBeNull(),
+      );
+      expect(mockFetchPositions).toHaveBeenCalledTimes(4);
+      expect(totalTokens(result)).toBe("2000000000");
+
+      await advanceBy(AWAITED_POSITION_CHANGE_POLL_MS * 3);
+      expect(mockFetchPositions).toHaveBeenCalledTimes(4);
+    });
+
+    // So the token's Activity shows the withdrawal's record.
+    it("re-reads History once when the withdrawal shows", async () => {
+      jest.useFakeTimers();
+      mockFetchPositions
+        .mockResolvedValueOnce(holding("5000000000")) // load: 500
+        .mockResolvedValueOnce(holding("5000000000")) // not indexed yet
+        .mockResolvedValueOnce(ZERO_POSITIONS); // all out: the pool is gone
+      const store = storeAwaiting(WITHDRAWAL);
+      await loadHome(store);
+
+      await advanceBy(AWAITED_POSITION_CHANGE_POLL_MS);
+      await waitFor(() =>
+        expect(store.getState().earn.awaitedPositionChange).toBeNull(),
+      );
+      await advanceBy(AWAITED_POSITION_CHANGE_POLL_MS * 3);
+
+      expectHistoryReadOnce();
+    });
+
+    it("stops when the wait expires, and leaves History alone", async () => {
+      jest.useFakeTimers();
+      mockFetchPositions.mockResolvedValue(holding("5000000000"));
+      const store = storeAwaiting({
+        ...WITHDRAWAL,
+        expiresAt: Date.now() + AWAITED_POSITION_CHANGE_POLL_MS * 2,
+      });
+      await loadHome(store);
+
+      await advanceBy(AWAITED_POSITION_CHANGE_POLL_MS * 2);
+      await waitFor(() =>
+        expect(store.getState().earn.awaitedPositionChange).toBeNull(),
+      );
+      expect(mockFetchPositions).toHaveBeenCalledTimes(4);
+
+      await advanceBy(AWAITED_POSITION_CHANGE_POLL_MS * 3);
+      expect(mockFetchPositions).toHaveBeenCalledTimes(4);
+      expect(mockFetchHistory).not.toHaveBeenCalled();
+    });
+
+    // Neither says anything about the withdrawal, so neither ends the wait.
+    it.each([
+      [
+        "fails",
+        () => mockFetchPositions.mockRejectedValueOnce(new Error("offline")),
+      ],
+      [
+        "comes back with no detail for the pool",
+        () =>
+          mockFetchPositions.mockResolvedValueOnce(
+            withoutDetail(holding("5000000000")),
+          ),
+      ],
+    ])("keeps waiting through a read that %s", async (_, answerFirstPoll) => {
+      jest.useFakeTimers();
+      mockFetchPositions.mockResolvedValueOnce(holding("5000000000")); // load
+      answerFirstPoll();
+      // The next read shows it.
+      mockFetchPositions.mockResolvedValueOnce(holding("2000000000"));
+      const store = storeAwaiting(WITHDRAWAL);
+      await loadHome(store);
+
+      // Just short of the next read, with the first one dealt with.
+      await advanceBy(AWAITED_POSITION_CHANGE_POLL_MS - 1);
+      expect(store.getState().earn.awaitedPositionChange).toEqual(WITHDRAWAL);
+      expect(mockFetchHistory).not.toHaveBeenCalled();
+
+      await advanceBy(1);
+      await waitFor(() =>
+        expect(store.getState().earn.awaitedPositionChange).toBeNull(),
+      );
+      expect(mockFetchPositions).toHaveBeenCalledTimes(3);
+      expectHistoryReadOnce();
     });
   });
 

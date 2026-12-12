@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { Icon } from "@stellar/design-system";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import { Wrapper } from "popup/__testHelpers__";
 import {
@@ -31,14 +32,31 @@ const renderHost = (title = "Why can’t I deposit?") =>
 const sheetModal = () =>
   screen.getByTestId("earn-pool-frozen-sheet").closest(".SlideupModal");
 
+/** What SDS draws for an icon, to tell which one an element shows. */
+const drawnIcon = (icon: React.ReactElement) =>
+  render(icon, { container: document.createElement("div") }).container
+    .innerHTML;
+
 describe("PoolFrozenNotice", () => {
   it("says deposits are limited in one line, with the sheet closed", () => {
     renderHost();
 
-    expect(screen.getByTestId("earn-pool-frozen-notice")).toHaveTextContent(
-      "Deposits temporarily limited",
-    );
+    const notice = screen.getByTestId("earn-pool-frozen-notice");
+    expect(notice).toHaveTextContent("Deposits temporarily limited");
+    // The same line a token's limited withdrawals use.
+    expect(notice).toHaveClass("EarnNotice");
     expect(sheetModal()).toHaveClass("closed");
+  });
+
+  // A token's withdrawal lines share the line with an info icon instead.
+  it("keeps the alert icon before its words", () => {
+    renderHost();
+
+    const notice = screen.getByTestId("earn-pool-frozen-notice");
+    expect(
+      within(notice).getByTestId("earn-pool-frozen-notice-alert-icon")
+        .innerHTML,
+    ).toBe(drawnIcon(<Icon.AlertCircle />));
   });
 });
 
