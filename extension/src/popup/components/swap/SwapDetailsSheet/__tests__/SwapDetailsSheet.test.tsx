@@ -12,16 +12,10 @@ import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { Wrapper } from "popup/__testHelpers__";
 import { SwapDetailsSheet, VenueIcon } from "../index";
 
-jest.mock("@shared/api/internal", () => ({
-  getDiscoverData: jest.fn(),
-}));
 jest.mock("@shared/api/helpers/token-list", () => ({
   getCombinedAssetListData: jest.fn(),
 }));
 
-const { getDiscoverData } = jest.requireMock<
-  typeof import("@shared/api/internal")
->("@shared/api/internal");
 const { getCombinedAssetListData } = jest.requireMock<
   typeof import("@shared/api/helpers/token-list")
 >("@shared/api/helpers/token-list");
@@ -42,11 +36,27 @@ const lifiRoute: SwapRoute = {
   paths: [
     {
       share: "0.7",
-      hops: [{ venue: "Aquarius", from: "XLM", to: USDC, pool: "p1" }],
+      hops: [
+        {
+          venue: "Aquarius",
+          from: "XLM",
+          to: USDC,
+          pool: "p1",
+          icon: "https://icons.test/hop/aquarius.png",
+        },
+      ],
     },
     {
       share: "0.3",
-      hops: [{ venue: "SushiSwap", from: "XLM", to: USDC, pool: "p2" }],
+      hops: [
+        {
+          venue: "SushiSwap",
+          from: "XLM",
+          to: USDC,
+          pool: "p2",
+          icon: "https://icons.test/hop/sushiswap.png",
+        },
+      ],
     },
   ],
 };
@@ -73,23 +83,12 @@ const renderSheet = async (
       />
     </Wrapper>,
   );
-  // Let the protocol and asset-list loads land.
+  // Let the asset-list load land.
   await act(async () => {});
 };
 
 describe("SwapDetailsSheet", () => {
   beforeEach(() => {
-    (getDiscoverData as jest.Mock).mockResolvedValue([
-      {
-        name: "Aquarius",
-        iconUrl: "https://icons.test/aquarius.png",
-        description: "",
-        websiteUrl: "",
-        tags: [],
-        isBlacklisted: false,
-        isTrending: false,
-      },
-    ]);
     (getCombinedAssetListData as jest.Mock).mockResolvedValue([]);
   });
   afterEach(() => jest.clearAllMocks());
@@ -124,13 +123,17 @@ describe("SwapDetailsSheet", () => {
     await waitFor(() =>
       expect(
         screen.getByTestId("SwapRoute__providers").querySelector("img"),
-      ).toHaveAttribute("src", "https://icons.test/aquarius.png"),
+      ).toHaveAttribute("src", "https://icons.test/hop/aquarius.png"),
     );
+    // Each venue's icon is the one on its hop.
     expect(
-      screen
-        .getByTestId("SwapRoute__providers")
-        .querySelectorAll("[data-testid='SwapDetails__venue-icon-generic']"),
-    ).toHaveLength(1);
+      [
+        ...screen.getByTestId("SwapRoute__providers").querySelectorAll("img"),
+      ].map((img) => img.getAttribute("src")),
+    ).toEqual([
+      "https://icons.test/hop/aquarius.png",
+      "https://icons.test/hop/sushiswap.png",
+    ]);
 
     fireEvent.click(screen.getByTestId("SwapRoute__path-1"));
     expect(screen.getByTestId("SwapRoute__hops-1")).toHaveTextContent(

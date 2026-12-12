@@ -23,7 +23,7 @@ import {
   SigningKind,
   SigningSource,
 } from "popup/metrics/signing";
-import { swapSourceProps } from "popup/metrics/swap";
+import { swapQuoteProps, swapSourceProps } from "popup/metrics/swap";
 import {
   getAssetFromCanonical,
   getCanonicalFromAsset,
@@ -34,6 +34,7 @@ import { AssetIcons, ErrorMessage } from "@shared/api/types";
 import { allAccountsSelector } from "popup/ducks/accountServices";
 import { balancesSelector, tokenPricesSelector } from "popup/ducks/cache";
 import { getResultCodes } from "popup/helpers/parseTransaction";
+import { pickSwapRoute } from "popup/helpers/swapQuote";
 import {
   buildSourceLegUsdProps,
   classifyAssetIdentity,
@@ -108,10 +109,12 @@ function useSubmitTxData({
       isCollectible,
       collectibleData,
       swapSource,
+      swapQuotes,
     },
     transactionSimulation,
   } = submission;
   const sourceAsset = getAssetFromCanonical(asset);
+  const swapRoute = swapQuotes ? pickSwapRoute(swapQuotes) : undefined;
 
   const fetchData = async ({ isSwap }: { isSwap: boolean }) => {
     dispatch({ type: "FETCH_DATA_START" });
@@ -235,6 +238,7 @@ function useSubmitTxData({
               to_asset_code: metricAssetCodeFromCanonical(destinationAsset),
               reason_code: PRE_SUBMISSION_REASON_CODE,
               ...swapSourceProps(swapSource),
+              ...swapQuoteProps(swapRoute),
             });
           } else {
             emitMetric(METRIC_NAMES.paymentFailed, {
@@ -417,6 +421,7 @@ function useSubmitTxData({
                 : {}),
               ...sourceUsd.usdProps,
               ...swapSourceProps(swapSource),
+              ...swapQuoteProps(swapRoute),
             });
             // Trustline added only once the combined changeTrust +
             // pathPaymentStrictSend transaction confirmed it. Gate on the
@@ -570,6 +575,7 @@ function useSubmitTxData({
               failure_category: failureCategory,
               ...sourceUsd.usdProps,
               ...swapSourceProps(swapSource),
+              ...swapQuoteProps(swapRoute),
             });
           } else {
             if (!sourceIdentity || !snapshotHandle) {
