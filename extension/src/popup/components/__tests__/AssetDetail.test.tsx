@@ -23,6 +23,7 @@ import { APPLICATION_STATE as ApplicationState } from "@shared/constants/applica
 import { toast } from "sonner";
 
 import * as ApiInternal from "@shared/api/internal";
+import * as SuspiciousAsset from "popup/helpers/checkForSuspiciousAsset";
 import {
   densePoints,
   makeHistory,
@@ -2738,6 +2739,44 @@ describe("AssetDetail history loading state", () => {
 
       const flow = await screen.findByTestId("ChangeTrustInternal");
       expect(flow.closest(".SlideupModal")).toHaveClass("open");
+    });
+
+    // useAssetDomain answers " " for an issuer without a home domain, which
+    // only means "looked up". The trustline check must not take it for a
+    // domain to verify, or it flags the token's domain as invalid.
+    it("gives the remove flow no domain when the issuer has none", async () => {
+      const checkSpy = jest
+        .spyOn(SuspiciousAsset, "checkForSuspiciousAsset")
+        .mockResolvedValue({ isRevocable: false, isInvalidDomain: false });
+      try {
+        renderDetail({
+          ...classicProps,
+          accountBalances: {
+            balances: [
+              {
+                available: new BigNumber(0),
+                token: {
+                  code: "USDC",
+                  issuer: {
+                    key: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+                  },
+                },
+                total: new BigNumber(0),
+              },
+            ],
+          } as any,
+        });
+
+        fireEvent.click(await screen.findByAltText("asset options"));
+        fireEvent.click(
+          await screen.findByTestId("asset-detail-remove-button"),
+        );
+
+        await waitFor(() => expect(checkSpy).toHaveBeenCalled());
+        expect(checkSpy.mock.calls[0][0].domain).toBe("");
+      } finally {
+        checkSpy.mockRestore();
+      }
     });
   });
 });
