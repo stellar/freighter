@@ -378,46 +378,55 @@ describe("EarnSubmit", () => {
           transaction: () => ({ call: () => new Promise(() => undefined) }),
         }),
       } as any);
-    // An envelope the record can decode, so it offers Transaction details.
-    const envelope = new TransactionBuilder(new Account(TEST_PUBLIC_KEY, "1"), {
-      fee: "100",
-      networkPassphrase: TESTNET_NETWORK_DETAILS.networkPassphrase,
-    })
-      .addOperation(
-        Operation.payment({
-          destination: USDC_ISSUER,
-          asset: Asset.native(),
-          amount: "1",
-        }),
+    try {
+      // An envelope the record can decode, so it offers Transaction details.
+      const envelope = new TransactionBuilder(
+        new Account(TEST_PUBLIC_KEY, "1"),
+        {
+          fee: "100",
+          networkPassphrase: TESTNET_NETWORK_DETAILS.networkPassphrase,
+        },
       )
-      .setTimeout(0)
-      .build()
-      .toXDR();
-    renderSubmit({ xdr: envelope });
+        .addOperation(
+          Operation.payment({
+            destination: USDC_ISSUER,
+            asset: Asset.native(),
+            amount: "1",
+          }),
+        )
+        .setTimeout(0)
+        .build()
+        .toXDR();
+      renderSubmit({ xdr: envelope });
 
-    await userEvent.click(await screen.findByTestId("earn-submit-view-tx"));
+      await userEvent.click(await screen.findByTestId("earn-submit-view-tx"));
 
-    expect(
-      screen.getByTestId("earn-deposit-details").closest(".SlideupModal"),
-    ).toHaveClass("open");
-    expect(detailsViews()).toEqual([]);
+      expect(
+        screen.getByTestId("earn-deposit-details").closest(".SlideupModal"),
+      ).toHaveClass("open");
+      expect(detailsViews()).toEqual([]);
 
-    await userEvent.click(screen.getByTestId("earn-deposit-details-btn"));
+      await userEvent.click(screen.getByTestId("earn-deposit-details-btn"));
 
-    expect(screen.getByTestId("earn-deposit-details-pane")).toBeInTheDocument();
-    expect(detailsViews()).toEqual([DETAILS_VIEW]);
+      expect(
+        screen.getByTestId("earn-deposit-details-pane"),
+      ).toBeInTheDocument();
+      expect(detailsViews()).toEqual([DETAILS_VIEW]);
 
-    // Back to the record, then into its details again.
-    await userEvent.click(screen.getByTestId("earn-deposit-details-close"));
-    await userEvent.click(screen.getByTestId("earn-deposit-details-btn"));
+      // Back to the record, then into its details again.
+      await userEvent.click(screen.getByTestId("earn-deposit-details-close"));
+      await userEvent.click(screen.getByTestId("earn-deposit-details-btn"));
 
-    expect(detailsViews()).toEqual([DETAILS_VIEW, DETAILS_VIEW]);
-    expect(
-      (emitScreenViewed as jest.Mock).mock.calls.filter(
-        ([name]) => name === "earn_withdraw_transaction_details",
-      ),
-    ).toEqual([]);
-    horizon.mockRestore();
+      expect(detailsViews()).toEqual([DETAILS_VIEW, DETAILS_VIEW]);
+      expect(
+        (emitScreenViewed as jest.Mock).mock.calls.filter(
+          ([name]) => name === "earn_withdraw_transaction_details",
+        ),
+      ).toEqual([]);
+    } finally {
+      // Restored even if an assertion fails, so later tests get Horizon back.
+      horizon.mockRestore();
+    }
   });
 
   it("attributes a completed deposit to where the flow started", async () => {
