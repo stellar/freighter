@@ -3,7 +3,12 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TransactionBuilder, Account } from "stellar-sdk";
 
-import { MAINNET_NETWORK_DETAILS, NETWORKS } from "@shared/constants/stellar";
+import {
+  MAINNET_NETWORK_DETAILS,
+  NetworkDetails,
+  NETWORKS,
+  TESTNET_NETWORK_DETAILS,
+} from "@shared/constants/stellar";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import {
   BlendRequestType,
@@ -56,16 +61,18 @@ const renderReview = ({
   scanResult,
   onConfirm = jest.fn(),
   onCancel = jest.fn(),
+  networkDetails = MAINNET_NETWORK_DETAILS,
 }: {
   scanResult?: unknown;
   onConfirm?: () => void;
   onCancel?: () => void;
+  networkDetails?: NetworkDetails;
 }) =>
   render(
     <Wrapper
       routes={["/"]}
       state={{
-        settings: { networkDetails: MAINNET_NETWORK_DETAILS },
+        settings: { networkDetails },
         transactionSubmission: { ...transactionSubmissionInitialState },
       }}
     >
@@ -92,7 +99,7 @@ const renderReview = ({
           } as any
         }
         isBuildCurrent
-        networkDetails={MAINNET_NETWORK_DETAILS}
+        networkDetails={networkDetails}
         onCancel={onCancel}
         onConfirm={onConfirm}
         onEditSettings={jest.fn()}
@@ -207,6 +214,25 @@ describe("EarnReview Blockaid transaction verdict", () => {
     expect(
       screen.getByTestId("earn-review-cancel").parentElement?.className,
     ).not.toMatch(/cancel-(malicious|caution)/);
+
+    await userEvent.click(screen.getByTestId("earn-review-confirm"));
+    expect(onConfirm).toHaveBeenCalled();
+  });
+
+  it("shows no banner off mainnet, where Blockaid scans nothing, as Send and Swap do", async () => {
+    const onConfirm = jest.fn();
+    renderReview({
+      scanResult: null,
+      onConfirm,
+      networkDetails: TESTNET_NETWORK_DETAILS,
+    });
+
+    expect(
+      screen.queryByTestId("earn-review-blockaid-warning"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId("earn-review-confirm").parentElement?.className,
+    ).not.toMatch(/confirm-(malicious|caution)/);
 
     await userEvent.click(screen.getByTestId("earn-review-confirm"));
     expect(onConfirm).toHaveBeenCalled();
