@@ -46,8 +46,11 @@ describe("Recover account message listener", () => {
 
     // Every derived key looks funded on Mainnet, so the preload loop stores
     // all of them — the case where the bug was visible.
+    // `ok` answers storeAccount's account subscription POST too, which
+    // otherwise logs a failed subscription for every stored account.
     global.fetch = jest.fn(() =>
       Promise.resolve({
+        ok: true,
         json: () => Promise.resolve({ account_id: "funded" }),
       }),
     ) as unknown as typeof fetch;
