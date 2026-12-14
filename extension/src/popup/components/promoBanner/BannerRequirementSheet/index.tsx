@@ -1,7 +1,10 @@
 import React, { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSelector } from "react-redux";
-import { Button } from "@stellar/design-system";
+import { Button, Link } from "@stellar/design-system";
+import { useTranslation } from "react-i18next";
+
+import { BASE_RESERVE } from "@shared/constants/stellar";
 
 import {
   BannerAction,
@@ -11,6 +14,7 @@ import {
 import { ChangeTrustInternal } from "popup/components/manageAssets/ManageAssetRows/ChangeTrustInternal";
 import { SheetHeader } from "popup/components/SheetHeader";
 import { SlideupModal } from "popup/components/SlideupModal";
+import { TRUSTLINES_HELP_URL } from "popup/constants/externalLinks";
 import { publicKeySelector } from "popup/ducks/accountServices";
 import { balancesSelector } from "popup/ducks/cache";
 import { settingsNetworkDetailsSelector } from "popup/ducks/settings";
@@ -41,7 +45,10 @@ interface BannerRequirementSheetProps {
 }
 
 // The sheet's two steps, in one modal: the payload's prompt, then the
-// wallet's own trustline review. The second is the component every other
+// wallet's own trustline review. The prompt ends with a line the wallet
+// writes itself: the reserve a trustline holds and a link to what a
+// trustline is. Those are facts about the wallet's step and the same for
+// every banner, so a payload neither states them nor supplies the link. The second is the component every other
 // Add token flow uses, so the fee, the asset scan and the signing step are
 // the wallet's and not the banner's.
 const BannerRequirementSheet = ({
@@ -53,6 +60,7 @@ const BannerRequirementSheet = ({
   onSubmitStepChange,
 }: BannerRequirementSheetProps) => {
   const text = useBannerText(request.banner);
+  const { t } = useTranslation();
   const networkDetails = useSelector(settingsNetworkDetailsSelector);
   const publicKey = useSelector(publicKeySelector);
   const { prompt, trustline } = request.requirement;
@@ -87,7 +95,23 @@ const BannerRequirementSheet = ({
       data-testid="promo-banner-requirement-prompt"
     >
       <SheetHeader title={text(prompt.title)} onClose={onClose} />
-      <div className="BannerRequirementSheet__body">{text(prompt.body)}</div>
+      <div className="BannerRequirementSheet__body">
+        {text(prompt.body)}{" "}
+        <span data-testid="promo-banner-requirement-reserve">
+          {t("This requires a {{amount}} XLM reserve.", {
+            amount: BASE_RESERVE,
+          })}
+        </span>{" "}
+        <Link
+          variant="primary"
+          href={TRUSTLINES_HELP_URL}
+          rel="noreferrer"
+          target="_blank"
+          data-testid="promo-banner-requirement-help"
+        >
+          {t("What is a trustline?")}
+        </Link>
+      </div>
       <div className="BannerRequirementSheet__action">
         <Button
           size="lg"

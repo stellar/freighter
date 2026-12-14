@@ -21,6 +21,7 @@ import {
 import { PromoBannerPayload } from "@shared/helpers/promoBanner/types";
 import { validateBannerPayload } from "@shared/helpers/promoBanner/validate";
 import { emitMetric } from "helpers/metrics";
+import { TRUSTLINES_HELP_URL } from "popup/constants/externalLinks";
 import { ROUTES } from "popup/constants/routes";
 import { Wrapper } from "popup/__testHelpers__";
 import { PromoBanner } from "popup/views/PromoBanner";
@@ -848,6 +849,28 @@ describe("PromoBanner page", () => {
       ).toHaveTextContent(usdcRequirement.prompt.button);
       expect(screen.getByTestId("promo-banner-page")).toBeInTheDocument();
       expect(screen.queryByText("view-public-key")).toBeNull();
+    });
+
+    it("ends the prompt with the wallet's own reserve line and help link", async () => {
+      await openPrompt(["native"]);
+
+      expect(
+        screen.getByTestId("promo-banner-requirement-reserve"),
+        // The test i18n returns the key, so the amount is not filled in.
+      ).toHaveTextContent(/^This requires a .+ XLM reserve\.$/);
+      const help = screen.getByTestId("promo-banner-requirement-help");
+      expect(help).toHaveTextContent("What is a trustline?");
+      expect(help).toHaveAttribute("href", TRUSTLINES_HELP_URL);
+      expect(help).toHaveAttribute("target", "_blank");
+
+      // The link opens the docs in a new tab. The prompt stays, and the
+      // action does not run.
+      await userEvent.click(help);
+      expect(
+        screen.getByTestId("promo-banner-requirement-prompt"),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("view-public-key")).toBeNull();
+      expect(screen.queryByTestId("trustline-review")).toBeNull();
     });
 
     it("hands the named asset to the wallet's trustline review", async () => {
