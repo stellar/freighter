@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
 
@@ -43,6 +43,9 @@ export const SpotlightPage = ({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const isReturning = returnScrollTop !== undefined;
 
+  // The close button's bar fills in once the hero scrolls under it, as on
+  // the showcase page. The hero scrolls in a window too short for it.
+  const [isScrolled, setIsScrolled] = useState(Boolean(returnScrollTop));
   // Before the first paint, so the page never shows at the top first.
   useLayoutEffect(() => {
     if (returnScrollTop !== undefined && scrollerRef.current) {
@@ -97,11 +100,14 @@ export const SpotlightPage = ({
         <div
           ref={scrollerRef}
           className={pageClassName}
-          onScroll={(event) => onScroll?.(event.currentTarget)}
+          onScroll={(event) => {
+            setIsScrolled(event.currentTarget.scrollTop > 0);
+            onScroll?.(event.currentTarget);
+          }}
           data-testid="promo-banner-page"
         >
           <div
-            className="ShowcasePage__header"
+            className={`ShowcasePage__header${isScrolled ? " ShowcasePage__header--scrolled" : ""}`}
             data-testid="promo-banner-page-header"
           >
             <button

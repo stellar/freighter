@@ -812,6 +812,22 @@ describe("PromoBanner page", () => {
       expect(screen.queryByTestId("promo-banner-page-scroll-cue")).toBeNull();
     });
 
+    it("fills the close button's bar once the hero scrolls", () => {
+      renderPage({ banners: [makeSpotlightBanner()] });
+      const header = screen.getByTestId("promo-banner-page-header");
+      expect(header).not.toHaveClass("ShowcasePage__header--scrolled");
+
+      const page = screen.getByTestId("promo-banner-page");
+      page.scrollTop = 40;
+      fireEvent.scroll(page);
+      expect(header).toHaveClass("ShowcasePage__header--scrolled");
+
+      // Back at the top the hero art runs up behind the X again.
+      page.scrollTop = 0;
+      fireEvent.scroll(page);
+      expect(header).not.toHaveClass("ShowcasePage__header--scrolled");
+    });
+
     it("closes the page from a close button, and reports the tap", async () => {
       renderPage({ banners: [makeSpotlightBanner()] });
 
