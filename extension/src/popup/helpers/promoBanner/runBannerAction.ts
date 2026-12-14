@@ -14,6 +14,8 @@ import {
 } from "popup/constants/swap";
 import { navigateTo, openTab } from "popup/helpers/navigate";
 
+import { isRequirementMet, RequirementAccount } from "./requirements";
+
 export interface BannerActionContext {
   navigate: NavigateFunction;
   bannerId: string;
@@ -121,21 +123,16 @@ export const runBannerAction = (
 };
 
 // The requirement an action declares that the account does not meet, or
-// null when it can run as it is. A trustline is met once the account holds
-// the asset, with any balance. `heldAssets` are the canonical ids of the
-// account's balances. Without them (the balances have not loaded) nothing
-// is held back, since asking for a trustline the account may already have
-// would be wrong.
+// null when it can run as it is. The kind's own rules decide. When they
+// cannot tell yet (the balances have not loaded), nothing is held back.
 export const unmetBannerRequirement = (
   action: BannerAction,
-  heldAssets: string[] | undefined,
+  account: RequirementAccount,
 ): BannerRequirement | null => {
-  if (
-    action.type !== "screen" ||
-    action.requires === undefined ||
-    heldAssets === undefined
-  ) {
+  if (action.type !== "screen" || action.requires === undefined) {
     return null;
   }
-  return heldAssets.includes(action.requires.asset) ? null : action.requires;
+  return isRequirementMet(action.requires, account) === false
+    ? action.requires
+    : null;
 };

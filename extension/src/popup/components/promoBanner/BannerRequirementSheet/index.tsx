@@ -1,23 +1,23 @@
 import React, { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSelector } from "react-redux";
-import { Button, Link } from "@stellar/design-system";
-import { useTranslation } from "react-i18next";
-
-import { BASE_RESERVE } from "@shared/constants/stellar";
+import { Button } from "@stellar/design-system";
 
 import {
   BannerAction,
   BannerRequirement,
   PromoBanner,
 } from "@shared/helpers/promoBanner/types";
-import { ChangeTrustInternal } from "popup/components/manageAssets/ManageAssetRows/ChangeTrustInternal";
+import { getRequirementViews } from "popup/components/promoBanner/requirementViews";
 import { SheetHeader } from "popup/components/SheetHeader";
 import { SlideupModal } from "popup/components/SlideupModal";
-import { TRUSTLINES_HELP_URL } from "popup/constants/externalLinks";
 import { publicKeySelector } from "popup/ducks/accountServices";
 import { balancesSelector } from "popup/ducks/cache";
 import { settingsNetworkDetailsSelector } from "popup/ducks/settings";
+import {
+  canResolveRequirement,
+  RequirementAccount,
+} from "popup/helpers/promoBanner/requirements";
 import { unmetBannerRequirement } from "popup/helpers/promoBanner/runBannerAction";
 import { useBannerText } from "popup/helpers/promoBanner/useBannerText";
 
@@ -32,7 +32,7 @@ interface RequirementRequest {
 
 enum Step {
   Prompt = "prompt",
-  Trustline = "trustline",
+  Resolve = "resolve",
 }
 
 interface BannerRequirementSheetProps {
@@ -41,50 +41,33 @@ interface BannerRequirementSheetProps {
   onContinue: () => void;
   onClose: () => void;
   onMet: () => void;
-  onSubmitStepChange: (isOnSubmitStep: boolean) => void;
+  onLockChange: (isLocked: boolean) => void;
 }
 
 // The sheet's two steps, in one modal: the payload's prompt, then the
-// wallet's own trustline review. The prompt ends with a line the wallet
-// writes itself: the reserve a trustline holds and a link to what a
-// trustline is. Those are facts about the wallet's step and the same for
-// every banner, so a payload neither states them nor supplies the link. The second is the component every other
-// Add token flow uses, so the fee, the asset scan and the signing step are
-// the wallet's and not the banner's.
+// wallet's own step for this kind of requirement. Both parts that depend
+// on the kind come from its views: the note the wallet adds under the
+// prompt, and the step itself.
 const BannerRequirementSheet = ({
   request,
   step,
   onContinue,
   onClose,
   onMet,
-  onSubmitStepChange,
+  onLockChange,
 }: BannerRequirementSheetProps) => {
   const text = useBannerText(request.banner);
-  const { t } = useTranslation();
-  const networkDetails = useSelector(settingsNetworkDetailsSelector);
-  const publicKey = useSelector(publicKeySelector);
-  const { prompt, asset: trustline } = request.requirement;
+  const { requirement } = request;
+  const { prompt } = requirement;
+  const { PromptNote, ResolveStep } = getRequirementViews(requirement);
 
-  if (step === Step.Trustline) {
-    const separator = trustline.indexOf(":");
+  if (step === Step.Resolve) {
     return (
-      <ChangeTrustInternal
-        asset={{
-          code: trustline.slice(0, separator),
-          issuer: trustline.slice(separator + 1),
-          image: null,
-          domain: null,
-        }}
-        addTrustline
-        networkDetails={networkDetails}
-        publicKey={publicKey}
+      <ResolveStep
+        requirement={requirement}
+        onResolved={onMet}
         onCancel={onClose}
-        // The Done button, shown only after the trustline went through. It
-        // loads the balances again before it calls this, so the action
-        // runs on an account that already shows the new trustline.
-        onSuccess={onMet}
-        onSubmitStepChange={onSubmitStepChange}
-        onClose={onClose}
+        onLockChange={onLockChange}
       />
     );
   }
@@ -96,21 +79,13 @@ const BannerRequirementSheet = ({
     >
       <SheetHeader title={text(prompt.title)} onClose={onClose} />
       <div className="BannerRequirementSheet__body">
-        {text(prompt.body)}{" "}
-        <span data-testid="promo-banner-requirement-reserve">
-          {t("This requires a {{amount}} XLM reserve.", {
-            amount: BASE_RESERVE,
-          })}
-        </span>{" "}
-        <Link
-          variant="primary"
-          href={TRUSTLINES_HELP_URL}
-          rel="noreferrer"
-          target="_blank"
-          data-testid="promo-banner-requirement-help"
-        >
-          {t("What is a trustline?")}
-        </Link>
+        {text(prompt.body)}
+        {PromptNote ? (
+          <>
+            {" "}
+            <PromptNote requirement={requirement} />
+          </>
+        ) : null}
       </div>
       <div className="BannerRequirementSheet__action">
         <Button
@@ -129,20 +104,24 @@ const BannerRequirementSheet = ({
 };
 
 // Holds back a banner action until the account has what the action
-// requires. So far that is a trustline.
+// requires. This is the same for every kind of requirement. What differs
+// by kind is in two places: its rules (helpers/promoBanner/requirements)
+// say when it is met and whether this account can put it right, and its
+// views (components/promoBanner/requirementViews) draw the wallet's step.
+// A new kind adds one of each and changes nothing here.
 //
 // `runWhenMet` runs an action at once when nothing is missing. Otherwise it
-// opens a sheet with the payload's prompt, which leads to the wallet's
-// trustline review, and the action runs after the trustline is confirmed.
-// Leaving the sheet at either step runs nothing.
+// opens a sheet with the payload's prompt, which leads to the wallet's own
+// step, and the action runs after that step succeeds. Leaving the sheet at
+// either step runs nothing.
 //
-// Once the user confirms the review, the transaction may be on its way.
-// From then on only the review's own buttons close the sheet: a click on
-// the backdrop or Esc would leave a trustline the wallet has not read back
-// yet, and the next press would ask for it again.
+// A step can lock the sheet while work is under way, such as a transaction
+// being submitted. From then on only the step's own buttons close it: a
+// click on the backdrop or Esc would lose track of that work, and the next
+// press would ask for the requirement again.
 //
-// An account that is not funded cannot add a trustline, so its press is
-// dropped. A page draws such a button disabled.
+// When the kind's step cannot work for this account, the press is dropped.
+// A page draws such a button disabled.
 //
 // `sheet` must be rendered by the component that calls `runWhenMet`.
 // `isSheetOpen` lets that component keep Esc for the sheet.
@@ -153,39 +132,40 @@ export const useBannerRequirementGate = () => {
   const publicKey = useSelector(publicKeySelector);
   const accountBalances =
     useSelector(balancesSelector)[networkDetails.network]?.[publicKey];
-  const balances = accountBalances?.balances;
-  const isUnfunded = accountBalances?.isFunded === false;
-  // True while the trustline review is on its submit step.
-  const isSubmitting = useRef(false);
+  const account: RequirementAccount = {
+    heldAssets: accountBalances?.balances
+      ? Object.keys(accountBalances.balances)
+      : undefined,
+    isFunded: accountBalances?.isFunded ?? undefined,
+  };
+  // True while the kind's step must not be closed from outside it.
+  const isLocked = useRef(false);
 
   const runWhenMet = (
     action: BannerAction,
     banner: PromoBanner,
     run: () => void,
   ) => {
-    const requirement = unmetBannerRequirement(
-      action,
-      balances ? Object.keys(balances) : undefined,
-    );
+    const requirement = unmetBannerRequirement(action, account);
     if (!requirement) {
       run();
       return;
     }
-    if (isUnfunded) {
+    if (!canResolveRequirement(requirement, account)) {
       return;
     }
-    isSubmitting.current = false;
+    isLocked.current = false;
     setStep(Step.Prompt);
     setRequest({ banner, requirement, run });
   };
 
   const close = () => {
-    isSubmitting.current = false;
+    isLocked.current = false;
     setRequest(null);
   };
   // The backdrop and Esc.
   const dismiss = () => {
-    if (!isSubmitting.current) {
+    if (!isLocked.current) {
       close();
     }
   };
@@ -201,14 +181,14 @@ export const useBannerRequirementGate = () => {
           <BannerRequirementSheet
             request={request}
             step={step}
-            onContinue={() => setStep(Step.Trustline)}
+            onContinue={() => setStep(Step.Resolve)}
             onClose={close}
             onMet={() => {
               close();
               request.run();
             }}
-            onSubmitStepChange={(isOnSubmitStep) => {
-              isSubmitting.current = isOnSubmitStep;
+            onLockChange={(locked) => {
+              isLocked.current = locked;
             }}
           />
         ) : null}

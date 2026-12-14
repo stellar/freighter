@@ -162,24 +162,29 @@ describe("unmetBannerRequirement", () => {
   const receive: BannerAction = { type: "screen", screen: "receive", requires };
 
   it("reports a trustline the account lacks", () => {
-    expect(unmetBannerRequirement(receive, ["native"])).toBe(requires);
+    expect(unmetBannerRequirement(receive, { heldAssets: ["native"] })).toBe(
+      requires,
+    );
   });
 
   it("reports nothing once the account holds the asset", () => {
-    expect(unmetBannerRequirement(receive, ["native", USDC])).toBeNull();
+    expect(
+      unmetBannerRequirement(receive, { heldAssets: ["native", USDC] }),
+    ).toBeNull();
   });
 
   it("holds nothing back while the balances are unknown", () => {
-    expect(unmetBannerRequirement(receive, undefined)).toBeNull();
+    expect(unmetBannerRequirement(receive, {})).toBeNull();
   });
 
   it("reports nothing for an action with no requirement", () => {
+    const held = { heldAssets: [] };
     expect(
-      unmetBannerRequirement({ type: "screen", screen: "receive" }, []),
+      unmetBannerRequirement({ type: "screen", screen: "receive" }, held),
     ).toBeNull();
     expect(
-      unmetBannerRequirement({ type: "url", url: "https://a.org/" }, []),
+      unmetBannerRequirement({ type: "url", url: "https://a.org/" }, held),
     ).toBeNull();
-    expect(unmetBannerRequirement({ type: "close" }, [])).toBeNull();
+    expect(unmetBannerRequirement({ type: "close" }, held)).toBeNull();
   });
 });

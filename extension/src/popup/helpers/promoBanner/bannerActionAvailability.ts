@@ -1,5 +1,7 @@
 import { BannerAction, BannerScreen } from "@shared/helpers/promoBanner/types";
 
+import { canResolveRequirement } from "./requirements";
+
 // How a banner button is offered. A `disabled` button is drawn greyed out,
 // and a `hidden` one is left off the page.
 export type BannerActionAvailability = "available" | "disabled" | "hidden";
@@ -33,9 +35,9 @@ const getScreenAvailability = (
 // on such an account but stop the user without saying why. A link, Receive
 // and Discover are always offered.
 //
-// An action that requires a trustline is disabled on an account that is
-// not funded, whatever its screen: the trustline cannot be added, and the
-// action only runs after it.
+// An action with a requirement is disabled when the wallet's step for that
+// kind cannot work for this account, whatever its screen: the action only
+// runs after the requirement is met. A trustline needs a funded account.
 export const getBannerActionAvailability = (
   action: BannerAction,
   state: BannerActionAvailabilityState,
@@ -46,7 +48,7 @@ export const getBannerActionAvailability = (
   const availability = getScreenAvailability(action.screen, state);
   return availability === "available" &&
     action.requires !== undefined &&
-    state.isFunded === false
+    !canResolveRequirement(action.requires, { isFunded: state.isFunded })
     ? "disabled"
     : availability;
 };
