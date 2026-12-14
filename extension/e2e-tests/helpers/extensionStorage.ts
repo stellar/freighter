@@ -9,7 +9,7 @@ import { launchExtensionContext } from "./launch";
  * `background/helpers/dataStorage.ts`) and the one before it. Bump both with
  * the next migration.
  */
-export const LATEST_STORAGE_VERSION = "5.53.0";
+export const LATEST_STORAGE_VERSION = "5.53.1";
 export const PREVIOUS_STORAGE_VERSION = "5.50.0";
 
 export interface ExtensionSession {
