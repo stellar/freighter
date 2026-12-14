@@ -1,6 +1,10 @@
 import { createSelector, createSlice } from "@reduxjs/toolkit";
 import { AccountBalancesInterface } from "@shared/api/types/backend-api";
-import { AccountPositions } from "@shared/api/types/blend";
+import {
+  AccountPositions,
+  BlendCatalogPool,
+  BlendEarnAssetOption,
+} from "@shared/api/types/blend";
 import { NetworkDetails } from "@shared/constants/stellar";
 import { AssetListResponse } from "@shared/constants/soroban/asset-list";
 import { HistoryResponse } from "helpers/hooks/useGetHistory";
@@ -74,6 +78,16 @@ type SavePositionsPayload = {
 type SavePopularTokensPayload = {
   networkDetails: NetworkDetails;
   tokens: TrendingAsset[];
+};
+
+type SaveEarnPoolsPayload = {
+  networkDetails: NetworkDetails;
+  pools: BlendCatalogPool[];
+};
+
+type SaveEarnOptionsPayload = {
+  networkDetails: NetworkDetails;
+  options: BlendEarnAssetOption[];
 };
 
 // ~30-min staleness window for the Popular list Redux cache.
@@ -153,6 +167,14 @@ interface InitialState {
       AccountPositions & { updatedAt: number }
     >;
   };
+  // Earn's catalog, the same for every account: Home reads it so Earn's token
+  // picker can list straight away (popup/components/earn/helpers/earnCatalog).
+  earnPools: {
+    [network: string]: { pools: BlendCatalogPool[]; updatedAt: number };
+  };
+  earnOptions: {
+    [network: string]: { options: BlendEarnAssetOption[]; updatedAt: number };
+  };
 }
 
 const initialState: InitialState = {
@@ -168,6 +190,8 @@ const initialState: InitialState = {
   tokenPriceHistory: {},
   tokenStats: {},
   positionsData: {},
+  earnPools: {},
+  earnOptions: {},
 };
 
 const cacheSlice = createSlice({
@@ -186,6 +210,8 @@ const cacheSlice = createSlice({
       state.tokenPriceHistory = {};
       state.tokenStats = {};
       state.positionsData = {};
+      state.earnPools = {};
+      state.earnOptions = {};
     },
     saveBalancesForAccount(state, action: { payload: SaveBalancesPayload }) {
       state.balanceData = {
@@ -335,6 +361,18 @@ const cacheSlice = createSlice({
         },
       };
     },
+    saveEarnPools(state, action: { payload: SaveEarnPoolsPayload }) {
+      state.earnPools[action.payload.networkDetails.network] = {
+        pools: action.payload.pools,
+        updatedAt: Date.now(),
+      };
+    },
+    saveEarnOptions(state, action: { payload: SaveEarnOptionsPayload }) {
+      state.earnOptions[action.payload.networkDetails.network] = {
+        options: action.payload.options,
+        updatedAt: Date.now(),
+      };
+    },
   },
   extraReducers: (builder) => {
     // tokenLists is network-specific but stored as a flat array (not
@@ -381,6 +419,10 @@ export const tokenStatsSelector = (state: { cache: InitialState }) =>
   state.cache.tokenStats;
 export const positionsSelector = (state: { cache: InitialState }) =>
   state.cache.positionsData;
+export const earnPoolsSelector = (state: { cache: InitialState }) =>
+  state.cache.earnPools;
+export const earnOptionsSelector = (state: { cache: InitialState }) =>
+  state.cache.earnOptions;
 
 export const { reducer } = cacheSlice;
 export const {
@@ -399,4 +441,6 @@ export const {
   saveTokenPriceHistory,
   saveTokenStats,
   savePositions,
+  saveEarnPools,
+  saveEarnOptions,
 } = cacheSlice.actions;

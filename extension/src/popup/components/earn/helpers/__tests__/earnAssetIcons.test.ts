@@ -139,6 +139,24 @@ describe("getCatalogAssetIdentity", () => {
     });
   });
 
+  // A classic asset's issuer comes off its own SAC alone. Any other contract
+  // is a contract token, named by its own address, whatever name it reports.
+  it("reads a classic asset's issuer only off that asset's SAC", () => {
+    expect(
+      getCatalogAssetIdentity({
+        symbol: "USDC",
+        name: `USDC:${USDC_ISSUER}`,
+        assetId: FOO_CONTRACT,
+        networkDetails,
+      }),
+    ).toEqual({
+      code: "USDC",
+      issuer: FOO_CONTRACT,
+      canonical: `USDC:${FOO_CONTRACT}`,
+      isNative: false,
+    });
+  });
+
   it("gives no contract issuer to a token reported without a name", () => {
     // It could as well be a SAC whose canonical is missing.
     const identity = getCatalogAssetIdentity({

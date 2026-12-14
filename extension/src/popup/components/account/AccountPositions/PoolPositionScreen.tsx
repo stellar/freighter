@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import { Button } from "@stellar/design-system";
+import classnames from "classnames";
 import { useTranslation } from "react-i18next";
 
 import { AssetIcons } from "@shared/api/types";
@@ -28,12 +30,21 @@ interface PoolPositionScreenProps {
   rows: PositionTokenRow[];
   assetIcons: AssetIcons;
   /**
-   * The pool is frozen: a notice under the figures says deposits are paused
-   * and opens the reason, explaining the card's Frozen badge.
+   * Deposit is offered (flag, network, and Earn's own pool), as on a token's
+   * screen; otherwise there is no footer.
+   */
+  canDeposit?: boolean;
+  /**
+   * The pool is frozen: a notice says deposits are paused and opens the
+   * reason. With Deposit offered, it sits above Deposit, which stays in view
+   * but disabled, as on a token's screen; otherwise under the figures, where
+   * it explains the card's Frozen badge.
    */
   isPoolFrozen?: boolean;
   onBack: () => void;
   onSelectToken: (row: PositionTokenRow) => void;
+  /** Deposit tapped: opens Earn to pick a token for this pool. */
+  onDeposit?: () => void;
   /** Fires when the frozen notice's tap opens its sheet. */
   onFrozenInfoOpen?: () => void;
 }
@@ -41,22 +52,35 @@ interface PoolPositionScreenProps {
 /**
  * Everything the account holds in one pool (Figma Varial 4875:104953): the
  * pool's total and its gain on principal, then one card per supplied token,
- * each opening that token's position screen. A frozen pool adds a notice
- * under the figures (Figma Varial 5131:158534).
+ * each opening that token's position screen. A pool that takes deposits
+ * pins Deposit under the tokens, as a token's screen does, and the tokens
+ * scroll under it. A frozen pool adds a notice: above Deposit where there is
+ * one (Figma Varial 5131:158212), under the figures otherwise (Figma Varial
+ * 5131:158534), as on mobile.
  */
 export const PoolPositionScreen = ({
   position,
   rows,
   assetIcons,
+  canDeposit = false,
   isPoolFrozen = false,
   onBack,
   onSelectToken,
+  onDeposit,
   onFrozenInfoOpen,
 }: PoolPositionScreenProps) => {
   const { t } = useTranslation();
   const [isFrozenSheetOpen, setIsFrozenSheetOpen] = useState(false);
   const summary = getPoolPositionSummary(position);
   const gain = formatPositionGain(summary.interestUsd, summary.gainPercent);
+  const frozenNotice = (
+    <PoolFrozenNotice
+      onOpen={() => {
+        setIsFrozenSheetOpen(true);
+        onFrozenInfoOpen?.();
+      }}
+    />
+  );
 
   return (
     <View>
@@ -67,7 +91,32 @@ export const PoolPositionScreen = ({
         customBackAction={onBack}
         isFloating
       />
-      <View.Content hasNoTopPadding>
+      <View.Content
+        hasNoTopPadding
+        contentFooter={
+          canDeposit ? (
+            <div
+              className={classnames("PositionScreen__footer", {
+                "PositionScreen__footer--frozen": isPoolFrozen,
+              })}
+              data-testid="pool-position-footer"
+            >
+              {isPoolFrozen && frozenNotice}
+              <Button
+                size="md"
+                variant="secondary"
+                isFullWidth
+                isRounded
+                onClick={onDeposit}
+                disabled={isPoolFrozen}
+                data-testid="pool-position-deposit"
+              >
+                {t("Deposit")}
+              </Button>
+            </div>
+          ) : undefined
+        }
+      >
         <div className="PositionScreen" data-testid="pool-position-screen">
           <div className="PositionScreen__identity">
             <span className="PositionScreen__provider">
@@ -86,14 +135,8 @@ export const PoolPositionScreen = ({
             testIdPrefix="pool-position"
           />
 
-          {isPoolFrozen && (
-            <PoolFrozenNotice
-              onOpen={() => {
-                setIsFrozenSheetOpen(true);
-                onFrozenInfoOpen?.();
-              }}
-            />
-          )}
+          {/* With Deposit offered, the notice sits above it instead. */}
+          {isPoolFrozen && !canDeposit && frozenNotice}
 
           <Section title={t("Supplied tokens")}>
             {rows.map((row) => (

@@ -3932,7 +3932,8 @@ export const stubEarnSimulateTx = async (page: Page) => {
 
 /**
  * Pins the given Amplitude boolean flags on or off, so the specs don't depend
- * on a flag's default or on the real Experiment endpoint. Call it once, BEFORE
+ * on a flag's build default (dev builds, e2e's included, default the Earn
+ * flags on) or on the real Experiment endpoint. Call it once, BEFORE
  * `loginToTestAccount`, with every flag the spec cares about: each call
  * answers the whole flags request, so a second call would shadow the first.
  * Flags left out keep their build defaults.
@@ -4024,7 +4025,7 @@ export const stubBlendEarn = async (
     isPoolFrozen?: boolean;
   } = {},
 ) => {
-  // `earn_deposit` defaults off in every build, so turn it on for Earn specs.
+  // Turns `earn_deposit` on for Earn specs, whatever the build's default.
   // Registered after `stubExperimentDefaults`, so this context route wins.
   await context.route(AMPLITUDE_EXPERIMENT_VARDATA_ROUTE, async (route) => {
     await route.fulfill({
@@ -4175,6 +4176,14 @@ export const stubBlendEarn = async (
 };
 
 /**
+ * A real mainnet Blend pool Freighter doesn't support (YieldBlox v2), for
+ * `positionsFixture`'s `withOtherPool`: Positions lists it, but Earn doesn't
+ * deposit into it.
+ */
+export const OTHER_BLEND_POOL_ID =
+  "CCCCIQSDILITHMM7PBSLVDT5MISSY7R26MNZXCX4H7J5JQ5FPIYOGYFS";
+
+/**
  * Wire-shaped `ApiAccountPositions[]`, for `stubBlendEarn`'s `positions`
  * argument — one account entry holding a supplied position in the mainnet
  * Fixed pool.
@@ -4197,13 +4206,21 @@ export const stubBlendEarn = async (
  * `collateral_tokens` (not `supplied_tokens`) carries the balance: deposits use
  * SupplyCollateral, per the comment on `getBlendSuppliedTokens`
  * (`@shared/api/helpers/blend`).
+ *
+ * `withOtherPool` adds a second position after it, in a pool Freighter doesn't
+ * support (`OTHER_BLEND_POOL_ID`), holding the same USDC row. That pool is
+ * named as on chain ("YieldBlox") unless `otherPoolName` says otherwise.
  */
 export const positionsFixture = ({
   address = TEST_ACCOUNT_PUBLIC_KEY,
   assets = ["USDC"],
+  withOtherPool = false,
+  otherPoolName = "YieldBlox",
 }: {
   address?: string;
   assets?: ("USDC" | "XLM")[];
+  withOtherPool?: boolean;
+  otherPoolName?: string;
 } = {}): unknown[] => {
   const { XLM: XLM_SAC, USDC: USDC_SAC } = PUBLIC_SACS;
   const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
@@ -4231,11 +4248,30 @@ export const positionsFixture = ({
 
   const supply = assets.map(supplyRow);
   const totalUsd = supply.reduce((sum, row) => sum + row.usd_value, 0);
+  const otherPoolRow = supplyRow("USDC");
+  const otherPools = withOtherPool
+    ? [
+        {
+          protocol: "blend",
+          id: OTHER_BLEND_POOL_ID,
+          name: otherPoolName,
+          net_usd: otherPoolRow.usd_value,
+          supplied_usd: otherPoolRow.usd_value,
+          borrowed_usd: 0,
+          net_apy: 0.1694,
+          blend: {
+            supply: [otherPoolRow],
+            borrow: [],
+          },
+        },
+      ]
+    : [];
 
   return [
     {
       address,
-      total_value_usd: totalUsd,
+      total_value_usd:
+        totalUsd + otherPools.reduce((sum, pool) => sum + pool.net_usd, 0),
       net_apy: 0.1694,
       positions: [
         {
@@ -4251,6 +4287,7 @@ export const positionsFixture = ({
             borrow: [],
           },
         },
+        ...otherPools,
       ],
       backstop: [],
     },
