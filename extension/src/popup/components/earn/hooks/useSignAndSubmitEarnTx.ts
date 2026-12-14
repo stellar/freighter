@@ -32,7 +32,7 @@ import {
   submitFreighterSorobanTransaction,
   transactionSubmissionSelector,
 } from "popup/ducks/transactionSubmission";
-import { EarnDepositVolume } from "popup/metrics/earn";
+import { EarnVolume } from "popup/metrics/earn";
 import {
   emitSigningApproved,
   emitSigningFailed,
@@ -45,14 +45,14 @@ export type SignAndSubmitEarnTxResult =
       status: "success";
       signedXdr: string;
       response: SorobanRpc.Api.SendTransactionResponse;
-      volume: EarnDepositVolume;
+      volume: EarnVolume;
     }
   /** The signature failed; `emitSigningFailed` has already reported it. */
   | { status: "signing_failed"; error: ErrorMessage | undefined }
   | {
       status: "submit_failed";
       error: ErrorMessage | undefined;
-      volume: EarnDepositVolume;
+      volume: EarnVolume;
     };
 
 /**
@@ -224,7 +224,7 @@ export const useSignAndSubmitEarnTx = ({
 
       // Frozen for whichever outcome event fires.
       const snapshot = snapshotHandle?.resolve();
-      const volume: EarnDepositVolume = {
+      const volume: EarnVolume = {
         identity,
         amount: new BigNumber(amount || 0).toNumber(),
         usdProps:

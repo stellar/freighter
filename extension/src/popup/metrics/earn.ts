@@ -38,10 +38,10 @@ const emitEarnMetric = (
  */
 
 /**
- * A deposit's USD volume, for an outcome that reached the network. A
- * withdrawal's is the same shape (`EarnWithdrawVolume`).
+ * A deposit's or withdrawal's USD volume, for an outcome that reached the
+ * network. A withdrawal's amount is the one shown on screen.
  */
-export interface EarnDepositVolume {
+export interface EarnVolume {
   identity: AssetIdentity;
   /** The token amount deposited or withdrawn, whole units. */
   amount: number;
@@ -49,10 +49,7 @@ export interface EarnDepositVolume {
   usdProps: Record<string, unknown>;
 }
 
-/** A withdrawal's USD volume: the deposit's fields, for the amount shown on screen. */
-export type EarnWithdrawVolume = EarnDepositVolume;
-
-const earnVolumeProps = (volume: EarnDepositVolume) => ({
+const earnVolumeProps = (volume: EarnVolume) => ({
   ...(volume.identity.issuer ? { asset_issuer: volume.identity.issuer } : {}),
   asset_type: volume.identity.type,
   amount: volume.amount,
@@ -318,7 +315,7 @@ export const trackEarnDepositCompleted = ({
   viaSwap: boolean;
   /** Where the flow began — Home's Earn button or a Positions tab entry. */
   source: EarnSource;
-  volume?: EarnDepositVolume;
+  volume?: EarnVolume;
 }) => {
   emitEarnMetric(METRIC_NAMES.earnDepositCompleted, {
     asset_code: assetCode,
@@ -350,7 +347,7 @@ export const trackEarnDepositFailed = ({
   reasonCode: string;
   /** Where the flow began — Home's Earn button or a Positions tab entry. */
   source: EarnSource;
-  volume?: EarnDepositVolume & { failureCategory: FailureCategory };
+  volume?: EarnVolume & { failureCategory: FailureCategory };
 }) => {
   emitEarnMetric(METRIC_NAMES.earnDepositFailed, {
     asset_code: assetCode,
@@ -382,7 +379,7 @@ export const trackEarnWithdrawCompleted = ({
 }: {
   assetCode: string;
   poolId: string;
-  volume?: EarnWithdrawVolume;
+  volume?: EarnVolume;
 }) => {
   emitEarnMetric(METRIC_NAMES.earnWithdrawCompleted, {
     asset_code: assetCode,
@@ -407,7 +404,7 @@ export const trackEarnWithdrawFailed = ({
   poolId: string;
   reasonCode: string;
   isLiquidityFailure: boolean;
-  volume?: EarnWithdrawVolume & { failureCategory: FailureCategory };
+  volume?: EarnVolume & { failureCategory: FailureCategory };
 }) => {
   emitEarnMetric(METRIC_NAMES.earnWithdrawFailed, {
     asset_code: assetCode,

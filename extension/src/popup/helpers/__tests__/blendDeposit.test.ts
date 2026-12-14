@@ -17,10 +17,8 @@ import { MAINNET_NETWORK_DETAILS, NETWORKS } from "@shared/constants/stellar";
 import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
 import { simulateTransaction } from "@shared/api/internal";
 
-import {
-  buildAndSimulateBlendDeposit,
-  buildAndSimulateBlendSubmit,
-} from "../blendDeposit";
+import { buildAndSimulateBlendDeposit } from "../blendDeposit";
+import { buildAndSimulateBlendSubmit } from "../blendSubmit";
 import { TimeoutError } from "../withTimeout";
 
 jest.mock("@shared/api/helpers/stellarSdkServer", () => ({

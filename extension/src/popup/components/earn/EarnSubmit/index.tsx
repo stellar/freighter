@@ -9,7 +9,7 @@ import { AssetIcon } from "popup/components/account/AccountAssets";
 import { PoolIcon } from "popup/components/earn/PoolIcon";
 import { formatPoolName } from "popup/components/earn/helpers/formatPoolName";
 import { formatEarnAmount } from "popup/components/earn/helpers/formatEarnAmount";
-import { EarnDepositDetailsSheet } from "popup/components/earn/EarnDepositDetailsSheet";
+import { EarnDetailsSheet } from "popup/components/earn/EarnDetailsSheet";
 import { SlideupModal } from "popup/components/SlideupModal";
 import { TransactionStatus } from "popup/components/TransactionStatus";
 import { RequestState } from "constants/request";
@@ -217,7 +217,7 @@ export const EarnSubmit = ({ xdr, onExit }: EarnSubmitProps) => {
         ariaLabel={t("Deposited {{code}}", { code: srcAsset.code })}
       >
         {isDetailsOpen && transactionHash ? (
-          <EarnDepositDetailsSheet
+          <EarnDetailsSheet
             amount={amount}
             assetCode={srcAsset.code}
             assetIssuer={srcAsset.issuer}

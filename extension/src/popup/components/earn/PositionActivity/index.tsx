@@ -7,9 +7,9 @@ import { NetworkDetails } from "@shared/constants/stellar";
 import { AssetIcon } from "popup/components/account/AccountAssets";
 import { Section } from "popup/components/account/AccountPositions/PositionParts";
 import {
-  EarnDepositDetailsSheet,
+  EarnDetailsSheet,
   EarnDetailsType,
-} from "popup/components/earn/EarnDepositDetailsSheet";
+} from "popup/components/earn/EarnDetailsSheet";
 import { PoolIcon } from "popup/components/earn/PoolIcon";
 import { SlideupModal } from "popup/components/SlideupModal";
 import { formatActivityDate } from "popup/components/earn/helpers/formatActivityDate";
@@ -208,7 +208,7 @@ export const PositionActivity = ({
         }
       >
         {selected && selectedType ? (
-          <EarnDepositDetailsSheet
+          <EarnDetailsSheet
             // A fresh sheet per event: its state belongs to one transaction.
             key={selected.id}
             type={selectedType}

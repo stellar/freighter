@@ -6,7 +6,7 @@ import {
   BlendRequestType,
   buildBlendRequestScVal,
 } from "@shared/helpers/soroban/blend";
-import { buildAndSimulateBlendSubmit } from "popup/helpers/blendDeposit";
+import { buildAndSimulateBlendSubmit } from "popup/helpers/blendSubmit";
 import { ceilDiv, parseRawTokens } from "popup/helpers/blendLiquidity";
 
 /** Blend's InvalidUtilRate: the withdrawal would push utilization past the cap. */

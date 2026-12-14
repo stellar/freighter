@@ -9,7 +9,7 @@ import { initialState, reducer } from "helpers/request";
 import { getFailureCategory, pickReasonCode } from "helpers/usdVolume";
 import { getResultCodes } from "popup/helpers/parseTransaction";
 import {
-  EarnDepositVolume,
+  EarnVolume,
   trackEarnDepositCompleted,
   trackEarnDepositFailed,
 } from "popup/metrics/earn";
@@ -83,7 +83,7 @@ export function useSubmitEarnTxData({
 
   const trackDepositFailed = (
     error: ErrorMessage | undefined,
-    volume?: EarnDepositVolume,
+    volume?: EarnVolume,
   ) =>
     trackEarnDepositFailed({
       assetCode,

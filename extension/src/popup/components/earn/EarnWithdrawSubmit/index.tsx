@@ -5,7 +5,7 @@ import { useSelector } from "react-redux";
 
 import { View } from "popup/basics/layout/View";
 import { AssetIcon } from "popup/components/account/AccountAssets";
-import { EarnDepositDetailsSheet } from "popup/components/earn/EarnDepositDetailsSheet";
+import { EarnDetailsSheet } from "popup/components/earn/EarnDetailsSheet";
 import { PoolIcon } from "popup/components/earn/PoolIcon";
 import { formatEarnAmount } from "popup/components/earn/helpers/formatEarnAmount";
 import { formatPoolName } from "popup/components/earn/helpers/formatPoolName";
@@ -239,7 +239,7 @@ export const EarnWithdrawSubmit = ({
         ariaLabel={t("Withdrew {{code}}", { code: seed.code })}
       >
         {isDetailsOpen && success ? (
-          <EarnDepositDetailsSheet
+          <EarnDetailsSheet
             type="withdraw"
             amount={amount}
             assetCode={seed.code}

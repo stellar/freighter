@@ -2,7 +2,7 @@
 
 // Figma: Varial 4478:115461 "Deposited USDC".
 // The header and the explorer button are SheetLayout's.
-.EarnDepositDetailsSheet {
+.EarnDetailsSheet {
   // The deposited token at 40px with the design's 1px ring.
   &__token .AccountAssets__asset--logo {
     @include asset-logo-size(40);

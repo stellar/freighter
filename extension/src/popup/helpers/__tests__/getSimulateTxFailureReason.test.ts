@@ -1,4 +1,4 @@
-import { getSimulateTxFailureReason } from "popup/helpers/blendDeposit";
+import { getSimulateTxFailureReason } from "popup/helpers/blendSubmit";
 
 // What the v1 backend's /simulate-tx sends back when it rejects a simulation:
 // "Error: <name> - <message>", then the stack.
