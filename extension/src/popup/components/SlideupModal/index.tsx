@@ -1,6 +1,14 @@
-import React, { useRef, useEffect, useState, useCallback } from "react";
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { LoadingBackground } from "popup/basics/LoadingBackground";
+import { SheetVisibilityContext } from "popup/helpers/sidebarOverlay";
 
 import "./styles.scss";
 
@@ -39,10 +47,32 @@ interface SlideupModalProps {
  */
 export const SlideupModal = ({
   children,
-  isModalOpen,
+  isModalOpen: isOpenByParent,
   setIsModalOpen,
   ariaLabel,
 }: SlideupModalProps) => {
+  // In the sidebar, a dApp request's sheet is held down while the request
+  // leaves (helpers/sidebarOverlay.ts). A hidden sheet slides out
+  // like a closed one, but its parent still thinks it is open.
+  const { isHidden, registerRequestSheet } = useContext(SheetVisibilityContext);
+  // A request's own sheet, not a closed one inside a full-page request.
+  // Before paint, so Home doesn't blink as the sheet replaces the request's
+  // loading screen.
+  useLayoutEffect(
+    () => (isOpenByParent ? registerRequestSheet?.() : undefined),
+    [isOpenByParent, registerRequestSheet],
+  );
+  // A request sheet mounts after its request has loaded: it starts closed
+  // and opens once that has painted, so it slides up rather than appearing.
+  const [isEntering, setIsEntering] = useState(!!registerRequestSheet);
+  useEffect(() => {
+    if (!isEntering) return undefined;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setIsEntering(false));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isEntering]);
+  const isModalOpen = isOpenByParent && !isHidden && !isEntering;
   const slideupModalRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

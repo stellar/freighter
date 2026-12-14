@@ -236,6 +236,24 @@ export const omitHiddenBalances = (
   );
 
 /**
+ * A balance's USD value: its price times its total in whole units. Null when
+ * it has no price (LP shares never do), and when the price is malformed. A
+ * `currentPrice` of `"0"` is a valid price.
+ */
+export const getBalanceUsdValue = (
+  b: AssetType,
+  prices: ApiTokenPrices | null | undefined,
+): BigNumber | null => {
+  if (!prices || !("token" in b)) return null;
+  const priceStr = prices[getBalanceCanonicalKey(b)]?.currentPrice;
+  if (priceStr === undefined || priceStr === null || priceStr === "") {
+    return null;
+  }
+  const value = new BigNumber(priceStr).multipliedBy(getTotalInWholeUnits(b));
+  return value.isFinite() ? value : null;
+};
+
+/**
  * Re-orders balances for display by descending USD value.
  *
  * LP shares are never priced; SEP-41 balances are priced on the v2 path and
@@ -253,19 +271,8 @@ export const sortBalancesByValue = (
     return balances;
   }
 
-  const usdValueOf = (b: AssetType): BigNumber | null => {
-    if (!("token" in b)) return null;
-    const canonical = getBalanceCanonicalKey(b);
-    const priceStr = prices[canonical]?.currentPrice;
-    if (priceStr === undefined || priceStr === null || priceStr === "") {
-      return null;
-    }
-    const value = new BigNumber(priceStr).multipliedBy(getTotalInWholeUnits(b));
-    return value.isFinite() ? value : null;
-  };
-
   return balances
-    .map((b, i) => ({ b, i, v: usdValueOf(b) }))
+    .map((b, i) => ({ b, i, v: getBalanceUsdValue(b, prices) }))
     .sort((a, z) => {
       if (a.v && z.v) return z.v.comparedTo(a.v) || a.i - z.i;
       if (a.v) return -1;

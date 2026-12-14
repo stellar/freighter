@@ -236,6 +236,14 @@ registerHandler<AppState>(navigate, (_, a) => {
   const screen = SCREEN_BY_ROUTE[pathname as ROUTES];
 
   if (!screen) {
+    // A path the router does not know: a retired route such as the old
+    // `/account` Home path, or a URL typed or scripted by hand. The catch-all
+    // redirects it to Home, which emits its own screen-view, so there is no
+    // gap in the catalogue to report.
+    if (!(Object.values(ROUTES) as string[]).includes(pathname)) {
+      return;
+    }
+
     // RFC #2883 (D6): an uncatalogued route is not tracked. Report to Sentry so
     // the gap is visible, but never throw inside the navigate handler — throwing
     // here risks breaking navigation for a route someone simply forgot to add.

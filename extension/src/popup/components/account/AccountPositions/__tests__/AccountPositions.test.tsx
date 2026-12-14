@@ -124,6 +124,8 @@ const renderTab = (
         onStartEarning={() => {}}
         pools={[]}
         onDeposit={() => {}}
+        onPoolDeposit={() => {}}
+        onTokenPositionOpen={() => {}}
         {...componentProps}
       />
       <LocationProbe />
@@ -247,6 +249,37 @@ describe("AccountPositions", () => {
     expect(screen.queryByTestId("position-row-USDC")).not.toBeInTheDocument();
   });
 
+  it("lists Earn's pool first, then the other pools by value", () => {
+    const THIRD_POOL_ID =
+      "CCCCIQSDILITHMM7PBSLVDT5MISSY7R26MNZXCX4H7J5JQ5FPIYOGYFS";
+    const poolAt = (id: string, usd: number) =>
+      (
+        withSupply([supply({ usdValue: usd })], id) as never as {
+          positions: Record<string, unknown>[];
+        }
+      ).positions.map((p) => ({ ...p, suppliedUsd: usd, netUsd: usd }))[0];
+    const positions = {
+      ...(twoAssetPositions as object),
+      positions: [
+        poolAt(OTHER_POOL_ID, 9000),
+        poolAt(POOL_ID, 620.16),
+        poolAt(THIRD_POOL_ID, 50000),
+      ],
+    } as never;
+
+    renderTab({ positions });
+
+    expect(
+      screen
+        .getAllByTestId(/^pool-card-[A-Z0-9]+$/)
+        .map((card) => card.getAttribute("data-testid")),
+    ).toEqual([
+      `pool-card-${POOL_ID}`,
+      `pool-card-${THIRD_POOL_ID}`,
+      `pool-card-${OTHER_POOL_ID}`,
+    ]);
+  });
+
   it("opens the pool's screen when a pool card is tapped", async () => {
     renderTab({ positions: twoAssetPositions, pools: [pool] });
 
@@ -364,6 +397,99 @@ describe("AccountPositions", () => {
     ).toBeInTheDocument();
   });
 
+  // Home re-reads positions and History as a token's screen opens, so its
+  // figures and Activity are current. The pool's screen opens from the tab,
+  // which is already fresh.
+  it("re-reads the position when a token's screen opens, not a pool's", async () => {
+    const onTokenPositionOpen = jest.fn();
+    renderTab({
+      positions: twoAssetPositions,
+      pools: [pool],
+      onTokenPositionOpen,
+    });
+
+    fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+    await screen.findByTestId("pool-position-screen");
+    expect(onTokenPositionOpen).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("position-row-USDC"));
+
+    expect(onTokenPositionOpen).toHaveBeenCalledTimes(1);
+  });
+
+  // The supported pool's token screen holds the pool's Overview, so opening it
+  // counts as opening the pool's details, as on mobile. Another pool's has no
+  // Overview: its tap counts as a row tap alone.
+  const poolDetailsOpenedCalls = () =>
+    (emitMetric as jest.Mock).mock.calls.filter(
+      ([name]) => name === METRIC_NAMES.earnPoolDetailsOpened,
+    );
+
+  it("counts opening the supported pool's token screen as opening its details", async () => {
+    renderTab({ positions: twoAssetPositions, pools: [pool] });
+
+    fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+    fireEvent.click(await screen.findByTestId("position-row-USDC"));
+
+    expect(poolDetailsOpenedCalls()).toEqual([
+      [
+        METRIC_NAMES.earnPoolDetailsOpened,
+        expect.objectContaining({ pool_id: POOL_ID, source: "position_row" }),
+      ],
+    ]);
+  });
+
+  it("counts another pool's token screen as a row tap alone", async () => {
+    renderTab({
+      positions: withSupply([supply()], OTHER_POOL_ID),
+      pools: [pool],
+    });
+
+    fireEvent.click(screen.getByTestId(`pool-card-${OTHER_POOL_ID}`));
+    fireEvent.click(await screen.findByTestId("position-row-USDC"));
+
+    expect(emitMetric).toHaveBeenCalledWith(
+      METRIC_NAMES.positionRowSelected,
+      expect.objectContaining({ pool_id: OTHER_POOL_ID }),
+    );
+    expect(poolDetailsOpenedCalls()).toEqual([]);
+  });
+
+  // Overview describes depositing into the pool, which only the supported pool
+  // takes; another pool's token shows its position alone.
+  it("shows only Your position, without tabs, on a token in a pool Varial doesn't support", async () => {
+    renderTab({
+      positions: withSupply([supply()], OTHER_POOL_ID),
+      pools: [pool],
+      state: { remoteConfig: { earn_deposit: true, isInitialized: true } },
+    });
+
+    fireEvent.click(screen.getByTestId(`pool-card-${OTHER_POOL_ID}`));
+    fireEvent.click(await screen.findByTestId("position-row-USDC"));
+    await screen.findByTestId("token-position-screen");
+
+    expect(screen.queryByTestId("position-tabs")).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId("earn-position-deposit-usd-USDC"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("token-position-overview"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("token-position-deposit"),
+    ).not.toBeInTheDocument();
+  });
+
+  // The tabs follow the pool alone, not whether Deposit shows right now, so
+  // they never pop in or out while the flag or the catalog loads.
+  it("keeps Fixed v2.1's tabs with deposits off and no catalog yet", async () => {
+    renderTab({ positions: twoAssetPositions, pools: [] });
+
+    fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+    fireEvent.click(await screen.findByTestId("position-row-USDC"));
+
+    expect(await screen.findByTestId("position-tabs")).toBeInTheDocument();
+  });
+
   describe("depositing", () => {
     const flagOn = {
       remoteConfig: { earn_deposit: true, isInitialized: true },
@@ -380,9 +506,9 @@ describe("AccountPositions", () => {
 
       fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
       // A pool taking deposits says nothing about freezing.
-      const poolScreen = await screen.findByTestId("pool-position-screen");
+      await screen.findByTestId("pool-position-footer");
       expect(
-        within(poolScreen).queryByTestId("earn-pool-frozen-notice"),
+        screen.queryByTestId("earn-pool-frozen-notice"),
       ).not.toBeInTheDocument();
       fireEvent.click(await screen.findByTestId("position-row-USDC"));
       expect(
@@ -408,6 +534,43 @@ describe("AccountPositions", () => {
       });
 
       fireEvent.click(screen.getByTestId(`pool-card-${OTHER_POOL_ID}`));
+      await screen.findByTestId("pool-position-screen");
+      expect(
+        screen.queryByTestId("pool-position-deposit"),
+      ).not.toBeInTheDocument();
+      fireEvent.click(await screen.findByTestId("position-row-USDC"));
+      await screen.findByTestId("token-position-screen");
+      expect(
+        screen.queryByTestId("token-position-deposit"),
+      ).not.toBeInTheDocument();
+    });
+
+    it("opens Earn from the pool's own Deposit, pinned under its tokens", async () => {
+      const onPoolDeposit = jest.fn();
+      renderTab({
+        positions: twoAssetPositions,
+        pools: [pool],
+        onPoolDeposit,
+        state: flagOn,
+      });
+
+      fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+      const footer = await screen.findByTestId("pool-position-footer");
+      fireEvent.click(within(footer).getByTestId("pool-position-deposit"));
+
+      expect(onPoolDeposit).toHaveBeenCalledTimes(1);
+    });
+
+    // Unlike a token's Deposit, which prefills its pool from the catalog, the
+    // pool's opens Earn's picker, which reads its own catalog, as the Deposit
+    // under the cards does. As on mobile.
+    it("offers the pool's Deposit before the catalog has loaded, but not a token's", async () => {
+      renderTab({ positions: twoAssetPositions, pools: [], state: flagOn });
+
+      fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+      await screen.findByTestId("pool-position-screen");
+      expect(screen.getByTestId("pool-position-deposit")).toBeEnabled();
+
       fireEvent.click(await screen.findByTestId("position-row-USDC"));
       await screen.findByTestId("token-position-screen");
       expect(
@@ -442,7 +605,8 @@ describe("AccountPositions", () => {
       ).not.toBeInTheDocument();
     });
 
-    it("says on a frozen pool's screen that deposits are paused, and why", async () => {
+    // As on a token's screen and on mobile.
+    it("keeps the pool's Deposit in view but disabled, under a notice saying why, while the pool is frozen", async () => {
       renderTab({
         positions: twoAssetPositions,
         pools: [{ ...pool, status: "FROZEN" }],
@@ -450,10 +614,19 @@ describe("AccountPositions", () => {
       });
 
       fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
-      const poolScreen = await screen.findByTestId("pool-position-screen");
-      fireEvent.click(
-        within(poolScreen).getByTestId("earn-pool-frozen-notice"),
-      );
+
+      // Pinned to the footer with Deposit, so it never scrolls away, and said
+      // once: not again under the figures.
+      const footer = await screen.findByTestId("pool-position-footer");
+      expect(
+        within(footer).getByTestId("pool-position-deposit"),
+      ).toBeDisabled();
+      expect(
+        within(screen.getByTestId("pool-position-screen")).queryByTestId(
+          "earn-pool-frozen-notice",
+        ),
+      ).not.toBeInTheDocument();
+      fireEvent.click(within(footer).getByTestId("earn-pool-frozen-notice"));
 
       const sheet = openFrozenSheet();
       expect(emitMetric).toHaveBeenCalledWith(
@@ -473,7 +646,7 @@ describe("AccountPositions", () => {
       expect(screen.getByTestId("pool-position-screen")).toBeInTheDocument();
     });
 
-    it("keeps Deposit in view but disabled, under a notice, while the pool is frozen", async () => {
+    it("keeps a token's Deposit in view but disabled, under a notice, while the pool is frozen", async () => {
       renderTab({
         positions: twoAssetPositions,
         pools: [{ ...pool, status: "FROZEN" }],
@@ -519,7 +692,11 @@ describe("AccountPositions", () => {
         screen.getByTestId(`pool-card-frozen-${OTHER_POOL_ID}`),
       ).toBeInTheDocument();
       fireEvent.click(screen.getByTestId(`pool-card-${OTHER_POOL_ID}`));
+      // No Deposit to sit above, so the notice sits under the figures.
       const poolScreen = await screen.findByTestId("pool-position-screen");
+      expect(
+        screen.queryByTestId("pool-position-footer"),
+      ).not.toBeInTheDocument();
       expect(
         within(poolScreen).getByTestId("earn-pool-frozen-notice"),
       ).toBeInTheDocument();
@@ -598,13 +775,17 @@ describe("AccountPositions", () => {
       expect(screen.getByTestId("location-probe")).toHaveTextContent("/earn");
     });
 
-    it("offers neither Deposit with the flag off", async () => {
+    it("offers no Deposit anywhere with the flag off", async () => {
       renderTab({ positions: twoAssetPositions, pools: [pool] });
 
       expect(
         screen.queryByTestId("positions-deposit-btn"),
       ).not.toBeInTheDocument();
       fireEvent.click(screen.getByTestId(`pool-card-${POOL_ID}`));
+      await screen.findByTestId("pool-position-screen");
+      expect(
+        screen.queryByTestId("pool-position-deposit"),
+      ).not.toBeInTheDocument();
       fireEvent.click(await screen.findByTestId("position-row-USDC"));
       await screen.findByTestId("token-position-screen");
       expect(

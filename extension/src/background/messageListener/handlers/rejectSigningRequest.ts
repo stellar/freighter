@@ -13,6 +13,7 @@ import {
   SetAllowedStatusResponse,
 } from "@shared/api/types/message-request";
 import { captureException } from "@sentry/browser";
+import { sidebarQueueUuids } from "background/helpers/queueCleanup";
 
 type AnySigningResponse =
   | RequestAccessResponse
@@ -96,6 +97,11 @@ export const rejectSigningRequest = ({
     captureException("rejectSigningRequest: missing uuid in request");
     return {};
   }
+
+  // The New Signing Request screen rejects a request whose screen never
+  // mounted, so useMarkQueueActive never removed it. The sidebar can close
+  // only once nothing routed to it is left (helpers/sidebarClose.ts).
+  sidebarQueueUuids.delete(uuid);
 
   const foundResponse = removeUuidFromAllQueues(uuid, {
     responseQueue,

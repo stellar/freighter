@@ -3,7 +3,6 @@ import {
   Badge,
   Button,
   Icon,
-  Loader,
   Notification,
   Text,
 } from "@stellar/design-system";
@@ -44,6 +43,7 @@ import {
 } from "popup/components/TokenVerificationSheets";
 import { VerifyAccount } from "popup/views/VerifyAccount";
 import { View } from "popup/basics/layout/View";
+import { Loading } from "popup/components/Loading";
 import { ManageAssetCurrency } from "popup/components/manageAssets/ManageAssetRows";
 import { useTokenLookup } from "popup/helpers/useTokenLookup";
 import { isContractId, isAssetSac } from "popup/helpers/soroban";
@@ -67,6 +67,7 @@ import { closeWindow, openTab } from "popup/helpers/navigate";
 import { reRouteOnboarding } from "popup/helpers/route";
 import { KeyIdenticon } from "popup/components/identicons/KeyIdenticon";
 import { useMarkQueueActive } from "popup/helpers/useMarkQueueActive";
+import { useCloseWhileShown } from "popup/helpers/useCloseWhileShown";
 
 import "./styles.scss";
 
@@ -88,6 +89,7 @@ export const AddToken = () => {
 
   // Mark this queue item as active to prevent TTL cleanup while popup is open
   useMarkQueueActive(uuid);
+  const closeWhileShown = useCloseWhileShown();
 
   const { t } = useTranslation();
   const store = useStore<AppState>();
@@ -233,7 +235,7 @@ export const AddToken = () => {
     }
 
     if (succeeded) {
-      window.close();
+      closeWhileShown();
       return;
     }
 
@@ -474,15 +476,7 @@ export const AddToken = () => {
     state.state === RequestState.IDLE ||
     state.state === RequestState.LOADING
   ) {
-    return (
-      <React.Fragment>
-        <View.Content>
-          <div className="AddToken__loader">
-            <Loader size="5rem" />
-          </div>
-        </View.Content>
-      </React.Fragment>
-    );
+    return <Loading />;
   }
 
   if (state.state === RequestState.ERROR) {
@@ -580,15 +574,7 @@ export const AddToken = () => {
   }
 
   if (isLoading) {
-    return (
-      <React.Fragment>
-        <View.Content>
-          <div className="AddToken__loader">
-            <Loader size="5rem" />
-          </div>
-        </View.Content>
-      </React.Fragment>
-    );
+    return <Loading />;
   }
 
   if (showTrustlineReview && isSac && assetCurrency) {

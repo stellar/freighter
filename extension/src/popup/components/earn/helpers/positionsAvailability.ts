@@ -20,8 +20,8 @@ export const canShowPositionsSelector = (state: AppState): boolean =>
 
 /**
  * The same rule for a read about to start on `networkDetails`, once the flags
- * have loaded. False means no positions or earn-options request, and no pools
- * request unless Earn takes deposits (`waitForEarnDepositAvailable`).
+ * have loaded. False means no positions request, and no catalog request unless
+ * Earn takes deposits (`waitForEarnCatalogNeeded`).
  */
 export const waitForPositionsAvailable = async (
   store: Store<AppState>,
@@ -48,4 +48,21 @@ export const waitForEarnDepositAvailable = async (
   }
   await waitForRemoteConfig(store);
   return earnDepositSelector(store.getState());
+};
+
+/**
+ * Whether Home reads Earn's catalog (the pools and the tokens they take) on
+ * `networkDetails`, once the flags have loaded: wherever Positions shows or
+ * Earn takes deposits. Positions reads it for its pools' status and its empty
+ * state's "Earn up to"; Earn's token picker lists from the copy Home read.
+ */
+export const waitForEarnCatalogNeeded = async (
+  store: Store<AppState>,
+  networkDetails: NetworkDetails,
+): Promise<boolean> => {
+  const [isPositions, isDeposit] = await Promise.all([
+    waitForPositionsAvailable(store, networkDetails),
+    waitForEarnDepositAvailable(store, networkDetails),
+  ]);
+  return isPositions || isDeposit;
 };
