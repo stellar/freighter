@@ -25,6 +25,10 @@ const makePort = (name = "") => ({
 });
 
 export default {
+  // initColorScheme listens for a theme saved from another extension page.
+  storage: {
+    onChanged: noopEvent,
+  },
   tabs: {
     create: ({ url }: { url: string }) => window.open(url),
   },
