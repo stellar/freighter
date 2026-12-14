@@ -57,6 +57,8 @@ function makeStore(overrides?: {
         earn_deposit: false,
         positions_enabled: false,
         use_token_price_history: true,
+        promoBanners: [],
+        rejectedPromoBanners: [],
         maintenance_screen: overrides?.maintenance_screen ?? {
           enabled: false,
           payload: undefined,
