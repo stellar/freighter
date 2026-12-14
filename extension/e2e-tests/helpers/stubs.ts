@@ -4194,8 +4194,7 @@ export const stubBlendSimulateTx = async (
 
 /**
  * Pins the given Amplitude boolean flags on or off, so the specs don't depend
- * on a flag's build default (dev builds, e2e's included, default the Earn
- * flags on) or on the real Experiment endpoint. Call it once, BEFORE
+ * on a flag's default or on the real Experiment endpoint. Call it once, BEFORE
  * `loginToTestAccount`, with every flag the spec cares about: each call
  * answers the whole flags request, so a second call would shadow the first.
  * Flags left out keep their build defaults.
@@ -4287,7 +4286,7 @@ export const stubBlendEarn = async (
     isPoolFrozen?: boolean;
   } = {},
 ) => {
-  // Turns `earn_deposit` on for Earn specs, whatever the build's default.
+  // `earn_deposit` defaults off in every build, so turn it on for Earn specs.
   // Registered after `stubExperimentDefaults`, so this context route wins.
   await context.route(AMPLITUDE_EXPERIMENT_VARDATA_ROUTE, async (route) => {
     await route.fulfill({
