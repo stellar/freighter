@@ -417,75 +417,75 @@ describe("remoteConfig selectors", () => {
     return { duck, experiment, store };
   };
 
-  describe("earnDepositSelector (defaults off, fails closed)", () => {
-    it("defaults to false before the flags settle", () => {
-      const store = makeStore();
-      expect(getState(store).earn_deposit).toBe(false);
-      expect(earnDepositSelector(store.getState())).toBe(false);
+  // ON in dev builds while the Withdraw PR is in review, OFF in production;
+  // both go back OFF in every build before it merges.
+  describe.each([
+    ["earn_deposit", "earnDepositSelector"],
+    ["positions_enabled", "positionsEnabledSelector"],
+  ] as const)("%s", (flag, selectorName) => {
+    describe("in a dev build (defaults on, fails closed)", () => {
+      const selector =
+        selectorName === "earnDepositSelector"
+          ? earnDepositSelector
+          : positionsEnabledSelector;
+
+      it("is false before the flags settle, although the flag defaults to true", () => {
+        const store = makeStore();
+        expect(getState(store)[flag]).toBe(true);
+        expect(selector(store.getState())).toBe(false);
+      });
+
+      it("is true once the flags settle with the flag omitted", async () => {
+        (getExperimentClient as jest.Mock).mockReturnValue(makeClient());
+
+        const store = makeStore();
+        await store.dispatch(fetchFeatureFlags());
+        expect(selector(store.getState())).toBe(true);
+      });
+
+      it("is false when the variant is off", async () => {
+        (getExperimentClient as jest.Mock).mockReturnValue(
+          makeClient({ [flag]: { value: "off" } }),
+        );
+
+        const store = makeStore();
+        await store.dispatch(fetchFeatureFlags());
+        expect(selector(store.getState())).toBe(false);
+      });
     });
 
-    it("stays off once the flags settle with the flag omitted", async () => {
-      (getExperimentClient as jest.Mock).mockReturnValue(makeClient());
+    describe("in a production build (defaults off)", () => {
+      it("stays off once the flags settle with the flag omitted", async () => {
+        const { duck, experiment, store } = loadProductionDuck();
+        (experiment.getExperimentClient as jest.Mock).mockReturnValue(
+          makeClient(),
+        );
 
-      const store = makeStore();
-      await store.dispatch(fetchFeatureFlags());
-      expect(earnDepositSelector(store.getState())).toBe(false);
-    });
+        expect(store.getState().remoteConfig[flag]).toBe(false);
+        await store.dispatch(duck.fetchFeatureFlags());
+        expect(duck[selectorName](store.getState())).toBe(false);
+      });
 
-    it("stays off when the flag fetch rejects", async () => {
-      const client = makeClient();
-      client.fetch.mockRejectedValue(new Error("Amplitude unreachable"));
-      (getExperimentClient as jest.Mock).mockReturnValue(client);
+      it("stays off when the flag fetch rejects", async () => {
+        const { duck, experiment, store } = loadProductionDuck();
+        const client = makeClient();
+        client.fetch.mockRejectedValue(new Error("Amplitude unreachable"));
+        (experiment.getExperimentClient as jest.Mock).mockReturnValue(client);
 
-      const store = makeStore();
-      await store.dispatch(fetchFeatureFlags());
-      expect(earnDepositSelector(store.getState())).toBe(false);
-    });
+        await store.dispatch(duck.fetchFeatureFlags());
+        expect(duck[selectorName](store.getState())).toBe(false);
+      });
 
-    it("turns on when the variant is on", async () => {
-      (getExperimentClient as jest.Mock).mockReturnValue(
-        makeClient({ earn_deposit: { value: "on" } }),
-      );
+      it("turns on only when the variant is on", async () => {
+        const { duck, experiment, store } = loadProductionDuck();
+        (experiment.getExperimentClient as jest.Mock).mockReturnValue(
+          makeClient({ [flag]: { value: "on" } }),
+        );
 
-      const store = makeStore();
-      await store.dispatch(fetchFeatureFlags());
-      expect(earnDepositSelector(store.getState())).toBe(true);
-    });
-  });
-
-  describe("positionsEnabledSelector (defaults off, fails closed)", () => {
-    it("defaults to false before the flags settle", () => {
-      const store = makeStore();
-      expect(getState(store).positions_enabled).toBe(false);
-      expect(positionsEnabledSelector(store.getState())).toBe(false);
-    });
-
-    it("stays off once the flags settle with the flag omitted", async () => {
-      (getExperimentClient as jest.Mock).mockReturnValue(makeClient());
-
-      const store = makeStore();
-      await store.dispatch(fetchFeatureFlags());
-      expect(positionsEnabledSelector(store.getState())).toBe(false);
-    });
-
-    it("stays off when the flag fetch rejects", async () => {
-      const client = makeClient();
-      client.fetch.mockRejectedValue(new Error("Amplitude unreachable"));
-      (getExperimentClient as jest.Mock).mockReturnValue(client);
-
-      const store = makeStore();
-      await store.dispatch(fetchFeatureFlags());
-      expect(positionsEnabledSelector(store.getState())).toBe(false);
-    });
-
-    it("turns on when the variant is on", async () => {
-      (getExperimentClient as jest.Mock).mockReturnValue(
-        makeClient({ positions_enabled: { value: "on" } }),
-      );
-
-      const store = makeStore();
-      await store.dispatch(fetchFeatureFlags());
-      expect(positionsEnabledSelector(store.getState())).toBe(true);
+        expect(duck[selectorName](store.getState())).toBe(false);
+        await store.dispatch(duck.fetchFeatureFlags());
+        expect(duck[selectorName](store.getState())).toBe(true);
+      });
     });
   });
 
