@@ -1,0 +1,20 @@
+@use "../../../styles/utils.scss" as *;
+
+// The prompt sheet, spaced as in the design: 24px of padding on every side,
+// the body 2px under the title, and the button 16px under the body.
+.BannerRequirementSheet {
+  padding: pxToRem(24px);
+
+  &__body {
+    margin-top: pxToRem(2px);
+    // Clear of the X, which sits at the title's right.
+    padding-right: pxToRem(32px);
+    font-size: pxToRem(14px);
+    line-height: pxToRem(20px);
+    color: var(--sds-clr-gray-11);
+  }
+
+  &__action {
+    margin-top: pxToRem(16px);
+  }
+}

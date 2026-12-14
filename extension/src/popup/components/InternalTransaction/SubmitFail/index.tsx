@@ -11,7 +11,10 @@ import { navigateTo } from "popup/helpers/navigate";
 import { RESULT_CODES, getResultCodes } from "popup/helpers/parseTransaction";
 import { useIsSwap } from "popup/helpers/useIsSwap";
 import { ROUTES } from "popup/constants/routes";
-import { STELLAR_DOCS_CREATE_ACCOUNT_URL } from "popup/constants/externalLinks";
+import {
+  STELLAR_DOCS_CREATE_ACCOUNT_URL,
+  TRUSTLINES_HELP_URL,
+} from "popup/constants/externalLinks";
 import {
   transactionSubmissionSelector,
   resetSubmission,
@@ -139,7 +142,7 @@ export const SubmitFail = ({ onDismiss }: { onDismiss?: () => void } = {}) => {
               <Link
                 isUnderline
                 variant="secondary"
-                href="https://developers.stellar.org/docs/issuing-assets/anatomy-of-an-asset/#trustlines"
+                href={TRUSTLINES_HELP_URL}
                 rel="noreferrer"
                 target="_blank"
               >

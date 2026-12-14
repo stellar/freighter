@@ -9,6 +9,7 @@ import {
   PromoBanner,
   ShowcaseItem,
   ShowcasePage as ShowcasePageContent,
+  SpotlightPage as SpotlightPageContent,
 } from "@shared/helpers/promoBanner/types";
 import { View } from "popup/basics/layout/View";
 import { BannerActionAvailability } from "popup/helpers/promoBanner/bannerActionAvailability";
@@ -56,7 +57,9 @@ interface ShowcaseButtonProps {
   availability?: BannerActionAvailability;
 }
 
-const ShowcaseButton = ({
+// A page button in any of the four styles. Every layout draws its buttons
+// with it.
+export const ShowcaseButton = ({
   button,
   text,
   onPress,
@@ -157,6 +160,107 @@ const ShowcaseItemRow = ({
   </div>
 );
 
+interface ShowcaseHeroProps {
+  // A spotlight page's hero is the same without a scroll cue.
+  hero: ShowcasePageContent["hero"] | SpotlightPageContent["hero"];
+  // An image theme's image, which the hero draws so it scrolls with it.
+  themeImageUrl: string | null;
+  text: BannerText;
+  onScrollCue?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  // An image finished loading or failed and was taken out, either of which
+  // can change the page's height.
+  onImageLoad?: () => void;
+}
+
+// A page's first screen: the theme's image, the backdrop and the image, the
+// title and subtitle, and the scroll cue when the layout has one.
+export const ShowcaseHero = ({
+  hero,
+  themeImageUrl,
+  text,
+  onScrollCue,
+  onImageLoad,
+}: ShowcaseHeroProps) => {
+  // An image that fails to load is left out. The rest of the page stays.
+  const [failedImages, setFailedImages] = useState<string[]>([]);
+  const canShow = (url: string | undefined | null): url is string =>
+    Boolean(url) && !failedImages.includes(url as string);
+  const markFailed = (url: string) =>
+    setFailedImages((failed) => [...failed, url]);
+  // An image that failed is taken out of the page, which makes it shorter,
+  // as one that loads can make it taller.
+  const onImageLoadRef = useRef(onImageLoad);
+  onImageLoadRef.current = onImageLoad;
+  useEffect(() => {
+    if (failedImages.length > 0) {
+      onImageLoadRef.current?.();
+    }
+  }, [failedImages]);
+  const scrollCue = "scroll_cue" in hero ? hero.scroll_cue : undefined;
+
+  return (
+    <section className="ShowcasePage__hero">
+      {canShow(themeImageUrl) ? (
+        <img
+          className="ShowcasePage__theme-image"
+          src={themeImageUrl}
+          alt=""
+          aria-hidden="true"
+          onLoad={onImageLoad}
+          onError={() => markFailed(themeImageUrl as string)}
+          data-testid="promo-banner-page-theme-image"
+        />
+      ) : null}
+      {canShow(hero.backdrop_url) ? (
+        <div className="ShowcasePage__backdrop" aria-hidden="true">
+          <img
+            src={hero.backdrop_url}
+            alt=""
+            onLoad={onImageLoad}
+            onError={() => markFailed(hero.backdrop_url as string)}
+            data-testid="promo-banner-page-backdrop"
+          />
+        </div>
+      ) : null}
+      {canShow(hero.image_url) ? (
+        <img
+          className="ShowcasePage__image"
+          src={hero.image_url}
+          alt=""
+          aria-hidden="true"
+          onLoad={onImageLoad}
+          onError={() => markFailed(hero.image_url as string)}
+          data-testid="promo-banner-page-image"
+        />
+      ) : null}
+      <div className="ShowcasePage__intro">
+        <Heading
+          as="h1"
+          size="sm"
+          weight="medium"
+          addlClassName="ShowcasePage__title"
+        >
+          {text(hero.title)}
+        </Heading>
+        {hero.subtitle ? (
+          <div className="ShowcasePage__subtitle">{text(hero.subtitle)}</div>
+        ) : null}
+      </div>
+      {scrollCue ? (
+        <button
+          type="button"
+          className="ShowcasePage__scroll-cue"
+          onClick={onScrollCue}
+          data-testid="promo-banner-page-scroll-cue"
+        >
+          {text(scrollCue)}
+          <Icon.ChevronDown aria-hidden="true" />
+        </button>
+      ) : null}
+    </section>
+  );
+};
+
 // The `showcase` page layout: a hero at least one screen tall, a list of
 // items with buttons, and a footer link. It generalizes the Ethena launch
 // page. Every value it draws comes from a validated payload.
@@ -183,13 +287,6 @@ export const ShowcasePage = ({
 
   // The close button's bar fills in once the page scrolls (see styles).
   const [isScrolled, setIsScrolled] = useState(Boolean(returnScrollTop));
-  // An image that fails to load is left out. The rest of the page stays.
-  const [failedImages, setFailedImages] = useState<string[]>([]);
-  const canShow = (url: string | undefined | null): url is string =>
-    Boolean(url) && !failedImages.includes(url as string);
-  const markFailed = (url: string) =>
-    setFailedImages((failed) => [...failed, url]);
-
   // Before the first paint, so the page never shows at the top first.
   useLayoutEffect(() => {
     if (returnScrollTop !== undefined && scrollerRef.current) {
@@ -212,12 +309,6 @@ export const ShowcasePage = ({
       onScrollRef.current?.(scrollerRef.current);
     }
   }, []);
-  // An image that failed is taken out of the page, which makes it shorter.
-  useEffect(() => {
-    if (failedImages.length > 0 && scrollerRef.current) {
-      onScrollRef.current?.(scrollerRef.current);
-    }
-  }, [failedImages]);
 
   const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
     setIsScrolled(event.currentTarget.scrollTop > 0);
@@ -293,67 +384,13 @@ export const ShowcasePage = ({
             </button>
           </div>
 
-          <section className="ShowcasePage__hero">
-            {canShow(theme.imageUrl) ? (
-              <img
-                className="ShowcasePage__theme-image"
-                src={theme.imageUrl}
-                alt=""
-                aria-hidden="true"
-                onLoad={reportScroll}
-                onError={() => markFailed(theme.imageUrl as string)}
-                data-testid="promo-banner-page-theme-image"
-              />
-            ) : null}
-            {canShow(hero.backdrop_url) ? (
-              <div className="ShowcasePage__backdrop" aria-hidden="true">
-                <img
-                  src={hero.backdrop_url}
-                  alt=""
-                  onLoad={reportScroll}
-                  onError={() => markFailed(hero.backdrop_url as string)}
-                  data-testid="promo-banner-page-backdrop"
-                />
-              </div>
-            ) : null}
-            {canShow(hero.image_url) ? (
-              <img
-                className="ShowcasePage__image"
-                src={hero.image_url}
-                alt=""
-                aria-hidden="true"
-                onLoad={reportScroll}
-                onError={() => markFailed(hero.image_url as string)}
-                data-testid="promo-banner-page-image"
-              />
-            ) : null}
-            <div className="ShowcasePage__intro">
-              <Heading
-                as="h1"
-                size="sm"
-                weight="medium"
-                addlClassName="ShowcasePage__title"
-              >
-                {text(hero.title)}
-              </Heading>
-              {hero.subtitle ? (
-                <div className="ShowcasePage__subtitle">
-                  {text(hero.subtitle)}
-                </div>
-              ) : null}
-            </div>
-            {hero.scroll_cue ? (
-              <button
-                type="button"
-                className="ShowcasePage__scroll-cue"
-                onClick={handleScrollToItems}
-                data-testid="promo-banner-page-scroll-cue"
-              >
-                {text(hero.scroll_cue)}
-                <Icon.ChevronDown aria-hidden="true" />
-              </button>
-            ) : null}
-          </section>
+          <ShowcaseHero
+            hero={hero}
+            themeImageUrl={theme.imageUrl}
+            text={text}
+            onScrollCue={handleScrollToItems}
+            onImageLoad={reportScroll}
+          />
 
           <section className="ShowcasePage__items">
             {page.items.map((item, index) => (
