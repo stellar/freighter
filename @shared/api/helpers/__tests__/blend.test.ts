@@ -366,7 +366,7 @@ describe("getBlendSuppliedTokens", () => {
           net_apy: 0.1694,
           positions: [
             {
-              protocol: "BLEND",
+              protocol: "blend",
               id: POOL_ID,
               name: "Fixed Pool v2",
               net_usd: 500.12,
@@ -452,7 +452,7 @@ describe("getBlendSuppliedTokens", () => {
             address: PUBLIC_KEY,
             positions: [
               {
-                protocol: "BLEND",
+                protocol: "blend",
                 id: "COTHERPOOL",
                 blend: {
                   supply: [{ asset_id: USDC_SAC, total_tokens: "999" }],
@@ -474,7 +474,11 @@ describe("getBlendSuppliedTokens", () => {
       status: 200,
       body: {
         data: [
-          { address: PUBLIC_KEY, positions: [{ id: POOL_ID }], backstop: [] },
+          {
+            address: PUBLIC_KEY,
+            positions: [{ protocol: "blend", id: POOL_ID }],
+            backstop: [],
+          },
         ],
       },
     });
@@ -630,7 +634,9 @@ describe("getBlendPositions", () => {
     expect((await call()).positions).toEqual([]);
   });
 
-  it("keeps a pool the account only borrows from", async () => {
+  // Positions show supplied tokens only, so a pool the account only borrows
+  // from would show nothing, as on mobile.
+  it("leaves out a pool the account only borrows from", async () => {
     mockedSend.mockResolvedValue({
       status: 200,
       body: {
@@ -653,12 +659,12 @@ describe("getBlendPositions", () => {
       },
     });
 
-    expect((await call()).positions.map((position) => position.id)).toEqual([
-      POOL_ID,
-    ]);
+    expect((await call()).positions).toEqual([]);
   });
 
-  it("keeps only the supported pool, with its backstop rows", async () => {
+  // Positions list every pool the account supplies tokens to; only deposits
+  // stay with the supported pool, and that is the screens' call.
+  it("keeps every pool the account supplies tokens to, with their backstop rows", async () => {
     const supplied = {
       supply: [{ asset_id: USDC_SAC, total_tokens: "100" }],
       borrow: [],
@@ -684,30 +690,84 @@ describe("getBlendPositions", () => {
 
     const result = await call();
 
-    expect(result.positions.map((position) => position.id)).toEqual([POOL_ID]);
-    expect(result.backstop.map((row) => row.poolId)).toEqual([POOL_ID]);
+    expect(result.positions.map((position) => position.id)).toEqual([
+      OTHER_POOL_ID,
+      POOL_ID,
+    ]);
+    expect(result.backstop.map((row) => row.poolId)).toEqual([
+      OTHER_POOL_ID,
+      POOL_ID,
+    ]);
   });
 
-  it("matches the pool to the network", async () => {
+  it("leaves out another pool the account has fully left", async () => {
     mockedSend.mockResolvedValue({
       status: 200,
       body: {
         data: [
           {
             address: PUBLIC_KEY,
-            positions: [{ protocol: "blend", id: POOL_ID }],
+            positions: [
+              {
+                protocol: "blend",
+                id: OTHER_POOL_ID,
+                supplied_usd: 0,
+                blend: { supply: [], borrow: [] },
+              },
+              {
+                protocol: "blend",
+                id: POOL_ID,
+                blend: {
+                  supply: [{ asset_id: USDC_SAC, total_tokens: "100" }],
+                  borrow: [],
+                },
+              },
+            ],
             backstop: [],
           },
         ],
       },
     });
 
-    const result = await getBlendPositions({
-      publicKey: PUBLIC_KEY,
-      networkDetails: testnetDetails,
+    expect((await call()).positions.map((position) => position.id)).toEqual([
+      POOL_ID,
+    ]);
+  });
+
+  // The screens show every row as a Blend pool, so a row from a protocol added
+  // later stays out until they can show it.
+  it("leaves out positions from another protocol", async () => {
+    mockedSend.mockResolvedValue({
+      status: 200,
+      body: {
+        data: [
+          {
+            address: PUBLIC_KEY,
+            positions: [
+              {
+                protocol: "otherprotocol",
+                id: OTHER_POOL_ID,
+                name: "Other Vault",
+                supplied_usd: 10,
+              },
+              {
+                protocol: "blend",
+                id: POOL_ID,
+                blend: {
+                  supply: [{ asset_id: USDC_SAC, total_tokens: "100" }],
+                  borrow: [],
+                },
+              },
+            ],
+            backstop: [],
+          },
+        ],
+      },
     });
 
-    expect(result.positions).toEqual([]);
+    expect((await call()).positions.map((position) => position.id)).toEqual([
+      POOL_ID,
+    ]);
   });
 
   it("keeps a pool with no detail, whose contents are unknown", async () => {
@@ -850,4 +910,48 @@ describe("Blend error reporting", () => {
       "Failed to fetch Blend pools - 200: {}",
     );
   });
+});
+
+// A pool reports each of its tokens' decimals itself, so the value is only as
+// sound as the pool. Only a scale a token can have is kept, as on mobile.
+describe("a supplied token's decimals", () => {
+  const supplyRowDecimals = async (decimals: unknown) => {
+    mockedSend.mockResolvedValue({
+      status: 200,
+      body: {
+        data: [
+          {
+            address: PUBLIC_KEY,
+            positions: [
+              {
+                protocol: "blend",
+                id: OTHER_POOL_ID,
+                blend: {
+                  supply: [{ asset_id: USDC_SAC, decimals, total_tokens: "1" }],
+                  borrow: [],
+                },
+              },
+            ],
+            backstop: [],
+          },
+        ],
+      },
+    });
+    const { positions } = await getBlendPositions({
+      publicKey: PUBLIC_KEY,
+      networkDetails,
+    });
+    return positions[0].blend!.supply[0].decimals;
+  };
+
+  it.each([0, 18, 70])("keeps a reported scale of %p", async (decimals) => {
+    expect(await supplyRowDecimals(decimals)).toBe(decimals);
+  });
+
+  it.each([100000, -1, 71, 7.5])(
+    "reads a reported scale of %p as unknown",
+    async (decimals) => {
+      expect(await supplyRowDecimals(decimals)).toBeNull();
+    },
+  );
 });

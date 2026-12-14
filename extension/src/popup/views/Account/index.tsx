@@ -105,6 +105,7 @@ export const Account = () => {
     fetchData,
     refreshAppData,
     refreshBalances,
+    refreshPositionData,
   } = useGetAccountData({
     showHidden: false,
     includeIcons: false,
@@ -318,9 +319,8 @@ export const Account = () => {
     (!!resolvedData && !resolvedData.hasLoadedCollectibles) ||
     isHiddenCollectiblesLoading;
 
-  // Feeds the Positions tab's empty-state card. `earnOptions` is only ever
-  // fetched once positions land empty (useGetAccountData), so this is a no-op
-  // the rest of the time.
+  // Feeds the Positions tab's empty-state card, the only place it shows. Null
+  // until Home has read `earnOptions` (useGetAccountData).
   const projection = projectAnnualEarnings({
     options: resolvedData?.earnOptions ?? null,
     balances,
@@ -360,6 +360,16 @@ export const Account = () => {
       `${EARN_PREFILL_QUERY}&${EARN_SOURCE_KEY}=${EARN_SOURCE.POSITION_ROW}`,
     );
   };
+
+  // Position details' Deposit: Earn as the tab's Deposit opens it, its intro
+  // first for anyone who hasn't seen it, then the token picker. The picker
+  // lists Earn's one pool, the only pool whose screen offers Deposit.
+  const onDepositFromPool = () =>
+    navigateTo(
+      ROUTES.earn,
+      navigate,
+      `?${EARN_SOURCE_KEY}=${EARN_SOURCE.POOL_CARD}`,
+    );
 
   return (
     <>
@@ -492,6 +502,8 @@ export const Account = () => {
                     onStartEarning={trackPositionsEmptyCtaSelected}
                     pools={resolvedData?.pools ?? []}
                     onDeposit={onDepositFromPosition}
+                    onPoolDeposit={onDepositFromPool}
+                    onTokenPositionOpen={refreshPositionData}
                     onDepositUnavailable={onDepositUnavailable}
                   />
                 )}

@@ -56,6 +56,12 @@ interface TokenPositionScreenProps {
    */
   canDeposit: boolean;
   /**
+   * The pool is one Freighter supports, so its "Overview" tab applies: it is
+   * about depositing into the pool. Otherwise the screen has no tabs, only the
+   * "Your position" content.
+   */
+  hasPoolOverview?: boolean;
+  /**
    * The pool is frozen: Deposit stays in view but disabled, under a notice
    * that says why, both pinned to the footer. Only read where Deposit is
    * offered.
@@ -72,7 +78,8 @@ interface TokenPositionScreenProps {
 /**
  * One supplied token's position (Figma Varial 4470:113013 and 4470:113073):
  * what it is worth and has earned, then a "Your position" tab with deposits,
- * earnings and activity, and an "Overview" tab about the pool.
+ * earnings and activity, and an "Overview" tab about the pool. A pool Freighter
+ * doesn't support gets no tabs: the "Your position" content alone.
  *
  * Deposits are principal and earnings are interest, so the two add up to the
  * balance at the top. Withdraw is not offered yet. A frozen pool's notice sits
@@ -84,6 +91,7 @@ export const TokenPositionScreen = ({
   assetIcons,
   networkDetails,
   canDeposit,
+  hasPoolOverview = true,
   isPoolFrozen = false,
   onClose,
   onDeposit,
@@ -92,6 +100,7 @@ export const TokenPositionScreen = ({
 }: TokenPositionScreenProps) => {
   const { t } = useTranslation();
   const [tab, setTab] = useState<PoolDetailsTab>("your_position");
+  const activeTab = hasPoolOverview ? tab : "your_position";
   const [isFrozenSheetOpen, setIsFrozenSheetOpen] = useState(false);
   const summary = getPositionSummary({
     position,
@@ -163,15 +172,17 @@ export const TokenPositionScreen = ({
             testIdPrefix="token-position"
           />
 
-          <PositionTabs
-            active={tab}
-            onSelect={(next) => {
-              setTab(next);
-              onTabChange(next);
-            }}
-          />
+          {hasPoolOverview && (
+            <PositionTabs
+              active={tab}
+              onSelect={(next) => {
+                setTab(next);
+                onTabChange(next);
+              }}
+            />
+          )}
 
-          {tab === "your_position" ? (
+          {activeTab === "your_position" ? (
             <>
               <Section title={t("Your deposits")}>
                 <PositionTokenLine

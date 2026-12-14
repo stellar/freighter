@@ -17,6 +17,7 @@ import {
   hasPrivateKeySelector,
   authErrorSelector,
 } from "popup/ducks/accountServices";
+import { SidebarRoutes } from "popup/components/SidebarRoutes";
 import { settingsStateSelector } from "popup/ducks/settings";
 import { navigate } from "popup/ducks/views";
 
@@ -185,185 +186,170 @@ const Layout = () => {
   );
 };
 
+const appRoutes = (
+  <Route path="/" element={<Layout />}>
+    <Route
+      index
+      element={
+        <ActiveTabProvider>
+          <Account />
+        </ActiveTabProvider>
+      }
+    ></Route>
+    <Route path={ROUTES.discover} element={<Discover />}></Route>
+    <Route path={ROUTES.accountHistory} element={<AccountHistory />}></Route>
+    <Route path={ROUTES.addAccount} element={<AddAccount />}></Route>
+    <Route path={ROUTES.addToken} element={<AddToken />}></Route>
+    <Route path={ROUTES.importAccount} element={<ImportAccount />}></Route>
+    <Route
+      path={ROUTES.connectWallet}
+      element={<SelectHardwareWallet />}
+    ></Route>
+    <Route path={ROUTES.connectWalletPlugin} element={<PluginWallet />}></Route>
+    <Route path={ROUTES.connectDevice} element={<DeviceConnect />}></Route>
+    <Route path={ROUTES.viewPublicKey} element={<ViewPublicKey />}></Route>
+    <Route path={ROUTES.signTransaction} element={<SignTransaction />}></Route>
+    <Route path={ROUTES.signAuthEntry} element={<SignAuthEntry />}></Route>
+    <Route path={ROUTES.signMessage} element={<SignMessage />}></Route>
+    <Route
+      path={ROUTES.displayBackupPhrase}
+      element={<DisplayBackupPhrase />}
+    ></Route>
+    <Route path={ROUTES.grantAccess} element={<GrantAccess />}></Route>
+    <Route
+      path={ROUTES.confirmSidebarRequest}
+      element={
+        <SidebarOnlyRoute>
+          <ConfirmSidebarRequest />
+        </SidebarOnlyRoute>
+      }
+    ></Route>
+    <Route
+      path={ROUTES.mnemonicPhrase}
+      element={<MnemonicPhrase mnemonicPhrase="" />}
+    ></Route>
+    <Route path={ROUTES.settings} element={<Settings />}></Route>
+    <Route path={ROUTES.preferences} element={<Preferences />}></Route>
+    <Route path={ROUTES.security} element={<Security />}></Route>
+    <Route path={ROUTES.about} element={<About />}></Route>
+    <Route path={ROUTES.leaveFeedback} element={<LeaveFeedback />}></Route>
+    <Route
+      path={ROUTES.unlockAccount}
+      element={
+        <UnlockAccountRoute>
+          <UnlockAccount />
+        </UnlockAccountRoute>
+      }
+    ></Route>
+    <Route
+      path={ROUTES.rebrandAnnouncement}
+      element={
+        <VerifiedAccountRoute>
+          <RebrandAnnouncement />
+        </VerifiedAccountRoute>
+      }
+    ></Route>
+    <Route
+      path={ROUTES.mnemonicPhraseConfirmed}
+      element={<FullscreenSuccessMessage />}
+    ></Route>
+    <Route path={ROUTES.accountCreator} element={<AccountCreator />}></Route>
+    <Route path={ROUTES.recoverAccount} element={<RecoverAccount />}></Route>
+    <Route path={ROUTES.verifyAccount} element={<VerifyAccount />}></Route>
+    <Route
+      path={ROUTES.recoverAccountSuccess}
+      element={<FullscreenSuccessMessage />}
+    ></Route>
+    <Route
+      path={`${ROUTES.sendPayment}/*`}
+      element={
+        <ActiveTabProvider>
+          <Send />
+        </ActiveTabProvider>
+      }
+    ></Route>
+    <Route path={`${ROUTES.manageAssets}/*`} element={<ManageAssets />}></Route>
+    <Route path={ROUTES.addCollectibles} element={<AddCollectibles />}></Route>
+    <Route path={ROUTES.swap} element={<Swap />}></Route>
+    <Route path={`${ROUTES.swap}/*`} element={<Swap />}></Route>
+    <Route
+      path={ROUTES.earn}
+      element={
+        <EarnRoute>
+          <Earn />
+        </EarnRoute>
+      }
+    ></Route>
+    <Route
+      path={`${ROUTES.earn}/*`}
+      element={
+        <EarnRoute>
+          <Earn />
+        </EarnRoute>
+      }
+    ></Route>
+    <Route
+      path={`${ROUTES.manageNetwork}/*`}
+      element={<ManageNetwork />}
+    ></Route>
+    {/* Both of these are sheets on Home now. The route strings stay so a
+        popup restoring its last location lands on Home rather than a blank
+        screen. */}
+    <Route
+      path={ROUTES.manageConnectedApps}
+      element={<Navigate to={ROUTES.account} replace />}
+    ></Route>
+    <Route
+      path={`${ROUTES.manageAssetsLists}/*`}
+      element={<ManageAssetsLists />}
+    ></Route>
+    <Route
+      path={`${ROUTES.accountMigration}/*`}
+      element={<AccountMigration />}
+    ></Route>
+    <Route
+      path={ROUTES.advancedSettings}
+      element={<AdvancedSettings />}
+    ></Route>
+    <Route path={ROUTES.autoLockTimer} element={<AutoLockTimer />}></Route>
+    <Route path={ROUTES.addFunds} element={<AddFunds />} />
+    <Route
+      path={ROUTES.wallets}
+      element={<Navigate to={ROUTES.account} replace />}
+    />
+
+    {DEV_SERVER && (
+      <>
+        <Route path={ROUTES.debug} element={<Debug />}></Route>
+        <Route
+          path={ROUTES.integrationTest}
+          element={<IntegrationTest />}
+        ></Route>
+      </>
+    )}
+    <Route path={ROUTES.welcome} element={<Welcome />} />
+
+    {/* Last, so it only catches what nothing above claimed. Retiring a
+        route deletes its ROUTES entry and its <Route>, but a fullscreen
+        tab or a bookmark can still be sitting on the old hash when the
+        extension updates and reloads its pages -- and with no catch-all
+        those rendered nothing at all. `/mnemonic-phrase/confirm`, retired
+        in this release, was a blank screen for exactly that reason.
+        Redirect to Home instead; `metrics/views.ts` keeps these paths out
+        of screen-view tracking. */}
+    <Route path="*" element={<Navigate to={ROUTES.account} replace />} />
+  </Route>
+);
+
 export const Router = () => (
   <HashRouter>
     <RouteListener />
     <SessionLockListener />
     {isSidebarMode() && <SidebarSigningListener />}
-    <Routes>
-      <Route path="/" element={<Layout />}>
-        <Route
-          index
-          element={
-            <ActiveTabProvider>
-              <Account />
-            </ActiveTabProvider>
-          }
-        ></Route>
-        <Route path={ROUTES.discover} element={<Discover />}></Route>
-        <Route
-          path={ROUTES.accountHistory}
-          element={<AccountHistory />}
-        ></Route>
-        <Route path={ROUTES.addAccount} element={<AddAccount />}></Route>
-        <Route path={ROUTES.addToken} element={<AddToken />}></Route>
-        <Route path={ROUTES.importAccount} element={<ImportAccount />}></Route>
-        <Route
-          path={ROUTES.connectWallet}
-          element={<SelectHardwareWallet />}
-        ></Route>
-        <Route
-          path={ROUTES.connectWalletPlugin}
-          element={<PluginWallet />}
-        ></Route>
-        <Route path={ROUTES.connectDevice} element={<DeviceConnect />}></Route>
-        <Route path={ROUTES.viewPublicKey} element={<ViewPublicKey />}></Route>
-        <Route
-          path={ROUTES.signTransaction}
-          element={<SignTransaction />}
-        ></Route>
-        <Route path={ROUTES.signAuthEntry} element={<SignAuthEntry />}></Route>
-        <Route path={ROUTES.signMessage} element={<SignMessage />}></Route>
-        <Route
-          path={ROUTES.displayBackupPhrase}
-          element={<DisplayBackupPhrase />}
-        ></Route>
-        <Route path={ROUTES.grantAccess} element={<GrantAccess />}></Route>
-        <Route
-          path={ROUTES.confirmSidebarRequest}
-          element={
-            <SidebarOnlyRoute>
-              <ConfirmSidebarRequest />
-            </SidebarOnlyRoute>
-          }
-        ></Route>
-        <Route
-          path={ROUTES.mnemonicPhrase}
-          element={<MnemonicPhrase mnemonicPhrase="" />}
-        ></Route>
-        <Route path={ROUTES.settings} element={<Settings />}></Route>
-        <Route path={ROUTES.preferences} element={<Preferences />}></Route>
-        <Route path={ROUTES.security} element={<Security />}></Route>
-        <Route path={ROUTES.about} element={<About />}></Route>
-        <Route path={ROUTES.leaveFeedback} element={<LeaveFeedback />}></Route>
-        <Route
-          path={ROUTES.unlockAccount}
-          element={
-            <UnlockAccountRoute>
-              <UnlockAccount />
-            </UnlockAccountRoute>
-          }
-        ></Route>
-        <Route
-          path={ROUTES.rebrandAnnouncement}
-          element={
-            <VerifiedAccountRoute>
-              <RebrandAnnouncement />
-            </VerifiedAccountRoute>
-          }
-        ></Route>
-        <Route
-          path={ROUTES.mnemonicPhraseConfirmed}
-          element={<FullscreenSuccessMessage />}
-        ></Route>
-        <Route
-          path={ROUTES.accountCreator}
-          element={<AccountCreator />}
-        ></Route>
-        <Route
-          path={ROUTES.recoverAccount}
-          element={<RecoverAccount />}
-        ></Route>
-        <Route path={ROUTES.verifyAccount} element={<VerifyAccount />}></Route>
-        <Route
-          path={ROUTES.recoverAccountSuccess}
-          element={<FullscreenSuccessMessage />}
-        ></Route>
-        <Route
-          path={`${ROUTES.sendPayment}/*`}
-          element={
-            <ActiveTabProvider>
-              <Send />
-            </ActiveTabProvider>
-          }
-        ></Route>
-        <Route
-          path={`${ROUTES.manageAssets}/*`}
-          element={<ManageAssets />}
-        ></Route>
-        <Route
-          path={ROUTES.addCollectibles}
-          element={<AddCollectibles />}
-        ></Route>
-        <Route path={ROUTES.swap} element={<Swap />}></Route>
-        <Route path={`${ROUTES.swap}/*`} element={<Swap />}></Route>
-        <Route
-          path={ROUTES.earn}
-          element={
-            <EarnRoute>
-              <Earn />
-            </EarnRoute>
-          }
-        ></Route>
-        <Route
-          path={`${ROUTES.earn}/*`}
-          element={
-            <EarnRoute>
-              <Earn />
-            </EarnRoute>
-          }
-        ></Route>
-        <Route
-          path={`${ROUTES.manageNetwork}/*`}
-          element={<ManageNetwork />}
-        ></Route>
-        {/* Both of these are sheets on Home now. The route strings stay so a
-            popup restoring its last location lands on Home rather than a blank
-            screen. */}
-        <Route
-          path={ROUTES.manageConnectedApps}
-          element={<Navigate to={ROUTES.account} replace />}
-        ></Route>
-        <Route
-          path={`${ROUTES.manageAssetsLists}/*`}
-          element={<ManageAssetsLists />}
-        ></Route>
-        <Route
-          path={`${ROUTES.accountMigration}/*`}
-          element={<AccountMigration />}
-        ></Route>
-        <Route
-          path={ROUTES.advancedSettings}
-          element={<AdvancedSettings />}
-        ></Route>
-        <Route path={ROUTES.autoLockTimer} element={<AutoLockTimer />}></Route>
-        <Route path={ROUTES.addFunds} element={<AddFunds />} />
-        <Route
-          path={ROUTES.wallets}
-          element={<Navigate to={ROUTES.account} replace />}
-        />
-
-        {DEV_SERVER && (
-          <>
-            <Route path={ROUTES.debug} element={<Debug />}></Route>
-            <Route
-              path={ROUTES.integrationTest}
-              element={<IntegrationTest />}
-            ></Route>
-          </>
-        )}
-        <Route path={ROUTES.welcome} element={<Welcome />} />
-
-        {/* Last, so it only catches what nothing above claimed. Retiring a
-            route deletes its ROUTES entry and its <Route>, but a fullscreen
-            tab or a bookmark can still be sitting on the old hash when the
-            extension updates and reloads its pages -- and with no catch-all
-            those rendered nothing at all. `/mnemonic-phrase/confirm`, retired
-            in this release, was a blank screen for exactly that reason.
-            Redirect to Home instead; `metrics/views.ts` keeps these paths out
-            of screen-view tracking. */}
-        <Route path="*" element={<Navigate to={ROUTES.account} replace />} />
-      </Route>
-    </Routes>
+    {isSidebarMode() ? (
+      <SidebarRoutes routes={appRoutes} />
+    ) : (
+      <Routes>{appRoutes}</Routes>
+    )}
   </HashRouter>
 );

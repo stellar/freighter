@@ -3,6 +3,7 @@ import {
   removeUuidFromAllQueues,
 } from "../handlers/rejectSigningRequest";
 import * as Sentry from "@sentry/browser";
+import { sidebarQueueUuids } from "background/helpers/queueCleanup";
 
 jest.mock("@sentry/browser");
 
@@ -116,6 +117,25 @@ describe("rejectSigningRequest", () => {
     expect(queues.blobQueue).toHaveLength(0);
     expect(queues.authEntryQueue).toHaveLength(0);
     expect(queues.tokenQueue).toHaveLength(0);
+  });
+});
+
+describe("rejectSigningRequest and the sidebar", () => {
+  afterEach(() => sidebarQueueUuids.clear());
+
+  it("removes the request from the sidebar's routed requests", () => {
+    // Rejected from the New Signing Request screen: its own screen never
+    // mounted, so nothing else removes it, and the sidebar could never close.
+    sidebarQueueUuids.add("uuid-1");
+    sidebarQueueUuids.add("uuid-2");
+
+    rejectSigningRequest({
+      request: { uuid: "uuid-1" } as any,
+      ...buildEmptyQueues(),
+      responseQueue: [makeResponseQueueItem("uuid-1")],
+    });
+
+    expect([...sidebarQueueUuids]).toEqual(["uuid-2"]);
   });
 });
 
