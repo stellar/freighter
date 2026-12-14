@@ -1,6 +1,14 @@
 import React, { useEffect, useRef } from "react";
 import { useSelector } from "react-redux";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import {
+  Navigate,
+  NavigateFunction,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
+import { captureException } from "@sentry/browser";
+
+import { dismissPromoBanner } from "@shared/api/internal";
 
 import { BannerAction } from "@shared/helpers/promoBanner/types";
 import { BannerPage } from "popup/components/promoBanner/BannerPage";
@@ -145,11 +153,50 @@ export const PromoBanner = () => {
     });
   };
 
+  // A spotlight page is one step: its button is where the banner leads. Once
+  // that action runs the banner has done its job, so the page leaves the
+  // history and the card is retired, and closing the action's screen shows
+  // Home without the banner. The card is retired through the dismissal
+  // store. It is not reported as dismissed, since the user did not close it.
+  //
+  // A showcase page has several buttons, so it stays: the user comes back
+  // to it from a button's screen and can use the others.
+  const runFinalAction = (action: BannerAction, ctaId: string) => {
+    const retired = dismissPromoBanner(banner.id).catch((error) => {
+      captureException(error);
+    });
+    if (action.type === "screen") {
+      // With none of the app's pages behind it, Home goes in first, so the
+      // screen has Home to close to.
+      const isFirstPage = location.key === "default";
+      if (isFirstPage) {
+        navigate(ROUTES.account, { replace: true });
+      }
+      // The screen takes the page's place in history.
+      const replacePage = ((to: string) =>
+        navigate(to, { replace: !isFirstPage })) as NavigateFunction;
+      runBannerAction(action, {
+        navigate: replacePage,
+        bannerId: banner.id,
+        ctaId,
+      });
+      return;
+    }
+    runBannerAction(action, { navigate, bannerId: banner.id, ctaId });
+    // Home reads the dismissals when it is drawn, so the page closes once
+    // this one is saved.
+    retired.finally(handleClose);
+  };
+
   const runAction = (
     action: BannerAction,
     ctaId: string,
     scrollTop: number,
   ) => {
+    if (banner.page?.type === "spotlight") {
+      runFinalAction(action, ctaId);
+      return;
+    }
     if (action.type === "screen") {
       // A wallet screen that closes by going back, as Receive does, lands
       // on this history entry, so note in it where the page is. Swap and

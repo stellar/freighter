@@ -9,6 +9,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useNavigate } from "react-router-dom";
 
+import * as ApiInternal from "@shared/api/internal";
 import {
   MAINNET_NETWORK_DETAILS,
   TESTNET_NETWORK_DETAILS,
@@ -73,6 +74,9 @@ jest.mock(
 );
 
 const mockEmitMetric = emitMetric as jest.Mock;
+
+// Saving a dismissal goes to the background, which a test does not have.
+const dismissPromoBanner = jest.spyOn(ApiInternal, "dismissPromoBanner");
 
 // The calls that reported the named event, each as [name, properties].
 const eventsNamed = (name: string) =>
@@ -167,7 +171,10 @@ const renderPage = ({
   isInitialized = true,
   accountBalances,
   heldAssets,
+  hasHomeBehind = false,
 }: {
+  // Home is the history entry under the page, as when its card opened it.
+  hasHomeBehind?: boolean;
   // What Home last loaded for the account. Left out, nothing has loaded.
   accountBalances?: { balances: object; isFunded: boolean };
   banners?: ReturnType<typeof makeBanner>[];
@@ -213,7 +220,7 @@ const renderPage = ({
           rejectedPromoBanners: [],
         },
       }}
-      routes={[route]}
+      routes={(hasHomeBehind ? [ROUTES.account, route] : [route]) as string[]}
     >
       <Routes>
         <Route path={ROUTES.promoBanner} element={<PromoBanner />} />
@@ -224,6 +231,10 @@ const renderPage = ({
   );
 
 describe("PromoBanner page", () => {
+  beforeEach(() => {
+    dismissPromoBanner.mockResolvedValue(["ethena"]);
+  });
+
   afterEach(() => {
     // Unmounting the page ends its visit, which sends an event. It has to
     // land before the mocks are cleared, not in the next test.
@@ -582,6 +593,8 @@ describe("PromoBanner page", () => {
 
     const restored = screen.getByTestId("promo-banner-page");
     expect(restored.scrollTop).toBe(420);
+    // A showcase page has more buttons to use, so its card is kept.
+    expect(dismissPromoBanner).not.toHaveBeenCalled();
     // Leaving for the screen ended one visit, and coming back began another.
     expect(eventsNamed("promo_banner.opened")).toHaveLength(2);
     expect(eventsNamed("promo_banner.page_closed")).toHaveLength(1);
@@ -811,6 +824,82 @@ describe("PromoBanner page", () => {
         ],
       ]);
       expect(eventsNamed("promo_banner.page_closed")).toHaveLength(1);
+      // Closing the page is not the banner's action: the card stays.
+      expect(dismissPromoBanner).not.toHaveBeenCalled();
+    });
+
+    it("leaves history and retires the card once its action runs", async () => {
+      renderPage({ banners: [makeSpotlightBanner()], hasHomeBehind: true });
+
+      await userEvent.click(screen.getByTestId("promo-banner-button-start"));
+      expect(screen.getByText("view-public-key")).toBeInTheDocument();
+      expect(dismissPromoBanner).toHaveBeenCalledWith("ethena");
+      // Retired, and not reported as closed by the user.
+      expect(eventsNamed("promo_banner.dismissed")).toEqual([]);
+
+      // Closing the screen shows Home, and not the page again.
+      await userEvent.click(screen.getByText("view-public-key"));
+      expect(screen.getByText("home")).toBeInTheDocument();
+      expect(screen.queryByTestId("promo-banner-page")).toBeNull();
+      expect(eventsNamed("promo_banner.opened")).toHaveLength(1);
+    });
+
+    it("puts Home under the action's screen when the page had nothing behind it", async () => {
+      renderPage({ banners: [makeSpotlightBanner()] });
+
+      await userEvent.click(screen.getByTestId("promo-banner-button-start"));
+      await userEvent.click(screen.getByText("view-public-key"));
+
+      expect(screen.getByText("home")).toBeInTheDocument();
+    });
+
+    it("closes to Home after a link, once the card is retired", async () => {
+      const banner = makeBanner("ethena", {
+        translations: undefined,
+        page: {
+          type: "spotlight",
+          hero: { title: "Receive USDC across networks" },
+          buttons: [
+            {
+              id: "docs",
+              style: "primary",
+              label: "Read more",
+              action: { type: "url", url: "https://stellar.org/learn" },
+            },
+          ],
+        },
+      });
+      renderPage({ banners: [banner], hasHomeBehind: true });
+
+      await userEvent.click(screen.getByTestId("promo-banner-button-docs"));
+
+      expect(openTab).toHaveBeenCalledWith("https://stellar.org/learn");
+      expect(dismissPromoBanner).toHaveBeenCalledWith("ethena");
+      expect(await screen.findByText("home")).toBeInTheDocument();
+    });
+
+    it("still closes after a link when the card cannot be retired", async () => {
+      dismissPromoBanner.mockRejectedValueOnce(new Error("storage"));
+      const banner = makeBanner("ethena", {
+        translations: undefined,
+        page: {
+          type: "spotlight",
+          hero: { title: "Receive USDC across networks" },
+          buttons: [
+            {
+              id: "docs",
+              style: "primary",
+              label: "Read more",
+              action: { type: "url", url: "https://stellar.org/learn" },
+            },
+          ],
+        },
+      });
+      renderPage({ banners: [banner], hasHomeBehind: true });
+
+      await userEvent.click(screen.getByTestId("promo-banner-button-docs"));
+
+      expect(await screen.findByText("home")).toBeInTheDocument();
     });
   });
 
