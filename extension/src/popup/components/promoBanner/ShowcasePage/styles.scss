@@ -1,12 +1,13 @@
-@use "../../styles/utils.scss" as *;
+@use "../../../styles/utils.scss" as *;
 
-// Figma's launch timeline (1s, plays once): the wave and the coins slide in
-// over 800ms, the title and subtitle fade in from 200ms, the scroll cue from
-// 400ms.
+// The hero entrance's timeline (1s, plays once), taken from the Ethena
+// launch page: the backdrop and the image arrive over 800ms, the title and
+// subtitle fade in from 200ms, the scroll cue from 400ms. A payload picks an
+// entrance by name and cannot change these.
 $enter-duration: 800ms;
 $fade-duration: 500ms;
 $copy-delay: 200ms;
-$scroll-hint-delay: 400ms;
+$scroll-cue-delay: 400ms;
 $slide-easing: cubic-bezier(0.22, 1, 0.36, 1);
 $fade-easing: cubic-bezier(0.4, 0, 0.2, 1);
 
@@ -14,17 +15,16 @@ $fade-easing: cubic-bezier(0.4, 0, 0.2, 1);
 $header-height: 80px;
 $header-fade-in: 200ms;
 
-.EthenaLaunch {
+.ShowcasePage {
   position: relative;
   flex: 1;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  background: var(--sds-clr-base-00);
-  // Re-resolves inherited text against this subtree's theme class; body's
-  // color arrives already computed in the page theme.
+  // Re-resolves inherited text against this subtree's theme class, which a
+  // themed page sets from the theme's `text`.
   color: var(--sds-clr-gray-12);
-  // No scrollbar, as in the design: the scroll cue says there's more below.
+  // No scrollbar: the scroll cue says there is more below.
   scrollbar-width: none;
 
   &::-webkit-scrollbar {
@@ -32,14 +32,25 @@ $header-fade-in: 200ms;
   }
 
   // Home's frame (a View inset): the whole window in the popup and sidebar,
-  // a centred column with vertical borders in fullscreen mode. The promo
-  // fills it, top to bottom.
+  // a centred column with vertical borders in fullscreen mode.
   &__frame {
     display: flex;
     flex-direction: column;
     flex: 1;
     min-height: 0;
     width: 100%;
+  }
+
+  // Holds the theme's layers behind the scroller. With no theme this is the
+  // wallet's own background, in the user's theme.
+  &__surface {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    background: var(--sds-clr-base-00);
   }
 
   // Sticky, so the X stays put while the page scrolls under it, and pulled
@@ -54,9 +65,9 @@ $header-fade-in: 200ms;
     align-items: flex-start;
     justify-content: flex-end;
 
-    // The bar behind the X. Clear at the top, where the wave runs up behind
-    // the X; once the page scrolls it fills in like Home's pinned header, and
-    // the tokens fade out as they scroll up under it.
+    // The bar behind the X. Clear at the top, where the hero art runs up
+    // behind the X. Once the page scrolls it fills in like Home's pinned
+    // header, and the items fade out as they scroll up under it.
     &::before {
       content: "";
       position: absolute;
@@ -70,6 +81,15 @@ $header-fade-in: 200ms;
     &--scrolled::before {
       opacity: 1;
     }
+  }
+
+  // On a themed page the bar takes the theme's background color.
+  &--themed &__header::before {
+    background: linear-gradient(
+      to bottom,
+      var(--promo-banner-bg) 80.714%,
+      transparent 93.214%
+    );
   }
 
   &__close {
@@ -92,9 +112,11 @@ $header-fade-in: 200ms;
   }
 
   // The first screen: at least as tall as the window, with the scroll cue on
-  // its bottom edge and the tokens starting below the fold.
+  // its bottom edge and the items starting below the fold.
   &__hero {
     position: relative;
+    // The art sits behind the copy at z-index -1, inside the hero.
+    isolation: isolate;
     width: 100%;
     min-height: 100%;
     padding: pxToRem(130px) 0 pxToRem(16px);
@@ -104,23 +126,35 @@ $header-fade-in: 200ms;
     gap: pxToRem(48px);
   }
 
-  // Figma clips the wave art to a 534x301 frame centred 50px left of the
-  // column; the image sits inside it at the frame's own offsets.
-  &__wave {
+  // An image theme's image: it spans the top of the page, covers the first
+  // screen, scrolls with the content and fades into the background color, so
+  // the items sit on a solid color at every window size.
+  &__theme-image {
     position: absolute;
+    inset: 0;
+    z-index: -2;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+    pointer-events: none;
+    mask-image: linear-gradient(to bottom, black 60%, transparent);
+  }
+
+  // Wide art behind the hero, in a 534x301 frame centred on the column. The
+  // frame is wider than the popup, so the art runs past its side edges.
+  &__backdrop {
+    position: absolute;
+    z-index: -1;
     top: pxToRem(48px);
-    left: calc(50% - #{pxToRem(317px)});
+    left: calc(50% - #{pxToRem(267px)});
     width: pxToRem(534px);
     height: pxToRem(301px);
     overflow: hidden;
     pointer-events: none;
-    animation:
-      EthenaLaunch-slide-in-x $enter-duration $slide-easing both,
-      EthenaLaunch-fade-in $enter-duration $fade-easing both;
 
-    // The frame's side edges, and the bottom edge where the strokes run down
-    // to it on the left, fall outside the 360px popup. A wider sidebar or tab
-    // would show the strokes cut off there, so fade them out.
+    // A wider sidebar or tab would show the art cut off at the frame's side
+    // and bottom edges, so fade them out.
     @media (min-width: 435px) {
       mask-image:
         linear-gradient(
@@ -135,46 +169,19 @@ $header-fade-in: 200ms;
     }
 
     img {
-      position: absolute;
-      top: pxToRem(-82.254px);
-      left: pxToRem(-163.603px);
-      width: pxToRem(786.059px);
-      height: pxToRem(476.965px);
+      width: 100%;
+      height: 100%;
       max-width: none;
+      object-fit: cover;
     }
   }
 
-  // The two coins overlap as in Figma's stack: the dark one on top.
-  &__coins {
-    position: relative;
+  // The art in front, centred above the title in a 240x195.5 box.
+  &__image {
     flex-shrink: 0;
-    width: pxToRem(240px);
+    max-width: pxToRem(240px);
     height: pxToRem(195.5px);
-  }
-
-  &__coin {
-    position: absolute;
-    max-width: none;
-    object-fit: cover;
-    animation:
-      EthenaLaunch-slide-in-y $enter-duration $slide-easing both,
-      EthenaLaunch-fade-in $enter-duration $fade-easing both;
-
-    &--light {
-      top: pxToRem(53.55px);
-      left: pxToRem(84.71px);
-      width: pxToRem(155.294px);
-      height: pxToRem(141.961px);
-    }
-
-    // The artwork carries empty space above the coin, which Figma crops.
-    &--dark {
-      top: 0;
-      left: 0;
-      width: pxToRem(187px);
-      height: pxToRem(161px);
-      object-position: bottom;
-    }
+    object-fit: contain;
   }
 
   &__intro {
@@ -184,20 +191,17 @@ $header-fade-in: 200ms;
     width: 100%;
     padding: 0 pxToRem(24px);
     text-align: center;
-    animation: EthenaLaunch-fade-in $fade-duration $fade-easing $copy-delay both;
   }
 
   &__subtitle {
     font-size: pxToRem(14px);
     line-height: pxToRem(20px);
     color: var(--sds-clr-gray-11);
-    // Breaks after "sUSDe," as the design does, without hardcoding the
-    // break into the translated copy.
     text-wrap: balance;
   }
 
-  // A button: it scrolls the tokens into view (see handleScrollToTokens).
-  &__scroll-hint {
+  // A button: it scrolls the items into view.
+  &__scroll-cue {
     // Pushed to the bottom of the first screen however tall the window is.
     margin-top: auto;
     display: flex;
@@ -214,8 +218,6 @@ $header-fade-in: 200ms;
     font-weight: var(--sds-fw-medium);
     color: var(--sds-clr-gray-11);
     text-align: center;
-    animation: EthenaLaunch-fade-in $fade-duration $fade-easing
-      $scroll-hint-delay both;
 
     &:hover {
       color: var(--sds-clr-gray-12);
@@ -229,7 +231,7 @@ $header-fade-in: 200ms;
     }
   }
 
-  &__tokens {
+  &__items {
     width: 100%;
     padding-bottom: pxToRem(24px);
     display: flex;
@@ -237,7 +239,7 @@ $header-fade-in: 200ms;
     align-items: center;
   }
 
-  &__token {
+  &__item {
     width: 100%;
     padding: pxToRem(16px) pxToRem(24px);
     display: flex;
@@ -256,20 +258,21 @@ $header-fade-in: 200ms;
       gap: pxToRem(12px);
     }
 
-    &__logo {
+    &__icon {
       flex-shrink: 0;
       width: pxToRem(40px);
       height: pxToRem(40px);
+      object-fit: contain;
     }
 
-    &__code {
+    &__title {
       font-size: pxToRem(16px);
       line-height: pxToRem(24px);
       font-weight: var(--sds-fw-semi-bold);
       color: var(--sds-clr-gray-12);
     }
 
-    &__name,
+    &__subtitle,
     &__description {
       font-size: pxToRem(12px);
       line-height: pxToRem(18px);
@@ -277,17 +280,16 @@ $header-fade-in: 200ms;
       color: var(--sds-clr-gray-11);
     }
 
-    &__actions {
+    &__buttons {
       display: flex;
       flex-direction: column;
       gap: pxToRem(8px);
     }
   }
 
-  // Borderless text button per design. No SDS Button variant is transparent,
-  // so it's hand-rolled at the metrics of SDS's lg Button, which Swap and
-  // Receive above it are: 40px tall, 14/22 text and a 14px icon.
-  &__transfer {
+  // The `text` button style: borderless, at the metrics of SDS's lg Button,
+  // which the other styles are: 40px tall, 14/22 text and a 14px icon.
+  &__text-button {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -306,20 +308,19 @@ $header-fade-in: 200ms;
     line-height: pxToRem(22px);
 
     &:hover {
-      // Opaque fallback first: manifest v2 still allows Firefox < 113, no
-      // color-mix
+      // Opaque fallback first: manifest v2 still allows Firefox < 113, which
+      // has no color-mix.
       background: var(--sds-clr-gray-04);
       background: color-mix(in srgb, var(--sds-clr-gray-12) 10%, transparent);
     }
 
-    // Sized like the icon in an SDS Button, so its stroke matches Swap's.
     svg {
       width: pxToRem(14px);
       height: pxToRem(14px);
     }
   }
 
-  &__learn-more {
+  &__footer-link {
     display: flex;
     align-items: center;
     gap: pxToRem(8px);
@@ -346,22 +347,53 @@ $header-fade-in: 200ms;
     }
   }
 
-  // Back from Receive's address screen, as it was left: the intro doesn't
+  // `rise`: the backdrop slides in from the left and the image rises, both
+  // fading in. `fade` keeps the order and timing with nothing moving. `none`
+  // has no rule, so everything is in place at once.
+  &--entrance-rise &__backdrop {
+    animation:
+      ShowcasePage-slide-in-x $enter-duration $slide-easing both,
+      ShowcasePage-fade-in $enter-duration $fade-easing both;
+  }
+
+  &--entrance-rise &__image {
+    animation:
+      ShowcasePage-slide-in-y $enter-duration $slide-easing both,
+      ShowcasePage-fade-in $enter-duration $fade-easing both;
+  }
+
+  &--entrance-fade &__backdrop,
+  &--entrance-fade &__image {
+    animation: ShowcasePage-fade-in $enter-duration $fade-easing both;
+  }
+
+  &--entrance-rise &__intro,
+  &--entrance-fade &__intro {
+    animation: ShowcasePage-fade-in $fade-duration $fade-easing $copy-delay both;
+  }
+
+  &--entrance-rise &__scroll-cue,
+  &--entrance-fade &__scroll-cue {
+    animation: ShowcasePage-fade-in $fade-duration $fade-easing
+      $scroll-cue-delay both;
+  }
+
+  // Back from a button's screen, as it was left: the entrance does not
   // replay.
   &--returning {
-    .EthenaLaunch__wave,
-    .EthenaLaunch__coin,
-    .EthenaLaunch__intro,
-    .EthenaLaunch__scroll-hint {
+    .ShowcasePage__backdrop,
+    .ShowcasePage__image,
+    .ShowcasePage__intro,
+    .ShowcasePage__scroll-cue {
       animation: none;
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    &__wave,
-    &__coin,
-    &__intro,
-    &__scroll-hint {
+    .ShowcasePage__backdrop,
+    .ShowcasePage__image,
+    .ShowcasePage__intro,
+    .ShowcasePage__scroll-cue {
       animation: none;
     }
 
@@ -371,19 +403,26 @@ $header-fade-in: 200ms;
   }
 }
 
-@keyframes EthenaLaunch-fade-in {
+// The SDS theme class a themed page carries paints a background of its own,
+// which would cover the theme's layers behind the scroller. Two classes, so
+// this wins over it wherever the SDS stylesheet loads.
+.ShowcasePage.ShowcasePage--themed {
+  background: transparent;
+}
+
+@keyframes ShowcasePage-fade-in {
   from {
     opacity: 0;
   }
 }
 
-@keyframes EthenaLaunch-slide-in-x {
+@keyframes ShowcasePage-slide-in-x {
   from {
     transform: translateX(-20px);
   }
 }
 
-@keyframes EthenaLaunch-slide-in-y {
+@keyframes ShowcasePage-slide-in-y {
   from {
     transform: translateY(40px);
   }
