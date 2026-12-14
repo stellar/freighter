@@ -86,6 +86,30 @@ describe("runBannerAction", () => {
     expect(target(run({ type: "screen", screen: "send" })).params).toEqual({});
   });
 
+  it("opens Send with an amount and a recipient filled in", () => {
+    const recipient =
+      "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
+    expect(
+      target(
+        run({
+          type: "screen",
+          screen: "send",
+          params: { asset: "native", amount: "10.5", recipient },
+        }),
+      ),
+    ).toEqual({
+      path: ROUTES.sendPayment,
+      params: { asset: "native", amount: "10.5", destination: recipient },
+    });
+  });
+
+  it("drops an amount that names no asset", () => {
+    expect(
+      target(run({ type: "screen", screen: "send", params: { amount: "5" } }))
+        .params,
+    ).toEqual({});
+  });
+
   it("opens Add token with the search term", () => {
     expect(
       target(

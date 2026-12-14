@@ -125,8 +125,15 @@ const prodConfig = (
   });
 
 module.exports = (env = {}) => {
+  // The Amplitude keys come from `--env` in CI. A local build falls back to
+  // `.env`, as webpack.dev.js does.
   const mergedEnv = {
     ...env,
+    AMPLITUDE_KEY: env.AMPLITUDE_KEY || process.env.AMPLITUDE_KEY || "",
+    AMPLITUDE_EXPERIMENT_DEPLOYMENT_KEY:
+      env.AMPLITUDE_EXPERIMENT_DEPLOYMENT_KEY ||
+      process.env.AMPLITUDE_EXPERIMENT_DEPLOYMENT_KEY ||
+      "",
   };
   return merge(prodConfig(mergedEnv), commonConfig(mergedEnv));
 };
