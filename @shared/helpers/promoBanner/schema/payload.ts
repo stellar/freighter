@@ -3,7 +3,6 @@ import {
   boolean,
   describe,
   list,
-  literal,
   number,
   object,
   oneOf,
@@ -17,6 +16,9 @@ import { theme } from "./themes";
 
 export const BANNER_NETWORKS = ["PUBLIC", "TESTNET", "FUTURENET"] as const;
 export const DEFAULT_BANNER_NETWORKS = ["PUBLIC"] as const;
+// The schema versions this build reads. validate.ts skips a payload with a
+// newer one without an error.
+export const SUPPORTED_SCHEMA_VERSIONS = [1] as const;
 
 export const card = object({
   title: text(),
@@ -27,7 +29,7 @@ export const card = object({
 // The whole payload of a `promo_banner_<id>` flag, version 1. validate.ts
 // adds the rules that compare one part with another.
 export const payload = object({
-  schema_version: literal(1),
+  schema_version: oneOf(SUPPORTED_SCHEMA_VERSIONS),
   priority: optional(
     describe(number(), "Order in the carousel, highest first. Default 0."),
   ),

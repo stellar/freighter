@@ -66,7 +66,7 @@ export interface NumberNode extends Base {
 export interface BooleanNode extends Base {
   kind: "boolean";
 }
-export interface OneOfNode<V extends string> extends Base {
+export interface OneOfNode<V extends string | number> extends Base {
   kind: "oneOf";
   values: readonly V[];
 }
@@ -111,7 +111,7 @@ export type SpecNode =
   | StringNode
   | NumberNode
   | BooleanNode
-  | OneOfNode<string>
+  | OneOfNode<string | number>
   | LiteralNode<string | number>
   | TranslationsNode
   | OptionalNode<SpecNode>
@@ -141,7 +141,7 @@ export const number = (
   options: { min?: number; max?: number } = {},
 ): NumberNode => ({ kind: "number", ...options });
 export const boolean = (): BooleanNode => ({ kind: "boolean" });
-export const oneOf = <V extends string>(
+export const oneOf = <V extends string | number>(
   values: readonly V[],
 ): OneOfNode<V> => ({
   kind: "oneOf",

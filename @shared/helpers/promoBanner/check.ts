@@ -277,7 +277,10 @@ export const checkNode: Walk = (ctx, node, value, path) => {
       }
       break;
     case "oneOf":
-      if (typeof value !== "string" || !node.values.includes(value)) {
+      if (
+        (typeof value !== "string" && typeof value !== "number") ||
+        !node.values.includes(value)
+      ) {
         fail(ctx, path, `must be one of: ${node.values.join(", ")}`);
       }
       break;

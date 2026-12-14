@@ -18,6 +18,7 @@ import {
 } from "./check";
 import {
   DEFAULT_BANNER_NETWORKS,
+  SUPPORTED_SCHEMA_VERSIONS,
   payload as payloadShape,
 } from "./schema/payload";
 import { ID_PATTERN, LANGUAGE_PATTERN } from "./spec";
@@ -41,7 +42,6 @@ export const BANNER_ID_ERROR: BannerValidationError = {
   message:
     "must be promo_banner_ followed by 1 to 48 lowercase letters, digits or underscores",
 };
-export const SUPPORTED_SCHEMA_VERSIONS: readonly number[] = [1];
 
 // Runs last, once every piece of English text has been collected.
 const checkTranslations = (ctx: CheckContext, translations: unknown) => {
