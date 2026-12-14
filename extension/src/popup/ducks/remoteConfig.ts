@@ -295,6 +295,8 @@ export const tokenPriceHistoryEnabledSelector = killSwitchSelector(
  */
 export const earnDepositSelector = killSwitchSelector("earn_deposit");
 
+const NO_PROMO_BANNERS: PromoBanner[] = [];
+
 /**
  * Whether Home shows the Positions tab and fetches what backs it: off in every
  * build (dev included) until Amplitude turns it on, like `earn_deposit`. Read
@@ -309,7 +311,8 @@ export const positionsEnabledSelector = killSwitchSelector("positions_enabled");
  */
 export const allPromoBannersSelector = createSelector(
   remoteConfigSelector,
-  (rc) => rc.promoBanners,
+  // Falls back for a store that was preloaded without the banner fields.
+  (rc) => rc.promoBanners ?? NO_PROMO_BANNERS,
 );
 
 /** Banner flags that are switched on and were rejected. */

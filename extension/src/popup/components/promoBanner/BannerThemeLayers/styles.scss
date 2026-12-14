@@ -1,0 +1,82 @@
+@use "../../../styles/utils.scss" as *;
+
+// Reads only the variables and modifiers set by getBannerThemeProps.
+.BannerThemeLayers {
+  // Defaults for the variables the theme sets inline, so each one resolves
+  // even when its layer is not drawn.
+  --promo-banner-bg: transparent;
+  --promo-banner-gradient-to: transparent;
+  --promo-banner-gradient-angle: 0deg;
+  --promo-banner-glow-color: transparent;
+  --promo-banner-glow-opacity: 0;
+
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  background-color: var(--promo-banner-bg);
+
+  &--gradient {
+    background-image: linear-gradient(
+      var(--promo-banner-gradient-angle),
+      var(--promo-banner-bg),
+      var(--promo-banner-gradient-to)
+    );
+  }
+
+  // Covers the whole surface. The fill shows while it loads and if it fails.
+  &__image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    object-fit: cover;
+  }
+
+  // One blurred disc, bleeding off its corner. Size, blur and offset are
+  // fixed. The card's are the Ethena launch card's: a 143px disc blurred
+  // 30px, its centre 51.5px in from the corner's two edges.
+  &__glow {
+    --promo-banner-glow-size: #{pxToRem(143px)};
+    --promo-banner-glow-inset: #{pxToRem(-20px)};
+
+    position: absolute;
+    width: var(--promo-banner-glow-size);
+    height: var(--promo-banner-glow-size);
+    border-radius: 50%;
+    background-color: var(--promo-banner-glow-color);
+    opacity: var(--promo-banner-glow-opacity);
+    filter: blur(pxToRem(30px));
+  }
+
+  // The page's disc: 320px, blurred 80px, its centre 80px in.
+  &--size-page &__glow {
+    --promo-banner-glow-size: #{pxToRem(320px)};
+    --promo-banner-glow-inset: #{pxToRem(-80px)};
+
+    filter: blur(pxToRem(80px));
+  }
+
+  &--glow-top_left &__glow {
+    top: var(--promo-banner-glow-inset);
+    left: var(--promo-banner-glow-inset);
+  }
+
+  &--glow-top_right &__glow {
+    top: var(--promo-banner-glow-inset);
+    right: var(--promo-banner-glow-inset);
+  }
+
+  &--glow-bottom_left &__glow {
+    bottom: var(--promo-banner-glow-inset);
+    left: var(--promo-banner-glow-inset);
+  }
+
+  &--glow-bottom_right &__glow {
+    bottom: var(--promo-banner-glow-inset);
+    right: var(--promo-banner-glow-inset);
+  }
+}
