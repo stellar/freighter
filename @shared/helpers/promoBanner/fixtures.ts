@@ -217,7 +217,8 @@ const spotlightPage = {
   ],
 };
 const usdcRequirement = {
-  trustline: `USDC:${PUBLIC_KEY}`,
+  type: "trustline",
+  asset: `USDC:${PUBLIC_KEY}`,
   prompt: {
     title: "Add USDC to receive it",
     body: "You need to add USDC to your wallet before you can receive it.",
@@ -781,32 +782,45 @@ export const fixtureCases: BannerFixtureCase[] = [
   ),
   change(
     "a required trustline to XLM",
-    spotlight(requiring({ ...usdcRequirement, trustline: "native" })),
-    [`${REQUIRES}.trustline`],
+    spotlight(requiring({ ...usdcRequirement, asset: "native" })),
+    [`${REQUIRES}.asset`],
   ),
   change(
     "a required trustline to a contract token",
-    spotlight(requiring({ ...usdcRequirement, trustline: USDE })),
-    [`${REQUIRES}.trustline`],
+    spotlight(requiring({ ...usdcRequirement, asset: USDE })),
+    [`${REQUIRES}.asset`],
   ),
   change(
     "a required trustline whose issuer has a bad checksum",
-    spotlight(
-      requiring({ ...usdcRequirement, trustline: `USDC:${MISTYPED_KEY}` }),
-    ),
-    [`${REQUIRES}.trustline`],
+    spotlight(requiring({ ...usdcRequirement, asset: `USDC:${MISTYPED_KEY}` })),
+    [`${REQUIRES}.asset`],
   ),
   change(
     "a required trustline whose issuer is not an account key",
     spotlight(
-      requiring({ ...usdcRequirement, trustline: `USDC:${NOT_AN_ACCOUNT}` }),
+      requiring({ ...usdcRequirement, asset: `USDC:${NOT_AN_ACCOUNT}` }),
     ),
-    [`${REQUIRES}.trustline`],
+    [`${REQUIRES}.asset`],
   ),
   change(
     "a requirement with no prompt",
-    spotlight(requiring({ trustline: usdcRequirement.trustline })),
+    spotlight(requiring({ type: "trustline", asset: usdcRequirement.asset })),
     [`${REQUIRES}.prompt`],
+  ),
+  change(
+    "a requirement with no type",
+    spotlight(
+      requiring({
+        trustline: usdcRequirement.asset,
+        prompt: usdcRequirement.prompt,
+      }),
+    ),
+    [`${REQUIRES}.type`],
+  ),
+  change(
+    "a requirement of a kind this build does not know",
+    spotlight(requiring({ ...usdcRequirement, type: "min_balance" })),
+    [`${REQUIRES}.type`],
   ),
   change(
     "a requirement that carries a transaction",

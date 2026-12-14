@@ -155,7 +155,8 @@ describe("a close action", () => {
 describe("unmetBannerRequirement", () => {
   const USDC = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
   const requires = {
-    trustline: USDC,
+    type: "trustline" as const,
+    asset: USDC,
     prompt: { title: "Add USDC", body: "You need USDC.", button: "Add" },
   };
   const receive: BannerAction = { type: "screen", screen: "receive", requires };

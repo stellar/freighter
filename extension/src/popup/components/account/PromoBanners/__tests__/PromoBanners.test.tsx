@@ -312,8 +312,8 @@ describe("PromoBanners", () => {
 
   describe("a card whose action requires a trustline", () => {
     const requirement = {
-      trustline:
-        "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      type: "trustline" as const,
+      asset: "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
       prompt: {
         title: "Add USDC to receive it",
         body: "You need to add USDC before you can receive it.",
@@ -348,7 +348,7 @@ describe("PromoBanners", () => {
         .spyOn(Navigate, "navigateTo")
         .mockImplementation(() => {});
       renderBanners([gatedCard()], MAINNET_NETWORK_DETAILS, {
-        balances: { native: {}, [requirement.trustline]: {} },
+        balances: { native: {}, [requirement.asset]: {} },
         isFunded: true,
       });
 

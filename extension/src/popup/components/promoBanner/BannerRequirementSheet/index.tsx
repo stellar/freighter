@@ -63,7 +63,7 @@ const BannerRequirementSheet = ({
   const { t } = useTranslation();
   const networkDetails = useSelector(settingsNetworkDetailsSelector);
   const publicKey = useSelector(publicKeySelector);
-  const { prompt, trustline } = request.requirement;
+  const { prompt, asset: trustline } = request.requirement;
 
   if (step === Step.Trustline) {
     const separator = trustline.indexOf(":");

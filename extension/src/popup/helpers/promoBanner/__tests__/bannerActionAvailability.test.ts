@@ -53,7 +53,8 @@ describe("getBannerActionAvailability", () => {
         type: "screen",
         screen,
         requires: {
-          trustline:
+          type: "trustline",
+          asset:
             "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
           prompt: { title: "Add USDC", body: "It is needed.", button: "Add" },
         },

@@ -137,7 +137,5 @@ export const unmetBannerRequirement = (
   ) {
     return null;
   }
-  return heldAssets.includes(action.requires.trustline)
-    ? null
-    : action.requires;
+  return heldAssets.includes(action.requires.asset) ? null : action.requires;
 };
