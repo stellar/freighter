@@ -17,7 +17,13 @@ export const TOKEN_PATTERN = /^(?:native|[a-zA-Z0-9]{1,12}:[GC][A-Z2-7]{55})$/;
 // refused, since it makes the real host easy to misread. A port is refused
 // too: no banner needs one, and the image host check compares the host
 // alone.
-export const HTTPS_URL_PATTERN = /^https:\/\/([a-zA-Z0-9.-]+)(?:[/?#]\S*)?$/;
+//
+// The host is a dotted DNS name: labels of 1 to 63 letters, digits or
+// hyphens that neither start nor end with a hyphen, and a last label that
+// starts with a letter. So `a..b`, a trailing dot, a single word and an IP
+// address are refused here, not when the user opens the link.
+export const HTTPS_URL_PATTERN =
+  /^https:\/\/((?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:[/?#]\S*)?$/;
 export const NOT_BLANK_PATTERN = /\S/;
 
 interface Base {

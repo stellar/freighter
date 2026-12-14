@@ -543,6 +543,31 @@ export const fixtureCases: BannerFixtureCase[] = [
     ["page.footer_link.action.url"],
   ),
   change(
+    "a link whose host ends with a dot",
+    [[[...FOOTER, "action", "url"], "https://example.org./"]],
+    ["page.footer_link.action.url"],
+  ),
+  change(
+    "a link whose host has two dots in a row",
+    [[[...FOOTER, "action", "url"], "https://a..b/"]],
+    ["page.footer_link.action.url"],
+  ),
+  change(
+    "a link whose host starts with a hyphen",
+    [[[...FOOTER, "action", "url"], "https://-example.org/"]],
+    ["page.footer_link.action.url"],
+  ),
+  change(
+    "a link whose host is one word",
+    [[[...FOOTER, "action", "url"], "https://localhost/"]],
+    ["page.footer_link.action.url"],
+  ),
+  change(
+    "a link whose host is an IP address",
+    [[[...FOOTER, "action", "url"], "https://192.168.0.1/"]],
+    ["page.footer_link.action.url"],
+  ),
+  change(
     "an unknown action type",
     [[[...FOOTER, "action"], { type: "deeplink", url: "https://a.org/" }]],
     ["page.footer_link.action.type"],
