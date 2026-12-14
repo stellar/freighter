@@ -23,6 +23,8 @@ export enum SwapSource {
   TokenDetails = "token_details",
   /** The swap sheet inside Earn, opened from the not-enough sheet. */
   Earn = "earn",
+  /** A remote banner's button, with `banner_id` and `cta_id` beside it. */
+  PromoBanner = "promo_banner",
 }
 
 /**
@@ -30,7 +32,19 @@ export enum SwapSource {
  * set, so arbitrary URL values never reach analytics. Earn's swap is not among
  * them: it opens as a sheet inside Earn, never through the route.
  */
-const ROUTE_SWAP_SOURCES: string[] = [SwapSource.TokenDetails];
+const ROUTE_SWAP_SOURCES: string[] = [
+  SwapSource.TokenDetails,
+  SwapSource.PromoBanner,
+];
 
 export const isSwapSource = (value: string | null): value is SwapSource =>
   value !== null && ROUTE_SWAP_SOURCES.includes(value);
+
+/** Which banner and button a swap was started from. */
+export interface SwapPromoBanner {
+  bannerId: string;
+  ctaId: string;
+}
+
+export const SWAP_BANNER_ID_PARAM = "banner_id";
+export const SWAP_CTA_ID_PARAM = "cta_id";

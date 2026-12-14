@@ -1,0 +1,100 @@
+import { BannerAction } from "@shared/helpers/promoBanner/types";
+import { ROUTES } from "popup/constants/routes";
+import { runBannerAction } from "popup/helpers/promoBanner/runBannerAction";
+
+jest.mock("popup/helpers/navigate", () => ({
+  ...jest.requireActual("popup/helpers/navigate"),
+  openTab: jest.fn(),
+}));
+
+const { openTab } = jest.requireMock<typeof import("popup/helpers/navigate")>(
+  "popup/helpers/navigate",
+);
+
+const USDE = "USDe:CCNOV6XVI2O5BSTA3232GIRUQULDEBV7IWGKM6QKI6II5OIIQTU24JJN";
+
+const run = (action: BannerAction) => {
+  const navigate = jest.fn();
+  runBannerAction(action, { navigate, bannerId: "ethena", ctaId: "swap_usde" });
+  return navigate;
+};
+
+// The path and the query params the action navigated to.
+const target = (navigate: jest.Mock) => {
+  expect(navigate).toHaveBeenCalledTimes(1);
+  const [path, search = ""] = (navigate.mock.calls[0][0] as string).split("?");
+  return { path, params: Object.fromEntries(new URLSearchParams(search)) };
+};
+
+describe("runBannerAction", () => {
+  afterEach(() => jest.clearAllMocks());
+
+  it("opens a link in a new tab without navigating", () => {
+    const navigate = run({ type: "url", url: "https://docs.ethena.fi/" });
+    expect(openTab).toHaveBeenCalledWith("https://docs.ethena.fi/");
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("opens Receive and Discover with no params", () => {
+    expect(target(run({ type: "screen", screen: "receive" }))).toEqual({
+      path: ROUTES.viewPublicKey,
+      params: {},
+    });
+    expect(target(run({ type: "screen", screen: "discover" }))).toEqual({
+      path: ROUTES.discover,
+      params: {},
+    });
+    expect(openTab).not.toHaveBeenCalled();
+  });
+
+  it("opens Swap with both tokens and the banner's attribution", () => {
+    expect(
+      target(
+        run({
+          type: "screen",
+          screen: "swap",
+          params: { from: "native", to: USDE },
+        }),
+      ),
+    ).toEqual({
+      path: ROUTES.swap,
+      params: {
+        source_asset: "native",
+        destination_asset: USDE,
+        source: "promo_banner",
+        banner_id: "ethena",
+        cta_id: "swap_usde",
+      },
+    });
+  });
+
+  it("opens Swap with attribution alone when no token is named", () => {
+    expect(target(run({ type: "screen", screen: "swap" })).params).toEqual({
+      source: "promo_banner",
+      banner_id: "ethena",
+      cta_id: "swap_usde",
+    });
+  });
+
+  it("opens Send with the token preselected", () => {
+    expect(
+      target(run({ type: "screen", screen: "send", params: { asset: USDE } })),
+    ).toEqual({ path: ROUTES.sendPayment, params: { asset: USDE } });
+    expect(target(run({ type: "screen", screen: "send" })).params).toEqual({});
+  });
+
+  it("opens Add token with the search term", () => {
+    expect(
+      target(
+        run({
+          type: "screen",
+          screen: "add_token",
+          params: { query: "USDe & co" },
+        }),
+      ),
+    ).toEqual({ path: ROUTES.searchAsset, params: { query: "USDe & co" } });
+    expect(target(run({ type: "screen", screen: "add_token" })).params).toEqual(
+      {},
+    );
+  });
+});
