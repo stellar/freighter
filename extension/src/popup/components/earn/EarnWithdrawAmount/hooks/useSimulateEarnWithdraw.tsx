@@ -26,11 +26,6 @@ import {
   SAC_ERROR_TRUSTLINE_MISSING,
   UnexpectedWithdrawTransactionError,
 } from "popup/helpers/blendWithdraw";
-import {
-  applyDevLiquidity,
-  DEV_REFUSED_SIMULATION_ERROR,
-  isDevWithdrawSimulationRefused,
-} from "popup/helpers/devLiquiditySwitch";
 import { cleanAmount } from "popup/helpers/formatters";
 import {
   CLASSIC_ASSET_DECIMALS,
@@ -117,23 +112,14 @@ export const useSimulateEarnWithdraw = ({
   const { scanEarnTx } = useScanEarnTx();
 
   // An amount fits while the pool can pay it (`payable`), even above what the
-  // read offers (`available`); a warning shows what the read offers. Each
-  // read knows the amount: in dev builds, the Debug page's switch shapes it
-  // at its submit stage.
-  const readLiquidity = async (amountRaw: bigint) => {
-    const read = await readBlendReserveLiquidity({
+  // read offers (`available`); a warning shows what the read offers.
+  const readLiquidity = () =>
+    readBlendReserveLiquidity({
       poolId: seed.poolId,
       assetId: seed.assetId,
       publicKey,
       networkDetails,
     });
-    return applyDevLiquidity({
-      stage: "submit",
-      read,
-      total: BigInt(seed.totalTokens),
-      amount: amountRaw,
-    });
-  };
 
   /**
    * What a failed build tells the user. A contract code is the pool's own
@@ -168,7 +154,7 @@ export const useSimulateEarnWithdraw = ({
       // Blend's utilization cap. A fresh read shows whether liquidity dropped
       // below the amount, which the warning explains; if it didn't, only a
       // smaller amount can pass the cap.
-      const fresh = await readLiquidity(amountRaw);
+      const fresh = await readLiquidity();
       if (!isCurrent()) {
         return { kind: "stale", simulationFailed };
       }
@@ -229,7 +215,7 @@ export const useSimulateEarnWithdraw = ({
     );
 
     try {
-      const liquidity = await readLiquidity(amountRaw);
+      const liquidity = await readLiquidity();
       if (!isCurrent()) {
         return { kind: "stale" };
       }
@@ -242,10 +228,6 @@ export const useSimulateEarnWithdraw = ({
       let built: Awaited<ReturnType<typeof buildAndSimulateBlendWithdraw>>;
       let scanResult: SimulateTxData["scanResult"];
       try {
-        // Dev builds' refused_at_review: the pool's #1207, with nothing built.
-        if (isDevWithdrawSimulationRefused()) {
-          throw new Error(DEV_REFUSED_SIMULATION_ERROR);
-        }
         built = await buildAndSimulateBlendWithdraw({
           publicKey,
           poolId: seed.poolId,
