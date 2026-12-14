@@ -1,9 +1,8 @@
-// See types.ts for where this folder is mirrored.
-//
 // One valid payload and a list of cases, each made by changing a value or
 // two in it. Both wallets' tests run every case, so the two copies of the
-// validator are held to the same behavior.
-import { PromoBannerPayload } from "./types";
+// validator are held to the same behavior. Keep this file the same in both
+// wallets, apart from the import path below.
+import { PromoBannerPayload } from "../../promoBanner/types";
 
 export const FIXTURE_IMAGE_HOSTS = ["banners.example.org"];
 

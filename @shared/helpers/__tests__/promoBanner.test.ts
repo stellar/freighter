@@ -2,7 +2,7 @@ import {
   fixtureCases,
   FIXTURE_IMAGE_HOSTS,
   validPayload,
-} from "../promoBanner/fixtures";
+} from "./fixtures/promoBanner";
 import {
   BANNER_ID_ERROR,
   parseBannerFlagKey,
