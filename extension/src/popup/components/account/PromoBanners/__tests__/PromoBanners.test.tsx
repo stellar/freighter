@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { captureException } from "@sentry/browser";
@@ -61,27 +61,6 @@ const renderBanners = (
     </Wrapper>,
   );
 
-// jsdom has no layout, so the track's width and scroll position are set by
-// hand before the scroll event.
-const scrollTrackTo = (clientWidth: number, scrollLeft: number) => {
-  const track = screen.getByTestId("promo-banner-carousel")
-    .firstElementChild as HTMLElement;
-  Object.defineProperty(track, "clientWidth", {
-    configurable: true,
-    value: clientWidth,
-  });
-  Object.defineProperty(track, "scrollLeft", {
-    configurable: true,
-    value: scrollLeft,
-  });
-  fireEvent.scroll(track);
-};
-
-const currentDots = () =>
-  Array.from(screen.getByTestId("promo-banner-dots").children).map(
-    (dot) => dot.getAttribute("aria-current") === "true",
-  );
-
 describe("PromoBanners", () => {
   beforeEach(() => {
     jest.spyOn(ApiInternal, "getDismissedPromoBannerIds").mockResolvedValue([]);
@@ -94,11 +73,11 @@ describe("PromoBanners", () => {
 
   it("draws nothing with no banners, and looks nothing up", () => {
     renderBanners([]);
-    expect(screen.queryByTestId("promo-banner-carousel")).toBeNull();
+    expect(screen.queryByTestId("promo-banner-slot")).toBeNull();
     expect(ApiInternal.getDismissedPromoBannerIds).not.toHaveBeenCalled();
   });
 
-  it("draws a single banner as a card with no dots", async () => {
+  it("draws a banner as a card", async () => {
     renderBanners([makeBanner("ethena")]);
 
     expect(
@@ -108,10 +87,9 @@ describe("PromoBanners", () => {
     expect(
       screen.getByText("USDe and sUSDe are now available."),
     ).toBeInTheDocument();
-    expect(screen.queryByTestId("promo-banner-dots")).toBeNull();
   });
 
-  it("orders several banners by priority and shows a dot for each", async () => {
+  it("draws only the banner with the highest priority", async () => {
     renderBanners([
       makeBanner("low", { priority: 1 }),
       makeBanner("high", { priority: 9 }),
@@ -121,9 +99,7 @@ describe("PromoBanners", () => {
     const cards = screen.getAllByTestId(/^promo-banner-card-/);
     expect(cards.map((card) => card.dataset.testid)).toEqual([
       "promo-banner-card-high",
-      "promo-banner-card-low",
     ]);
-    expect(screen.getByTestId("promo-banner-dots").children).toHaveLength(2);
   });
 
   it("hides banners meant for another network", async () => {
@@ -131,36 +107,55 @@ describe("PromoBanners", () => {
     await waitFor(() =>
       expect(ApiInternal.getDismissedPromoBannerIds).not.toHaveBeenCalled(),
     );
-    expect(screen.queryByTestId("promo-banner-carousel")).toBeNull();
+    expect(screen.queryByTestId("promo-banner-slot")).toBeNull();
   });
 
-  it("hides a banner that was already dismissed", async () => {
+  it("skips a banner that was already dismissed", async () => {
     jest
       .spyOn(ApiInternal, "getDismissedPromoBannerIds")
-      .mockResolvedValue(["ethena"]);
-    renderBanners([makeBanner("ethena"), makeBanner("other")]);
+      .mockResolvedValue(["high"]);
+    renderBanners([
+      makeBanner("high", { priority: 9 }),
+      makeBanner("low", { priority: 1 }),
+    ]);
 
     expect(
-      await screen.findByTestId("promo-banner-card-other"),
+      await screen.findByTestId("promo-banner-card-low"),
     ).toBeInTheDocument();
-    expect(screen.queryByTestId("promo-banner-card-ethena")).toBeNull();
+    expect(screen.queryByTestId("promo-banner-card-high")).toBeNull();
   });
 
-  it("dismissing one banner leaves the other", async () => {
+  it("shows the next banner once the first is dismissed", async () => {
     const dismiss = jest
       .spyOn(ApiInternal, "dismissPromoBanner")
-      .mockResolvedValue(["ethena"]);
-    renderBanners([makeBanner("ethena"), makeBanner("other")]);
+      .mockResolvedValue(["high"]);
+    renderBanners([
+      makeBanner("high", { priority: 9 }),
+      makeBanner("low", { priority: 1 }),
+    ]);
+    expect(await screen.findByTestId("promo-banner-card-high")).toBeVisible();
+    expect(screen.queryByTestId("promo-banner-card-low")).toBeNull();
+
+    await userEvent.click(screen.getByTestId("promo-banner-dismiss-high"));
+
+    expect(
+      await screen.findByTestId("promo-banner-card-low"),
+    ).toBeInTheDocument();
+    expect(dismiss).toHaveBeenCalledWith("high");
+    expect(screen.queryByTestId("promo-banner-card-high")).toBeNull();
+  });
+
+  it("leaves the slot empty once the only banner is dismissed", async () => {
+    jest.spyOn(ApiInternal, "dismissPromoBanner").mockResolvedValue(["ethena"]);
+    renderBanners([makeBanner("ethena")]);
 
     await userEvent.click(
       await screen.findByTestId("promo-banner-dismiss-ethena"),
     );
 
     await waitFor(() =>
-      expect(screen.queryByTestId("promo-banner-card-ethena")).toBeNull(),
+      expect(screen.queryByTestId("promo-banner-slot")).toBeNull(),
     );
-    expect(dismiss).toHaveBeenCalledWith("ethena");
-    expect(screen.getByTestId("promo-banner-card-other")).toBeInTheDocument();
   });
 
   it("keeps the card when the dismissal cannot be saved", async () => {
@@ -190,7 +185,7 @@ describe("PromoBanners", () => {
     renderBanners([makeBanner("ethena")]);
 
     await waitFor(() => expect(captureException).toHaveBeenCalled());
-    expect(screen.queryByTestId("promo-banner-carousel")).toBeNull();
+    expect(screen.queryByTestId("promo-banner-slot")).toBeNull();
   });
 
   it("opens the expanded page when the banner has one", async () => {
@@ -220,79 +215,8 @@ describe("PromoBanners", () => {
     expect(screen.queryByTestId("promo-banner-page-stub")).toBeNull();
   });
 
-  it("marks the dot of the card that is scrolled to", async () => {
-    renderBanners([makeBanner("ethena"), makeBanner("other")]);
-    await screen.findByTestId("promo-banner-card-ethena");
-    expect(currentDots()).toEqual([true, false]);
-
-    scrollTrackTo(300, 300);
-    expect(currentDots()).toEqual([false, true]);
-
-    // Less than half a card back still rounds to the second card.
-    scrollTrackTo(300, 160);
-    expect(currentDots()).toEqual([false, true]);
-
-    scrollTrackTo(300, 0);
-    expect(currentDots()).toEqual([true, false]);
-  });
-
-  it("keeps the active dot within the cards when scrolled past the end", async () => {
-    renderBanners([makeBanner("ethena"), makeBanner("other")]);
-    await screen.findByTestId("promo-banner-card-ethena");
-
-    scrollTrackTo(300, 900);
-    expect(currentDots()).toEqual([false, true]);
-  });
-
-  it("ignores a scroll before the track has a width", async () => {
-    renderBanners([makeBanner("ethena"), makeBanner("other")]);
-    await screen.findByTestId("promo-banner-card-ethena");
-
-    scrollTrackTo(0, 300);
-    expect(currentDots()).toEqual([true, false]);
-  });
-
-  it("tapping a dot scrolls to its card and marks it", async () => {
-    renderBanners([makeBanner("ethena"), makeBanner("other")]);
-    const secondSlide = (await screen.findByTestId("promo-banner-card-other"))
-      .parentElement as HTMLElement;
-    const scrollIntoView = jest.fn();
-    secondSlide.scrollIntoView = scrollIntoView;
-
-    await userEvent.click(screen.getByTestId("promo-banner-dots").children[1]);
-
-    expect(scrollIntoView).toHaveBeenCalledTimes(1);
-    expect(currentDots()).toEqual([false, true]);
-  });
-
-  it("moves back to the remaining card when the last one is dismissed", async () => {
-    jest.spyOn(ApiInternal, "dismissPromoBanner").mockResolvedValue(["third"]);
-    renderBanners([
-      makeBanner("ethena"),
-      makeBanner("other"),
-      makeBanner("third"),
-    ]);
-    await screen.findByTestId("promo-banner-card-third");
-
-    scrollTrackTo(300, 600);
-    expect(currentDots()).toEqual([false, false, true]);
-
-    await userEvent.click(screen.getByTestId("promo-banner-dismiss-third"));
-
-    await waitFor(() =>
-      expect(screen.queryByTestId("promo-banner-card-third")).toBeNull(),
-    );
-    expect(currentDots()).toEqual([false, true]);
-  });
-
   it("draws the theme through classes and variables", async () => {
-    renderBanners([
-      makeBanner("themed"),
-      makeBanner("plain", {
-        card: { title: "Plain card" },
-        translations: undefined,
-      }),
-    ]);
+    renderBanners([makeBanner("themed")]);
 
     const themed = await screen.findByTestId("promo-banner-card-themed");
     expect(themed).toHaveClass(
@@ -303,8 +227,17 @@ describe("PromoBanners", () => {
     const layers = themed.querySelector(".BannerThemeLayers") as HTMLElement;
     expect(layers.style.getPropertyValue("--promo-banner-bg")).toBe("#070908");
     expect(layers.querySelector(".BannerThemeLayers__glow")).not.toBeNull();
+  });
 
-    const plain = screen.getByTestId("promo-banner-card-plain");
+  it("draws a card with no theme in the wallet's own colors", async () => {
+    renderBanners([
+      makeBanner("plain", {
+        card: { title: "Plain card" },
+        translations: undefined,
+      }),
+    ]);
+
+    const plain = await screen.findByTestId("promo-banner-card-plain");
     expect(plain).not.toHaveClass("PromoBannerCard--themed");
     expect(plain).toHaveClass("sds-theme-dark");
     expect(plain.querySelector(".BannerThemeLayers")).toBeNull();

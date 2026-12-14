@@ -1,5 +1,3 @@
-import { Page } from "@playwright/test";
-
 import { test, expect } from "./test-fixtures";
 import { loginToTestAccount } from "./helpers/login";
 import { stubPromoBannerVariants } from "./helpers/stubs";
@@ -16,22 +14,13 @@ const makeBanner = (title: string, priority: number) => ({
   dismissible: true,
   card: {
     title,
-    subtitle: "A banner for the carousel test.",
+    subtitle: "A banner for the Home slot test.",
     theme: { type: "color", background_color: "#070908", text: "light" },
   },
   action: { type: "url", url: "https://stellar.org/learn" },
 });
 
-const carouselParts = (page: Page) => ({
-  track: page
-    .getByTestId("promo-banner-carousel")
-    .locator(".PromoBannerCarousel__track"),
-  dots: page.getByTestId("promo-banner-dots").getByRole("button"),
-  first: page.getByTestId("promo-banner-card-first"),
-  second: page.getByTestId("promo-banner-card-second"),
-});
-
-test("Home banners swipe between cards and follow the dots", async ({
+test("Home shows the banner with the highest priority, then the next once it is closed", async ({
   page,
   extensionId,
   context,
@@ -43,33 +32,19 @@ test("Home banners swipe between cards and follow the dots", async ({
     second: makeBanner("Second banner", 10),
   });
 
-  const { track, dots, first, second } = carouselParts(page);
+  const first = page.getByTestId("promo-banner-card-first");
+  const second = page.getByTestId("promo-banner-card-second");
 
-  await expect(dots).toHaveCount(2);
-  await expect(first).toBeInViewport({ ratio: 0.9 });
-  await expect(second).not.toBeInViewport();
-  await expect(dots.nth(0)).toHaveAttribute("aria-current", "true");
+  await expect(first).toBeVisible();
+  await expect(second).toHaveCount(0);
 
-  // Swipe one card to the left.
-  const box = await track.boundingBox();
-  expect(box).not.toBeNull();
-  await track.hover();
-  await page.mouse.wheel(box!.width, 0);
+  await page.getByTestId("promo-banner-dismiss-first").click();
 
-  await expect(second).toBeInViewport({ ratio: 0.9 });
-  await expect(first).not.toBeInViewport();
-  await expect(dots.nth(1)).toHaveAttribute("aria-current", "true");
-  await expect(dots.nth(0)).toHaveAttribute("aria-current", "false");
-
-  // The first dot brings the first card back.
-  await dots.nth(0).click();
-
-  await expect(first).toBeInViewport({ ratio: 0.9 });
-  await expect(second).not.toBeInViewport();
-  await expect(dots.nth(0)).toHaveAttribute("aria-current", "true");
+  await expect(second).toBeVisible();
+  await expect(first).toHaveCount(0);
 });
 
-test("A single Home banner shows a card with no dots", async ({
+test("A single Home banner shows a card", async ({
   page,
   extensionId,
   context,
@@ -82,5 +57,4 @@ test("A single Home banner shows a card with no dots", async ({
 
   await expect(page.getByTestId("promo-banner-card-first")).toBeVisible();
   await expect(page.getByText("First banner")).toBeVisible();
-  await expect(page.getByTestId("promo-banner-dots")).toHaveCount(0);
 });
