@@ -143,20 +143,31 @@ export const TokenStats = ({ token, networkDetails }: TokenStatsProps) => {
     });
   }
   // The chart formatter, not formatCompactUsd: the header's two-decimal format
-  // would show a sub-cent price as $0.00.
-  const hasAllTime =
-    stats.allTimeHigh !== undefined || stats.allTimeLow !== undefined;
-  if (stats.allTimeHigh !== undefined) {
+  // would show a sub-cent price as $0.00. Its 8-decimal floor can still round
+  // a real price to zero, and that row is omitted rather than shown as $0.
+  const allTimeHigh =
+    stats.allTimeHigh === undefined
+      ? undefined
+      : formatInspectedPriceLabel(String(stats.allTimeHigh));
+  const allTimeLow =
+    stats.allTimeLow === undefined
+      ? undefined
+      : formatInspectedPriceLabel(String(stats.allTimeLow));
+  const showsAllTimeHigh =
+    allTimeHigh !== undefined && /[1-9]/.test(allTimeHigh);
+  const showsAllTimeLow = allTimeLow !== undefined && /[1-9]/.test(allTimeLow);
+  const hasAllTime = showsAllTimeHigh || showsAllTimeLow;
+  if (showsAllTimeHigh) {
     rows.push({
       label: t("All-time high"),
-      value: formatInspectedPriceLabel(String(stats.allTimeHigh)),
+      value: allTimeHigh,
       testId: "TokenStats__allTimeHigh",
     });
   }
-  if (stats.allTimeLow !== undefined) {
+  if (showsAllTimeLow) {
     rows.push({
       label: t("All-time low"),
-      value: formatInspectedPriceLabel(String(stats.allTimeLow)),
+      value: allTimeLow,
       testId: "TokenStats__allTimeLow",
     });
   }

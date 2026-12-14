@@ -332,6 +332,29 @@ describe("TokenStats", () => {
       expect(screen.queryByTestId("TokenStats__athNote")).toBeNull();
     });
 
+    it("omits an all-time price that formats to zero", async () => {
+      respond({ allTimeHigh: 4e-9, allTimeLow: 4e-9, holders: 7 });
+      renderStats();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("TokenStats__holders")).toBeDefined(),
+      );
+      expect(screen.queryByTestId("TokenStats__allTimeHigh")).toBeNull();
+      expect(screen.queryByTestId("TokenStats__allTimeLow")).toBeNull();
+      expect(screen.queryByTestId("TokenStats__athNote")).toBeNull();
+    });
+
+    it("keeps the all-time high when only the low formats to zero", async () => {
+      respond({ allTimeHigh: 0.25, allTimeLow: 4e-9 });
+      renderStats();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("TokenStats__allTimeHigh")).toBeDefined(),
+      );
+      expect(screen.queryByTestId("TokenStats__allTimeLow")).toBeNull();
+      expect(screen.getByTestId("TokenStats__athNote")).toBeDefined();
+    });
+
     it("renders exactly the two old rows for an old payload", async () => {
       respond({ supplyOnStellar: "12", holders: 7 });
       renderStats();

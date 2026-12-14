@@ -1010,10 +1010,6 @@ export const getTokenPriceHistory = async ({
   return data;
 };
 
-/**
- * Absent fields are the contract; present ones must be numeric, or the card
- * renders a literal "NaN" row (`BigNumber.DEBUG` is unset, so nothing throws).
- */
 const USD_STATS_MIN: [
   field: Exclude<keyof ApiTokenStats, "token">,
   strictlyPositive: boolean,
@@ -1026,6 +1022,10 @@ const USD_STATS_MIN: [
   ["weeklyVolume", false],
 ];
 
+/**
+ * Absent fields are the contract; present ones must be numeric, or the card
+ * renders a literal "NaN" row (`BigNumber.DEBUG` is unset, so nothing throws).
+ */
 const assertTokenStats = (data: ApiTokenStats) => {
   for (const [field, strictlyPositive] of USD_STATS_MIN) {
     const value = data?.[field];
