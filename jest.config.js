@@ -52,7 +52,13 @@ const jsdomTests = {
   modulePathIgnorePatterns: ["extension/e2e-tests"],
   // Fixtures live under __tests__/fixtures/ as importable data, not test files;
   // without this the default __tests__ glob treats them as empty suites.
-  testPathIgnorePatterns: ["/node_modules/", "/__tests__/fixtures/"],
+  // promoBanner/spec.ts declares the banner payload's shapes. Its name matches
+  // Jest's default *.spec pattern, and it holds no tests.
+  testPathIgnorePatterns: [
+    "/node_modules/",
+    "/__tests__/fixtures/",
+    "/promoBanner/spec\\.ts$",
+  ],
 };
 
 module.exports = {
