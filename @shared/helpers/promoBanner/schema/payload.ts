@@ -3,11 +3,11 @@ import {
   boolean,
   describe,
   list,
+  literal,
   number,
   object,
   oneOf,
   optional,
-  schemaVersion,
   text,
   translations,
 } from "../spec";
@@ -24,14 +24,15 @@ export const card = object({
   theme: optional(theme),
 });
 
-// Every schema version this build can draw. Version 2 added the fields
-// marked `since(2, ...)`: an amount and a recipient for the Send screen.
-export const SCHEMA_VERSIONS = [1, 2] as const;
-
-// The whole payload of a `promo_banner_<id>` flag. validate.ts adds the
-// rules that compare one part with another.
+// The whole payload of a `promo_banner_<id>` flag, version 1. validate.ts
+// adds the rules that compare one part with another.
+//
+// The version stays at 1 until a wallet that reads these payloads is
+// released. A field added after that needs version 2, and a rule that
+// refuses the field below it, so released wallets skip the payload as a
+// newer version and do not report it as broken.
 export const payload = object({
-  schema_version: schemaVersion(SCHEMA_VERSIONS),
+  schema_version: literal(1),
   priority: optional(
     describe(number(), "The highest of the live banners shows. Default 0."),
   ),

@@ -244,7 +244,7 @@ export const fixtureCases: BannerFixtureCase[] = [
   // schema_version
   change(
     "a newer schema_version",
-    [[["schema_version"], 3]],
+    [[["schema_version"], 2]],
     "unsupported_version",
   ),
   change(
@@ -258,24 +258,15 @@ export const fixtureCases: BannerFixtureCase[] = [
     ["schema_version"],
   ),
   change("schema_version 0", [[["schema_version"], 0]], ["schema_version"]),
-  // Version 2: an amount and a recipient for the Send screen
+  // an amount and a recipient for the Send screen
   change(
-    "version 2 with no version 2 field",
-    [[["schema_version"], 2]],
+    "Send with an amount and a recipient",
+    [[[...SEND_BUTTON, "action"], prefilledSend]],
     "valid",
   ),
   change(
-    "version 2 Send with an amount and a recipient",
+    "Send with a contract recipient and a whole amount",
     [
-      [["schema_version"], 2],
-      [[...SEND_BUTTON, "action"], prefilledSend],
-    ],
-    "valid",
-  ),
-  change(
-    "version 2 Send with a contract recipient and a whole amount",
-    [
-      [["schema_version"], 2],
       [
         [...SEND_BUTTON, "action"],
         {
@@ -287,20 +278,11 @@ export const fixtureCases: BannerFixtureCase[] = [
     ],
     "valid",
   ),
-  change(
-    "a version 2 field in a version 1 payload",
-    [[[...SEND_BUTTON, "action"], prefilledSend]],
-    [
-      at(SEND_BUTTON, "action.params.amount"),
-      at(SEND_BUTTON, "action.params.recipient"),
-    ],
-  ),
   ...["0", "0.0", "-1", "1.", ".5", "1.12345678", "1e3", "01", 10].map(
     (amount) =>
       change(
-        `version 2 Send with the amount ${JSON.stringify(amount)}`,
+        `Send with the amount ${JSON.stringify(amount)}`,
         [
-          [["schema_version"], 2],
           [
             [...SEND_BUTTON, "action"],
             { type: "screen", screen: "send", params: { amount } },
@@ -311,9 +293,8 @@ export const fixtureCases: BannerFixtureCase[] = [
   ),
   ...["GABC", "native", `g${PUBLIC_KEY.slice(1)}`, 7].map((recipient) =>
     change(
-      `version 2 Send with the recipient ${JSON.stringify(recipient)}`,
+      `Send with the recipient ${JSON.stringify(recipient)}`,
       [
-        [["schema_version"], 2],
         [
           [...SEND_BUTTON, "action"],
           { type: "screen", screen: "send", params: { recipient } },
@@ -323,9 +304,8 @@ export const fixtureCases: BannerFixtureCase[] = [
     ),
   ),
   change(
-    "version 2 Swap with an amount, which only Send takes",
+    "Swap with an amount, which only Send takes",
     [
-      [["schema_version"], 2],
       [
         [...FIRST_BUTTON, "action"],
         { type: "screen", screen: "swap", params: { amount: "1" } },

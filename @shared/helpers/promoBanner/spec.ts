@@ -83,11 +83,6 @@ export interface LiteralNode<V extends string | number> extends Base {
   kind: "literal";
   value: V;
 }
-// The payload's schema_version: one of the versions this build knows.
-export interface SchemaVersionNode<V extends number> extends Base {
-  kind: "schemaVersion";
-  versions: readonly V[];
-}
 // language code -> English text -> translation. validate.ts checks it once
 // the rest of the payload has been read.
 export interface TranslationsNode extends Base {
@@ -95,14 +90,6 @@ export interface TranslationsNode extends Base {
 }
 export interface OptionalNode<N> extends Base {
   kind: "optional";
-  node: N;
-}
-// An optional field added in a later schema version. A payload that uses it
-// must declare at least that version, so wallets from before the field
-// skip the payload as a newer version and do not report it as broken.
-export interface SinceNode<N> extends Base {
-  kind: "since";
-  version: number;
   node: N;
 }
 export interface ListNode<N> extends Base {
@@ -137,10 +124,8 @@ export type SpecNode =
   | BooleanNode
   | OneOfNode<string>
   | LiteralNode<string | number>
-  | SchemaVersionNode<number>
   | TranslationsNode
   | OptionalNode<SpecNode>
-  | SinceNode<SpecNode>
   | ListNode<SpecNode>
   | ObjectNode<Fields>
   | VariantNode<string, Cases>;
@@ -178,18 +163,11 @@ export const oneOf = <V extends string>(
 export const literal = <V extends string | number>(
   value: V,
 ): LiteralNode<V> => ({ kind: "literal", value });
-export const schemaVersion = <V extends number>(
-  versions: readonly V[],
-): SchemaVersionNode<V> => ({ kind: "schemaVersion", versions });
 export const translations = (): TranslationsNode => ({ kind: "translations" });
 export const optional = <N extends SpecNode>(node: N): OptionalNode<N> => ({
   kind: "optional",
   node,
 });
-export const since = <N extends SpecNode>(
-  version: number,
-  node: N,
-): SinceNode<N> => ({ kind: "since", version, node });
 export const list = <N extends SpecNode>(
   item: N,
   options: { max?: number; unique?: boolean } = {},
@@ -213,9 +191,7 @@ export const describe = <N extends SpecNode>(
 type Simplify<T> = T extends infer O ? { [K in keyof O]: O[K] } : never;
 
 type OptionalKeys<F> = {
-  [K in keyof F]: F[K] extends OptionalNode<unknown> | SinceNode<unknown>
-    ? K
-    : never;
+  [K in keyof F]: F[K] extends OptionalNode<unknown> ? K : never;
 }[keyof F];
 
 type InferFields<F> = Simplify<
@@ -236,33 +212,34 @@ type InferShape<N> =
       : never;
 
 // The TypeScript type of a payload that passes a shape.
-export type Infer<N> = N extends OptionalNode<infer I> | SinceNode<infer I>
-  ? Infer<I>
-  : N extends
-        | TextNode
-        | AmountNode
-        | RecipientNode
-        | ColorNode
-        | HttpsUrlNode
-        | ImageUrlNode
-        | TokenNode
-        | IdNode
-        | StringNode
-    ? string
-    : N extends NumberNode
-      ? number
-      : N extends BooleanNode
-        ? boolean
-        : N extends OneOfNode<infer V>
-          ? V
-          : N extends LiteralNode<infer V> | SchemaVersionNode<infer V>
+export type Infer<N> =
+  N extends OptionalNode<infer I>
+    ? Infer<I>
+    : N extends
+          | TextNode
+          | AmountNode
+          | RecipientNode
+          | ColorNode
+          | HttpsUrlNode
+          | ImageUrlNode
+          | TokenNode
+          | IdNode
+          | StringNode
+      ? string
+      : N extends NumberNode
+        ? number
+        : N extends BooleanNode
+          ? boolean
+          : N extends OneOfNode<infer V>
             ? V
-            : N extends TranslationsNode
-              ? Record<string, Record<string, string>>
-              : N extends ListNode<infer I>
-                ? Infer<I>[]
-                : N extends ObjectNode<infer F>
-                  ? keyof F extends never
-                    ? Record<string, never>
-                    : InferFields<F>
-                  : InferShape<N>;
+            : N extends LiteralNode<infer V>
+              ? V
+              : N extends TranslationsNode
+                ? Record<string, Record<string, string>>
+                : N extends ListNode<infer I>
+                  ? Infer<I>[]
+                  : N extends ObjectNode<infer F>
+                    ? keyof F extends never
+                      ? Record<string, never>
+                      : InferFields<F>
+                    : InferShape<N>;

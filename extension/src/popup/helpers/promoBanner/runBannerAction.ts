@@ -54,8 +54,8 @@ const screenQuery = (
       if (action.params?.asset) {
         query.set("asset", action.params.asset);
       }
-      // Schema version 2. These only fill the form: Send validates both
-      // again, and the user still reviews and confirms as usual.
+      // These only fill the form: Send validates both again, and the user
+      // still reviews and confirms as usual.
       // An amount is only used with the asset it is in. With no asset the
       // Send form keeps the one it had, and the amount would apply to that.
       if (action.params?.amount && action.params.asset) {

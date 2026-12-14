@@ -31,16 +31,11 @@ export interface CheckContext {
   // Button and footer link ids seen so far on the page.
   ids: Set<string>;
   imageHosts: string[];
-  // The version the payload declares. A field added in a later version is
-  // refused below it.
-  schemaVersion: number;
 }
 
 export const createContext = (
   options: BannerValidationOptions,
-  schemaVersion: number,
 ): CheckContext => ({
-  schemaVersion,
   errors: [],
   texts: new Set(),
   unreadText: new Set(),
@@ -79,7 +74,6 @@ const holdsText = (node: SpecNode): boolean => {
     case "text":
       return true;
     case "optional":
-    case "since":
       return holdsText(node.node);
     case "list":
       return holdsText(node.item);
@@ -135,7 +129,7 @@ const checkObject = (
     const field = node.fields[name];
     if (value[name] !== undefined) {
       walk(ctx, field, value[name], at(path, name));
-    } else if (field.kind !== "optional" && field.kind !== "since") {
+    } else if (field.kind !== "optional") {
       failUnread(ctx, field, at(path, name), "is required");
     }
   });
@@ -211,13 +205,6 @@ export const checkNode: Walk = (ctx, node, value, path) => {
   switch (node.kind) {
     case "optional":
       checkNode(ctx, node.node, value, path);
-      break;
-    case "since":
-      if (ctx.schemaVersion < node.version) {
-        failUnread(ctx, node, path, `needs schema_version ${node.version}`);
-      } else {
-        checkNode(ctx, node.node, value, path);
-      }
       break;
     case "text":
       if (isFilled(value)) {
@@ -309,11 +296,6 @@ export const checkNode: Walk = (ctx, node, value, path) => {
     case "literal":
       if (value !== node.value) {
         fail(ctx, path, `must be ${JSON.stringify(node.value)}`);
-      }
-      break;
-    case "schemaVersion":
-      if (!node.versions.includes(value as number)) {
-        fail(ctx, path, `must be one of: ${node.versions.join(", ")}`);
       }
       break;
     case "list":
