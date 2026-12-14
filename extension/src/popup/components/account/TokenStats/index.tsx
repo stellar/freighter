@@ -143,7 +143,7 @@ export const TokenStats = ({ token, networkDetails }: TokenStatsProps) => {
     });
   }
   // The chart formatter, not formatCompactUsd: the header's two-decimal format
-  // would show a sub-cent price as $0.00. Its 8-decimal floor can still round
+  // would show a sub-cent price as $0.00. Its 8-decimal cap can still round
   // a real price to zero, and that row is omitted rather than shown as $0.
   const allTimeHigh =
     stats.allTimeHigh === undefined
