@@ -3,8 +3,7 @@
 # the name is part of how the job authenticates to Claude.
 #
 # When it runs: only when someone adds the `security-review` label to the PR.
-#   The workflow removes the label when the review ends (success, failure or
-#   cancel). To request another review later, add the label again. This also
+#   To request another review later, remove the label and add it again. This also
 #   works on drafts. Opening a PR or pushing to it does not start a review.
 #   Only PRs from a branch in this repo, written by a member of the team named in
 #   vars.WALLET_ENG_TEAM_SLUG, are reviewed. Fork PRs and bot PRs are skipped.
@@ -235,34 +234,3 @@ jobs:
                    else "\nThe review failed. Check the logs: " + $run end)),
                unfurl_links: false, unfurl_media: false}' \
             | curl -sS -X POST -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK" > /dev/null
-
-  remove-label:
-    # Remove the label when the review reaches a terminal state, so that adding it
-    # again starts a new review. Runs after success, failure, cancel, or a gate that
-    # found a non-member. Does not run when the gate was skipped (other labels, forks,
-    # bots), so an unrelated label event cannot remove the label from a running review.
-    # This is the only job with write access, and only to pull requests. It has no
-    # checkout, no secrets and no agent. The `unlabeled` event does not start this
-    # workflow.
-    needs: [gate, gate-failed, review]
-    if: always() && needs.gate.result != 'skipped'
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      pull-requests: write
-    steps:
-      - name: Remove the security-review label
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          # A 404 means the label is already gone. Any other error fails the job.
-          if gh api -X DELETE "repos/$REPO/issues/$PR/labels/security-review" --silent 2> "$RUNNER_TEMP/gh-err.txt"; then
-            echo "Removed the security-review label."
-          elif grep -q 'HTTP 404' "$RUNNER_TEMP/gh-err.txt"; then
-            echo "The security-review label was already removed."
-          else
-            cat "$RUNNER_TEMP/gh-err.txt"
-            exit 1
-          fi
