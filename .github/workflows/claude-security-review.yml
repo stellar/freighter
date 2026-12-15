@@ -11,7 +11,10 @@
 #
 # What it does: reviews the PR diff against a reference set of vulnerability
 # classes and sends findings to a private Slack channel. Findings are not posted
-# on the PR and are not printed in the Actions log. The Slack post tags the PR
+# on the PR and are not printed in the Actions log. Each review posts to the
+# channel: the findings, "No findings.", or a failure or cancel notice with a link
+# to the run logs. A gate error also posts a failure notice. Skipped PRs (other
+# labels, forks, bots, authors not on the team) do not post. The Slack post tags the PR
 # author and the person who added the label (once if they are the same). The
 # GitHub-to-Slack map is slack-ids.json in stellar/wallet-security-refs. A user
 # with no entry is not tagged.
@@ -68,8 +71,37 @@ jobs:
           AUTHOR: ${{ github.event.pull_request.user.login }}
           TEAM: ${{ vars.WALLET_ENG_TEAM_SLUG }}
         run: |
-          state=$(gh api "orgs/stellar/teams/$TEAM/memberships/$AUTHOR" --jq .state 2>/dev/null || true)
+          # A 404 means "not a member". Any other API error fails the gate, so that
+          # the gate-failed job reports it instead of a silent skip.
+          if state=$(gh api "orgs/stellar/teams/$TEAM/memberships/$AUTHOR" --jq .state 2> "$RUNNER_TEMP/gh-err.txt"); then
+            :
+          elif grep -q 'HTTP 404' "$RUNNER_TEMP/gh-err.txt"; then
+            state=none
+          else
+            echo "::error::Team membership check failed"
+            exit 1
+          fi
           if [ "$state" = "active" ]; then echo "member=true" >> "$GITHUB_OUTPUT"; else echo "member=false" >> "$GITHUB_OUTPUT"; fi
+
+  gate-failed:
+    # Report a gate error. A gate that ran and found a non-member succeeds, so it
+    # does not post. This job cannot read the Slack ID map, so it tags no one.
+    needs: gate
+    if: always() && needs.gate.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Send failure notice to private Slack channel
+        env:
+          SLACK_WEBHOOK: ${{ secrets.SECURITY_REVIEW_SLACK_WEBHOOK }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          jq -n --arg pr "$PR_URL" --arg run "$RUN_URL" '
+            {text: ("Claude security review: " + $pr
+                + "\nThe review failed before it started (gate error). Check the logs: " + $run),
+             unfurl_links: false, unfurl_media: false}' \
+            | curl -sS -X POST -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK" > /dev/null
 
   review:
     needs: gate
@@ -121,7 +153,11 @@ jobs:
           path: .security-refs
           persist-credentials: false
 
-      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1
+      # The step timeout is below the job timeout, so a hung review fails this
+      # step and the Slack step still runs.
+      - id: claude
+        timeout-minutes: 20
+        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
@@ -151,9 +187,21 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
           REQUESTER: ${{ github.event.sender.login }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # success, failure, cancelled, or skipped (an earlier step failed).
+          OUTCOME: ${{ steps.claude.outcome }}
         run: |
           f=/tmp/claude-findings.md
-          [ -s "$f" ] || exit 0
+          # Pick the result. Findings are posted only when the review step succeeded.
+          if [ "$OUTCOME" = "success" ] && [ -s "$f" ]; then
+            result=findings
+          elif [ "$OUTCOME" = "success" ]; then
+            result=none
+          elif [ "$OUTCOME" = "cancelled" ]; then
+            result=cancelled
+          else
+            result=failed
+          fi
           # Map a GitHub login to a Slack user ID. Accept only a value in Slack ID format,
           # so a bad map entry cannot inject text. No entry or no map: no tag.
           ids=.security-refs/slack-ids.json
@@ -174,10 +222,15 @@ jobs:
           # Cap the length, strip backticks so the code block cannot be closed early,
           # and post as a code block with unfurling off so links are not rendered.
           # Mentions go in the header line. A mention in the code block does not notify.
-          jq -n --arg pr "$PR_URL" --arg m "$mentions" --rawfile body "$f" '
+          body_file=/dev/null; [ "$result" = findings ] && body_file=$f
+          jq -n --arg pr "$PR_URL" --arg m "$mentions" --arg result "$result" \
+            --arg run "$RUN_URL" --rawfile body "$body_file" '
             ($body | gsub("`"; "'"'"'") | .[0:3500]) as $b
             | {text: ("Claude security review: " + $pr
                 + (if $m == "" then "" else " " + $m end)
-                + "\n```\n" + $b + "\n```"),
+                + (if $result == "findings" then "\n```\n" + $b + "\n```"
+                   elif $result == "none" then "\nNo findings."
+                   elif $result == "cancelled" then "\nThe review was cancelled. Check the logs: " + $run
+                   else "\nThe review failed. Check the logs: " + $run end)),
                unfurl_links: false, unfurl_media: false}' \
             | curl -sS -X POST -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK" > /dev/null
