@@ -35,10 +35,8 @@
  *     clears the banner: one message at a time.
  *  8. A token whose trustline was removed: the pool pays a withdrawal out to
  *     it, so the token screen's footer says to add USDC, under a disabled
- *     Withdraw. The line opens a prompt, whose link explains a trustline in
- *     place; its Add opens the add-token review: the token, the trustline
- *     it creates, the reserve (which explains the trustline in place too),
- *     the account, the fee, the token's contract, and the scan's banner.
+ *     Withdraw. The line opens a prompt with a "Learn more" link; its Add
+ *     opens Manage Assets' own add-token review, with the scan's banner.
  *     Cancel leaves it; the test never confirms, which would submit a
  *     changeTrust.
  *
@@ -87,11 +85,9 @@
  *  - token-position-deposit            AccountPositions/TokenPositionFooter.tsx
  *  - token-position-withdraw           AccountPositions/TokenPositionFooter.tsx
  *  - token-position-withdraw-line      AccountPositions/TokenPositionScreen.tsx
- *  - add-token-prompt(-trustline-link|-add)
- *                                      AddTokenPrompt
- *  - trustline-info-sheet              ReviewTransaction/components/TrustlineInfoSheet.tsx
- *  - ChangeTrustInternal__AddTrustline(__Title|__Code|__CreateTrustline|
- *    __Reserve|__Account|__Fee|__TokenAddress)
+ *  - add-token-prompt(-learn-more|-add) AddTokenPrompt
+ *  - ChangeTrustInternal__Body, ChangeTrustInternal__TitleRow,
+ *    ChangeTrustInternal__Metadata__Value__Fee
  *                                      manageAssets/ManageAssetRows/ChangeTrustInternal
  *  - blockaid-banner-change-trust      manageAssets/ManageAssetRows/ChangeTrustInternal
  *  - earn-pool-frozen-notice           earn/PoolFrozen (both screens)
@@ -771,70 +767,35 @@ test("a token without its trustline offers to add it", async ({
   await expect(footer.getByTestId("token-position-withdraw")).toBeDisabled();
   await expect(footer.getByTestId("token-position-deposit")).toBeEnabled();
 
-  // The prompt, and its link's explanation in its place.
+  // The prompt, with its help link on a line of its own.
   await line.click();
   const prompt = inOpenSheet(page, "add-token-prompt");
   await expect(prompt).toContainText("Add USDC to withdraw it");
   await expect(prompt).toContainText(
     "You need to add USDC to your wallet before you can withdraw it. This requires a 0.5 XLM reserve.",
   );
-  await prompt.getByTestId("add-token-prompt-trustline-link").click();
-  const promptExplanation = inOpenSheet(page, "trustline-info-sheet");
-  await expect(promptExplanation).toContainText(
-    "This will add a trustline to USDC",
+  await expect(prompt.getByTestId("add-token-prompt-learn-more")).toHaveText(
+    "Learn more",
   );
-  await promptExplanation.getByRole("button", { name: "Got it" }).click();
   const add = prompt.getByTestId("add-token-prompt-add");
   await expect(add).toHaveText("Add USDC");
   await add.click();
 
-  // The add-token review, with the scan's banner.
-  const summary = inOpenSheet(page, "ChangeTrustInternal__AddTrustline");
-  await expect(
-    summary.getByTestId("ChangeTrustInternal__AddTrustline__Title"),
-  ).toHaveText("Add token");
-  await expect(
-    summary.getByTestId("ChangeTrustInternal__AddTrustline__Code"),
-  ).toHaveText("USDC");
-  const createTrustline = summary.getByTestId(
-    "ChangeTrustInternal__AddTrustline__CreateTrustline",
+  // Manage Assets' own add-token review, with the scan's banner.
+  const body = inOpenSheet(page, "ChangeTrustInternal__Body");
+  await expect(body.getByTestId("ChangeTrustInternal__TitleRow")).toContainText(
+    "Confirm Transaction",
   );
-  await expect(createTrustline).toContainText("Create trustline");
-  await expect(createTrustline).toContainText("USDC");
   await expect(
-    summary.getByTestId("ChangeTrustInternal__AddTrustline__Reserve"),
-  ).toHaveText("0.5 XLM is required as a reserve");
-  await expect(
-    summary.getByTestId("ChangeTrustInternal__AddTrustline__Account"),
-  ).toContainText("Account");
-  await expect(
-    summary.getByTestId("ChangeTrustInternal__AddTrustline__Fee"),
-  ).toContainText("0.00001 XLM");
-  const tokenAddress = summary.getByTestId(
-    "ChangeTrustInternal__AddTrustline__TokenAddress",
+    body.getByTestId("ChangeTrustInternal__Metadata__Value__Fee"),
+  ).toHaveText("0.00001 XLM");
+  await expect(body.getByTestId("blockaid-banner-change-trust")).toContainText(
+    "This token was flagged as suspicious",
   );
-  await expect(tokenAddress).toContainText("Token address");
-  await expect(tokenAddress).toContainText("CCW6…MI75");
-  await expect(
-    summary.getByTestId("blockaid-banner-change-trust"),
-  ).toContainText("This token was flagged as suspicious");
   const review = page.locator(".SlideupModal.open");
   await expect(
     review.getByRole("button", { name: "Confirm anyway" }),
   ).toBeVisible();
-
-  // The reserve explains the trustline in place of the review, and comes
-  // back to it.
-  await summary
-    .getByTestId("ChangeTrustInternal__AddTrustline__Reserve")
-    .click();
-  const reviewExplanation = inOpenSheet(page, "trustline-info-sheet");
-  await expect(reviewExplanation).toContainText(
-    "This will add a trustline to USDC",
-  );
-  await expect(summary).toHaveCount(0);
-  await reviewExplanation.getByRole("button", { name: "Got it" }).click();
-  await expect(summary).toBeVisible();
 
   // Cancel, never Confirm: confirming would submit a changeTrust.
   await review.getByRole("button", { name: "Cancel", exact: true }).click();

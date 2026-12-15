@@ -10,7 +10,7 @@ import { NetworkDetails } from "@shared/constants/stellar";
 import { getCanonicalFromAsset } from "helpers/stellar";
 import { View } from "popup/basics/layout/View";
 import { AddTokenPrompt } from "popup/components/AddTokenPrompt";
-import { AddTrustlineSheet } from "popup/components/AddTrustlineSheet";
+import { SlideupModal } from "popup/components/SlideupModal";
 import { SubviewHeader } from "popup/components/SubviewHeader";
 import { AssetIcon } from "popup/components/account/AccountAssets";
 import { PoolIcon } from "popup/components/earn/PoolIcon";
@@ -25,6 +25,7 @@ import {
   getWithdrawTokenState,
   useWithdrawLiquidity,
 } from "popup/components/earn/hooks/useWithdrawLiquidity";
+import { ChangeTrustInternal } from "popup/components/manageAssets/ManageAssetRows/ChangeTrustInternal";
 import { formatProjection } from "popup/components/earn/EarnReview/helpers/projectEarnings";
 import {
   formatAccountUsd,
@@ -41,6 +42,7 @@ import { getPositionSummary } from "popup/components/earn/helpers/positionSummar
 import { canSeedEarnWithdraw } from "popup/components/earn/helpers/seedEarnWithdraw";
 import { PoolDetailsTab, WithdrawInfoSheetKind } from "popup/constants/earn";
 import { getBlendAppUrl } from "popup/constants/externalLinks";
+import { publicKeySelector } from "popup/ducks/accountServices";
 import { awaitedPositionChangeSelector } from "popup/ducks/earn";
 import {
   getStellarExpertUrl,
@@ -142,8 +144,9 @@ interface TokenPositionScreenProps {
  * The pool pays a withdrawal out to the account's trustline to the token, so
  * a classic token whose trustline was removed can't come back. Withdraw is
  * then disabled under a line that comes before any other, in any pool: it
- * offers to add the token, and adds it through Manage Assets' review, as its
- * own transaction. Once the balances hold the trustline, Withdraw turns on.
+ * offers to add the token, and adds it in Manage Assets' own add-token
+ * sheet, as its own transaction. Once the balances hold the trustline,
+ * Withdraw turns on.
  *
  * Withdraw also waits, disabled and loading, while Home waits for a deposit
  * or withdrawal on the token to show in Positions: until then the row holds
@@ -227,6 +230,7 @@ export const TokenPositionScreen = ({
   // this: only a rare race on an account switch can leave Withdraw waiting
   // on a change nothing will clear, until Home remounts.
   const awaitedChange = useSelector(awaitedPositionChangeSelector);
+  const activePublicKey = useSelector(publicKeySelector);
   const isAwaitingPositionChange =
     awaitedChange !== null &&
     awaitedChange.publicKey === publicKey &&
@@ -554,17 +558,43 @@ export const TokenPositionScreen = ({
             }}
             onClose={() => setIsAddTokenPromptOpen(false)}
           />
-          <AddTrustlineSheet
-            isOpen={isAddTrustlineOpen}
-            asset={{
-              code: row.code,
-              issuer: row.issuer,
-              image:
-                assetIcons[getCanonicalFromAsset(row.code, row.issuer)] ?? null,
-            }}
-            onClose={() => setIsAddTrustlineOpen(false)}
-            onAdded={() => onTrustlineAdded?.()}
-          />
+          {/* Manage Assets' own add-token sheet, as its Add opens it.
+              Gated on the open flag rather than always mounted: the review
+              reports a rejection when it unmounts undecided, and
+              SlideupModal keeps its children mounted while closed. Gated,
+              it unmounts once, when the slide-out ends. */}
+          <SlideupModal
+            isModalOpen={isAddTrustlineOpen}
+            setIsModalOpen={() => setIsAddTrustlineOpen(false)}
+            ariaLabel={t("Add token")}
+          >
+            <>
+              {isAddTrustlineOpen && (
+                <ChangeTrustInternal
+                  // A position carries no home domain.
+                  asset={{
+                    code: row.code,
+                    issuer: row.issuer,
+                    image:
+                      assetIcons[getCanonicalFromAsset(row.code, row.issuer)] ??
+                      null,
+                    domain: null,
+                  }}
+                  addTrustline
+                  networkDetails={networkDetails}
+                  // The account that signs: the one in view, as Manage Assets
+                  // reads it.
+                  publicKey={activePublicKey}
+                  onCancel={() => setIsAddTrustlineOpen(false)}
+                  onSuccess={() => setIsAddTrustlineOpen(false)}
+                  onTransactionSuccess={() => onTrustlineAdded?.()}
+                  // The "you can close this tab" hint only makes sense in
+                  // the standalone popup.
+                  hideCloseTabHint
+                />
+              )}
+            </>
+          </SlideupModal>
         </>
       )}
     </View>

@@ -173,36 +173,48 @@ const mockReadLiquidity = readBlendReserveLiquidity as jest.MockedFunction<
   typeof readBlendReserveLiquidity
 >;
 
-// The add-token sheet runs Manage Assets' review, which its own suites cover.
-// Here it stands in with what the token screen hands it, and its two exits.
-jest.mock("popup/components/AddTrustlineSheet", () => ({
-  AddTrustlineSheet: ({
-    isOpen,
-    asset,
-    onClose,
-    onAdded,
-  }: {
-    isOpen: boolean;
-    asset: { code: string; issuer: string; image: string | null };
-    onClose: () => void;
-    onAdded: () => void;
-  }) =>
-    isOpen ? (
+// Manage Assets' add-token review, which its own suites cover. Here it
+// stands in with what the token screen hands it, and its exits.
+jest.mock(
+  "popup/components/manageAssets/ManageAssetRows/ChangeTrustInternal",
+  () => ({
+    ChangeTrustInternal: ({
+      asset,
+      addTrustline,
+      publicKey,
+      onCancel,
+      onTransactionSuccess,
+    }: {
+      asset: {
+        code: string;
+        issuer: string;
+        image: string | null;
+        domain: string | null;
+      };
+      addTrustline: boolean;
+      publicKey: string;
+      onCancel: () => void;
+      onTransactionSuccess: () => void;
+    }) => (
       <div
         data-testid="add-trustline-sheet"
         data-code={asset.code}
         data-issuer={asset.issuer}
         data-image={String(asset.image)}
+        data-domain={String(asset.domain)}
+        data-add-trustline={String(addTrustline)}
+        data-public-key={publicKey}
       >
-        <button type="button" onClick={onAdded}>
+        <button type="button" onClick={onTransactionSuccess}>
           trustline added
         </button>
-        <button type="button" onClick={onClose}>
+        <button type="button" onClick={onCancel}>
           close sheet
         </button>
       </div>
-    ) : null,
-}));
+    ),
+  }),
+);
 
 /**
  * The open "Why can't I deposit?" sheet. The pool's screen stays mounted under
@@ -1604,12 +1616,23 @@ describe("AccountPositions", () => {
           expect(sheet).toHaveAttribute("data-code", "USDC");
           expect(sheet).toHaveAttribute("data-issuer", USDC_ISSUER);
           expect(sheet).toHaveAttribute("data-image", USDC_ICON);
+          expect(sheet).toHaveAttribute("data-domain", "null");
+          expect(sheet).toHaveAttribute("data-add-trustline", "true");
+          // The active account signs, as in Manage Assets: the store's
+          // (the test wrapper's "G123"), not the account the positions are
+          // for.
+          expect(sheet).toHaveAttribute("data-public-key", "G123");
+          expect(sheet.closest(".SlideupModal")).toHaveClass("open");
 
           // Closing it leaves the token's screen as it was.
           fireEvent.click(within(sheet).getByText("close sheet"));
-          expect(
-            screen.queryByTestId("add-trustline-sheet"),
-          ).not.toBeInTheDocument();
+          expect(sheet.closest(".SlideupModal")).toHaveClass("closed");
+          // The review unmounts once the slide-out ends.
+          await waitFor(() =>
+            expect(
+              screen.queryByTestId("add-trustline-sheet"),
+            ).not.toBeInTheDocument(),
+          );
           expect(
             screen.getByTestId("token-position-screen"),
           ).toBeInTheDocument();

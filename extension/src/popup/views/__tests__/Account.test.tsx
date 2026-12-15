@@ -30,7 +30,7 @@ import * as ExtensionMessaging from "@shared/api/helpers/extensionMessaging";
 import { defaultBlockaidScanAssetResult } from "@shared/helpers/stellar";
 import * as UseAssetDomain from "popup/helpers/useAssetDomain";
 import * as BlendLiquidity from "popup/helpers/blendLiquidity";
-import * as AddTrustlineSheetModule from "popup/components/AddTrustlineSheet";
+import * as ChangeTrustInternalModule from "popup/components/manageAssets/ManageAssetRows/ChangeTrustInternal";
 import { INDEXER_URL } from "@shared/constants/mercury";
 import { SERVICE_TYPES } from "@shared/constants/services";
 import { HorizonOperation, Response, SettingsState } from "@shared/api/types";
@@ -2410,17 +2410,15 @@ describe("Account view", () => {
         { balances: [], unfilteredBalances: [] },
         refreshBalances,
       );
+      // Manage Assets' add-token review, mounted only while its sheet is
+      // open; its own suites cover it.
       const sheetSpy = jest
-        .spyOn(AddTrustlineSheetModule, "AddTrustlineSheet")
-        .mockImplementation(({ isOpen, onAdded }) =>
-          isOpen ? (
-            <button type="button" onClick={onAdded}>
-              trustline added
-            </button>
-          ) : (
-            <></>
-          ),
-        );
+        .spyOn(ChangeTrustInternalModule, "ChangeTrustInternal")
+        .mockImplementation(({ onTransactionSuccess }) => (
+          <button type="button" onClick={onTransactionSuccess}>
+            trustline added
+          </button>
+        ));
       renderHome();
 
       const footer = await openUsdcFooter(readSpy);

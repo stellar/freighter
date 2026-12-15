@@ -1,17 +1,30 @@
 @use "../../styles/utils.scss" as *;
 
+// The body, then "Learn more" on a line of its own, 8px below it.
 .AddTokenPrompt {
-  // "What is a trustline?": a link at the end of the body's sentence, in the
-  // body's type, set apart by the accent colour and weight.
+  display: flex;
+  flex-direction: column;
+  gap: pxToRem(8);
+
+  // "Learn more" and the external-link icon after it, in the accent blue.
+  // SDS has no blue ramp here: the Varial palette's blue is the lilac one.
   &__link {
-    display: inline;
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: pxToRem(4);
     padding: 0;
     border: 0;
     background: none;
     color: var(--sds-clr-lilac-09);
     font: inherit;
-    font-weight: var(--sds-fw-semi-bold);
-    text-align: left;
+    @include text(sm, semi-bold);
     cursor: pointer;
+
+    svg {
+      width: pxToRem(14);
+      height: pxToRem(14);
+      flex-shrink: 0;
+    }
   }
 }
