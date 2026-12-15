@@ -16,6 +16,7 @@ import { MAINNET_NETWORK_DETAILS, NETWORKS } from "@shared/constants/stellar";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { AssetType } from "@shared/api/types/account-balance";
 import { BlendCatalogPool } from "@shared/api/types/blend";
+import * as ApiInternal from "@shared/api/internal";
 import { AccountPositions } from "popup/components/account/AccountPositions";
 import {
   getTestStore,
@@ -29,6 +30,7 @@ import {
   initialState as earnInitialState,
   saveAwaitedPositionChange,
 } from "popup/ducks/earn";
+import { reducer as cacheReducer } from "popup/ducks/cache";
 import { emitMetric } from "helpers/metrics";
 import {
   readBlendReserveLiquidity,
@@ -1636,6 +1638,54 @@ describe("AccountPositions", () => {
           expect(
             screen.getByTestId("token-position-screen"),
           ).toBeInTheDocument();
+        });
+
+        it("looks up the icon of a token the account no longer holds for the add-token sheet", async () => {
+          jest
+            .spyOn(ApiInternal, "getAssetIconCache")
+            .mockResolvedValue({ icons: {} });
+          const getAssetIcons = jest
+            .spyOn(ApiInternal, "getAssetIcons")
+            .mockResolvedValue({ [`USDC:${USDC_ISSUER}`]: USDC_ICON });
+          try {
+            renderTab({
+              positions: classicPositions,
+              pools: [pool],
+              state: {
+                ...withdrawOn,
+                cache: {
+                  ...cacheReducer(undefined, { type: "init" }),
+                  tokenLists: [{ assets: [] }],
+                },
+              },
+              onWithdraw: jest.fn(),
+              heldBalances: [xlm],
+              // Home's icons cover only the balances.
+              assetIcons: {},
+            });
+            await openPool();
+            await openToken();
+
+            // USDC alone: XLM's icon is bundled.
+            await waitFor(() =>
+              expect(getAssetIcons).toHaveBeenCalledWith(
+                expect.objectContaining({
+                  additionalAssetIds: [`USDC:${USDC_ISSUER}`],
+                }),
+              ),
+            );
+            fireEvent.click(screen.getByTestId("token-position-withdraw-line"));
+            fireEvent.click(
+              within(openPrompt()).getByTestId("add-token-prompt-add"),
+            );
+            expect(screen.getByTestId("add-trustline-sheet")).toHaveAttribute(
+              "data-image",
+              USDC_ICON,
+            );
+            expect(getAssetIcons).toHaveBeenCalledTimes(1);
+          } finally {
+            jest.restoreAllMocks();
+          }
         });
 
         it("turns Withdraw on once the token is added and the balances hold it", async () => {

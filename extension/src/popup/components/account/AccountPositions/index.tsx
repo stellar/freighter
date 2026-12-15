@@ -54,6 +54,7 @@ import { PoolCard } from "./PoolCard";
 import { EmptyState } from "./EmptyState";
 import { PoolPositionScreen } from "./PoolPositionScreen";
 import { TokenPositionScreen } from "./TokenPositionScreen";
+import { usePositionIcons } from "./usePositionIcons";
 
 import "./styles.scss";
 
@@ -71,6 +72,10 @@ interface AccountPositionsProps {
    * instead of the empty state, never beside it.
    */
   hasError: boolean;
+  /**
+   * Home's icons, for the tokens the account holds. The tab looks up the
+   * rest of its tokens' icons itself (see `usePositionIcons`).
+   */
   assetIcons: AssetIcons;
   networkDetails: NetworkDetails;
   /**
@@ -163,6 +168,12 @@ export const AccountPositions = ({
   // of Hooks forbids a hook call that only some renders reach.
   const [selectedPoolId, setSelectedPoolId] = useState<string | null>(null);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
+  const positionIcons = usePositionIcons({
+    positions,
+    assetIcons,
+    heldBalances,
+    networkDetails,
+  });
 
   // Resolved from ids rather than held directly, so the screens always render
   // the live figures of the 30-second refresh, not a snapshot from the tap.
@@ -371,7 +382,7 @@ export const AccountPositions = ({
             <PoolPositionScreen
               position={selectedPosition}
               rows={poolRows}
-              assetIcons={assetIcons}
+              assetIcons={positionIcons}
               canDeposit={canDepositFromPool}
               isPoolFrozen={isSelectedPoolFrozen}
               canWithdraw={canWithdraw}
@@ -418,7 +429,7 @@ export const AccountPositions = ({
                 <TokenPositionScreen
                   position={selectedPosition}
                   row={selectedRow}
-                  assetIcons={assetIcons}
+                  assetIcons={positionIcons}
                   networkDetails={networkDetails}
                   publicKey={publicKey}
                   canDeposit={canDepositIntoPool}
