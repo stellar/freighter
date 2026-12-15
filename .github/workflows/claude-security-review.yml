@@ -11,7 +11,10 @@
 #
 # What it does: reviews the PR diff against a reference set of vulnerability
 # classes and sends findings to a private Slack channel. Findings are not posted
-# on the PR and are not printed in the Actions log.
+# on the PR and are not printed in the Actions log. The Slack post tags the PR
+# author and the person who added the label (once if they are the same). The
+# GitHub-to-Slack map is slack-ids.json in stellar/wallet-security-refs. A user
+# with no entry is not tagged.
 #
 # The agent has no shell and no web access. It reads the diff from a file that an
 # earlier step prepares, and the PR's own agent config (.claude/, CLAUDE.md,
@@ -146,14 +149,35 @@ jobs:
         env:
           SLACK_WEBHOOK: ${{ secrets.SECURITY_REVIEW_SLACK_WEBHOOK }}
           PR_URL: ${{ github.event.pull_request.html_url }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          REQUESTER: ${{ github.event.sender.login }}
         run: |
           f=/tmp/claude-findings.md
           [ -s "$f" ] || exit 0
+          # Map a GitHub login to a Slack user ID. Accept only a value in Slack ID format,
+          # so a bad map entry cannot inject text. No entry or no map: no tag.
+          ids=.security-refs/slack-ids.json
+          slack_id() {
+            [ -f "$ids" ] || return 0
+            jq -r --arg u "$1" 'if type == "object" then to_entries[]
+              | select((.key | ascii_downcase) == ($u | ascii_downcase)) | .value
+              | strings else empty end' "$ids" 2>/dev/null \
+              | grep -E '^[UW][A-Z0-9]{2,20}$' | head -n 1 || true
+          }
+          a=$(slack_id "$AUTHOR")
+          r=""
+          if [ "$REQUESTER" != "$AUTHOR" ]; then r=$(slack_id "$REQUESTER"); fi
+          mentions=""
+          [ -n "$a" ] && mentions="<@$a>"
+          [ -n "$r" ] && [ "$r" != "$a" ] && mentions="${mentions:+$mentions }<@$r>"
           # Findings are model output and may be influenced by PR content: treat as untrusted.
           # Cap the length, strip backticks so the code block cannot be closed early,
           # and post as a code block with unfurling off so links are not rendered.
-          jq -n --arg pr "$PR_URL" --rawfile body "$f" '
+          # Mentions go in the header line. A mention in the code block does not notify.
+          jq -n --arg pr "$PR_URL" --arg m "$mentions" --rawfile body "$f" '
             ($body | gsub("`"; "'"'"'") | .[0:3500]) as $b
-            | {text: ("Claude security review: " + $pr + "\n```\n" + $b + "\n```"),
+            | {text: ("Claude security review: " + $pr
+                + (if $m == "" then "" else " " + $m end)
+                + "\n```\n" + $b + "\n```"),
                unfurl_links: false, unfurl_media: false}' \
             | curl -sS -X POST -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK" > /dev/null
