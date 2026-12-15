@@ -719,7 +719,7 @@ export const EarnAmount = ({
               setInputType(next);
             }}
             // The asset is fixed once chosen; changing it means going back to
-            // the picker, where the pool's rate for it is also re-read.
+            // the picker, where picking a token sets its pool and rate again.
             onSelectAsset={goBack}
           />
 

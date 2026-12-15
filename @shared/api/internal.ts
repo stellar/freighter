@@ -1311,9 +1311,12 @@ export const getAccountBalancesStandalone = async ({
 export const getAccountHistoryStandalone = async ({
   publicKey,
   networkDetails,
+  throwOnFailure = false,
 }: {
   publicKey: string;
   networkDetails: NetworkDetails;
+  /** Rethrow a failed read, so it can be told apart from no history. */
+  throwOnFailure?: boolean;
 }): Promise<HorizonOperation[]> => {
   const { networkUrl, networkPassphrase } = networkDetails;
 
@@ -1334,6 +1337,9 @@ export const getAccountHistoryStandalone = async ({
     operations = (operationsData.records as HorizonOperation[]) || [];
   } catch (e) {
     console.error(e);
+    if (throwOnFailure) {
+      throw e;
+    }
   }
 
   return operations;
@@ -1342,9 +1348,12 @@ export const getAccountHistoryStandalone = async ({
 export const getIndexerAccountHistory = async ({
   publicKey,
   networkDetails,
+  throwOnFailure = false,
 }: {
   publicKey: string;
   networkDetails: NetworkDetails;
+  /** Rethrow a failed read, so it can be told apart from no history. */
+  throwOnFailure?: boolean;
 }): Promise<HorizonOperation[]> => {
   try {
     const url = new URL(
@@ -1361,6 +1370,9 @@ export const getIndexerAccountHistory = async ({
     return data;
   } catch (e) {
     console.error(e);
+    if (throwOnFailure) {
+      throw e;
+    }
     return [];
   }
 };
@@ -1420,16 +1432,24 @@ export const getIsTokenSpec = async ({
 export const getAccountHistory = async (
   publicKey: string,
   networkDetails: NetworkDetails,
+  {
+    throwOnFailure = false,
+  }: {
+    /** Rethrow a failed read, so it can be told apart from no history. */
+    throwOnFailure?: boolean;
+  } = {},
 ) => {
   if (isCustomNetwork(networkDetails)) {
     return await getAccountHistoryStandalone({
       publicKey,
       networkDetails,
+      throwOnFailure,
     });
   }
   return await getIndexerAccountHistory({
     publicKey,
     networkDetails,
+    throwOnFailure,
   });
 };
 

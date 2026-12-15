@@ -203,4 +203,53 @@ describe("toPositionTokenRows", () => {
     expect(row.code).toBe("FOO");
     expect(row.issuer).toBe(FOO_CONTRACT);
   });
+
+  it("lists the tokens by USD value, then the unpriced ones by amount", () => {
+    const FOO_CONTRACT =
+      "CAJJZSGMMM3PD7N33TAPHGBUGTB43OC73HVIK2L2G6BNGGGYOSSYBXBD";
+    const BAR_CONTRACT =
+      "CCCCIQSDILITHMM7PBSLVDT5MISSY7R26MNZXCX4H7J5JQ5FPIYOGYFS";
+    const rows = toPositionTokenRows({
+      position: poolPosition([
+        // Its scale is unknown, so its amount is too: it ranks as zero.
+        supplyRow({
+          assetId: BAR_CONTRACT,
+          symbol: "BAR",
+          name: "Bar Token",
+          decimals: null,
+          usdValue: null,
+        }),
+        supplyRow({ usdValue: 500.12 }),
+        supplyRow({
+          assetId: FOO_CONTRACT,
+          symbol: "FOO",
+          name: "Foo Token",
+          totalTokens: "25000000",
+          usdValue: null,
+        }),
+        supplyRow({
+          assetId: PUBLIC_SACS.EURC!,
+          symbol: "EURC",
+          name: "EURC:GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2",
+          usdValue: 900,
+        }),
+        supplyRow({
+          assetId: XLM_SAC,
+          symbol: null,
+          name: null,
+          totalTokens: "100000000000",
+          usdValue: null,
+        }),
+      ]),
+      networkDetails,
+    });
+
+    expect(rows.map((row) => row.code)).toEqual([
+      "EURC",
+      "USDC",
+      "XLM",
+      "FOO",
+      "BAR",
+    ]);
+  });
 });
