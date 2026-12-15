@@ -1031,7 +1031,7 @@ describe("EarnWithdrawAmount", () => {
       );
     const maxSelected = () =>
       (emitMetric as jest.Mock).mock.calls.filter(
-        ([name]) => name === "earn.withdraw_max_selected",
+        ([name]) => name === "earn.withdraw_max_amount_selected",
       );
 
     const REVIEW_VIEW = [
@@ -1491,7 +1491,7 @@ describe("EarnWithdrawAmount", () => {
         fireEvent.click(chip("Max"));
         expect(maxSelected()).toEqual([
           [
-            "earn.withdraw_max_selected",
+            "earn.withdraw_max_amount_selected",
             {
               protocol: "blend",
               asset_code: SEED.code,

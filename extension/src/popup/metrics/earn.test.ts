@@ -544,7 +544,7 @@ describe("Earn withdrawal metrics", () => {
       });
 
       expect(mockEmitMetric).toHaveBeenCalledWith(
-        "earn.withdraw_max_selected",
+        "earn.withdraw_max_amount_selected",
         {
           protocol: "blend",
           asset_code: "USDC",

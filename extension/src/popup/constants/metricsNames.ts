@@ -73,11 +73,11 @@ export const METRIC_NAMES = {
   // The Max tap on the amount screen, and only that tap — the 25/50/75
   // shortcuts emit nothing, matching Send, Swap and mobile (RFC #2883, D5).
   // `percent` is always 100; it is kept for payload symmetry with mobile.
-  earnMaxAmountSelected: "earn.max_amount_selected",
+  earnMaxAmountSelected: "earn.deposit_max_amount_selected",
   // The deposit cannot cover its own network fee; `reason` separates an account
   // with no spendable XLM from an amount that leaves less than the resource fee.
-  earnXlmFeeInsufficientShown: "earn.xlm_fee_insufficient_shown",
-  earnSimulationFailed: "earn.simulation_failed",
+  earnXlmFeeInsufficientShown: "earn.deposit_xlm_fee_insufficient_shown",
+  earnSimulationFailed: "earn.deposit_simulation_failed",
   earnDepositCompleted: "earn.deposit_completed",
   earnDepositFailed: "earn.deposit_failed",
   // The in-flight screen was closed before the submission settled. The deposit
@@ -96,7 +96,7 @@ export const METRIC_NAMES = {
   // As the deposit's: the withdrawal goes on, and its outcome still follows.
   earnWithdrawDismissed: "earn.withdraw_processing_dismissed",
   // The Max tap only; `limited` says the pool's liquidity capped it.
-  earnWithdrawMaxSelected: "earn.withdraw_max_selected",
+  earnWithdrawMaxSelected: "earn.withdraw_max_amount_selected",
   // A sheet explaining why a withdrawal is limited, unavailable or restricted
   // opened; `sheet` is which, `source` where from.
   earnWithdrawLimitedInfoOpened: "earn.withdraw_limited_info_opened",

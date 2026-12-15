@@ -153,7 +153,7 @@ const builtAmounts = () =>
 const feeShortfallsShown = () =>
   (emitMetric as jest.Mock).mock.calls.filter(
     ([name, props]) =>
-      name === "earn.xlm_fee_insufficient_shown" &&
+      name === "earn.deposit_xlm_fee_insufficient_shown" &&
       props?.reason === "fee_not_covered",
   );
 

@@ -124,7 +124,8 @@ const continueWithUsdc = async () => {
 const noXlmSheetsShown = () =>
   (emitMetric as jest.Mock).mock.calls.filter(
     ([name, props]) =>
-      name === "earn.xlm_fee_insufficient_shown" && props?.reason === "no_xlm",
+      name === "earn.deposit_xlm_fee_insufficient_shown" &&
+      props?.reason === "no_xlm",
   );
 
 // Before simulation only the inclusion fee is known, so the gate is "spendable
