@@ -261,7 +261,7 @@ describe("PositionActivity", () => {
       fireEvent.click(screen.getByTestId("earn-deposit-details-btn"));
 
       expect(detailsViews()).toEqual([
-        ["earn_transaction_details", { flow: "earn" }],
+        ["earn_deposit_transaction_details", { flow: "earn" }],
       ]);
       expect(trackPositionActivityDetailsActionSelected).toHaveBeenCalledWith({
         poolId: "CPOOL",

@@ -237,7 +237,7 @@ export const PositionActivity = ({
                 emitScreenViewed(
                   selectedType === "withdraw"
                     ? "earn_withdraw_transaction_details"
-                    : "earn_transaction_details",
+                    : "earn_deposit_transaction_details",
                   { flow: "earn" },
                 );
               }

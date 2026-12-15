@@ -230,7 +230,7 @@ export const EarnAmount = ({
     }
     hasEmittedReviewView.current = true;
     skipRejectionRef.current = false;
-    emitScreenViewed("earn_review", { flow: "earn", step: "confirm" });
+    emitScreenViewed("earn_deposit_review", { flow: "earn", step: "confirm" });
   }, [isReviewOpen]);
 
   const header = (
@@ -789,7 +789,9 @@ export const EarnAmount = ({
           isBuildCurrent={isBuildCurrent}
           networkDetails={data.networkDetails}
           onTransactionDetailsOpen={() =>
-            emitScreenViewed("earn_transaction_details", { flow: "earn" })
+            emitScreenViewed("earn_deposit_transaction_details", {
+              flow: "earn",
+            })
           }
           onCancel={() => setIsReviewOpen(false)}
           onConfirm={() => {

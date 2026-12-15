@@ -46,10 +46,11 @@ export const METRIC_NAMES = {
 
   // -- Earn ----------------------------------------------------------------
   // In funnel order. The stage-to-stage drop-off is read from `screen.viewed`
-  // (earn_intro → earn_select_token → earn_amount → earn_review →
-  // earn_processing → earn_success); the events below carry what a screen name
-  // cannot — which asset and pool, which remedy an unfunded user picked, and why
-  // an attempt ended. Emitted through popup/metrics/earn.ts, never inline.
+  // (earn_intro → earn_deposit_select_token → earn_deposit_amount →
+  // earn_deposit_review → earn_deposit_processing → earn_deposit_success); the
+  // events below carry what a screen name cannot — which asset and pool, which
+  // remedy an unfunded user picked, and why an attempt ended. Emitted through
+  // popup/metrics/earn.ts, never inline.
   earnTokenSelected: "earn.token_selected",
   // A supported token the account holds none of was tapped; `variant` is the set
   // of remedies the sheet actually offered.

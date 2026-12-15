@@ -66,8 +66,11 @@ export type EnterAnim = "from-bottom" | "from-right" | "from-left";
  */
 const EARN_SCREEN_BY_STEP: ScreenByStep<STEPS> = {
   [STEPS.INTRO]: { screen_name: "earn_intro", flow: "earn" },
-  [STEPS.CHOOSE_TOKEN]: { screen_name: "earn_select_token", flow: "earn" },
-  [STEPS.AMOUNT]: { screen_name: "earn_amount", flow: "earn" },
+  [STEPS.CHOOSE_TOKEN]: {
+    screen_name: "earn_deposit_select_token",
+    flow: "earn",
+  },
+  [STEPS.AMOUNT]: { screen_name: "earn_deposit_amount", flow: "earn" },
 };
 
 export const Earn = () => {

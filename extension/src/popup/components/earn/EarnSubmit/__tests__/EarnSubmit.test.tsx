@@ -365,10 +365,10 @@ describe("EarnSubmit", () => {
   });
 
   it("reports the transaction's details each time the record opens them, and not the record itself", async () => {
-    const DETAILS_VIEW = ["earn_transaction_details", { flow: "earn" }];
+    const DETAILS_VIEW = ["earn_deposit_transaction_details", { flow: "earn" }];
     const detailsViews = () =>
       (emitScreenViewed as jest.Mock).mock.calls.filter(
-        ([name]) => name === "earn_transaction_details",
+        ([name]) => name === "earn_deposit_transaction_details",
       );
     // Horizon's read stays in flight; the record has the envelope already.
     const horizon = jest

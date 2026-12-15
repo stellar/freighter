@@ -66,7 +66,7 @@ export type EarnFundingAction = "buy" | "swap" | "transfer";
  * details is not one.
  */
 export const POOL_DETAILS_SOURCE = {
-  EARN_AMOUNT: "earn_amount",
+  EARN_AMOUNT: "earn_deposit_amount",
   POSITION_ROW: "position_row",
 } as const;
 

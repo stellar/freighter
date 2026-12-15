@@ -399,10 +399,10 @@ describe("EarnAmount reviewed amount", () => {
   });
 
   it("reports Review's transaction details each time they open", async () => {
-    const DETAILS_VIEW = ["earn_transaction_details", { flow: "earn" }];
+    const DETAILS_VIEW = ["earn_deposit_transaction_details", { flow: "earn" }];
     const detailsViews = () =>
       (emitScreenViewed as jest.Mock).mock.calls.filter(
-        ([name]) => name === "earn_transaction_details",
+        ([name]) => name === "earn_deposit_transaction_details",
       );
     await openReview();
     expect(detailsViews()).toEqual([]);

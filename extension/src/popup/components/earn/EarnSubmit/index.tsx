@@ -109,7 +109,10 @@ export const EarnSubmit = ({ xdr, onExit }: EarnSubmitProps) => {
   // "Deposited!", and only it can see the transition. The Earn view's step
   // effect therefore has no entry for DEPOSIT_CONFIRM.
   useEffect(() => {
-    emitScreenViewed("earn_processing", { flow: "earn", step: "processing" });
+    emitScreenViewed("earn_deposit_processing", {
+      flow: "earn",
+      step: "processing",
+    });
   }, []);
 
   useEffect(() => {
@@ -117,7 +120,7 @@ export const EarnSubmit = ({ xdr, onExit }: EarnSubmitProps) => {
       return;
     }
     hasEmittedSuccessView.current = true;
-    emitScreenViewed("earn_success", { flow: "earn", step: "success" });
+    emitScreenViewed("earn_deposit_success", { flow: "earn", step: "success" });
   }, [isSuccess]);
 
   return (
@@ -231,7 +234,9 @@ export const EarnSubmit = ({ xdr, onExit }: EarnSubmitProps) => {
             // each time they open; opening the record isn't one.
             onAction={(action) => {
               if (action === "transaction_details") {
-                emitScreenViewed("earn_transaction_details", { flow: "earn" });
+                emitScreenViewed("earn_deposit_transaction_details", {
+                  flow: "earn",
+                });
               }
             }}
           />

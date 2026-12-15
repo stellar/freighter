@@ -50,7 +50,10 @@ describe("Earn funnel metrics", () => {
   });
 
   it("tags every earn event with its protocol", () => {
-    trackEarnPoolDetailsOpened({ poolId: POOL_ID, source: "earn_amount" });
+    trackEarnPoolDetailsOpened({
+      poolId: POOL_ID,
+      source: "earn_deposit_amount",
+    });
 
     expect(mockEmitMetric).toHaveBeenCalledWith(
       METRIC_NAMES.earnPoolDetailsOpened,
@@ -193,11 +196,14 @@ describe("Earn funnel metrics", () => {
   });
 
   it("reports the pool details opened from the amount screen", () => {
-    trackEarnPoolDetailsOpened({ poolId: POOL_ID, source: "earn_amount" });
+    trackEarnPoolDetailsOpened({
+      poolId: POOL_ID,
+      source: "earn_deposit_amount",
+    });
 
     expect(mockEmitMetric).toHaveBeenCalledWith(
       METRIC_NAMES.earnPoolDetailsOpened,
-      { protocol: "blend", pool_id: POOL_ID, source: "earn_amount" },
+      { protocol: "blend", pool_id: POOL_ID, source: "earn_deposit_amount" },
     );
   });
 
