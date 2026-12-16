@@ -77,6 +77,7 @@ const mockAmountData = (xlmTotal: string) => {
   jest.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
     state: { state: RequestState.SUCCESS, data, error: null },
     fetchData: jest.fn().mockResolvedValue(data),
+    loadCachedThenFresh: jest.fn().mockResolvedValue(undefined),
   } as any);
 };
 

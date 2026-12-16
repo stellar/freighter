@@ -133,7 +133,7 @@ export const EarnAmount = ({
   const { t } = useTranslation();
   const location = useLocation();
   const dispatch = useDispatch();
-  const { state, fetchData } = useGetEarnAmountData();
+  const { state, fetchData, loadCachedThenFresh } = useGetEarnAmountData();
   const {
     asset,
     amount,
@@ -192,9 +192,16 @@ export const EarnAmount = ({
     latestFieldRef.current = { amount, asset };
   }, [amount, asset]);
 
-  // Again after a swap: the screen stays mounted behind the picker, so the
-  // balances it loaded on its first visit would outlive the swap.
+  // The first visit opens on the balances Home last loaded, as the picker
+  // does, then fetches fresh ones behind them. Again after a swap, fresh only: the
+  // screen stays mounted behind the picker, and the cache predates the swap.
+  const hasLoadedRef = useRef(false);
   useEffect(() => {
+    if (!hasLoadedRef.current) {
+      hasLoadedRef.current = true;
+      loadCachedThenFresh();
+      return;
+    }
     fetchData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshKey]);

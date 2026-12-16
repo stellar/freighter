@@ -150,6 +150,7 @@ describe("EarnAmount typed amount", () => {
         error: null,
       },
       fetchData: jest.fn().mockResolvedValue(earnAmountData),
+      loadCachedThenFresh: jest.fn().mockResolvedValue(undefined),
     } as any);
     jest.spyOn(BlendDeposit, "buildAndSimulateBlendDeposit");
     (stellarSdkServer as jest.Mock).mockReturnValue({
