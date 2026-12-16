@@ -1,0 +1,86 @@
+@use "../../../styles/utils.scss" as *;
+
+.StateChanges {
+  display: flex;
+  flex-direction: column;
+  gap: pxToRem(6px);
+  width: 100%;
+
+  &__Heading {
+    position: relative;
+    z-index: 1;
+  }
+
+  &__HeadingButton {
+    display: flex;
+    align-items: center;
+    gap: pxToRem(4px);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--sds-clr-gray-11);
+    font-size: pxToRem(12px);
+    font-weight: var(--font-weight-medium);
+    line-height: pxToRem(18px);
+    cursor: pointer;
+
+    svg {
+      width: pxToRem(14px);
+      height: pxToRem(14px);
+    }
+  }
+
+  &__Notice {
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    max-width: pxToRem(240px);
+    margin-bottom: pxToRem(4px);
+    padding: pxToRem(8px) pxToRem(12px);
+    border-radius: pxToRem(12px);
+    background-color: var(--sds-clr-gray-12);
+    color: var(--sds-clr-gray-01);
+    font-size: pxToRem(12px);
+    font-weight: var(--font-weight-medium);
+    line-height: pxToRem(18px);
+  }
+
+  &__Body {
+    display: flex;
+    flex-direction: column;
+    gap: pxToRem(8px);
+  }
+
+  &__Groups {
+    display: flex;
+    flex-direction: column;
+    gap: pxToRem(12px);
+  }
+
+  &__NoRows,
+  &__Loading {
+    padding: pxToRem(12px) pxToRem(16px);
+    border-radius: pxToRem(16px);
+    background-color: var(--sds-clr-gray-03);
+  }
+
+  &__NoRows {
+    color: var(--sds-clr-gray-11);
+    font-size: pxToRem(14px);
+    font-weight: var(--font-weight-medium);
+    line-height: pxToRem(20px);
+  }
+
+  &__Loading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+
+    &__Values {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: pxToRem(4px);
+    }
+  }
+}

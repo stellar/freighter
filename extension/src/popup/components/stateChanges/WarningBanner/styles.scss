@@ -1,0 +1,43 @@
+@use "../../../styles/utils.scss" as *;
+
+// Same size as the Blockaid banner, so stacked banners read as a set.
+.WarningBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: pxToRem(8px) pxToRem(16px);
+  border: 1px solid;
+  border-radius: pxToRem(12px);
+  font-size: pxToRem(12px);
+  font-weight: var(--font-weight-medium);
+  line-height: pxToRem(18px);
+
+  &--caution {
+    border-color: var(--sds-clr-amber-06);
+    background-color: var(--sds-clr-amber-02);
+    color: var(--sds-clr-amber-11);
+  }
+
+  &--critical {
+    border-color: var(--sds-clr-red-06);
+    background-color: var(--sds-clr-red-03);
+    color: var(--sds-clr-red-11);
+  }
+
+  &--action {
+    cursor: pointer;
+  }
+
+  &__Info {
+    display: flex;
+    align-items: center;
+    gap: pxToRem(8px);
+  }
+
+  svg {
+    flex-shrink: 0;
+    width: pxToRem(14px);
+    height: pxToRem(14px);
+  }
+}
