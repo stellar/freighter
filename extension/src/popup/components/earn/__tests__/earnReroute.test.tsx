@@ -37,6 +37,7 @@ jest.mock(
     useGetEarnAmountData: () => ({
       state: mockRerouteState,
       fetchData: jest.fn(),
+      loadCachedThenFresh: jest.fn(),
     }),
   }),
 );

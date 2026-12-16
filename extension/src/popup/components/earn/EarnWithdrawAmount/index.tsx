@@ -166,7 +166,7 @@ export const EarnWithdrawAmount = ({
   const { t } = useTranslation();
   const location = useLocation();
   const dispatch = useDispatch();
-  const { state, fetchData } = useGetEarnAmountData();
+  const { state, loadCachedThenFresh } = useGetEarnAmountData();
   const { amount, amountUsd, transactionFee, transactionTimeout } = useSelector(
     transactionDataSelector,
   );
@@ -252,8 +252,10 @@ export const EarnWithdrawAmount = ({
     latestAmountRef.current = amount;
   }, [amount]);
 
+  // Home's balances draw the screen at once; fresh ones follow behind them.
+  // They only feed the XLM fee check at the Review tap.
   useEffect(() => {
-    fetchData();
+    loadCachedThenFresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the balances load once, as the screen opens
   }, []);
 

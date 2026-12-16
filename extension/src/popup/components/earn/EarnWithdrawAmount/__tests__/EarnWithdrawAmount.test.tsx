@@ -152,10 +152,13 @@ const mockAmountData = ({ xlm = "100" }: { xlm?: string } = {}) => {
     },
     tokenPrices: {},
   };
+  const loadCachedThenFresh = jest.fn().mockResolvedValue(undefined);
   jest.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
     state: { state: RequestState.SUCCESS, data, error: null },
     fetchData: jest.fn().mockResolvedValue(data),
+    loadCachedThenFresh,
   } as any);
+  return { loadCachedThenFresh };
 };
 
 interface RenderParams {
@@ -260,6 +263,16 @@ describe("EarnWithdrawAmount", () => {
   afterEach(() => {
     jest.clearAllMocks();
     jest.restoreAllMocks();
+  });
+
+  // Home has just loaded the balances, so the screen opens on them instead of
+  // waiting on a fresh fetch behind a spinner.
+  it("loads its balances cache-first, once, as it opens", async () => {
+    const { loadCachedThenFresh } = mockAmountData();
+    renderAmount();
+    await act(async () => {});
+
+    expect(loadCachedThenFresh).toHaveBeenCalledTimes(1);
   });
 
   it("shows -- until the read lands, with the CTA loading and the chips disabled", async () => {

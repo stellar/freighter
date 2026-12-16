@@ -1,8 +1,7 @@
-import { useReducer } from "react";
+import { useReducer, useRef } from "react";
 
 import { NetworkDetails } from "@shared/constants/stellar";
 import { ApiTokenPrices } from "@shared/api/types";
-import { RequestState } from "constants/request";
 import { initialState, isError, reducer } from "helpers/request";
 import { isMainnet } from "helpers/stellar";
 import {
@@ -34,6 +33,9 @@ export type EarnAmountData = NeedsReRoute | ResolvedEarnAmount;
  * the review sheet open over it. So, as the picker's list does, a refresh
  * keeps the loaded balances on screen until the new ones land, and keeps them
  * if it fails. Only a first load shows the spinner or the error.
+ *
+ * `loadCachedThenFresh` opens a screen on the balances Home last loaded, so it
+ * draws at once, then fetches fresh ones behind them.
  */
 export function useGetEarnAmountData() {
   const [state, dispatch] = useReducer(
@@ -50,14 +52,15 @@ export function useGetEarnAmountData() {
   });
   const { fetchData: fetchTokenPrices } = useGetTokenPrices();
 
-  const hasData =
-    state.state === RequestState.SUCCESS &&
-    state.data?.type === AppDataType.RESOLVED;
+  // Set when data lands rather than read from this render's state, so a
+  // refresh chained onto the first load (which runs before the re-render)
+  // still knows there is data on screen.
+  const hasDataRef = useRef(false);
 
   const fetchData = async (
     useCache = false,
   ): Promise<EarnAmountData | Error> => {
-    if (!hasData) {
+    if (!hasDataRef.current) {
       dispatch({ type: "FETCH_DATA_START" });
     }
     try {
@@ -102,14 +105,29 @@ export function useGetEarnAmountData() {
       };
 
       dispatch({ type: "FETCH_DATA_SUCCESS", payload });
+      hasDataRef.current = true;
       return payload;
     } catch (error) {
-      if (!hasData) {
+      if (!hasDataRef.current) {
         dispatch({ type: "FETCH_DATA_ERROR", payload: error });
       }
       throw new Error(`Failed to fetch earn amount data - ${error}`);
     }
   };
 
-  return { state, fetchData };
+  // Cached balances first (fetched if the cache is stale), then fresh ones,
+  // with no spinner between. A failure is already in `state`: the first
+  // load's as the error screen, the refresh's as the balances kept.
+  const loadCachedThenFresh = async () => {
+    try {
+      const cached = await fetchData(true);
+      if (!isError(cached) && cached.type === AppDataType.RESOLVED) {
+        await fetchData();
+      }
+    } catch {
+      // See above.
+    }
+  };
+
+  return { state, fetchData, loadCachedThenFresh };
 }
