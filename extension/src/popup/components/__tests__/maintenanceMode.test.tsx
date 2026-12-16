@@ -56,6 +56,7 @@ function makeStore(overrides?: {
         use_balances_v2: true,
         earn_deposit: false,
         positions_enabled: false,
+        sign_state_changes_enabled: false,
         use_token_price_history: true,
         maintenance_screen: overrides?.maintenance_screen ?? {
           enabled: false,

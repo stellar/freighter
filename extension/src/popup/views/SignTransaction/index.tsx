@@ -72,6 +72,13 @@ import { hasEnoughXlmForFee } from "popup/helpers/balance";
 
 import { RequestState } from "constants/request";
 import { useGetSignTxData } from "./hooks/useGetSignTxData";
+import {
+  StateChangesRequestType,
+  StateChangesSection,
+} from "popup/components/stateChanges/StateChangesSection";
+import { SignTitleRow } from "popup/components/stateChanges/SignTitleRow";
+import { TrustNotice } from "popup/components/stateChanges/TrustNotice";
+import { useStateChangeGroups } from "popup/helpers/hooks/useStateChangeGroups";
 import { AppDataType } from "helpers/hooks/useGetAppData";
 import { useSetupSigningFlow } from "popup/helpers/useSetupSigningFlow";
 import { rejectTransaction, signTransaction } from "popup/ducks/access";
@@ -165,6 +172,16 @@ export const SignTransaction = () => {
     undefined,
     url,
   );
+
+  const resolvedSignTxData =
+    signTxState.data?.type === AppDataType.RESOLVED ? signTxState.data : null;
+  const stateChanges = useStateChangeGroups({
+    transactionXdr,
+    accountAddress: resolvedSignTxData?.publicKey,
+    networkDetails: resolvedSignTxData?.networkDetails,
+  });
+  const hasStateChanges = stateChanges.isEnabled;
+  const { hasWarningsInSection } = stateChanges;
 
   const siteScanData =
     signTxState.data?.type === AppDataType.RESOLVED
@@ -267,7 +284,8 @@ export const SignTransaction = () => {
   }, [isMemoRequired]);
 
   // Disable submit when memo is missing or domain not allowed
-  const isSubmitDisabled = isMemoRequired || !isDomainListedAllowed;
+  const isSubmitDisabled =
+    isMemoRequired || !isDomainListedAllowed || stateChanges.isConfirmBlocked;
 
   if (
     signTxState.state === RequestState.IDLE ||
@@ -462,6 +480,8 @@ export const SignTransaction = () => {
    * 2. Blockaid – malicious / suspicious / unable-to-scan result
    * 3. Memo    – required but missing
    */
+  const title = t("Confirm Transaction");
+
   const renderBanner = () => {
     // 1. Domain: site not in allowlist
     if (!isDomainListedAllowed) {
@@ -517,10 +537,19 @@ export const SignTransaction = () => {
                 title={t("Transaction Details")}
                 onClose={() => setActivePaneIndex(0)}
               />
+            ) : hasStateChanges &&
+              !isOnBlockaidSheet &&
+              activePaneIndex === 0 ? (
+              <SignTitleRow
+                favicon={favicon}
+                title={title}
+                domain={validDomain}
+              />
             ) : undefined
           }
           footer={
             <div className="SignTransaction__Actions">
+              {hasStateChanges && !showBlockAidDetails && <TrustNotice />}
               <div className="SignTransaction__Actions__BtnRow">
                 {showBlockAidDetails ? (
                   <div className="SignTransaction__Actions__BtnRowReject">
@@ -593,39 +622,58 @@ export const SignTransaction = () => {
                 panes={[
                   <div className="SignTransaction__Body">
                     <div className="SignTransaction__Body__Wrapper">
-                      <div className="SignTransaction__TitleRow">
-                        <img
-                          className="PunycodedDomain__favicon"
-                          src={favicon}
-                          alt={t("Site favicon")}
-                        />
-                        <div className="SignTransaction__TitleRow__Detail">
-                          <span className="SignTransaction__TitleRow__Title">
-                            {t("Confirm Transaction")}
-                          </span>
-                          <span className="SignTransaction__TitleRow__Domain">
-                            {validDomain}
-                          </span>
+                      {!hasStateChanges && (
+                        <div className="SignTransaction__TitleRow">
+                          <img
+                            className="PunycodedDomain__favicon"
+                            src={favicon}
+                            alt={t("Site favicon")}
+                          />
+                          <div className="SignTransaction__TitleRow__Detail">
+                            <span className="SignTransaction__TitleRow__Title">
+                              {title}
+                            </span>
+                            <span className="SignTransaction__TitleRow__Domain">
+                              {validDomain}
+                            </span>
+                          </div>
                         </div>
-                      </div>
-                      {renderBanner()}
-                      {assetDiffs && (
-                        <AssetDiffs
-                          icons={signTxState.data?.icons || {}}
-                          assetDiffs={assetDiffs}
-                        />
                       )}
-                      {trustlineChanges.length > 0 && (
-                        <Trustline
-                          operations={trustlineChanges}
-                          icons={signTxState.data?.icons || {}}
+                      {!hasWarningsInSection && renderBanner()}
+                      {hasStateChanges ? (
+                        <StateChangesSection
+                          state={stateChanges.state}
+                          groups={stateChanges.groups}
+                          requestType={StateChangesRequestType.TRANSACTION}
+                          networkPassphrase={stateChanges.networkPassphrase}
+                          icons={stateChanges.icons}
+                          banners={
+                            hasWarningsInSection ? renderBanner() : undefined
+                          }
                         />
+                      ) : (
+                        <>
+                          {assetDiffs && (
+                            <AssetDiffs
+                              icons={signTxState.data?.icons || {}}
+                              assetDiffs={assetDiffs}
+                            />
+                          )}
+                          {trustlineChanges.length > 0 && (
+                            <Trustline
+                              operations={trustlineChanges}
+                              icons={signTxState.data?.icons || {}}
+                            />
+                          )}
+                        </>
                       )}
                       <div className="SignTransaction__Metadata">
                         <div className="SignTransaction__Metadata__Row">
                           <div className="SignTransaction__Metadata__Label">
-                            <Icon.Wallet01 />
-                            <span>{t("Wallet")}</span>
+                            {!hasStateChanges && <Icon.Wallet01 />}
+                            <span>
+                              {hasStateChanges ? t("Account") : t("Wallet")}
+                            </span>
                           </div>
                           <div className="SignTransaction__Metadata__Value">
                             <KeyIdenticon publicKey={publicKey} />
@@ -633,7 +681,7 @@ export const SignTransaction = () => {
                         </div>
                         <div className="SignTransaction__Metadata__Row">
                           <div className="SignTransaction__Metadata__Label">
-                            <Icon.Globe02 />
+                            {!hasStateChanges && <Icon.Globe02 />}
                             <span>{t("Network")}</span>
                           </div>
                           <div className="SignTransaction__Metadata__Value">
@@ -642,7 +690,7 @@ export const SignTransaction = () => {
                         </div>
                         <div className="SignTransaction__Metadata__Row">
                           <div className="SignTransaction__Metadata__Label">
-                            <Icon.Route />
+                            {!hasStateChanges && <Icon.Route />}
                             <span>{t("Fee")}</span>
                           </div>
                           <div className="SignTransaction__Metadata__Value">
@@ -653,7 +701,7 @@ export const SignTransaction = () => {
                         </div>
                         <div className="SignTransaction__Metadata__Row SignTransaction__Metadata__Row--memo">
                           <div className="SignTransaction__Metadata__Label">
-                            <Icon.File02 />
+                            {!hasStateChanges && <Icon.File02 />}
                             <span>{t("Memo")}</span>
                           </div>
                           <div className="SignTransaction__Metadata__Value SignTransaction__Metadata__Value--memo">

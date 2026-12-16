@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { Button, Icon } from "@stellar/design-system";
 import { Navigate, useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
@@ -44,6 +44,15 @@ import { truncateString } from "helpers/stellar";
 import { useMarkQueueActive } from "popup/helpers/useMarkQueueActive";
 import { SheetLayout } from "popup/components/SheetLayout";
 import { SlideupModal } from "popup/components/SlideupModal";
+import { SheetHeader, SheetHeaderLayout } from "popup/components/SheetHeader";
+import { TransactionDetailsButton } from "popup/components/TransactionDetailsButton";
+import {
+  StateChangesRequestType,
+  StateChangesSection,
+} from "popup/components/stateChanges/StateChangesSection";
+import { SignTitleRow } from "popup/components/stateChanges/SignTitleRow";
+import { TrustNotice } from "popup/components/stateChanges/TrustNotice";
+import { useStateChangeGroups } from "popup/helpers/hooks/useStateChangeGroups";
 
 import "./styles.scss";
 
@@ -64,6 +73,8 @@ export const SignAuthEntry = () => {
 
   // Mark this queue item as active to prevent TTL cleanup while popup is open
   useMarkQueueActive(params.uuid);
+
+  const [isOnDetails, setIsOnDetails] = useState(false);
 
   const { state: signAuthEntryData, fetchData } = useGetSignAuthEntryData(
     accountToSign,
@@ -86,6 +97,17 @@ export const SignAuthEntry = () => {
     undefined,
     params.url,
   );
+
+  const stateChanges = useStateChangeGroups({
+    authEntryXdr: params.entry,
+    accountAddress: publicKey,
+    networkDetails:
+      signAuthEntryData.data?.type === AppDataType.RESOLVED
+        ? signAuthEntryData.data.networkDetails
+        : undefined,
+  });
+  const hasStateChanges = stateChanges.isEnabled;
+  const { hasWarningsInSection } = stateChanges;
 
   useEffect(() => {
     const getData = async () => {
@@ -238,6 +260,15 @@ export const SignAuthEntry = () => {
 
   const invocation = sorobanAuth.invocation;
 
+  const authEntryTitle = hasStateChanges
+    ? t("Confirm authorization")
+    : "Confirm Authorizations";
+
+  // When the changes cannot be shown, the other warnings join the section's.
+  const domainWarning = !isDomainListedAllowed ? (
+    <DomainNotAllowedWarningMessage domain={domain} />
+  ) : undefined;
+
   return isPasswordRequired ? (
     <VerifyAccount
       isApproval
@@ -265,88 +296,134 @@ export const SignAuthEntry = () => {
           ariaLabel="Confirm Authorizations"
         >
           <SheetLayout
+            header={
+              isOnDetails ? (
+                <SheetHeader
+                  layout={SheetHeaderLayout.Centered}
+                  title={t("Authorization details")}
+                  onClose={() => setIsOnDetails(false)}
+                />
+              ) : hasStateChanges ? (
+                <SignTitleRow
+                  favicon={favicon}
+                  title={authEntryTitle}
+                  domain={validDomain}
+                />
+              ) : undefined
+            }
             footer={
-              <div className="SignAuthEntry__Footer">
-                <Button
-                  isFullWidth
-                  isRounded
-                  size="lg"
-                  variant="tertiary"
-                  onClick={() => rejectAndClose()}
-                >
-                  {t("Cancel")}
-                </Button>
-                <Button
-                  data-testid="sign-auth-entry-approve-button"
-                  disabled={!isDomainListedAllowed}
-                  isFullWidth
-                  isRounded
-                  size="lg"
-                  variant="secondary"
-                  isLoading={isConfirming}
-                  onClick={() => handleApprove()}
-                >
-                  {t("Confirm")}
-                </Button>
-              </div>
+              <>
+                {hasStateChanges && <TrustNotice />}
+                <div className="SignAuthEntry__Footer">
+                  <Button
+                    isFullWidth
+                    isRounded
+                    size="lg"
+                    variant="tertiary"
+                    onClick={() => rejectAndClose()}
+                  >
+                    {t("Cancel")}
+                  </Button>
+                  <Button
+                    data-testid="sign-auth-entry-approve-button"
+                    disabled={
+                      !isDomainListedAllowed || stateChanges.isConfirmBlocked
+                    }
+                    isFullWidth
+                    isRounded
+                    size="lg"
+                    variant="secondary"
+                    isLoading={isConfirming}
+                    onClick={() => handleApprove()}
+                  >
+                    {t("Confirm")}
+                  </Button>
+                </div>
+              </>
             }
           >
-            <div className="SignAuthEntry__Body">
-              <div className="SignAuthEntry__TitleRow">
-                <img
-                  className="PunycodedDomain__favicon"
-                  src={favicon}
-                  alt={t("Site favicon")}
-                />
-                <div className="SignAuthEntry__TitleRow__Detail">
-                  <span className="SignAuthEntry__TitleRow__Title">
-                    Confirm Authorizations
-                  </span>
-                  <span className="SignAuthEntry__TitleRow__Domain">
-                    {validDomain}
-                  </span>
-                </div>
-              </div>
-              {!isDomainListedAllowed && (
-                <DomainNotAllowedWarningMessage domain={domain} />
-              )}
-              <div className="SignAuthEntry__Metadata">
-                <div className="SignAuthEntry__Metadata__Row">
-                  <div className="SignAuthEntry__Metadata__Label">
-                    <Icon.Wallet01 />
-                    <span>{t("Wallet")}</span>
-                  </div>
-                  <div className="SignAuthEntry__Metadata__Value">
-                    <KeyIdenticon publicKey={publicKey} />
-                  </div>
-                </div>
-                <div className="SignAuthEntry__Metadata__Row">
-                  <div className="SignAuthEntry__Metadata__Label">
-                    <Icon.Globe02 />
-                    <span>{t("Network")}</span>
-                  </div>
-                  <div className="SignAuthEntry__Metadata__Value">
-                    <span>{networkName}</span>
-                  </div>
-                </div>
-                {boundAddress && (
-                  // Address-bound authorization (CAP-71): show the address this
-                  // signature is bound to so the user knows who is authorizing.
-                  <div className="SignAuthEntry__Metadata__Row">
-                    <div className="SignAuthEntry__Metadata__Label">
-                      <Icon.UserCircle />
-                      <span>{t("Authorized address")}</span>
+            {isOnDetails ? (
+              // boundAddress is shown in the metadata block, so it is
+              // intentionally omitted here to avoid duplication.
+              <AuthEntries entries={[{ invocation }]} />
+            ) : (
+              <>
+                <div className="SignAuthEntry__Body">
+                  {!hasStateChanges && (
+                    <div className="SignAuthEntry__TitleRow">
+                      <img
+                        className="PunycodedDomain__favicon"
+                        src={favicon}
+                        alt={t("Site favicon")}
+                      />
+                      <div className="SignAuthEntry__TitleRow__Detail">
+                        <span className="SignAuthEntry__TitleRow__Title">
+                          {authEntryTitle}
+                        </span>
+                        <span className="SignAuthEntry__TitleRow__Domain">
+                          {validDomain}
+                        </span>
+                      </div>
                     </div>
-                    <div className="SignAuthEntry__Metadata__Value">
-                      <KeyIdenticon publicKey={boundAddress} />
+                  )}
+                  {!hasWarningsInSection && domainWarning}
+                  {hasStateChanges && (
+                    <StateChangesSection
+                      state={stateChanges.state}
+                      groups={stateChanges.groups}
+                      requestType={StateChangesRequestType.AUTH_ENTRY}
+                      networkPassphrase={stateChanges.networkPassphrase}
+                      icons={stateChanges.icons}
+                      banners={hasWarningsInSection ? domainWarning : undefined}
+                    />
+                  )}
+                  <div className="SignAuthEntry__Metadata">
+                    <div className="SignAuthEntry__Metadata__Row">
+                      <div className="SignAuthEntry__Metadata__Label">
+                        {!hasStateChanges && <Icon.Wallet01 />}
+                        <span>
+                          {hasStateChanges ? t("Account") : t("Wallet")}
+                        </span>
+                      </div>
+                      <div className="SignAuthEntry__Metadata__Value">
+                        <KeyIdenticon publicKey={publicKey} />
+                      </div>
                     </div>
+                    <div className="SignAuthEntry__Metadata__Row">
+                      <div className="SignAuthEntry__Metadata__Label">
+                        {!hasStateChanges && <Icon.Globe02 />}
+                        <span>{t("Network")}</span>
+                      </div>
+                      <div className="SignAuthEntry__Metadata__Value">
+                        <span>{networkName}</span>
+                      </div>
+                    </div>
+                    {boundAddress && (
+                      // Address-bound authorization (CAP-71): show the address this
+                      // signature is bound to so the user knows who is authorizing.
+                      <div className="SignAuthEntry__Metadata__Row">
+                        <div className="SignAuthEntry__Metadata__Label">
+                          <Icon.UserCircle />
+                          <span>{t("Authorized address")}</span>
+                        </div>
+                        <div className="SignAuthEntry__Metadata__Value">
+                          <KeyIdenticon publicKey={boundAddress} />
+                        </div>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            </div>
-            {/* boundAddress is shown in the metadata block above, so it is
-              intentionally omitted here to avoid duplication. */}
-            <AuthEntries entries={[{ invocation }]} />
+                  {hasStateChanges && (
+                    <TransactionDetailsButton
+                      className="SignAuthEntry__DetailsBtn"
+                      testId="sign-auth-entry-details-btn"
+                      label={t("Authorization details")}
+                      onClick={() => setIsOnDetails(true)}
+                    />
+                  )}
+                </div>
+                {!hasStateChanges && <AuthEntries entries={[{ invocation }]} />}
+              </>
+            )}
           </SheetLayout>
         </SlideupModal>
       </React.Fragment>
