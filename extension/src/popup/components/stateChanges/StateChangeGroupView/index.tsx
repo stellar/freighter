@@ -40,6 +40,7 @@ const ValueView = ({
           token={value.token}
           networkPassphrase={networkPassphrase}
           icons={icons}
+          legitimacy={value.legitimacy}
         />
       )}
     </div>

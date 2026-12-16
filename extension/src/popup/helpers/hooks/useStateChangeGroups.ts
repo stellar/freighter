@@ -31,6 +31,7 @@ import { formatFiatAmount } from "popup/helpers/formatters";
 import { resolveUnpersistedIcon } from "popup/helpers/resolveUnpersistedIcon";
 
 import { useSimulatedStateChanges } from "./useSimulatedStateChanges";
+import { useTokenLegitimacy } from "./useTokenLegitimacy";
 
 interface UseStateChangeGroupsParams {
   /** The transaction to simulate. Set this or `authEntryXdr`, not both. */
@@ -121,6 +122,11 @@ export const useStateChangeGroups = ({
 
     return [...byId.values()];
   }, [changes, tokens]);
+
+  const { legitimacy, isLoading: isLegitimacyLoading } = useTokenLegitimacy(
+    changeTokens,
+    networkDetails,
+  );
 
   // A change in the tokens is a change in this key.
   const tokensKey = getTokensKey(networkPassphrase, changeTokens);
@@ -227,22 +233,30 @@ export const useStateChangeGroups = ({
               )
             : null;
         },
+        getLegitimacy: (token: SimulatedToken) =>
+          legitimacy.get(token.token_id),
       }),
-    [changes, tokens, ownAccounts, t, prices, networkPassphrase],
+    [changes, tokens, ownAccounts, t, prices, networkPassphrase, legitimacy],
   );
+
+  // The rows wait for the marks, so a token is never shown before its warning.
+  const isWaitingForMarks =
+    state === StateChangesViewState.CHANGES && isLegitimacyLoading;
+  const viewState = isWaitingForMarks ? StateChangesViewState.LOADING : state;
+  const isViewLoading = isWaitingForMarks || isLoading;
 
   return {
     isEnabled,
-    state,
-    isLoading,
-    groups,
+    state: viewState,
+    isLoading: isViewLoading,
+    groups: isWaitingForMarks ? [] : groups,
     icons: fetchedIcons,
     networkPassphrase,
-    callsNotPreviewed,
+    callsNotPreviewed: isWaitingForMarks ? [] : callsNotPreviewed,
     hasWarningsInSection:
       isEnabled &&
-      (state === StateChangesViewState.MAY_FAIL ||
-        state === StateChangesViewState.UNAVAILABLE),
-    isConfirmBlocked: !isRemoteConfigReady || (isEnabled && isLoading),
+      (viewState === StateChangesViewState.MAY_FAIL ||
+        viewState === StateChangesViewState.UNAVAILABLE),
+    isConfirmBlocked: !isRemoteConfigReady || (isEnabled && isViewLoading),
   };
 };
