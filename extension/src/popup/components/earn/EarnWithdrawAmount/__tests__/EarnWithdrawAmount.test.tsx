@@ -220,10 +220,13 @@ const rejections = () =>
   );
 
 /** Waits for the screen's own read to land and show what it found. */
+// The label shows the whole position before the read lands too, so the
+// chips, which wait for it, say when it has.
 const waitForAvailable = (text: string) =>
-  waitFor(() =>
-    expect(screen.getByText(`${text} USDC available`)).toBeInTheDocument(),
-  );
+  waitFor(() => {
+    expect(screen.getByText(`${text} USDC available`)).toBeInTheDocument();
+    expect(chip("Max")).toBeEnabled();
+  });
 
 const tapReview = async () => {
   await act(async () => {
@@ -275,7 +278,7 @@ describe("EarnWithdrawAmount", () => {
     expect(loadCachedThenFresh).toHaveBeenCalledTimes(1);
   });
 
-  it("shows -- until the read lands, with the CTA loading and the chips disabled", async () => {
+  it("shows the whole position while it reads, with the CTA loading and the chips disabled", async () => {
     let answerRead: (value: WithdrawLiquidityRead | null) => void = () => {};
     readMock.mockImplementationOnce(
       () =>
@@ -285,7 +288,7 @@ describe("EarnWithdrawAmount", () => {
     );
     renderAmount();
 
-    expect(screen.getByText("-- USDC available")).toBeInTheDocument();
+    expect(screen.getByText("1,500.1223 USDC available")).toBeInTheDocument();
     expect(cta()).toBeDisabled();
     expect(cta().querySelector(".Loader")).not.toBeNull();
     ["25%", "50%", "75%", "Max"].forEach((label) =>
@@ -293,10 +296,11 @@ describe("EarnWithdrawAmount", () => {
     );
 
     await act(async () => {
-      answerRead(PLENTY);
+      answerRead(LIMITED);
     });
 
-    expect(screen.getByText("1,500.1223 USDC available")).toBeInTheDocument();
+    // Updated in place to what the pool can pay out.
+    expect(screen.getByText("280.00 USDC available")).toBeInTheDocument();
     expect(cta().querySelector(".Loader")).toBeNull();
     ["25%", "50%", "75%", "Max"].forEach((label) =>
       expect(chip(label)).toBeEnabled(),

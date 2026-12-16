@@ -70,7 +70,6 @@ import {
 import {
   cleanAmount,
   formatAmount,
-  NO_FIAT_VALUE,
   roundUsdValue,
 } from "popup/helpers/formatters";
 import { closeWindow, openTab } from "popup/helpers/navigate";
@@ -612,11 +611,10 @@ export const EarnWithdrawAmount = ({
           <AmountCard
             label={t("You withdraw")}
             availableBalanceText={t("{{amount}} {{code}} available", {
-              // "--" until the screen's read lands; after a failed one, the
-              // whole position.
-              amount: hasRead
-                ? formatEarnAmount(withdrawableDisplay)
-                : NO_FIAT_VALUE,
+              // The whole position until the screen's read lands, then what
+              // the pool can pay out, in place. Only the chips and Review
+              // wait for the read.
+              amount: formatEarnAmount(withdrawableDisplay),
               code: seed.code,
             })}
             availableBalanceFontSizePx={AVAILABLE_BALANCE_FONT_SIZE_PX}
