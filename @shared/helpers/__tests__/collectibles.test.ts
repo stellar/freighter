@@ -45,6 +45,11 @@ describe("compareTokenIds", () => {
     expect(compareTokenIds("0", "00")).toBeLessThan(0);
   });
 
+  it("orders different non-numeric IDs by code unit", () => {
+    expect(compareTokenIds("B", "a")).toBeLessThan(0);
+    expect(compareTokenIds("a", "B")).toBeGreaterThan(0);
+  });
+
   it("returns 0 for equal IDs", () => {
     expect(compareTokenIds("42", "42")).toBe(0);
     expect(compareTokenIds("abc", "abc")).toBe(0);

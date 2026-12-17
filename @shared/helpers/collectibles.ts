@@ -7,7 +7,7 @@ const NON_NEGATIVE_INTEGER = /^\d+$/;
  * Two non-negative integer IDs compare by value, at any size ("2" before
  * "10"); the same value written with leading zeros ("7", "007") then falls
  * back to the strings. A numeric ID comes before a non-numeric one, and two
- * non-numeric IDs compare with `localeCompare`.
+ * non-numeric IDs compare by code unit.
  */
 export const compareTokenIds = (a: string, b: string): number => {
   const isANumeric = NON_NEGATIVE_INTEGER.test(a);
@@ -36,5 +36,10 @@ export const compareTokenIds = (a: string, b: string): number => {
   if (isBNumeric) {
     return 1;
   }
-  return a.localeCompare(b);
+  // Code-unit order, not localeCompare: it never ties two different IDs and
+  // doesn't depend on the locale, so both apps order them the same way.
+  if (a === b) {
+    return 0;
+  }
+  return a < b ? -1 : 1;
 };
