@@ -6,6 +6,7 @@ import {
   CollectibleMetadataResponse,
 } from "../types";
 import { NetworkDetails } from "@shared/constants/stellar";
+import { compareTokenIds } from "@shared/helpers/collectibles";
 import { fetchMetadataJson } from "./fetchMetadataJson";
 import {
   isMetadataDataUri,
@@ -79,7 +80,7 @@ export const fetchCollectibleMetadata = async (tokenUri: string) => {
  * @param {string} params.publicKey - The public key of the account to fetch collectibles for
  * @param {Array<{id: string, token_ids: string[]}>} params.contracts - Array of contract objects, each containing a contract ID and an array of token IDs to query
  * @param {NetworkDetails} params.networkDetails - Network configuration details (e.g., testnet, mainnet)
- * @returns {Promise<Collection[]>} Array of collection objects, each containing collectibles owned by the specified public key. Empty when none are found. A collection the backend could not read comes back as an `{ error }` entry.
+ * @returns {Promise<Collection[]>} Array of collection objects, in the backend's order, each containing collectibles owned by the specified public key, sorted by token ID (see `compareTokenIds`). Empty when none are found. A collection the backend could not read comes back as an `{ error }` entry.
  * @throws When the request fails (a non-200 status or a network failure), so a failed read is not mistaken for owning none. It is reported to Sentry here before it is thrown; callers may report it again.
  *
  * @example
@@ -127,21 +128,26 @@ export const fetchCollectibles = async ({
               address: collection.address,
               name: collection.name,
               symbol: collection.symbol,
-              collectibles: await Promise.all(
-                collection.collectibles.map(async (collectible) => {
-                  const metadata = await fetchCollectibleMetadata(
-                    collectible.token_uri,
-                  );
-                  return {
-                    collectionAddress: collection.address,
-                    collectionName: collection.name,
-                    metadata,
-                    owner: collectible.owner,
-                    tokenUri: collectible.token_uri,
-                    tokenId: collectible.token_id,
-                  };
-                }),
-              ),
+              // Sorted by token ID: the backend lists a collection's
+              // collectibles in the order its token reads finish, which
+              // changes from one read to the next.
+              collectibles: (
+                await Promise.all(
+                  collection.collectibles.map(async (collectible) => {
+                    const metadata = await fetchCollectibleMetadata(
+                      collectible.token_uri,
+                    );
+                    return {
+                      collectionAddress: collection.address,
+                      collectionName: collection.name,
+                      metadata,
+                      owner: collectible.owner,
+                      tokenUri: collectible.token_uri,
+                      tokenId: collectible.token_id,
+                    };
+                  }),
+                )
+              ).sort((a, b) => compareTokenIds(a.tokenId, b.tokenId)),
             },
           });
         }

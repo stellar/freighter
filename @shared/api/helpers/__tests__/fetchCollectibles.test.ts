@@ -239,6 +239,58 @@ describe("fetchCollectibles", () => {
     );
   });
 
+  it("should sort each collection's collectibles by token ID and keep the collection order", async () => {
+    mockedFetchMetadataJson.mockResolvedValue(null);
+
+    const collectible = (tokenId: string) => ({
+      owner: "G1",
+      token_id: tokenId,
+      token_uri: `https://nftcalendar.io/token/${tokenId}`,
+    });
+
+    mockedSendMessageToBackground.mockResolvedValue({
+      status: 200,
+      body: {
+        data: {
+          collections: [
+            {
+              collection: {
+                address: "C2",
+                name: "Second",
+                symbol: "TWO",
+                collectibles: ["10", "b", "2", "a", "1"].map(collectible),
+              },
+            },
+            {
+              collection: {
+                address: "C1",
+                name: "First",
+                symbol: "ONE",
+                collectibles: ["3", "100", "20"].map(collectible),
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    const collections = await fetchCollectibles({
+      publicKey: "G1",
+      contracts: [],
+      networkDetails: TESTNET_NETWORK_DETAILS,
+    });
+
+    expect(
+      collections.map(({ collection }) => ({
+        address: collection?.address,
+        tokenIds: collection?.collectibles.map(({ tokenId }) => tokenId),
+      })),
+    ).toEqual([
+      { address: "C2", tokenIds: ["1", "2", "10", "a", "b"] },
+      { address: "C1", tokenIds: ["3", "20", "100"] },
+    ]);
+  });
+
   it("should return collectibles for owner with no metadata", async () => {
     mockedFetchMetadataJson.mockRejectedValue(
       new Error("metadata unavailable"),
