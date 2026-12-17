@@ -80,7 +80,7 @@ export const fetchCollectibleMetadata = async (tokenUri: string) => {
  * @param {Array<{id: string, token_ids: string[]}>} params.contracts - Array of contract objects, each containing a contract ID and an array of token IDs to query
  * @param {NetworkDetails} params.networkDetails - Network configuration details (e.g., testnet, mainnet)
  * @returns {Promise<Collection[]>} Array of collection objects, each containing collectibles owned by the specified public key. Empty when none are found. A collection the backend could not read comes back as an `{ error }` entry.
- * @throws When the request fails (a non-200 status or a network failure), so a failed read is not mistaken for owning none. It is reported to Sentry once, here, before it is thrown.
+ * @throws When the request fails (a non-200 status or a network failure), so a failed read is not mistaken for owning none. It is reported to Sentry here before it is thrown; callers may report it again.
  *
  * @example
  * ```typescript
