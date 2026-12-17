@@ -14,6 +14,7 @@ import {
   useGetPositions,
 } from "helpers/hooks/useGetPositions";
 import { isMainnet } from "helpers/stellar";
+import { accountKey } from "popup/views/Account/hooks/homeSection";
 import { AllowList, ApiTokenPrices } from "@shared/api/types";
 import {
   AccountPositions,
@@ -108,10 +109,6 @@ interface ResolvedAccountData {
 }
 
 type AccountData = NeedsReRoute | ResolvedAccountData;
-
-/** One account on one network: which read a positions result belongs to. */
-const accountKey = (network: string, publicKey: string) =>
-  `${network}:${publicKey}`;
 
 /**
  * The data on screen, while it is still this account's. A write that lands
