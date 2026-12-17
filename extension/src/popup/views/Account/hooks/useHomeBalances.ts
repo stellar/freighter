@@ -469,10 +469,10 @@ export const useHomeBalances = ({
       }
       const tokenPrices = await readPrices(account, balances, true);
       if (
-        !land(account.key, readNumber, () => ({
+        !land(account.key, readNumber, (current) => ({
           status: HomeSectionStatus.LOADED,
           balances,
-          tokenPrices,
+          tokenPrices: keepGoodPrices(tokenPrices, current.tokenPrices),
           isScanAppended: false,
         }))
       ) {

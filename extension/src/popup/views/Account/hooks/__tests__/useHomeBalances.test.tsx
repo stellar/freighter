@@ -16,6 +16,7 @@ import * as ApiInternal from "@shared/api/internal";
 import {
   reducer as cacheReducer,
   saveBalancesForAccount,
+  saveTokenPrices,
 } from "popup/ducks/cache";
 import { fetchFeatureFlags } from "popup/ducks/remoteConfig";
 import {
@@ -385,6 +386,32 @@ describe("useHomeBalances", () => {
 
     expect(pricesSpy).toHaveBeenCalledTimes(2);
     expect(result.current.tokenPrices).toBe(loadedPrices);
+  });
+
+  it("keeps the cached prices when the first price read fails", async () => {
+    const store = makeStore();
+    const firstVisit = renderSection(store, { useCache: true });
+    await advance();
+    firstVisit.unmount();
+    // The cache now holds the native price only, so the next load asks for the
+    // rest, and that request never answers.
+    const cachedPrices = { native: PRICES.native };
+    store.dispatch(
+      saveTokenPrices({
+        publicKey: TEST_PUBLIC_KEY,
+        networkDetails: MAINNET_NETWORK_DETAILS,
+        tokenPrices: cachedPrices,
+      }),
+    );
+    pricesSpy.mockReturnValue(new Promise(() => {}));
+    const { result, renders } = renderSection(store, { useCache: true });
+    await advance();
+    expect(result.current.tokenPrices).toEqual(cachedPrices);
+
+    await advance(HOME_REQUEST_TIMEOUT_MS);
+
+    expect(result.current.tokenPrices).toEqual(cachedPrices);
+    expect(renders.some((render) => render.tokenPrices === null)).toBe(false);
   });
 
   it("keeps the last good balances when a refresh fails, with no error", async () => {
