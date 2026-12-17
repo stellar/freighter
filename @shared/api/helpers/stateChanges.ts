@@ -1,6 +1,7 @@
 import { getNativeContractId } from "@shared/helpers/assetIdentity";
 
 import {
+  CallNotPreviewed,
   SimulatedStateChange,
   SimulatedToken,
   SimulateStateChangesResult,
@@ -100,6 +101,28 @@ const hasKind = (value: unknown, kind: FieldKind): boolean => {
   }
 };
 
+const isOptional = (value: unknown, type: "string" | "number"): boolean =>
+  value === undefined || value === null || typeof value === type;
+
+const isCallEffect = (value: unknown): boolean =>
+  isRecord(value) &&
+  typeof value.type === "string" &&
+  ["token_id", "from", "to", "spender", "amount"].every((name) =>
+    isOptional(value[name], "string"),
+  ) &&
+  isOptional(value.expiration_ledger, "number");
+
+const isCallNotPreviewed = (call: unknown): call is CallNotPreviewed =>
+  isRecord(call) &&
+  Array.isArray(call.path) &&
+  call.path.every((step) => Number.isInteger(step)) &&
+  isOptional(call.auth_entry_index, "number") &&
+  isOptional(call.contract_id, "string") &&
+  isOptional(call.function, "string") &&
+  (call.effect === undefined ||
+    call.effect === null ||
+    isCallEffect(call.effect));
+
 const asString = (value: unknown): string =>
   typeof value === "string" ? value : "";
 
@@ -186,12 +209,7 @@ export const parseStateChangesResponse = (
     stateChanges.push(parsed);
   }
 
-  const callsNotPreviewed = raw.calls_not_previewed.filter(
-    (call): call is StateChangesResponse["calls_not_previewed"][number] =>
-      isRecord(call) &&
-      Array.isArray(call.path) &&
-      call.path.every((step) => Number.isInteger(step)),
-  );
+  const callsNotPreviewed = raw.calls_not_previewed.filter(isCallNotPreviewed);
   if (callsNotPreviewed.length !== raw.calls_not_previewed.length) return null;
 
   return {
