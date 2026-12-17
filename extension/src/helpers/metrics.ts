@@ -285,6 +285,34 @@ export const getUserId = (): string => {
 let pendingWalletIdentification: Promise<void> | null = null;
 
 /**
+ * Goes up each time the wallet changes (new wallet identified, or wallet
+ * reset). A reconcile that started before the change drops its result, so
+ * it cannot write the previous wallet's id back.
+ */
+let identityGeneration = 0;
+
+/**
+ * Forgets the current wallet id: the stored id, the session id, the
+ * reconcile guard and the Amplitude user id. Sentry's getUserId() then
+ * creates a random fallback id when it needs one. Never throws.
+ */
+const forgetWalletUserId = (): void => {
+  identityGeneration += 1;
+  sessionUserId = null;
+  hasReconciledUserId = false;
+  try {
+    localStorage.removeItem(METRICS_USER_ID);
+  } catch {
+    // Storage is not available: nothing is stored to restore later.
+  }
+  try {
+    syncAmplitudeUserId(undefined);
+  } catch {
+    // never throw into callers
+  }
+};
+
+/**
  * Resolves the seed-derived auth user id from the background and adopts it
  * as the canonical analytics/Sentry user id (overwriting the random
  * bootstrap id — this migrates existing users onto a stable,
@@ -301,12 +329,19 @@ export const reconcileAnalyticsUserId = async ({
   // `force`, because a new wallet can replace the one this session knew.
   if (hasReconciledUserId && !force) return;
 
+  // A wallet change during the background lookup makes this result stale.
+  const generation = identityGeneration;
+
   // Whole body wrapped in one try/catch — a storage-quota throw from
   // setItem, or anything unexpected from amplitude/Sentry, must never
   // become an unhandled rejection for callers. Catch → return.
   try {
     const res = await getAnalyticsUserId();
     const authUserId = res.analyticsUserId;
+
+    // The wallet changed (reset, or a new wallet was identified) while the
+    // lookup was pending. The result can be the previous wallet's id.
+    if (generation !== identityGeneration) return;
 
     // No id means the wallet is locked/unavailable; leave the guard unset so
     // we retry once the session is actually unlocked.
@@ -347,11 +382,13 @@ export const reconcileAnalyticsUserId = async ({
  * it. Never throws.
  */
 export const identifyNewWalletForAnalytics = (): Promise<void> => {
-  // A previous wallet's id can still be in the SDK (for example, a wallet
-  // reset in this page). Clear it first: if the new id cannot be resolved,
-  // the completion event is anonymous, not on the previous wallet's user.
-  // The next unlock reconcile then sets the id.
-  syncAmplitudeUserId(undefined);
+  // A previous wallet's id can still be stored or in the SDK (for example,
+  // an isOverwritingAccount recover, which does not run resetWallet). Forget
+  // it first: if the new id cannot be resolved, the completion event is
+  // anonymous, and a later page load does not restore the previous wallet's
+  // id. This also makes any older in-flight reconcile drop its result. The
+  // next unlock reconcile then sets the id.
+  forgetWalletUserId();
   const pending = reconcileAnalyticsUserId({ force: true }).finally(() => {
     if (pendingWalletIdentification === pending) {
       pendingWalletIdentification = null;
@@ -365,16 +402,10 @@ export const identifyNewWalletForAnalytics = (): Promise<void> => {
  * Forgets the wallet id when the wallet is erased, so the next wallet's
  * onboarding is not sent under the erased wallet's Amplitude user. Clears
  * only the user id. It does not call amplitude.reset(), so the device id
- * stays the same. The caller removes the stored id.
+ * stays the same. Any in-flight reconcile drops its result.
  */
 export const clearWalletUserIdForAnalytics = (): void => {
-  sessionUserId = null;
-  hasReconciledUserId = false;
-  try {
-    syncAmplitudeUserId(undefined);
-  } catch {
-    // never throw into callers
-  }
+  forgetWalletUserId();
 };
 
 /**

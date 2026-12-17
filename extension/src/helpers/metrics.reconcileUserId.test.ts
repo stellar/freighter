@@ -331,6 +331,67 @@ describe("new-wallet identification (onboarding)", () => {
   });
 });
 
+describe("wallet changes during identification", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    localStorage.clear();
+    mockSdkUserId = undefined;
+    resetAnalyticsUserIdReconciliation();
+  });
+
+  const deferred = () => {
+    let resolve: (v: { analyticsUserId: string | null }) => void = () => {};
+    const promise = new Promise<{ analyticsUserId: string | null }>((r) => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  };
+
+  it("forgets the previous wallet's stored id, so a failed lookup cannot restore it on the next page load", async () => {
+    // isOverwritingAccount recover: no resetWallet, so the old id is stored.
+    localStorage.setItem(METRICS_USER_ID, "7".repeat(64));
+    mockSdkUserId = "7".repeat(64);
+    mockGetAnalyticsUserId.mockResolvedValue({ analyticsUserId: null });
+
+    await identifyNewWalletForAnalytics();
+
+    expect(localStorage.getItem(METRICS_USER_ID)).toBeNull();
+    expect(mockSdkUserId).toBeUndefined();
+  });
+
+  it("drops an in-flight reconcile result after a new wallet is identified", async () => {
+    const oldLookup = deferred();
+    mockGetAnalyticsUserId.mockReturnValueOnce(oldLookup.promise);
+    const staleReconcile = reconcileAnalyticsUserId(); // e.g. app-data load
+
+    mockGetAnalyticsUserId.mockResolvedValueOnce({
+      analyticsUserId: "8".repeat(64),
+    });
+    await identifyNewWalletForAnalytics();
+    expect(mockSdkUserId).toBe("8".repeat(64));
+
+    oldLookup.resolve({ analyticsUserId: "7".repeat(64) }); // previous wallet
+    await staleReconcile;
+
+    expect(mockSdkUserId).toBe("8".repeat(64));
+    expect(localStorage.getItem(METRICS_USER_ID)).toBe("8".repeat(64));
+  });
+
+  it("drops an in-flight reconcile result after a wallet reset", async () => {
+    const oldLookup = deferred();
+    mockGetAnalyticsUserId.mockReturnValueOnce(oldLookup.promise);
+    const staleReconcile = reconcileAnalyticsUserId();
+
+    clearWalletUserIdForAnalytics();
+    oldLookup.resolve({ analyticsUserId: "7".repeat(64) });
+    await staleReconcile;
+
+    expect(mockSdkUserId).toBeUndefined();
+    expect(localStorage.getItem(METRICS_USER_ID)).toBeNull();
+    expect(Sentry.setUser).not.toHaveBeenCalled();
+  });
+});
+
 describe("isWalletUserId", () => {
   it("accepts only a 64-char lowercase hex id", () => {
     expect(isWalletUserId("a".repeat(64))).toBe(true);
