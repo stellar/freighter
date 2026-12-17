@@ -36,7 +36,7 @@ const renderSheet = (
   activeTotal?: HomeTotal,
 ) => {
   const onClose = jest.fn();
-  render(
+  const { unmount } = render(
     <Wrapper
       routes={["/"]}
       state={{
@@ -56,7 +56,7 @@ const renderSheet = (
       />
     </Wrapper>,
   );
-  return { onClose };
+  return { onClose, unmount };
 };
 
 const rows = () => screen.getAllByTestId("wallet-row-select");
@@ -121,20 +121,86 @@ describe("AccountSheet's account switch", () => {
     });
   });
 
-  it("closes once the new account is known", async () => {
-    const switching = deferred();
-    const { onClose } = renderSheet(() => switching.promise);
-
-    await act(async () => {
-      fireEvent.click(rowOf(1));
-    });
-    expect(onClose).not.toHaveBeenCalled();
-
-    await act(async () => {
-      switching.resolve();
+  describe("once the new account is known", () => {
+    beforeEach(() => {
+      // setImmediate stays real: React's scheduler needs it while the sheet
+      // is mounted.
+      jest.useFakeTimers({ doNotFake: ["setImmediate"] });
     });
 
-    expect(onClose).toHaveBeenCalledTimes(1);
+    afterEach(() => {
+      act(() => {
+        jest.runOnlyPendingTimers();
+      });
+      jest.useRealTimers();
+    });
+
+    // As on mobile: Home updates under the sheet first.
+    it("closes 500 ms later, the tapped row's spinner up and the other rows disabled until then", async () => {
+      const switching = deferred();
+      const { onClose } = renderSheet(() => switching.promise);
+
+      await act(async () => {
+        fireEvent.click(rowOf(1));
+      });
+      await act(async () => {
+        switching.resolve();
+      });
+
+      act(() => {
+        jest.advanceTimersByTime(499);
+      });
+      expect(onClose).not.toHaveBeenCalled();
+      expect(rowOf(1)).toContainElement(
+        screen.getByTestId("wallet-row-switching-spinner"),
+      );
+      [rowOf(0), rowOf(2)].forEach((row) => {
+        expect(row).toHaveAttribute("aria-disabled", "true");
+      });
+
+      act(() => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("a failed switch doesn't wait or close later", async () => {
+      const switching = deferred();
+      const { onClose } = renderSheet(() => switching.promise);
+
+      await act(async () => {
+        fireEvent.click(rowOf(1));
+      });
+      await act(async () => {
+        switching.reject(new Error("locked"));
+      });
+
+      expect(
+        screen.queryByTestId("wallet-row-switching-spinner"),
+      ).not.toBeInTheDocument();
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it("doesn't close a sheet that went away during the wait", async () => {
+      const switching = deferred();
+      const { onClose, unmount } = renderSheet(() => switching.promise);
+
+      await act(async () => {
+        fireEvent.click(rowOf(1));
+      });
+      await act(async () => {
+        switching.resolve();
+      });
+      unmount();
+
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(onClose).not.toHaveBeenCalled();
+    });
   });
 
   // As on mobile: the account is already active, so there's nothing to switch

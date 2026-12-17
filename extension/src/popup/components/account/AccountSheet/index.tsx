@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
@@ -47,6 +47,10 @@ import "./styles.scss";
 
 type SheetBody = "list" | "rename" | "add";
 
+// How long the sheet stays up after a switch lands, so Home updates under it
+// first. Mobile's account switcher waits the same.
+const ACCOUNT_SWITCH_DISMISS_DELAY_MS = 500;
+
 interface AccountSheetProps {
   isOpen: boolean;
   onClose: () => void;
@@ -81,6 +85,12 @@ export const AccountSheet = ({
   const [renameKey, setRenameKey] = useState("");
   // The account a switch, still running, is moving to.
   const [switchingKey, setSwitchingKey] = useState<string | null>(null);
+  // True while this sheet is mounted and open; a switch that lands after the
+  // sheet closed or went away has nothing to dismiss.
+  const isOpenRef = useRef(false);
+  const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const { state: dataState, fetchData } = useGetWalletsData();
   const networkDetails = useSelector(settingsNetworkDetailsSelector);
   const allAccounts = useSelector(allAccountsSelector);
@@ -90,8 +100,9 @@ export const AccountSheet = ({
 
   useEffect(() => {
     if (!isOpen) {
-      return;
+      return undefined;
     }
+    isOpenRef.current = true;
     // Always reopen on the list; a sheet closed mid-rename would otherwise
     // come back to a stale form.
     setBody("list");
@@ -101,6 +112,11 @@ export const AccountSheet = ({
       await fetchData(true);
     };
     getData();
+    return () => {
+      isOpenRef.current = false;
+      clearTimeout(dismissTimerRef.current);
+      dismissTimerRef.current = undefined;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
@@ -127,10 +143,11 @@ export const AccountSheet = ({
   /**
    * Switches to `publicKey` with the sheet open, as on mobile: the tapped row
    * shows a spinner and the others take no tap while Home makes the account
-   * active and reads its app data, then the sheet closes. Home stays on
-   * screen throughout. A switch that fails leaves the sheet open, its rows
-   * tappable again; Home reports the failure. The active account's row just
-   * closes the sheet, as on mobile: there is nothing to switch to.
+   * active and reads its app data, then, 500 ms later so Home has updated
+   * underneath, the sheet closes. Home stays on screen throughout. A switch
+   * that fails leaves the sheet open at once, its rows tappable again; Home
+   * reports the failure. The active account's row just closes the sheet, as
+   * on mobile: there is nothing to switch to.
    */
   const switchAccount = async (publicKey: string) => {
     if (switchingKey) {
@@ -149,9 +166,16 @@ export const AccountSheet = ({
       setSwitchingKey(null);
       return;
     }
-    // The badge stays on the new account while the sheet slides away; the
-    // next open starts over.
-    onClose();
+    if (!isOpenRef.current) {
+      return;
+    }
+    // The row keeps its spinner, and the others stay disabled, until the sheet
+    // closes. The badge stays on the new account while the sheet slides away;
+    // the next open starts over.
+    dismissTimerRef.current = setTimeout(() => {
+      dismissTimerRef.current = undefined;
+      onClose();
+    }, ACCOUNT_SWITCH_DISMISS_DELAY_MS);
   };
 
   const copyAddress = async () => {
