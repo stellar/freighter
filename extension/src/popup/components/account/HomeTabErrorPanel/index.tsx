@@ -1,5 +1,6 @@
 import React from "react";
 import { Icon, Notification } from "@stellar/design-system";
+import { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
 import { ROUTES } from "popup/constants/routes";
@@ -81,6 +82,7 @@ const TokensSample = () => (
 
 const PositionsSample = () => (
   <div className="HomeTabErrorPanel__pool">
+    <span className="HomeTabErrorPanel__pool-accent" />
     <img className="HomeTabErrorPanel__pool-icon" src={BlendIcon} alt="" />
     <div className="HomeTabErrorPanel__pool-text">
       <span className="HomeTabErrorPanel__secondary">{SAMPLE_POOL.name}</span>
@@ -121,6 +123,35 @@ const CollectiblesSample = () => (
   </div>
 );
 
+const getCopy = (tab: TabsList, t: TFunction) => {
+  switch (tab) {
+    case TabsList.POSITIONS:
+      return {
+        title: t("Unable to load positions"),
+        body: t("Your positions will update automatically once available."),
+        sample: <PositionsSample />,
+        entry: t("Deposit"),
+        route: ROUTES.earn,
+      };
+    case TabsList.COLLECTIBLES:
+      return {
+        title: t("Unable to load collectibles"),
+        body: t("Your collectibles will update automatically once available."),
+        sample: <CollectiblesSample />,
+        entry: t("Add collectible"),
+        route: ROUTES.addCollectibles,
+      };
+    default:
+      return {
+        title: t("Unable to load tokens"),
+        body: t("Your tokens will update automatically once available."),
+        sample: <TokensSample />,
+        entry: t("Add token"),
+        route: ROUTES.searchAsset,
+      };
+  }
+};
+
 interface HomeTabErrorPanelProps {
   tab: TabsList;
   /**
@@ -142,33 +173,11 @@ export const HomeTabErrorPanel = ({
 }: HomeTabErrorPanelProps) => {
   const { t } = useTranslation();
 
-  const copy = {
-    [TabsList.TOKENS]: {
-      title: t("Unable to load tokens"),
-      body: t("Your tokens will update automatically once available."),
-      sample: <TokensSample />,
-      entry: t("Add token"),
-      route: ROUTES.searchAsset,
-    },
-    [TabsList.POSITIONS]: {
-      title: t("Unable to load positions"),
-      body: t("Your positions will update automatically once available."),
-      sample: <PositionsSample />,
-      entry: t("Deposit"),
-      route: ROUTES.earn,
-    },
-    [TabsList.COLLECTIBLES]: {
-      title: t("Unable to load collectibles"),
-      body: t("Your collectibles will update automatically once available."),
-      sample: <CollectiblesSample />,
-      entry: t("Add collectible"),
-      route: ROUTES.addCollectibles,
-    },
-  }[tab];
+  const copy = getCopy(tab, t);
 
   return (
     <div className="HomeTabErrorPanel" data-testid={`home-tab-error-${tab}`}>
-      <Notification variant="warning" title={copy.title}>
+      <Notification variant="warning" isFilled title={copy.title}>
         {copy.body}
       </Notification>
       <div className="HomeTabErrorPanel__sample" aria-hidden="true" inert>

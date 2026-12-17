@@ -71,13 +71,24 @@ $sample-blur: pxToRem(4px);
   }
 
   &__pool {
+    position: relative;
+    overflow: hidden;
     display: flex;
     align-items: center;
     gap: pxToRem(12px);
     padding: pxToRem(16px);
-    border-left: pxToRem(4px) solid var(--sds-clr-blue-09);
-    border-radius: pxToRem(16px);
-    background: var(--sds-clr-gray-03);
+    border-radius: pxToRem(8px) pxToRem(16px) pxToRem(16px) pxToRem(8px);
+    background: var(--sds-clr-gray-02);
+  }
+
+  // The real pool card's accent bar.
+  &__pool-accent {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: pxToRem(3px);
+    background-color: var(--sds-clr-lilac-09);
   }
 
   &__pool-icon {

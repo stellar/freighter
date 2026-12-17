@@ -3266,19 +3266,18 @@ describe("Account view", () => {
       expect(screen.queryByTestId("home-tab-error-tokens")).toBeNull();
     });
 
-    it("shows the Positions panel only when positions never loaded", async () => {
+    it("shows the Positions panel when positions never loaded", async () => {
       mockHome({ positions: { status: "error", positions: null } });
-      const { unmount } = renderHome();
+      renderHome();
       await screen.findByTestId("account-view");
 
       await openTab("positions");
       expect(
         await screen.findByTestId("home-tab-error-positions"),
       ).toBeInTheDocument();
-      unmount();
-      homeSpies.forEach((spy) => spy.mockRestore());
-      homeSpies = [];
+    });
 
+    it("shows no Positions panel once positions have loaded", async () => {
       mockHome();
       renderHome();
       await screen.findByTestId("account-view");
@@ -3301,7 +3300,6 @@ describe("Account view", () => {
       const fetchCollectibles = jest
         .fn()
         .mockResolvedValue({ collections: [], error: new Error("down") });
-      const collectiblesSpy = fetchCollectibles;
       mockForTest(UseGetCollectibles.useGetCollectibles, () => ({
         state: { collections: [] },
         fetchData: fetchCollectibles,
@@ -3316,14 +3314,16 @@ describe("Account view", () => {
         await screen.findByTestId("home-tab-error-collectibles"),
       ).toBeInTheDocument();
 
-      const callsBefore = collectiblesSpy.mock.calls.length;
-      collectiblesSpy.mockResolvedValue({ collections: mockCollectibles });
+      const callsBefore = fetchCollectibles.mock.calls.length;
+      fetchCollectibles.mockResolvedValue({ collections: mockCollectibles });
       act(() => {
         jest.advanceTimersByTime(HOME_POLL_INTERVAL_MS);
       });
 
       await waitFor(() => {
-        expect(collectiblesSpy.mock.calls.length).toBeGreaterThan(callsBefore);
+        expect(fetchCollectibles.mock.calls.length).toBeGreaterThan(
+          callsBefore,
+        );
         expect(screen.getAllByTestId("account-collectible-image")).toHaveLength(
           COLLECTIBLES_COUNT,
         );
