@@ -10,7 +10,11 @@ import { getTestStore, mockAccounts, Wrapper } from "popup/__testHelpers__";
 import { balancesSelector, saveBalancesForAccount } from "popup/ducks/cache";
 import { AccountSheet } from "popup/components/account/AccountSheet";
 
-import { HomeTotal, HomeTotalLook } from "popup/helpers/homeTotal";
+import {
+  HomeTotal,
+  HomeTotalLook,
+  HomeTotalReason,
+} from "popup/helpers/homeTotal";
 
 import * as WalletsDataHooks from "../hooks/useGetWalletsData";
 
@@ -215,7 +219,7 @@ describe("AccountSheet's active row", () => {
     const total: HomeTotal = {
       look: HomeTotalLook.PARTIAL,
       totalUsd: new BigNumber("795.1"),
-      reasons: ["positions_failed"],
+      reasons: [HomeTotalReason.POSITIONS_FAILED],
     };
     renderSheet(() => Promise.resolve(), total);
 

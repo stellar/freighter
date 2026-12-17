@@ -4,7 +4,6 @@ import { ApiTokenPrices } from "@shared/api/types";
 import { AssetType } from "@shared/api/types/account-balance";
 import { PoolPosition } from "@shared/api/types/blend";
 import {
-  HOME_TOTAL_REASONS,
   HomeTotalPositionsPart,
   HomeTotalTokensPart,
   formatHomeTotal,
@@ -13,6 +12,7 @@ import {
   getPositionsUsd,
   HomePartStatus,
   HomeTotalLook,
+  HomeTotalReason,
 } from "popup/helpers/homeTotal";
 
 const XLM = {
@@ -136,7 +136,7 @@ describe("getHomeTotal: spec §5.4", () => {
     expect(total({ positions: positionsLoading })).toEqual({
       look: "partialLoading",
       totalUsd: bn("795.1"),
-      reasons: ["positions_loading"],
+      reasons: [HomeTotalReason.POSITIONS_LOADING],
     });
   });
 
@@ -144,7 +144,7 @@ describe("getHomeTotal: spec §5.4", () => {
     expect(total({ tokens: tokensLoading })).toEqual({
       look: "partialLoading",
       totalUsd: bn("642.22"),
-      reasons: ["tokens_loading"],
+      reasons: [HomeTotalReason.TOKENS_LOADING],
     });
   });
 
@@ -163,7 +163,7 @@ describe("getHomeTotal: spec §5.4", () => {
     expect(total({ positions: positionsFailed })).toEqual({
       look: "partial",
       totalUsd: bn("795.1"),
-      reasons: ["positions_failed"],
+      reasons: [HomeTotalReason.POSITIONS_FAILED],
     });
   });
 
@@ -173,7 +173,10 @@ describe("getHomeTotal: spec §5.4", () => {
     ).toEqual({
       look: "unknown",
       totalUsd: null,
-      reasons: ["positions_failed", "prices_failed"],
+      reasons: [
+        HomeTotalReason.POSITIONS_FAILED,
+        HomeTotalReason.PRICES_FAILED,
+      ],
     });
   });
 
@@ -193,7 +196,7 @@ describe("getHomeTotal: spec §5.4", () => {
     ).toEqual({
       look: "partial",
       totalUsd: bn("1437.32"),
-      reasons: ["positions_unpriced"],
+      reasons: [HomeTotalReason.POSITIONS_UNPRICED],
     });
   });
 
@@ -210,7 +213,7 @@ describe("getHomeTotal: spec §5.4", () => {
     ).toEqual({
       look: "partial",
       totalUsd: bn("1437.32"),
-      reasons: ["positions_unpriced"],
+      reasons: [HomeTotalReason.POSITIONS_UNPRICED],
     });
   });
 
@@ -225,7 +228,7 @@ describe("getHomeTotal: spec §5.4", () => {
     ).toEqual({
       look: "partial",
       totalUsd: bn("795.1"),
-      reasons: ["positions_unpriced"],
+      reasons: [HomeTotalReason.POSITIONS_UNPRICED],
     });
   });
 
@@ -233,7 +236,7 @@ describe("getHomeTotal: spec §5.4", () => {
     expect(total({ tokens: unpricedTokens })).toEqual({
       look: "partial",
       totalUsd: bn("642.22"),
-      reasons: ["prices_failed"],
+      reasons: [HomeTotalReason.PRICES_FAILED],
     });
   });
 
@@ -246,7 +249,10 @@ describe("getHomeTotal: spec §5.4", () => {
     ).toEqual({
       look: "unknown",
       totalUsd: null,
-      reasons: ["positions_unpriced", "prices_failed"],
+      reasons: [
+        HomeTotalReason.POSITIONS_UNPRICED,
+        HomeTotalReason.PRICES_FAILED,
+      ],
     });
   });
 
@@ -254,7 +260,7 @@ describe("getHomeTotal: spec §5.4", () => {
     expect(total({ tokens: tokensFailed })).toEqual({
       look: "partial",
       totalUsd: bn("642.22"),
-      reasons: ["tokens_failed"],
+      reasons: [HomeTotalReason.TOKENS_FAILED],
     });
   });
 
@@ -262,7 +268,7 @@ describe("getHomeTotal: spec §5.4", () => {
     expect(total({ tokens: tokensFailed, positions: noPositions })).toEqual({
       look: "unknown",
       totalUsd: null,
-      reasons: ["tokens_failed"],
+      reasons: [HomeTotalReason.TOKENS_FAILED],
     });
   });
 
@@ -276,7 +282,10 @@ describe("getHomeTotal: spec §5.4", () => {
       {
         look: "unknown",
         totalUsd: null,
-        reasons: ["positions_failed", "tokens_failed"],
+        reasons: [
+          HomeTotalReason.POSITIONS_FAILED,
+          HomeTotalReason.TOKENS_FAILED,
+        ],
       },
     );
   });
@@ -288,7 +297,10 @@ describe("getHomeTotal: spec §5.4", () => {
     ).toEqual({
       look: "unknown",
       totalUsd: null,
-      reasons: ["positions_failed", "prices_failed"],
+      reasons: [
+        HomeTotalReason.POSITIONS_FAILED,
+        HomeTotalReason.PRICES_FAILED,
+      ],
     });
   });
 
@@ -301,7 +313,7 @@ describe("getHomeTotal: spec §5.4", () => {
     ).toEqual({
       look: "partialLoading",
       totalUsd: bn("1437.32"),
-      reasons: ["positions_updating"],
+      reasons: [HomeTotalReason.POSITIONS_UPDATING],
     });
   });
 
@@ -330,7 +342,7 @@ describe("getHomeTotal: spec §5.4", () => {
     expect(total({ positions: positionsLoading, isWaitOver: true })).toEqual({
       look: "partialLoading",
       totalUsd: bn("795.1"),
-      reasons: ["positions_loading"],
+      reasons: [HomeTotalReason.POSITIONS_LOADING],
     });
   });
 
@@ -357,7 +369,7 @@ describe("getHomeTotal: spec §5.4", () => {
     expect(total({ hasPriceFeed: false, tokens: tokensFailed })).toEqual({
       look: "unknown",
       totalUsd: null,
-      reasons: ["tokens_failed"],
+      reasons: [HomeTotalReason.TOKENS_FAILED],
     });
   });
 
@@ -408,7 +420,10 @@ describe("getHomeTotal: beyond the table", () => {
     ).toEqual({
       look: "partialLoading",
       totalUsd: null,
-      reasons: ["positions_loading", "tokens_failed"],
+      reasons: [
+        HomeTotalReason.POSITIONS_LOADING,
+        HomeTotalReason.TOKENS_FAILED,
+      ],
     });
   });
 
@@ -422,19 +437,22 @@ describe("getHomeTotal: beyond the table", () => {
     ).toEqual({
       look: "partialLoading",
       totalUsd: null,
-      reasons: ["positions_updating", "tokens_failed"],
+      reasons: [
+        HomeTotalReason.POSITIONS_UPDATING,
+        HomeTotalReason.TOKENS_FAILED,
+      ],
     });
   });
 
   it("keeps the reasons in sheet order", () => {
-    expect(HOME_TOTAL_REASONS).toEqual([
-      "positions_loading",
-      "positions_updating",
-      "tokens_loading",
-      "positions_failed",
-      "positions_unpriced",
-      "prices_failed",
-      "tokens_failed",
+    expect(Object.values(HomeTotalReason)).toEqual([
+      HomeTotalReason.POSITIONS_LOADING,
+      HomeTotalReason.POSITIONS_UPDATING,
+      HomeTotalReason.TOKENS_LOADING,
+      HomeTotalReason.POSITIONS_FAILED,
+      HomeTotalReason.POSITIONS_UNPRICED,
+      HomeTotalReason.PRICES_FAILED,
+      HomeTotalReason.TOKENS_FAILED,
     ]);
     expect(
       total({
@@ -445,7 +463,11 @@ describe("getHomeTotal: beyond the table", () => {
         },
         tokens: { ...loadedTokens, tokenPrices: null },
       }).reasons,
-    ).toEqual(["positions_updating", "positions_unpriced", "prices_failed"]);
+    ).toEqual([
+      HomeTotalReason.POSITIONS_UPDATING,
+      HomeTotalReason.POSITIONS_UNPRICED,
+      HomeTotalReason.PRICES_FAILED,
+    ]);
     expect(
       total({
         tokens: tokensLoading,
@@ -455,10 +477,17 @@ describe("getHomeTotal: beyond the table", () => {
           positions: [pool({ suppliedUsd: null, netUsd: null })],
         },
       }).reasons,
-    ).toEqual(["positions_updating", "tokens_loading", "positions_unpriced"]);
+    ).toEqual([
+      HomeTotalReason.POSITIONS_UPDATING,
+      HomeTotalReason.TOKENS_LOADING,
+      HomeTotalReason.POSITIONS_UNPRICED,
+    ]);
     expect(
       total({ tokens: tokensFailed, positions: positionsLoading }).reasons,
-    ).toEqual(["positions_loading", "tokens_failed"]);
+    ).toEqual([
+      HomeTotalReason.POSITIONS_LOADING,
+      HomeTotalReason.TOKENS_FAILED,
+    ]);
   });
 
   it("counts supplied, not net", () => {
@@ -538,7 +567,7 @@ describe("getAccountRowLabel", () => {
       getAccountRowLabel({
         look: HomeTotalLook.PARTIAL_LOADING,
         totalUsd: null,
-        reasons: ["positions_loading"],
+        reasons: [HomeTotalReason.POSITIONS_LOADING],
       }),
     ).toBeNull();
   });
@@ -548,7 +577,7 @@ describe("getAccountRowLabel", () => {
       getAccountRowLabel({
         look: HomeTotalLook.UNKNOWN,
         totalUsd: null,
-        reasons: ["tokens_failed"],
+        reasons: [HomeTotalReason.TOKENS_FAILED],
       }),
     ).toBe("--");
   });
@@ -558,7 +587,7 @@ describe("getAccountRowLabel", () => {
       getAccountRowLabel({
         look: HomeTotalLook.PARTIAL,
         totalUsd: new BigNumber("795.1"),
-        reasons: ["positions_failed"],
+        reasons: [HomeTotalReason.POSITIONS_FAILED],
       }),
     ).toBe("$795.10");
   });
@@ -568,7 +597,7 @@ describe("getAccountRowLabel", () => {
       getAccountRowLabel({
         look: HomeTotalLook.PARTIAL_LOADING,
         totalUsd: new BigNumber("795.1"),
-        reasons: ["positions_loading"],
+        reasons: [HomeTotalReason.POSITIONS_LOADING],
       }),
     ).toBe("$795.10");
   });

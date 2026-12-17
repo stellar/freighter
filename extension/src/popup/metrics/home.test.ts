@@ -5,7 +5,7 @@ import {
   trackHomeTotalInfoOpened,
 } from "popup/metrics/home";
 import { TabsList } from "popup/views/Account/contexts/activeTabContext";
-import { HomeTotalLook } from "popup/helpers/homeTotal";
+import { HomeTotalLook, HomeTotalReason } from "popup/helpers/homeTotal";
 
 jest.mock("helpers/metrics", () => ({ emitMetric: jest.fn() }));
 const mocked = emitMetric as jest.Mock;
@@ -16,7 +16,10 @@ describe("home metrics", () => {
     trackHomeTotalInfoOpened({
       look: HomeTotalLook.PARTIAL_LOADING,
       totalUsd: null,
-      reasons: ["positions_loading", "prices_failed"],
+      reasons: [
+        HomeTotalReason.POSITIONS_LOADING,
+        HomeTotalReason.PRICES_FAILED,
+      ],
     });
 
     expect(mocked).toHaveBeenCalledWith(METRIC_NAMES.homeTotalInfoOpened, {
@@ -29,7 +32,7 @@ describe("home metrics", () => {
     trackHomeTotalInfoOpened({
       look: HomeTotalLook.UNKNOWN,
       totalUsd: null,
-      reasons: ["tokens_failed"],
+      reasons: [HomeTotalReason.TOKENS_FAILED],
     });
 
     expect(mocked).toHaveBeenCalledWith(METRIC_NAMES.homeTotalInfoOpened, {

@@ -16,16 +16,15 @@ export enum HomeTotalLook {
 }
 
 /** In the order the balance information sheet lists them. */
-export const HOME_TOTAL_REASONS = [
-  "positions_loading",
-  "positions_updating",
-  "tokens_loading",
-  "positions_failed",
-  "positions_unpriced",
-  "prices_failed",
-  "tokens_failed",
-] as const;
-export type HomeTotalReason = (typeof HOME_TOTAL_REASONS)[number];
+export enum HomeTotalReason {
+  POSITIONS_LOADING = "positions_loading",
+  POSITIONS_UPDATING = "positions_updating",
+  TOKENS_LOADING = "tokens_loading",
+  POSITIONS_FAILED = "positions_failed",
+  POSITIONS_UNPRICED = "positions_unpriced",
+  PRICES_FAILED = "prices_failed",
+  TOKENS_FAILED = "tokens_failed",
+}
 
 /** "failed" means the read failed and nothing ever loaded. */
 export enum HomePartStatus {
@@ -109,7 +108,7 @@ export const getHomeTotal = ({
       return {
         look: HomeTotalLook.UNKNOWN,
         totalUsd: null,
-        reasons: ["tokens_failed"],
+        reasons: [HomeTotalReason.TOKENS_FAILED],
       };
     }
     return {
@@ -143,27 +142,29 @@ export const getHomeTotal = ({
 
   const active = new Set<HomeTotalReason>();
   if (isPositionsLoading) {
-    active.add("positions_loading");
+    active.add(HomeTotalReason.POSITIONS_LOADING);
   }
   if (isPositionsLoaded && positions.isUpdating) {
-    active.add("positions_updating");
+    active.add(HomeTotalReason.POSITIONS_UPDATING);
   }
   if (isTokensLoading) {
-    active.add("tokens_loading");
+    active.add(HomeTotalReason.TOKENS_LOADING);
   }
   if (isPositionsCounted && positions.status === HomePartStatus.FAILED) {
-    active.add("positions_failed");
+    active.add(HomeTotalReason.POSITIONS_FAILED);
   }
   if (isPositionsLoaded && !positionsUsd.isFullyPriced) {
-    active.add("positions_unpriced");
+    active.add(HomeTotalReason.POSITIONS_UNPRICED);
   }
   if (isTokensLoaded && !hasTokensPriced) {
-    active.add("prices_failed");
+    active.add(HomeTotalReason.PRICES_FAILED);
   }
   if (tokens.status === HomePartStatus.FAILED) {
-    active.add("tokens_failed");
+    active.add(HomeTotalReason.TOKENS_FAILED);
   }
-  const reasons = HOME_TOTAL_REASONS.filter((reason) => active.has(reason));
+  const reasons = Object.values(HomeTotalReason).filter((reason) =>
+    active.has(reason),
+  );
 
   const isOnePartLoading =
     (isTokensLoading && isPositionsLoading) ||
@@ -191,9 +192,9 @@ export const getHomeTotal = ({
     return { look: HomeTotalLook.COMPLETE, totalUsd, reasons };
   }
   if (
-    active.has("positions_loading") ||
-    active.has("positions_updating") ||
-    active.has("tokens_loading")
+    active.has(HomeTotalReason.POSITIONS_LOADING) ||
+    active.has(HomeTotalReason.POSITIONS_UPDATING) ||
+    active.has(HomeTotalReason.TOKENS_LOADING)
   ) {
     return { look: HomeTotalLook.PARTIAL_LOADING, totalUsd, reasons };
   }
