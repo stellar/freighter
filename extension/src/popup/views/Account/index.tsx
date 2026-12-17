@@ -229,6 +229,11 @@ export const Account = () => {
       [TabsList.POSITIONS]: canShowPositions && positionsStatus === "error",
       [TabsList.COLLECTIBLES]: collectiblesStatus === "error",
     },
+    loadedTabs: {
+      [TabsList.TOKENS]: balancesStatus === "loaded",
+      [TabsList.POSITIONS]: canShowPositions && positionsStatus === "loaded",
+      [TabsList.COLLECTIBLES]: collectiblesStatus === "loaded",
+    },
   });
 
   const accountBalances = balancesSection.balances;

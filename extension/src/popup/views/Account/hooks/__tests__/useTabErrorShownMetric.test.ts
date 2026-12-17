@@ -18,6 +18,12 @@ const NO_ERRORS = {
   [TabsList.COLLECTIBLES]: false,
 };
 const tokensError = { ...NO_ERRORS, [TabsList.TOKENS]: true };
+const NONE_LOADED = NO_ERRORS;
+const ALL_LOADED = {
+  [TabsList.TOKENS]: true,
+  [TabsList.POSITIONS]: true,
+  [TabsList.COLLECTIBLES]: true,
+};
 
 type Params = Parameters<typeof useTabErrorShownMetric>[0];
 const setup = (initial: Params) =>
@@ -36,6 +42,7 @@ describe("useTabErrorShownMetric", () => {
       accountKey: "G1:PUBLIC",
       activeTab: TabsList.TOKENS,
       errorTabs: tokensError,
+      loadedTabs: NONE_LOADED,
     });
 
     expect(tracked).toHaveBeenCalledTimes(1);
@@ -47,10 +54,19 @@ describe("useTabErrorShownMetric", () => {
       accountKey: "G1:PUBLIC",
       activeTab: TabsList.TOKENS,
       errorTabs: tokensError,
+      loadedTabs: NONE_LOADED,
     };
     const { rerender } = setup(params);
-    rerender({ ...params, errorTabs: { ...tokensError } });
-    rerender({ ...params, errorTabs: { ...tokensError } });
+    rerender({
+      ...params,
+      errorTabs: { ...tokensError },
+      loadedTabs: NONE_LOADED,
+    });
+    rerender({
+      ...params,
+      errorTabs: { ...tokensError },
+      loadedTabs: NONE_LOADED,
+    });
 
     expect(tracked).toHaveBeenCalledTimes(1);
   });
@@ -60,16 +76,19 @@ describe("useTabErrorShownMetric", () => {
       accountKey: "G1:PUBLIC",
       activeTab: TabsList.TOKENS,
       errorTabs: tokensError,
+      loadedTabs: NONE_LOADED,
     });
     rerender({
       accountKey: "G1:PUBLIC",
       activeTab: TabsList.COLLECTIBLES,
       errorTabs: tokensError,
+      loadedTabs: NONE_LOADED,
     });
     rerender({
       accountKey: "G1:PUBLIC",
       activeTab: TabsList.TOKENS,
       errorTabs: tokensError,
+      loadedTabs: NONE_LOADED,
     });
 
     expect(tracked).toHaveBeenCalledTimes(1);
@@ -80,11 +99,38 @@ describe("useTabErrorShownMetric", () => {
       accountKey: "G1:PUBLIC",
       activeTab: TabsList.TOKENS,
     };
-    const { rerender } = setup({ ...params, errorTabs: tokensError });
-    rerender({ ...params, errorTabs: NO_ERRORS });
-    rerender({ ...params, errorTabs: tokensError });
+    const { rerender } = setup({
+      ...params,
+      errorTabs: tokensError,
+      loadedTabs: NONE_LOADED,
+    });
+    rerender({ ...params, errorTabs: NO_ERRORS, loadedTabs: ALL_LOADED });
+    rerender({ ...params, errorTabs: tokensError, loadedTabs: NONE_LOADED });
 
     expect(tracked).toHaveBeenCalledTimes(2);
+  });
+
+  it("doesn't fire again when Home remounts through loading back to the error", () => {
+    const params = { accountKey: "G1:PUBLIC", activeTab: TabsList.TOKENS };
+    const first = setup({
+      ...params,
+      errorTabs: tokensError,
+      loadedTabs: NONE_LOADED,
+    });
+    first.unmount();
+    // The remounted section restarts as loading: neither error nor loaded.
+    const second = setup({
+      ...params,
+      errorTabs: NO_ERRORS,
+      loadedTabs: NONE_LOADED,
+    });
+    second.rerender({
+      ...params,
+      errorTabs: tokensError,
+      loadedTabs: NONE_LOADED,
+    });
+
+    expect(tracked).toHaveBeenCalledTimes(1);
   });
 
   it("fires for another account on its own", () => {
@@ -92,11 +138,13 @@ describe("useTabErrorShownMetric", () => {
       accountKey: "G1:PUBLIC",
       activeTab: TabsList.TOKENS,
       errorTabs: tokensError,
+      loadedTabs: NONE_LOADED,
     });
     rerender({
       accountKey: "G2:PUBLIC",
       activeTab: TabsList.TOKENS,
       errorTabs: tokensError,
+      loadedTabs: NONE_LOADED,
     });
 
     expect(tracked).toHaveBeenCalledTimes(2);
@@ -108,6 +156,7 @@ describe("useTabErrorShownMetric", () => {
       accountKey: "G1:PUBLIC",
       activeTab: TabsList.TOKENS,
       errorTabs: errors,
+      loadedTabs: NONE_LOADED,
     });
     expect(tracked).not.toHaveBeenCalled();
 
@@ -115,6 +164,7 @@ describe("useTabErrorShownMetric", () => {
       accountKey: "G1:PUBLIC",
       activeTab: TabsList.COLLECTIBLES,
       errorTabs: errors,
+      loadedTabs: NONE_LOADED,
     });
     expect(tracked).toHaveBeenCalledTimes(1);
     expect(tracked).toHaveBeenCalledWith(TabsList.COLLECTIBLES);
@@ -125,6 +175,7 @@ describe("useTabErrorShownMetric", () => {
       accountKey: "G1:PUBLIC",
       activeTab: TabsList.TOKENS,
       errorTabs: tokensError,
+      loadedTabs: NONE_LOADED,
     };
     const first = setup(params);
     first.unmount();
