@@ -93,6 +93,18 @@ describe("addDefaultAssetsLists", () => {
     expect(localStore.data[STORAGE_VERSION]).toBe("5.55.0");
   });
 
+  it("does not run or change the storage version before the 5.53.0 migration is complete", async () => {
+    const localStore = makeLocalStore({
+      [STORAGE_VERSION]: "5.52.0",
+      [ASSETS_LISTS_ID]: { PUBLIC: OLD_PUBLIC_DEFAULTS, TESTNET: [] },
+    });
+
+    await addDefaultAssetsLists(localStore);
+
+    expect(localStore.setItem).not.toHaveBeenCalled();
+    expect(localStore.data[STORAGE_VERSION]).toBe("5.52.0");
+  });
+
   it("does not run again after the storage version is 5.55.0", async () => {
     const localStore = makeLocalStore({
       [STORAGE_VERSION]: "5.55.0",

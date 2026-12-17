@@ -470,12 +470,20 @@ export const migrateAssetIconCache = async (
  * added does not have it. modifyAssetsList treats the first
  * DEFAULT_ASSETS_LISTS[network].length entries as defaults, so the order is
  * important. The migration keeps the isEnabled value of a list that is
- * already stored, and keeps custom lists after the defaults.
+ * already stored, and keeps custom lists after the defaults. It does not
+ * run until the 5.53.0 migration is complete.
  */
 export const addDefaultAssetsLists = async (
   localStore: DataStorageAccess = dataStorageAccess(browserLocalStorage),
 ) => {
   const storageVersion = (await localStore.getItem(STORAGE_VERSION)) as string;
+
+  // migrateAssetIconCache keeps STORAGE_VERSION below 5.53.0 when it fails,
+  // so that it runs again on the next update. Do not move the version past
+  // it, or that migration never runs again.
+  if (shouldRunMigration({ storageVersion, migrationVersion: "5.53.0" })) {
+    return;
+  }
 
   if (shouldRunMigration({ storageVersion, migrationVersion: "5.55.0" })) {
     const storedAssetsLists = (await localStore.getItem(ASSETS_LISTS_ID)) as
