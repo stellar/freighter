@@ -195,9 +195,18 @@ const applyAmplitudeUserId = (walletUserId: string | undefined): void => {
   amplitude.setUserId(walletUserId);
 };
 
+/**
+ * Tells if the user allows data sharing. The wallet id goes to the Amplitude
+ * SDK only with this consent. setOptOut stops event uploads, but the
+ * Experiment client (initializeWithAmplitudeAnalytics) reads the user id from
+ * the SDK and sends it with each flag fetch.
+ */
+const isDataSharingAllowed = (): boolean =>
+  !!settingsDataSharingSelector(store.getState());
+
 const syncAmplitudeUserId = (walletUserId: string | undefined): void => {
   if (!hasInitialized || !AMPLITUDE_KEY) return;
-  applyAmplitudeUserId(walletUserId);
+  applyAmplitudeUserId(isDataSharingAllowed() ? walletUserId : undefined);
 };
 
 /**
@@ -350,10 +359,9 @@ export const reconcileAnalyticsUserId = async ({
     // already-matching early return so routine reloads short-circuit above.
     hasReconciledUserId = true;
 
-    // amplitude.setUserId is local-only (setOptOut governs upload), so this
-    // runs regardless of the data-sharing consent setting. Send it even when
-    // storage already holds the id: the SDK value can lag the stored id
-    // (e.g. another extension page stored the id first).
+    // syncAmplitudeUserId sends the id only with data-sharing consent. Send
+    // it even when storage already holds the id: the SDK value can lag the
+    // stored id (e.g. another extension page stored the id first).
     syncAmplitudeUserId(authUserId);
 
     if (localStorage.getItem(METRICS_USER_ID) === authUserId) return;
@@ -364,8 +372,7 @@ export const reconcileAnalyticsUserId = async ({
     // Consent-gate the Sentry write: when data-sharing is off, ErrorTracking
     // owns the opted-out identity (setUser(null) + close()) — don't
     // re-identify the user behind its back.
-    const isDataSharingAllowed = settingsDataSharingSelector(store.getState());
-    if (isDataSharingAllowed) {
+    if (isDataSharingAllowed()) {
       Sentry.setUser({ id: authUserId });
     }
   } catch {
@@ -455,16 +462,22 @@ export const initAmplitude = async () => {
       flushIntervalMillis: AMPLITUDE_FLUSH_INTERVAL_MS,
     });
 
-    // Send a user id only when it is the wallet id. Before the wallet exists
-    // (welcome and onboarding screens), events stay anonymous (device id
-    // only). This also clears a numeric placeholder id that older versions
-    // persisted in the SDK storage. Do NOT call amplitude.reset() here: the
-    // device id must stay the same, so Amplitude can merge the anonymous
-    // events into the wallet's user when the wallet id arrives.
-    const storedUserId = readStoredUserId();
-    applyAmplitudeUserId(
-      isWalletUserId(storedUserId) ? storedUserId : undefined,
-    );
+    // Send a user id only when it is the wallet id and the user allows data
+    // sharing. Before the wallet exists (welcome and onboarding screens),
+    // events stay anonymous (device id only). This also clears a numeric
+    // placeholder id that older versions persisted in the SDK storage. Do NOT
+    // call amplitude.reset() here: the device id must stay the same, so
+    // Amplitude can merge the anonymous events into the wallet's user when
+    // the wallet id arrives. syncDataSharing below updates the id when the
+    // consent changes (the consent hydrates after init).
+    const getConsentedStoredWalletId = (): string | undefined => {
+      const storedUserId = readStoredUserId();
+      return isDataSharingAllowed() && isWalletUserId(storedUserId)
+        ? storedUserId
+        : undefined;
+    };
+    let userIdConsent = isDataSharingAllowed();
+    applyAmplitudeUserId(getConsentedStoredWalletId());
 
     // Set persistent user properties (mirrors mobile's setAmplitudeUserProperties)
     const identify = new amplitude.Identify();
@@ -508,6 +521,12 @@ export const initAmplitude = async () => {
     let lastDataSharingAllowed: boolean | null = null;
     const syncDataSharing = () => {
       const allowed = settingsDataSharingSelector(store.getState());
+      // Set the wallet id when consent is given, and clear it when consent
+      // is withdrawn. Do this before app.opened, so app.opened has the id.
+      if (!!allowed !== userIdConsent) {
+        userIdConsent = !!allowed;
+        applyAmplitudeUserId(getConsentedStoredWalletId());
+      }
       if (allowed !== lastDataSharingAllowed) {
         lastDataSharingAllowed = allowed;
         amplitude.setOptOut(!allowed);

@@ -138,7 +138,7 @@ describe("reconcileAnalyticsUserId (auth id migration)", () => {
     expect(amplitude.setUserId).not.toHaveBeenCalled();
   });
 
-  it("does NOT call Sentry.setUser when data-sharing is off, but still persists + re-identifies amplitude", async () => {
+  it("with data-sharing off, persists the id but sends it to neither Sentry nor Amplitude", async () => {
     const { settingsDataSharingSelector } = jest.requireMock(
       "popup/ducks/settings",
     ) as {
@@ -154,7 +154,10 @@ describe("reconcileAnalyticsUserId (auth id migration)", () => {
     await reconcileAnalyticsUserId();
 
     expect(localStorage.getItem(METRICS_USER_ID)).toBe("b".repeat(64));
-    expect(amplitude.setUserId).toHaveBeenCalledWith("b".repeat(64));
+    // The Experiment client reads the SDK user id and sends it with each
+    // flag fetch, so the SDK must not hold the wallet id without consent.
+    expect(amplitude.setUserId).not.toHaveBeenCalledWith("b".repeat(64));
+    expect(amplitude.setUserId).toHaveBeenCalledWith(undefined);
     expect(Sentry.setUser).not.toHaveBeenCalled();
   });
 
