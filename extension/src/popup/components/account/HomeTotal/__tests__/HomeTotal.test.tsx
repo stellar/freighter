@@ -5,7 +5,11 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { REDUCED_MOTION_QUERY } from "helpers/hooks/usePrefersReducedMotion";
 import { Wrapper } from "popup/__testHelpers__";
 import { HomeTotal as HomeTotalComponent } from "popup/components/account/HomeTotal";
-import { HomeTotal, HomeTotalReason } from "popup/helpers/homeTotal";
+import {
+  HomeTotal,
+  HomeTotalReason,
+  HomeTotalLook,
+} from "popup/helpers/homeTotal";
 
 const makeTotal = (
   look: HomeTotal["look"],
@@ -41,7 +45,7 @@ describe("HomeTotal", () => {
   });
 
   it("shimmers in the loading look, with no button", () => {
-    renderTotal(makeTotal("loading", null));
+    renderTotal(makeTotal(HomeTotalLook.LOADING, null));
     expect(screen.getByTestId("home-total-shimmer")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: TOTAL_BUTTON_NAME }),
@@ -58,14 +62,14 @@ describe("HomeTotal", () => {
       addEventListener: jest.fn(),
       removeEventListener: jest.fn(),
     }) as never;
-    renderTotal(makeTotal("loading", null));
+    renderTotal(makeTotal(HomeTotalLook.LOADING, null));
     expect(screen.getByTestId("home-total-shimmer")).toHaveClass(
       "Shimmer--static",
     );
   });
 
   it("shows the complete figure, not tappable", () => {
-    renderTotal(makeTotal("complete", "1437.32"));
+    renderTotal(makeTotal(HomeTotalLook.COMPLETE, "1437.32"));
     expect(screen.getByTestId("account-view-total-balance")).toHaveTextContent(
       "$1,437.32",
     );
@@ -75,7 +79,9 @@ describe("HomeTotal", () => {
   });
 
   it("partial: muted figure with the marker, one button named with the figure", () => {
-    renderTotal(makeTotal("partial", "795.10", ["positions_failed"]));
+    renderTotal(
+      makeTotal(HomeTotalLook.PARTIAL, "795.10", ["positions_failed"]),
+    );
     expect(
       screen.getByRole("button", { name: "$795.10, Balance information" }),
     ).toBeInTheDocument();
@@ -85,7 +91,9 @@ describe("HomeTotal", () => {
   });
 
   it("partial loading: spinner, no marker", () => {
-    renderTotal(makeTotal("partialLoading", "795.10", ["positions_loading"]));
+    renderTotal(
+      makeTotal(HomeTotalLook.PARTIAL_LOADING, "795.10", ["positions_loading"]),
+    );
     expect(screen.getByTestId("home-total-spinner")).toBeInTheDocument();
     expect(screen.queryByTestId("home-total-marker")).toBeNull();
     expect(screen.getByTestId("account-view-total-balance")).toHaveAttribute(
@@ -95,24 +103,30 @@ describe("HomeTotal", () => {
   });
 
   it("partial loading with no figure shows $-- muted with the spinner", () => {
-    renderTotal(makeTotal("partialLoading", null, ["tokens_loading"]));
+    renderTotal(
+      makeTotal(HomeTotalLook.PARTIAL_LOADING, null, ["tokens_loading"]),
+    );
     expect(screen.getByText("$--")).toHaveClass("HomeTotal__figure--muted");
     expect(screen.getByTestId("home-total-spinner")).toBeInTheDocument();
   });
 
   it("turns the spinner into the marker when the load fails", () => {
     const { rerender } = renderTotal(
-      makeTotal("partialLoading", "795.10", ["positions_loading"]),
+      makeTotal(HomeTotalLook.PARTIAL_LOADING, "795.10", ["positions_loading"]),
     );
     expect(screen.getByTestId("home-total-spinner")).toBeInTheDocument();
-    rerender(wrap(makeTotal("partial", "795.10", ["positions_failed"])));
+    rerender(
+      wrap(makeTotal(HomeTotalLook.PARTIAL, "795.10", ["positions_failed"])),
+    );
     expect(screen.queryByTestId("home-total-spinner")).toBeNull();
     expect(screen.getByTestId("home-total-marker")).toBeInTheDocument();
   });
 
   it("reports the tap once per opening, not on re-renders or line updates", () => {
     const onInfoOpen = jest.fn();
-    const total = makeTotal("partial", "795.10", ["positions_failed"]);
+    const total = makeTotal(HomeTotalLook.PARTIAL, "795.10", [
+      "positions_failed",
+    ]);
     const { rerender } = renderTotal(total, onInfoOpen);
 
     tapTotal();
@@ -121,7 +135,10 @@ describe("HomeTotal", () => {
     rerender(wrap({ ...total }, onInfoOpen));
     rerender(
       wrap(
-        makeTotal("partial", "795.10", ["positions_failed", "prices_failed"]),
+        makeTotal(HomeTotalLook.PARTIAL, "795.10", [
+          "positions_failed",
+          "prices_failed",
+        ]),
         onInfoOpen,
       ),
     );
@@ -129,14 +146,14 @@ describe("HomeTotal", () => {
   });
 
   it("unknown shows $-- with the marker", () => {
-    renderTotal(makeTotal("unknown", null, ["tokens_failed"]));
+    renderTotal(makeTotal(HomeTotalLook.UNKNOWN, null, ["tokens_failed"]));
     expect(screen.getByText("$--")).toBeInTheDocument();
     expect(screen.getByTestId("home-total-marker")).toBeInTheDocument();
   });
 
   it("tapping opens the sheet with one line per reason, in order, with its icon", () => {
     const onInfoOpen = jest.fn();
-    const total = makeTotal("partialLoading", "795.10", [
+    const total = makeTotal(HomeTotalLook.PARTIAL_LOADING, "795.10", [
       "positions_loading",
       "prices_failed",
     ]);
@@ -171,10 +188,12 @@ describe("HomeTotal", () => {
 
   it("updates the sheet's lines while it is open", () => {
     const { rerender } = renderTotal(
-      makeTotal("partialLoading", "795.10", ["positions_loading"]),
+      makeTotal(HomeTotalLook.PARTIAL_LOADING, "795.10", ["positions_loading"]),
     );
     tapTotal();
-    rerender(wrap(makeTotal("partial", "795.10", ["positions_failed"])));
+    rerender(
+      wrap(makeTotal(HomeTotalLook.PARTIAL, "795.10", ["positions_failed"])),
+    );
     expect(
       screen.queryByTestId("balance-info-reason-positions_loading"),
     ).toBeNull();
@@ -185,18 +204,20 @@ describe("HomeTotal", () => {
 
   it("closes itself when every reason clears", () => {
     const { rerender } = renderTotal(
-      makeTotal("partial", "795.10", ["positions_failed"]),
+      makeTotal(HomeTotalLook.PARTIAL, "795.10", ["positions_failed"]),
     );
     tapTotal();
     expect(isSheetOpen()).toBe(true);
-    rerender(wrap(makeTotal("complete", "1437.32")));
+    rerender(wrap(makeTotal(HomeTotalLook.COMPLETE, "1437.32")));
     expect(isSheetOpen()).toBe(false);
   });
 
   it.each(["balance-info-got-it", "balance-info-close"])(
     "closes with %s",
     (testId) => {
-      renderTotal(makeTotal("partial", "795.10", ["positions_failed"]));
+      renderTotal(
+        makeTotal(HomeTotalLook.PARTIAL, "795.10", ["positions_failed"]),
+      );
       tapTotal();
       expect(isSheetOpen()).toBe(true);
       fireEvent.click(screen.getByTestId(testId));

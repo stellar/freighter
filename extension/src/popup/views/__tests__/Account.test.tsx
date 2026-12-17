@@ -2051,7 +2051,9 @@ describe("Account view", () => {
   // so "we could not load this" never renders as "you have none". The
   // Positions tab shows its section's own failure, whatever the balances do.
   it("shows the positions error state rather than 'no positions' when the positions read fails", async () => {
-    mockHome({ positions: { status: "error", positions: null } });
+    mockHome({
+      positions: { status: HomeSectionStatus.ERROR, positions: null },
+    });
 
     render(
       <Wrapper
@@ -2530,11 +2532,11 @@ describe("Account view", () => {
       hasCollectiblesError?: boolean;
       requestState?: RequestState;
     }) => {
-      let collectiblesStatus: HomeSectionStatus = "loaded";
+      let collectiblesStatus: HomeSectionStatus = HomeSectionStatus.LOADED;
       if (hasCollectiblesError) {
-        collectiblesStatus = "error";
+        collectiblesStatus = HomeSectionStatus.ERROR;
       } else if (!hasLoadedCollectibles) {
-        collectiblesStatus = "loading";
+        collectiblesStatus = HomeSectionStatus.LOADING;
       }
       mockHome({
         // `isFunded` is the only part of this the CTA decision reads, and
@@ -2543,7 +2545,11 @@ describe("Account view", () => {
         // balance fixture shape.
         balances:
           requestState === RequestState.ERROR
-            ? { status: "error", balances: null, tokenPrices: null }
+            ? {
+                status: HomeSectionStatus.ERROR,
+                balances: null,
+                tokenPrices: null,
+              }
             : { balances: { balances: [], isFunded, subentryCount: 0 } as any },
         collectibles: { status: collectiblesStatus, collections },
       });
@@ -3001,7 +3007,7 @@ describe("Account view", () => {
       backstop: [],
     };
     const LOADING_BALANCES = {
-      status: "loading" as const,
+      status: HomeSectionStatus.LOADING,
       balances: null,
       tokenPrices: null,
     };
@@ -3158,8 +3164,8 @@ describe("Account view", () => {
     it("shows no empty or unfunded state before each section lands", async () => {
       mockHome({
         balances: LOADING_BALANCES,
-        positions: { status: "loading", positions: null },
-        collectibles: { status: "loading", collections: [] },
+        positions: { status: HomeSectionStatus.LOADING, positions: null },
+        collectibles: { status: HomeSectionStatus.LOADING, collections: [] },
       });
       renderHome();
       await screen.findByTestId("account-view");
@@ -3189,7 +3195,11 @@ describe("Account view", () => {
 
     it("lands positions and collectibles when the balances read fails", async () => {
       mockHome({
-        balances: { status: "error", balances: null, tokenPrices: null },
+        balances: {
+          status: HomeSectionStatus.ERROR,
+          balances: null,
+          tokenPrices: null,
+        },
         positions: { positions: POOL_POSITIONS as any },
         collectibles: { collections: mockCollectibles },
       });
@@ -3296,7 +3306,9 @@ describe("Account view", () => {
     });
 
     it("shows the Positions panel when positions never loaded", async () => {
-      mockHome({ positions: { status: "error", positions: null } });
+      mockHome({
+        positions: { status: HomeSectionStatus.ERROR, positions: null },
+      });
       renderHome();
       await screen.findByTestId("account-view");
 
@@ -3381,7 +3393,11 @@ describe("Account view", () => {
 
     it("no longer shows the red balances notice", async () => {
       mockHome({
-        balances: { status: "error", balances: null, tokenPrices: null },
+        balances: {
+          status: HomeSectionStatus.ERROR,
+          balances: null,
+          tokenPrices: null,
+        },
       });
       renderHome();
       await screen.findByTestId("home-tab-error-tokens");

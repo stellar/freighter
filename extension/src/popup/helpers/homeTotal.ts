@@ -7,12 +7,13 @@ import { getPoolPositionSummary } from "popup/components/earn/helpers/poolPositi
 import { getTotalUsd } from "popup/helpers/balance";
 import { NO_FIAT_VALUE, formatFiatAmount } from "popup/helpers/formatters";
 
-export type HomeTotalLook =
-  | "complete"
-  | "loading"
-  | "partialLoading"
-  | "partial"
-  | "unknown";
+export enum HomeTotalLook {
+  COMPLETE = "complete",
+  LOADING = "loading",
+  PARTIAL_LOADING = "partialLoading",
+  PARTIAL = "partial",
+  UNKNOWN = "unknown",
+}
 
 /** In the order the balance information sheet lists them. */
 export const HOME_TOTAL_REASONS = [
@@ -27,7 +28,11 @@ export const HOME_TOTAL_REASONS = [
 export type HomeTotalReason = (typeof HOME_TOTAL_REASONS)[number];
 
 /** "failed" means the read failed and nothing ever loaded. */
-export type HomePartStatus = "loading" | "loaded" | "failed";
+export enum HomePartStatus {
+  LOADING = "loading",
+  LOADED = "loaded",
+  FAILED = "failed",
+}
 
 export interface HomeTotalTokensPart {
   status: HomePartStatus;
@@ -91,28 +96,42 @@ export const getHomeTotal = ({
   hasPriceFeed: boolean;
   isWaitOver: boolean;
 }): HomeTotal => {
-  const tokensLoading = tokens.status === "loading";
-  const tokensLoaded = tokens.status === "loaded";
+  const tokensLoading = tokens.status === HomePartStatus.LOADING;
+  const tokensLoaded = tokens.status === HomePartStatus.LOADED;
 
   // A network that prices no tokens has nothing to add up: the total is zero.
   if (!hasPriceFeed) {
     if (tokensLoading) {
-      return { look: "loading", totalUsd: null, reasons: [] };
+      return { look: HomeTotalLook.LOADING, totalUsd: null, reasons: [] };
     }
-    if (tokens.status === "failed") {
-      return { look: "unknown", totalUsd: null, reasons: ["tokens_failed"] };
+    if (tokens.status === HomePartStatus.FAILED) {
+      return {
+        look: HomeTotalLook.UNKNOWN,
+        totalUsd: null,
+        reasons: ["tokens_failed"],
+      };
     }
-    return { look: "complete", totalUsd: new BigNumber(0), reasons: [] };
+    return {
+      look: HomeTotalLook.COMPLETE,
+      totalUsd: new BigNumber(0),
+      reasons: [],
+    };
   }
 
   // An unfunded account holds nothing, whatever the positions say.
   if (tokensLoaded && tokens.isFunded === false) {
-    return { look: "complete", totalUsd: new BigNumber(0), reasons: [] };
+    return {
+      look: HomeTotalLook.COMPLETE,
+      totalUsd: new BigNumber(0),
+      reasons: [],
+    };
   }
 
   const positionsCounted = positions.status !== "notOffered";
-  const positionsLoading = positionsCounted && positions.status === "loading";
-  const positionsLoaded = positionsCounted && positions.status === "loaded";
+  const positionsLoading =
+    positionsCounted && positions.status === HomePartStatus.LOADING;
+  const positionsLoaded =
+    positionsCounted && positions.status === HomePartStatus.LOADED;
   const positionsUsd = getPositionsUsd(positions.positions);
 
   const tokensPrices =
@@ -131,7 +150,7 @@ export const getHomeTotal = ({
   if (tokensLoading) {
     active.add("tokens_loading");
   }
-  if (positionsCounted && positions.status === "failed") {
+  if (positionsCounted && positions.status === HomePartStatus.FAILED) {
     active.add("positions_failed");
   }
   if (positionsLoaded && !positionsUsd.isFullyPriced) {
@@ -140,7 +159,7 @@ export const getHomeTotal = ({
   if (tokensLoaded && !tokensPriced) {
     active.add("prices_failed");
   }
-  if (tokens.status === "failed") {
+  if (tokens.status === HomePartStatus.FAILED) {
     active.add("tokens_failed");
   }
   const reasons = HOME_TOTAL_REASONS.filter((reason) => active.has(reason));
@@ -149,7 +168,7 @@ export const getHomeTotal = ({
     (tokensLoading && positionsLoading) || (tokensLoading && !positionsCounted);
   const exactlyOneLoading = tokensLoading !== positionsLoading;
   if (onePartLoading || (exactlyOneLoading && !isWaitOver)) {
-    return { look: "loading", totalUsd: null, reasons: [] };
+    return { look: HomeTotalLook.LOADING, totalUsd: null, reasons: [] };
   }
 
   // Only parts that contributed a priced amount make a figure.
@@ -167,17 +186,17 @@ export const getHomeTotal = ({
   }
 
   if (reasons.length === 0) {
-    return { look: "complete", totalUsd, reasons };
+    return { look: HomeTotalLook.COMPLETE, totalUsd, reasons };
   }
   if (
     active.has("positions_loading") ||
     active.has("positions_updating") ||
     active.has("tokens_loading")
   ) {
-    return { look: "partialLoading", totalUsd, reasons };
+    return { look: HomeTotalLook.PARTIAL_LOADING, totalUsd, reasons };
   }
   return {
-    look: totalUsd === null ? "unknown" : "partial",
+    look: totalUsd === null ? HomeTotalLook.UNKNOWN : HomeTotalLook.PARTIAL,
     totalUsd,
     reasons,
   };
@@ -195,11 +214,11 @@ export const formatHomeTotal = (total: HomeTotal): string =>
  * counted with no figure yet. A total with no figure to show is "--".
  */
 export const getAccountRowLabel = (total: HomeTotal): string | null => {
-  if (total.look === "loading") {
+  if (total.look === HomeTotalLook.LOADING) {
     return null;
   }
   if (total.totalUsd === null) {
-    return total.look === "partialLoading" ? null : NO_FIAT_VALUE;
+    return total.look === HomeTotalLook.PARTIAL_LOADING ? null : NO_FIAT_VALUE;
   }
   return formatFiatAmount(total.totalUsd.toString());
 };

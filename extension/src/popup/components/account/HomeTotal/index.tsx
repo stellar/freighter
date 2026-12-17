@@ -5,6 +5,7 @@ import { Icon, Loader } from "@stellar/design-system";
 import { Shimmer } from "popup/components/Shimmer";
 import {
   HomeTotal as HomeTotalData,
+  HomeTotalLook,
   formatHomeTotal,
 } from "popup/helpers/homeTotal";
 import { BalanceInfoSheet } from "./BalanceInfoSheet";
@@ -24,12 +25,14 @@ export const HomeTotal = ({ total, onInfoOpen }: HomeTotalProps) => {
   const figure = formatHomeTotal(total);
   const closeSheet = useCallback(() => setIsSheetOpen(false), []);
 
-  const isLoading = look === "partialLoading";
+  const isLoading = look === HomeTotalLook.PARTIAL_LOADING;
   const isTappable =
-    look === "partialLoading" || look === "partial" || look === "unknown";
+    look === HomeTotalLook.PARTIAL_LOADING ||
+    look === HomeTotalLook.PARTIAL ||
+    look === HomeTotalLook.UNKNOWN;
 
   let content: React.ReactNode = figure;
-  if (look === "loading") {
+  if (look === HomeTotalLook.LOADING) {
     content = (
       <Shimmer
         width="9.125rem"
@@ -74,7 +77,9 @@ export const HomeTotal = ({ total, onInfoOpen }: HomeTotalProps) => {
         className="HomeTotal"
         data-testid="account-view-total-balance"
         data-look={look}
-        aria-busy={look === "loading" || isLoading ? true : undefined}
+        aria-busy={
+          look === HomeTotalLook.LOADING || isLoading ? true : undefined
+        }
       >
         {content}
       </div>

@@ -216,7 +216,7 @@ export const Account = () => {
   const hasNoAccountToLoad =
     shellState.state === RequestState.ERROR && !sectionPublicKey;
   const toStatus = (status: HomeSectionStatus): HomeSectionStatus =>
-    hasNoAccountToLoad ? "error" : status;
+    hasNoAccountToLoad ? HomeSectionStatus.ERROR : status;
   const balancesStatus = toStatus(balancesSection.status);
   const positionsStatus = toStatus(positionsSection.status);
   const collectiblesStatus = toStatus(collectiblesSection.status);

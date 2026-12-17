@@ -10,7 +10,7 @@ import { getTestStore, mockAccounts, Wrapper } from "popup/__testHelpers__";
 import { balancesSelector, saveBalancesForAccount } from "popup/ducks/cache";
 import { AccountSheet } from "popup/components/account/AccountSheet";
 
-import { HomeTotal } from "popup/helpers/homeTotal";
+import { HomeTotal, HomeTotalLook } from "popup/helpers/homeTotal";
 
 import * as WalletsDataHooks from "../hooks/useGetWalletsData";
 
@@ -213,7 +213,7 @@ describe("AccountSheet's active row", () => {
 
   it("the active row shows Home's total", () => {
     const total: HomeTotal = {
-      look: "partial",
+      look: HomeTotalLook.PARTIAL,
       totalUsd: new BigNumber("795.1"),
       reasons: ["positions_failed"],
     };
@@ -227,7 +227,7 @@ describe("AccountSheet's active row", () => {
 
   it("the active row shimmers while Home's total is loading", () => {
     renderSheet(() => Promise.resolve(), {
-      look: "loading",
+      look: HomeTotalLook.LOADING,
       totalUsd: null,
       reasons: [],
     });
@@ -240,7 +240,7 @@ describe("AccountSheet's active row", () => {
   it("during a running switch the active row shows the list's own figure, not Home's", async () => {
     const switching = deferred();
     renderSheet(() => switching.promise, {
-      look: "complete",
+      look: HomeTotalLook.COMPLETE,
       totalUsd: new BigNumber("795.1"),
       reasons: [],
     });

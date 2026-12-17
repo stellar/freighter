@@ -17,6 +17,7 @@ import {
   HomeTotalTokensPart,
   getAccountRowLabel,
   getHomeTotal,
+  HomePartStatus,
 } from "popup/helpers/homeTotal";
 import { waitForPositionsAvailable } from "popup/components/earn/helpers/positionsAvailability";
 import { AppState } from "popup/App";
@@ -105,7 +106,7 @@ function useGetWalletsData() {
     activePublicKey: string;
   }): Promise<HomeTotalTokensPart> => {
     const failed: HomeTotalTokensPart = {
-      status: "failed",
+      status: HomePartStatus.FAILED,
       balances: [],
       isFunded: null,
       tokenPrices: null,
@@ -145,7 +146,7 @@ function useGetWalletsData() {
         useCache: true,
       });
       return {
-        status: "loaded",
+        status: HomePartStatus.LOADED,
         balances: visibleBalances,
         isFunded: !!balances.isFunded,
         tokenPrices: prices.tokenPrices,
@@ -190,7 +191,7 @@ function useGetWalletsData() {
         accounts.map(({ publicKey }) => [
           publicKey,
           {
-            status: "loaded",
+            status: HomePartStatus.LOADED,
             positions: byAddress[publicKey].positions,
             isUpdating: false,
           },
@@ -198,7 +199,11 @@ function useGetWalletsData() {
       );
     } catch (error) {
       captureException(`Error loading positions in wallets data - ${error}`);
-      return partsWith({ status: "failed", positions: [], isUpdating: false });
+      return partsWith({
+        status: HomePartStatus.FAILED,
+        positions: [],
+        isUpdating: false,
+      });
     }
   };
 

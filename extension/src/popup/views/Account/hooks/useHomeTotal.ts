@@ -13,10 +13,12 @@ import { HomeBalances } from "popup/views/Account/hooks/useHomeBalances";
 import { HomePositions } from "popup/views/Account/hooks/useHomePositions";
 
 const toPartStatus = (status: HomeSectionStatus): HomePartStatus => {
-  if (status === "loaded") {
-    return "loaded";
+  if (status === HomeSectionStatus.LOADED) {
+    return HomePartStatus.LOADED;
   }
-  return status === "error" ? "failed" : "loading";
+  return status === HomeSectionStatus.ERROR
+    ? HomePartStatus.FAILED
+    : HomePartStatus.LOADING;
 };
 
 /** The balances section as the total's tokens part. */
@@ -44,7 +46,7 @@ export const toPositionsPart = ({
   isEarnNetwork: boolean;
 }): HomeTotalPositionsPart => {
   if (isEarnNetwork && !isFlagsReady) {
-    return { status: "loading", positions: [], isUpdating: false };
+    return { status: HomePartStatus.LOADING, positions: [], isUpdating: false };
   }
   if (!isOffered) {
     return { status: "notOffered", positions: [], isUpdating: false };
@@ -74,7 +76,8 @@ export const useHomeTotal = ({
   hasPriceFeed: boolean;
 }): HomeTotal => {
   const hasPartLanded =
-    tokens.status !== "loading" || positions.status !== "loading";
+    tokens.status !== HomePartStatus.LOADING ||
+    positions.status !== HomePartStatus.LOADING;
   // The account whose wait has started, and the one whose wait is over.
   const [startedKey, setStartedKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);

@@ -41,13 +41,16 @@ export interface HomeBalances {
 }
 
 const NOTHING_LANDED: HomeBalances = {
-  status: "idle",
+  status: HomeSectionStatus.IDLE,
   balances: null,
   tokenPrices: undefined,
   isScanAppended: false,
 };
 
-const LOADING: HomeBalances = { ...NOTHING_LANDED, status: "loading" };
+const LOADING: HomeBalances = {
+  ...NOTHING_LANDED,
+  status: HomeSectionStatus.LOADING,
+};
 
 /**
  * The tokens the section last showed for each account, per store. The cache
@@ -125,7 +128,7 @@ const getFirstState = (
     ),
   ) as NonNullable<BalanceMap>;
   return {
-    status: "loaded",
+    status: HomeSectionStatus.LOADED,
     balances: {
       isFunded: entry.isFunded,
       subentryCount: entry.subentryCount,
@@ -364,7 +367,7 @@ export const useHomeBalances = ({
         }
         const tokenPrices = await readPrices(account, balances, false);
         const hasLanded = land(account.key, readNumber, (current) => ({
-          status: "loaded",
+          status: HomeSectionStatus.LOADED,
           balances,
           tokenPrices: keepGoodPrices(tokenPrices, current.tokenPrices),
           isScanAppended: isScanned || current.isScanAppended,
@@ -414,14 +417,16 @@ export const useHomeBalances = ({
       } catch (error) {
         captureException(`Error loading balances on Home - ${error}`);
         land(account.key, readNumber, (current) =>
-          current.balances ? current : { ...current, status: "error" },
+          current.balances
+            ? current
+            : { ...current, status: HomeSectionStatus.ERROR },
         );
         return;
       }
       const tokenPrices = await readPrices(account, balances, true);
       if (
         !land(account.key, readNumber, () => ({
-          status: "loaded",
+          status: HomeSectionStatus.LOADED,
           balances,
           tokenPrices,
           isScanAppended: false,
@@ -466,7 +471,7 @@ export const useHomeBalances = ({
       if (!account) {
         return;
       }
-      if (trigger !== "poll") {
+      if (trigger !== HomePollTrigger.POLL) {
         await refreshRound(account, {
           shouldScan: true,
           shouldRefreshHistory: true,

@@ -5,11 +5,13 @@ import { HOME_TOTAL_WAIT_MS } from "popup/constants/home";
 import {
   HomeTotalPositionsPart,
   HomeTotalTokensPart,
+  HomePartStatus,
 } from "popup/helpers/homeTotal";
 import { mockPrices } from "popup/__testHelpers__";
 
 import { toPositionsPart, toTokensPart, useHomeTotal } from "../useHomeTotal";
 import { HomePositions } from "../useHomePositions";
+import { HomeSectionStatus } from "popup/views/Account/hooks/homeSection";
 
 const XLM = {
   token: { type: "native", code: "XLM" },
@@ -18,24 +20,24 @@ const XLM = {
 } as any;
 
 const TOKENS_LOADING: HomeTotalTokensPart = {
-  status: "loading",
+  status: HomePartStatus.LOADING,
   balances: [],
   isFunded: null,
   tokenPrices: undefined,
 };
 const TOKENS_LOADED: HomeTotalTokensPart = {
-  status: "loaded",
+  status: HomePartStatus.LOADED,
   balances: [XLM],
   isFunded: true,
   tokenPrices: mockPrices,
 };
 const POSITIONS_LOADING: HomeTotalPositionsPart = {
-  status: "loading",
+  status: HomePartStatus.LOADING,
   positions: [],
   isUpdating: false,
 };
 const POSITIONS_LOADED: HomeTotalPositionsPart = {
-  status: "loaded",
+  status: HomePartStatus.LOADED,
   positions: [],
   isUpdating: false,
 };
@@ -128,7 +130,7 @@ describe("useHomeTotal", () => {
 
   it("flags still loading count as positions loading (R14)", () => {
     const section: HomePositions = {
-      status: "idle",
+      status: HomeSectionStatus.IDLE,
       positions: null,
       isUpdating: false,
     };
@@ -164,7 +166,7 @@ describe("toTokensPart", () => {
   it("maps the balances section's state onto the tokens part", () => {
     expect(
       toTokensPart({
-        status: "idle",
+        status: HomeSectionStatus.IDLE,
         balances: null,
         tokenPrices: undefined,
         isScanAppended: false,
@@ -172,7 +174,7 @@ describe("toTokensPart", () => {
     ).toEqual(TOKENS_LOADING);
     expect(
       toTokensPart({
-        status: "error",
+        status: HomeSectionStatus.ERROR,
         balances: null,
         tokenPrices: undefined,
         isScanAppended: false,
@@ -180,7 +182,7 @@ describe("toTokensPart", () => {
     ).toBe("failed");
     expect(
       toTokensPart({
-        status: "loaded",
+        status: HomeSectionStatus.LOADED,
         balances: { balances: [XLM], isFunded: true, subentryCount: 0 },
         tokenPrices: mockPrices,
         isScanAppended: true,
@@ -195,20 +197,28 @@ describe("toPositionsPart", () => {
     expect(
       toPositionsPart({
         ...flags,
-        section: { status: "loading", positions: null, isUpdating: false },
+        section: {
+          status: HomeSectionStatus.LOADING,
+          positions: null,
+          isUpdating: false,
+        },
       }),
     ).toEqual(POSITIONS_LOADING);
     expect(
       toPositionsPart({
         ...flags,
-        section: { status: "error", positions: null, isUpdating: false },
+        section: {
+          status: HomeSectionStatus.ERROR,
+          positions: null,
+          isUpdating: false,
+        },
       }).status,
     ).toBe("failed");
     expect(
       toPositionsPart({
         ...flags,
         section: {
-          status: "loaded",
+          status: HomeSectionStatus.LOADED,
           positions: {
             address: "G",
             totalValueUsd: null,
@@ -224,7 +234,11 @@ describe("toPositionsPart", () => {
       toPositionsPart({
         ...flags,
         isOffered: false,
-        section: { status: "idle", positions: null, isUpdating: false },
+        section: {
+          status: HomeSectionStatus.IDLE,
+          positions: null,
+          isUpdating: false,
+        },
       }),
     ).toEqual(NOT_OFFERED);
   });

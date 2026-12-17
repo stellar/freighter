@@ -19,7 +19,10 @@ export interface HomeCollectibles {
   collections: Collectibles["collections"];
 }
 
-const NOTHING_LANDED: HomeCollectibles = { status: "idle", collections: [] };
+const NOTHING_LANDED: HomeCollectibles = {
+  status: HomeSectionStatus.IDLE,
+  collections: [],
+};
 
 interface Account {
   key: string;
@@ -37,7 +40,7 @@ const getFirstState = (
   { publicKey, networkDetails }: Account,
 ): HomeCollectibles => {
   if (isCustomNetwork(networkDetails)) {
-    return { status: "loaded", collections: [] };
+    return { status: HomeSectionStatus.LOADED, collections: [] };
   }
   const cached = state.cache.collections[networkDetails.network]?.[publicKey];
   const collections = (cached ?? [])
@@ -54,8 +57,8 @@ const getFirstState = (
     }))
     .filter((collection) => collection.collection?.collectibles?.length);
   return collections.length
-    ? { status: "loaded", collections }
-    : { status: "loading", collections: [] };
+    ? { status: HomeSectionStatus.LOADED, collections }
+    : { status: HomeSectionStatus.LOADING, collections: [] };
 };
 
 /**
@@ -123,8 +126,11 @@ export const useHomeCollectibles = ({
     setSection({
       key: account.key,
       value: error
-        ? { status: "error", collections: [] }
-        : { status: "loaded", collections: collectibles.collections },
+        ? { status: HomeSectionStatus.ERROR, collections: [] }
+        : {
+            status: HomeSectionStatus.LOADED,
+            collections: collectibles.collections,
+          },
     });
   }, []);
 
@@ -146,7 +152,7 @@ export const useHomeCollectibles = ({
 
   const { track } = useHomePoll({
     pollKey: key,
-    isEnabled: shown.status === "error",
+    isEnabled: shown.status === HomeSectionStatus.ERROR,
     isOnline,
     read: pollRead,
   });

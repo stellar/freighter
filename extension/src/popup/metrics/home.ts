@@ -1,6 +1,6 @@
 import { emitMetric } from "helpers/metrics";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
-import { HomeTotal } from "popup/helpers/homeTotal";
+import { HomeTotal, HomeTotalLook } from "popup/helpers/homeTotal";
 import { TabsList } from "popup/views/Account/contexts/activeTabContext";
 
 /**
@@ -9,7 +9,7 @@ import { TabsList } from "popup/views/Account/contexts/activeTabContext";
  */
 export const trackHomeTotalInfoOpened = ({ look, reasons }: HomeTotal) => {
   emitMetric(METRIC_NAMES.homeTotalInfoOpened, {
-    look: look === "partialLoading" ? "partial_loading" : look,
+    look: look === HomeTotalLook.PARTIAL_LOADING ? "partial_loading" : look,
     reasons,
   });
 };

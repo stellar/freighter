@@ -11,6 +11,8 @@ import {
   getAccountRowLabel,
   getHomeTotal,
   getPositionsUsd,
+  HomePartStatus,
+  HomeTotalLook,
 } from "popup/helpers/homeTotal";
 
 const XLM = {
@@ -44,35 +46,35 @@ const pool = (overrides: Partial<PoolPosition> = {}): PoolPosition => ({
 });
 
 const loadedTokens: HomeTotalTokensPart = {
-  status: "loaded",
+  status: HomePartStatus.LOADED,
   balances: [XLM],
   isFunded: true,
   tokenPrices: PRICES,
 };
 const tokensLoading: HomeTotalTokensPart = {
-  status: "loading",
+  status: HomePartStatus.LOADING,
   balances: [],
   isFunded: null,
   tokenPrices: undefined,
 };
 const tokensFailed: HomeTotalTokensPart = {
-  status: "failed",
+  status: HomePartStatus.FAILED,
   balances: [],
   isFunded: null,
   tokenPrices: undefined,
 };
 const loadedPositions: HomeTotalPositionsPart = {
-  status: "loaded",
+  status: HomePartStatus.LOADED,
   positions: [pool()],
   isUpdating: false,
 };
 const positionsLoading: HomeTotalPositionsPart = {
-  status: "loading",
+  status: HomePartStatus.LOADING,
   positions: [],
   isUpdating: false,
 };
 const positionsFailed: HomeTotalPositionsPart = {
-  status: "failed",
+  status: HomePartStatus.FAILED,
   positions: [],
   isUpdating: false,
 };
@@ -511,7 +513,11 @@ describe("getPositionsUsd", () => {
 describe("formatHomeTotal", () => {
   it("shows $-- for an unknown total", () => {
     expect(
-      formatHomeTotal({ look: "unknown", totalUsd: null, reasons: [] }),
+      formatHomeTotal({
+        look: HomeTotalLook.UNKNOWN,
+        totalUsd: null,
+        reasons: [],
+      }),
     ).toBe("$--");
   });
 });
@@ -519,14 +525,18 @@ describe("formatHomeTotal", () => {
 describe("getAccountRowLabel", () => {
   it("is null while the total is loading (the row shimmers)", () => {
     expect(
-      getAccountRowLabel({ look: "loading", totalUsd: null, reasons: [] }),
+      getAccountRowLabel({
+        look: HomeTotalLook.LOADING,
+        totalUsd: null,
+        reasons: [],
+      }),
     ).toBeNull();
   });
 
   it("is null while a partial total has no figure yet", () => {
     expect(
       getAccountRowLabel({
-        look: "partialLoading",
+        look: HomeTotalLook.PARTIAL_LOADING,
         totalUsd: null,
         reasons: ["positions_loading"],
       }),
@@ -536,7 +546,7 @@ describe("getAccountRowLabel", () => {
   it("is -- for an unknown total", () => {
     expect(
       getAccountRowLabel({
-        look: "unknown",
+        look: HomeTotalLook.UNKNOWN,
         totalUsd: null,
         reasons: ["tokens_failed"],
       }),
@@ -546,7 +556,7 @@ describe("getAccountRowLabel", () => {
   it("is the figure, plain, for a partial total", () => {
     expect(
       getAccountRowLabel({
-        look: "partial",
+        look: HomeTotalLook.PARTIAL,
         totalUsd: new BigNumber("795.1"),
         reasons: ["positions_failed"],
       }),
@@ -556,7 +566,7 @@ describe("getAccountRowLabel", () => {
   it("is the figure, plain, for a partial total still loading", () => {
     expect(
       getAccountRowLabel({
-        look: "partialLoading",
+        look: HomeTotalLook.PARTIAL_LOADING,
         totalUsd: new BigNumber("795.1"),
         reasons: ["positions_loading"],
       }),
@@ -566,7 +576,7 @@ describe("getAccountRowLabel", () => {
   it("is the formatted figure for a complete total", () => {
     expect(
       getAccountRowLabel({
-        look: "complete",
+        look: HomeTotalLook.COMPLETE,
         totalUsd: new BigNumber("1437.32"),
         reasons: [],
       }),

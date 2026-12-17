@@ -38,7 +38,10 @@ export interface HomePositions {
 
 type SectionValue = Omit<HomePositions, "isUpdating">;
 
-const NOTHING_LANDED: SectionValue = { status: "idle", positions: null };
+const NOTHING_LANDED: SectionValue = {
+  status: HomeSectionStatus.IDLE,
+  positions: null,
+};
 
 interface Account {
   key: string;
@@ -57,8 +60,8 @@ const getFirstState = (
 ): SectionValue => {
   const cached = canUseCache ? getCachedPositions(state, account) : null;
   return cached
-    ? { status: "loaded", positions: cached }
-    : { status: "loading", positions: null };
+    ? { status: HomeSectionStatus.LOADED, positions: cached }
+    : { status: HomeSectionStatus.LOADING, positions: null };
 };
 
 /**
@@ -190,7 +193,7 @@ export const useHomePositions = ({
       land(startKey, () => {
         const newest = newestPositionsRef.current;
         return {
-          status: "loaded",
+          status: HomeSectionStatus.LOADED,
           positions:
             newest?.account === startKey ? newest.positions : positions,
         };
@@ -207,7 +210,9 @@ export const useHomePositions = ({
         // says it couldn't load.
         captureException(`Error loading positions on Home - ${error}`);
         land(account.key, (current) =>
-          current.positions ? current : { ...current, status: "error" },
+          current.positions
+            ? current
+            : { ...current, status: HomeSectionStatus.ERROR },
         );
       }
     },
@@ -277,7 +282,10 @@ export const useHomePositions = ({
   // indexed. Once the change shows, History is read again, once, so Activity
   // lists it too.
   const loadedAccount =
-    shown.status === "loaded" || shown.status === "error" ? key : null;
+    shown.status === HomeSectionStatus.LOADED ||
+    shown.status === HomeSectionStatus.ERROR
+      ? key
+      : null;
 
   useEffect(() => {
     if (

@@ -5,6 +5,7 @@ import {
   trackHomeTotalInfoOpened,
 } from "popup/metrics/home";
 import { TabsList } from "popup/views/Account/contexts/activeTabContext";
+import { HomeTotalLook } from "popup/helpers/homeTotal";
 
 jest.mock("helpers/metrics", () => ({ emitMetric: jest.fn() }));
 const mocked = emitMetric as jest.Mock;
@@ -13,7 +14,7 @@ beforeEach(() => mocked.mockReset());
 describe("home metrics", () => {
   it("maps partialLoading to partial_loading and keeps the reasons' order", () => {
     trackHomeTotalInfoOpened({
-      look: "partialLoading",
+      look: HomeTotalLook.PARTIAL_LOADING,
       totalUsd: null,
       reasons: ["positions_loading", "prices_failed"],
     });
@@ -26,7 +27,7 @@ describe("home metrics", () => {
 
   it("sends the other looks as they are", () => {
     trackHomeTotalInfoOpened({
-      look: "unknown",
+      look: HomeTotalLook.UNKNOWN,
       totalUsd: null,
       reasons: ["tokens_failed"],
     });

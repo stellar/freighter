@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { HOME_POLL_INTERVAL_MS } from "popup/constants/home";
 
-export type HomePollTrigger = "poll" | "reconnect";
+export enum HomePollTrigger {
+  POLL = "poll",
+  RECONNECT = "reconnect",
+}
 
 interface UseHomePollParams {
   /** A new key restarts the timer and forgets the old key's in-flight read. */
@@ -79,7 +82,7 @@ export const useHomePoll = ({
     }
     const timer = setInterval(() => {
       if (isOnlineRef.current) {
-        run("poll");
+        run(HomePollTrigger.POLL);
       }
     }, intervalMs);
     return () => clearInterval(timer);
@@ -90,7 +93,7 @@ export const useHomePoll = ({
     const cameBack = isOnline && !wasOnlineRef.current;
     wasOnlineRef.current = isOnline;
     if (cameBack && isEnabled) {
-      run("reconnect");
+      run(HomePollTrigger.RECONNECT);
     }
   }, [isOnline, isEnabled, run]);
 
