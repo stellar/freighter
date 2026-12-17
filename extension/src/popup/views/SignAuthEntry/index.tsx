@@ -297,8 +297,7 @@ export const SignAuthEntry = () => {
         <SlideupModal
           isModalOpen
           setIsModalOpen={() => rejectAndClose()}
-          // Same literal as the title row, which is not translated either.
-          ariaLabel="Confirm Authorizations"
+          ariaLabel={authEntryTitle}
         >
           <SheetLayout
             header={
