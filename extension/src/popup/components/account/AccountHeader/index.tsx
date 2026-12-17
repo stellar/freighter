@@ -70,6 +70,8 @@ interface AccountHeaderProps {
   total: HomeTotalData;
   /** Set while the browser has no connection: a notice shows above the total. */
   isOffline?: boolean;
+  /** Runs when the balance information sheet opens from a tap. */
+  onTotalInfoOpen?: (total: HomeTotalData) => void;
   /**
    * Set while Earn's pool is frozen: the Earn tile runs it, to say why,
    * instead of opening Earn.
@@ -85,6 +87,7 @@ export const AccountHeader = ({
   publicKey,
   total,
   isOffline = false,
+  onTotalInfoOpen,
   onEarnUnavailable,
 }: AccountHeaderProps) => {
   const { t } = useTranslation();
@@ -145,7 +148,7 @@ export const AccountHeader = ({
           data-testid="account-header"
         >
           {isOffline && <HomeOfflineNotice />}
-          <HomeTotal total={total} />
+          <HomeTotal total={total} onInfoOpen={onTotalInfoOpen} />
           <div className="AccountHeader__actions">
             {actionTiles.map(({ route, icon, label, testId }) => (
               <NavLink

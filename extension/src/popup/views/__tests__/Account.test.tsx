@@ -26,6 +26,7 @@ import {
 import { Balances } from "@shared/api/types/backend-api";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { emitMetric } from "helpers/metrics";
+import { resetReportedHomeTabErrors } from "popup/views/Account/hooks/useTabErrorShownMetric";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
 import * as ApiInternal from "@shared/api/internal";
 import * as ExtensionMessaging from "@shared/api/helpers/extensionMessaging";
@@ -2954,6 +2955,10 @@ describe("Account view", () => {
   });
 
   describe("Home's sections", () => {
+    beforeEach(() => {
+      resetReportedHomeTabErrors();
+      (emitMetric as jest.Mock).mockClear();
+    });
     const poolId = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
     const POOL_POSITIONS = {
       address: TEST_PUBLIC_KEY,
@@ -3205,6 +3210,30 @@ describe("Account view", () => {
           COLLECTIBLES_COUNT,
         );
       });
+    });
+
+    it("reports the Tokens error panel once, not on polls or re-renders", async () => {
+      jest.useFakeTimers();
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      mockForTest(ApiInternal.getAccountBalances, () =>
+        Promise.reject(new Error("balances down")),
+      );
+      renderHome({ isPositionsOn: false });
+      await screen.findByTestId("home-tab-error-tokens");
+
+      for (let round = 0; round < 3; round += 1) {
+        // eslint-disable-next-line no-await-in-loop -- rounds are sequential
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(HOME_POLL_INTERVAL_MS);
+        });
+      }
+
+      const shown = (emitMetric as jest.Mock).mock.calls.filter(
+        ([name]) => name === METRIC_NAMES.homeTabErrorShown,
+      );
+      expect(shown).toEqual([
+        [METRIC_NAMES.homeTabErrorShown, { tab: "tokens" }],
+      ]);
     });
 
     it("shows the Tokens panel only when balances never loaded, and clears it on the next good read", async () => {

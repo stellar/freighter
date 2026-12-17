@@ -110,6 +110,24 @@ describe("HomeTotal", () => {
     expect(screen.getByTestId("home-total-marker")).toBeInTheDocument();
   });
 
+  it("reports the tap once per opening, not on re-renders or line updates", () => {
+    const onInfoOpen = jest.fn();
+    const total = makeTotal("partial", "795.10", ["positions_failed"]);
+    const { rerender } = renderTotal(total, onInfoOpen);
+
+    tapTotal();
+    expect(onInfoOpen).toHaveBeenCalledTimes(1);
+
+    rerender(wrap({ ...total }, onInfoOpen));
+    rerender(
+      wrap(
+        makeTotal("partial", "795.10", ["positions_failed", "prices_failed"]),
+        onInfoOpen,
+      ),
+    );
+    expect(onInfoOpen).toHaveBeenCalledTimes(1);
+  });
+
   it("unknown shows $-- with the marker", () => {
     renderTotal(makeTotal("unknown", null, ["tokens_failed"]));
     expect(screen.getByText("$--")).toBeInTheDocument();

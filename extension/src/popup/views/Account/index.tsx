@@ -25,6 +25,7 @@ import { useSwapTopTokensPrewarm } from "popup/helpers/useSwapTopTokensPrewarm";
 import { AccountAssets } from "popup/components/account/AccountAssets";
 import { AccountCollectibles } from "popup/components/account/AccountCollectibles";
 import { AccountPositions } from "popup/components/account/AccountPositions";
+import { trackHomeTotalInfoOpened } from "popup/metrics/home";
 import { AccountHeader } from "popup/components/account/AccountHeader";
 import { InlineAddButton } from "popup/components/account/InlineAddButton";
 import { HomeTabErrorPanel } from "popup/components/account/HomeTabErrorPanel";
@@ -68,6 +69,7 @@ import {
 
 import { useGetAccountData, RequestState } from "./hooks/useGetAccountData";
 import { accountKey, HomeSectionStatus } from "./hooks/homeSection";
+import { useTabErrorShownMetric } from "./hooks/useTabErrorShownMetric";
 import { useHomeBalances } from "./hooks/useHomeBalances";
 import { useHomePositions } from "./hooks/useHomePositions";
 import { useHomeCollectibles } from "./hooks/useHomeCollectibles";
@@ -218,6 +220,16 @@ export const Account = () => {
   const balancesStatus = toStatus(balancesSection.status);
   const positionsStatus = toStatus(positionsSection.status);
   const collectiblesStatus = toStatus(collectiblesSection.status);
+
+  useTabErrorShownMetric({
+    accountKey: homeAccountKey,
+    activeTab,
+    errorTabs: {
+      [TabsList.TOKENS]: balancesStatus === "error",
+      [TabsList.POSITIONS]: canShowPositions && positionsStatus === "error",
+      [TabsList.COLLECTIBLES]: collectiblesStatus === "error",
+    },
+  });
 
   const accountBalances = balancesSection.balances;
   const { tokenPrices } = balancesSection;
@@ -521,6 +533,7 @@ export const Account = () => {
         }}
         total={total}
         isOffline={!isOnline}
+        onTotalInfoOpen={trackHomeTotalInfoOpened}
         onEarnUnavailable={
           onDepositUnavailable
             ? () => onDepositUnavailable(POOL_FROZEN_INFO_SOURCE.HOME)
