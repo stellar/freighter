@@ -4146,4 +4146,38 @@ describe("Account view", () => {
     expect(windowCloseSpy).not.toHaveBeenCalled();
     windowCloseSpy.mockRestore();
   });
+
+  // The shell read is two messages to the background and usually lands well
+  // under a second; the spinner shows only if it runs past that.
+  it("keeps its full-screen spinner hidden at first while the shell loads", () => {
+    homeSpies.push(
+      jest.spyOn(AccountDataHooks, "useGetAccountData").mockReturnValue({
+        state: { state: RequestState.LOADING, data: null, error: null },
+        fetchData: jest.fn(),
+        refreshAppData: jest.fn(),
+      } as any),
+    );
+
+    render(
+      <Wrapper
+        routes={[ROUTES.account]}
+        state={{
+          auth: {
+            error: null,
+            applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
+            publicKey: TEST_PUBLIC_KEY,
+            allAccounts: mockAccounts,
+          },
+          settings: {
+            networkDetails: TESTNET_NETWORK_DETAILS,
+            networksList: DEFAULT_NETWORKS,
+          },
+        }}
+      >
+        <Account />
+      </Wrapper>,
+    );
+
+    expect(screen.getByTestId("Loading")).toHaveClass("Loading--delayed");
+  });
 });

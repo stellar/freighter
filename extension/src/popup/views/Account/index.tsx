@@ -329,8 +329,10 @@ export const Account = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per account, not per balances read
   }, [homeAccountKey, hasBalances]);
 
+  // The shell read rarely runs past a second: its spinner waits that long
+  // before it shows, so a quick open goes straight to Home.
   if (isShellLoading) {
-    return <Loading />;
+    return <Loading isDelayed />;
   }
 
   if (shellState.data?.type === AppDataType.REROUTE) {
