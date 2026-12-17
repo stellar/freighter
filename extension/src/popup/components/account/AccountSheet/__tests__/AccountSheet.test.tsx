@@ -236,4 +236,25 @@ describe("AccountSheet's active row", () => {
       balanceOf(0)!.querySelector("[data-testid='wallet-row-balance-shimmer']"),
     ).not.toBeNull();
   });
+
+  it("during a running switch the active row shows the list's own figure, not Home's", async () => {
+    const switching = deferred();
+    renderSheet(() => switching.promise, {
+      look: "complete",
+      totalUsd: new BigNumber("795.1"),
+      reasons: [],
+    });
+    expect(balanceOf(0)).toHaveTextContent("$795.10");
+
+    await act(async () => {
+      fireEvent.click(rowOf(1));
+    });
+
+    // Home's total now follows the account being switched to.
+    expect(balanceOf(0)).toHaveTextContent("$1.00");
+
+    await act(async () => {
+      switching.resolve();
+    });
+  });
 });

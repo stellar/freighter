@@ -1,4 +1,4 @@
-import { useReducer } from "react";
+import { useReducer, useRef } from "react";
 import { useStore } from "react-redux";
 import { captureException } from "@sentry/browser";
 import { Account, AssetVisibility } from "@shared/api/types";
@@ -75,6 +75,11 @@ function useGetWalletsData() {
     initialState,
   );
   const store = useStore<AppState>();
+  // Numbers the reads. A read superseded by a newer one (the sheet closed and
+  // reopened, or an account switched while batches were still running) must
+  // not dispatch: its snapshot would replace the newer one's, with the old
+  // active account.
+  const latestRunRef = useRef(0);
   const { fetchData: fetchAppData } = useGetAppData();
   const { fetchData: fetchBalances } = useGetBalances({
     showHidden: true,
@@ -246,6 +251,14 @@ function useGetWalletsData() {
   };
 
   const fetchData = async (useCache = false) => {
+    latestRunRef.current += 1;
+    const runId = latestRunRef.current;
+    const isLatest = () => latestRunRef.current === runId;
+    const dispatchIfLatest: typeof dispatch = (action) => {
+      if (isLatest()) {
+        dispatch(action);
+      }
+    };
     dispatch({ type: "FETCH_DATA_START" });
     try {
       const appData = await fetchAppData(true);
@@ -254,7 +267,7 @@ function useGetWalletsData() {
       }
 
       if (appData.type === AppDataType.REROUTE) {
-        dispatch({ type: "FETCH_DATA_SUCCESS", payload: appData });
+        dispatchIfLatest({ type: "FETCH_DATA_SUCCESS", payload: appData });
         return appData;
       }
 
@@ -287,7 +300,7 @@ function useGetWalletsData() {
       if (isMainnetNetwork) {
         // The rows shimmer from here, until their batch lands.
         let current: ResolvedData = { ...payload, accountValue: {} };
-        dispatch({ type: "FETCH_DATA_SUCCESS", payload: current });
+        dispatchIfLatest({ type: "FETCH_DATA_SUCCESS", payload: current });
         const isOffered = waitForPositionsAvailable(store, networkDetails);
         for (let i = 0; i < allAccounts.length; i += BATCH_SIZE) {
           const labels = await readBatch({
@@ -298,20 +311,23 @@ function useGetWalletsData() {
             activePublicKey: publicKey,
             isOffered,
           });
+          if (!isLatest()) {
+            break;
+          }
           current = {
             ...current,
             accountValue: { ...current.accountValue, ...labels },
           };
-          dispatch({ type: "FETCH_DATA_SUCCESS", payload: current });
+          dispatchIfLatest({ type: "FETCH_DATA_SUCCESS", payload: current });
         }
         payload.accountValue = current.accountValue;
       }
 
       payload.isFetchingTokenPrices = false;
-      dispatch({ type: "FETCH_DATA_SUCCESS", payload });
+      dispatchIfLatest({ type: "FETCH_DATA_SUCCESS", payload });
       return payload;
     } catch (error) {
-      dispatch({
+      dispatchIfLatest({
         type: "FETCH_DATA_ERROR",
         payload: error,
       });

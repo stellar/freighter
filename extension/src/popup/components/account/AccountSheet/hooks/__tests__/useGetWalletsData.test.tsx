@@ -20,6 +20,7 @@ import { RequestState } from "constants/request";
 import * as ApiInternal from "@shared/api/internal";
 import * as Blend from "@shared/api/helpers/blend";
 import { TEST_REMOTE_CONFIG } from "popup/__testHelpers__";
+import { saveAccount } from "popup/ducks/accountServices";
 import { AssetVisibility } from "@shared/api/types";
 import {
   MAINNET_NETWORK_DETAILS,
@@ -418,7 +419,7 @@ describe("useGetWalletsData with positions", () => {
         <Provider store={store}>{children}</Provider>
       ),
     });
-    return hook;
+    return { ...hook, store };
   };
 
   const accountValueOf = (
@@ -573,5 +574,78 @@ describe("useGetWalletsData with positions", () => {
       G2: "$250.00",
       G3: "$250.00",
     });
+  });
+
+  const holdFirstPositionsRead = () => {
+    let settle!: (value: Record<string, unknown>) => void;
+    const pending = new Promise<Record<string, unknown>>((resolve) => {
+      settle = resolve;
+    });
+    mockedBatch.mockImplementationOnce(() => pending);
+    return () =>
+      settle({
+        G1: { ...emptyPositions("G1"), positions: [poolWith(100)] },
+        G2: { ...emptyPositions("G2"), positions: [poolWith(100)] },
+      });
+  };
+
+  it("an older run's late batches don't overwrite a newer run", async () => {
+    const releaseFirst = holdFirstPositionsRead();
+    const { result } = setup({ count: 2 });
+
+    let first!: Promise<unknown>;
+    await act(async () => {
+      first = result.current.fetchData(true);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    await act(async () => {
+      await result.current.fetchData(true);
+    });
+    expect(accountValueOf(result)).toEqual({ G1: "$250.00", G2: "$250.00" });
+
+    await act(async () => {
+      releaseFirst();
+      await first;
+    });
+
+    // The older run's figures ($350) never land.
+    expect(accountValueOf(result)).toEqual({ G1: "$250.00", G2: "$250.00" });
+    expect(result.current.state.state).toBe<RequestState>(RequestState.SUCCESS);
+  });
+
+  it("after a switch, the old account's row never shows Home's total", async () => {
+    const releaseFirst = holdFirstPositionsRead();
+    const { result, store } = setup({ count: 2 });
+
+    let first!: Promise<unknown>;
+    await act(async () => {
+      first = result.current.fetchData(true);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    // The switch lands while the first read's batch is still out.
+    await act(async () => {
+      store.dispatch(
+        saveAccount({
+          publicKey: "G2",
+          hasPrivateKey: true,
+          applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
+          allAccounts: [{ publicKey: "G1" }, { publicKey: "G2" }],
+          bipPath: "",
+          tokenIdList: [],
+        }),
+      );
+    });
+    await act(async () => {
+      await result.current.fetchData(true);
+    });
+    await act(async () => {
+      releaseFirst();
+      await first;
+    });
+
+    // The sheet reads the active account from the data: it stays the new one.
+    expect((result.current.state.data as { publicKey: string }).publicKey).toBe(
+      "G2",
+    );
   });
 });
