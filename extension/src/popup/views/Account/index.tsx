@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useContext, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch, useSelector, useStore } from "react-redux";
 import { Loader, Notification } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import {
   settingsNetworkDetailsSelector,
 } from "popup/ducks/settings";
 import { View } from "popup/basics/layout/View";
+import { AppState } from "popup/App";
 import {
   accountNameSelector,
   publicKeySelector,
@@ -93,6 +94,7 @@ import "./styles.scss";
 export const Account = () => {
   const { t } = useTranslation();
   const dispatch = useDispatch();
+  const store = useStore<AppState>();
   const navigate = useNavigate();
   const location = useLocation();
   const isSorobanSuported = useSelector(settingsSorobanSupportedSelector);
@@ -531,8 +533,13 @@ export const Account = () => {
             updatedAppData: updatedValues,
             shouldForceBalancesRefresh: true,
           });
-          if (result instanceof Error) {
-            // The switcher stays open; the shell has reported it.
+          // The switcher closes once the new account is active, though the
+          // app data read after it failed; else it stays open, and the shell
+          // has reported the failure.
+          if (
+            result instanceof Error &&
+            publicKeySelector(store.getState()) !== updatedValues.publicKey
+          ) {
             throw result;
           }
         }}

@@ -3161,6 +3161,68 @@ describe("Account view", () => {
       expect(screen.queryByTestId("Loading")).toBeNull();
     });
 
+    it("closes the switcher once the new account is active, though its app data read fails", async () => {
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      let activePublicKey = TEST_PUBLIC_KEY;
+      mockForTest(ApiInternal.loadAccount, () =>
+        activePublicKey === "G2"
+          ? Promise.reject(new Error("app data down"))
+          : Promise.resolve({
+              hasPrivateKey: true,
+              publicKey: activePublicKey,
+              applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
+              allAccounts: mockAccounts,
+              bipPath: "bip-path",
+              tokenIdList: [],
+            }),
+      );
+      const makeActiveSpy = jest
+        .spyOn(ApiInternal, "makeAccountActive")
+        .mockImplementation(({ publicKey }) => {
+          activePublicKey = publicKey;
+          return Promise.resolve({
+            publicKey,
+            hasPrivateKey: true,
+            bipPath: "",
+          });
+        });
+      const walletsSpy = jest
+        .spyOn(WalletsDataHooks, "useGetWalletsData")
+        .mockReturnValue({
+          state: {
+            state: RequestState.SUCCESS,
+            error: null,
+            data: {
+              type: AppDataType.RESOLVED,
+              publicKey: TEST_PUBLIC_KEY,
+              accountValue: { G1: "$1.00", G2: "$2.00", L1: "$3.00" },
+              isFetchingTokenPrices: false,
+            },
+          },
+          fetchData: jest.fn(),
+        } as any);
+      homeSpies.push(makeActiveSpy, walletsSpy);
+      renderHome({ isPositionsOn: false });
+      await screen.findByTestId("account-view");
+      const switcher = () =>
+        screen.getByRole("dialog", { name: "Wallets", hidden: true });
+
+      fireEvent.click(screen.getByTestId("account-chip"));
+      await waitFor(() => {
+        expect(switcher()).toHaveClass("open");
+      });
+      await act(async () => {
+        fireEvent.click(screen.getAllByTestId("wallet-row-select")[1]);
+      });
+
+      expect(makeActiveSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ publicKey: "G2" }),
+      );
+      await waitFor(() => {
+        expect(switcher()).toHaveClass("closed");
+      });
+    });
+
     it("shows no empty or unfunded state before each section lands", async () => {
       mockHome({
         balances: LOADING_BALANCES,
