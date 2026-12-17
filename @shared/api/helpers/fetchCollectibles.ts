@@ -79,7 +79,8 @@ export const fetchCollectibleMetadata = async (tokenUri: string) => {
  * @param {string} params.publicKey - The public key of the account to fetch collectibles for
  * @param {Array<{id: string, token_ids: string[]}>} params.contracts - Array of contract objects, each containing a contract ID and an array of token IDs to query
  * @param {NetworkDetails} params.networkDetails - Network configuration details (e.g., testnet, mainnet)
- * @returns {Promise<Collection[]>} Array of collection objects, each containing collectibles owned by the specified public key. Returns an empty array if the fetch fails or no collectibles are found.
+ * @returns {Promise<Collection[]>} Array of collection objects, each containing collectibles owned by the specified public key. Empty when none are found. A collection the backend could not read comes back as an `{ error }` entry.
+ * @throws When the request fails (a non-200 status or a network failure), so a failed read is not mistaken for owning none. It is reported to Sentry once, here, before it is thrown.
  *
  * @example
  * ```typescript
@@ -109,10 +110,9 @@ export const fetchCollectibles = async ({
     });
 
     if (status !== 200) {
-      captureException(
+      throw new Error(
         `Failed to fetch collectibles - ${status}: ${redactErrorBody(body)}`,
       );
-      throw new Error(`Failed to fetch collectibles - ${status}`);
     }
 
     const { data } = body as { data: CollectiblesResponse };
@@ -159,6 +159,7 @@ export const fetchCollectibles = async ({
     }
   } catch (e) {
     captureException(`Error fetching collectibles: ${e}`);
+    throw e;
   }
 
   return fetchedCollections;

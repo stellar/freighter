@@ -442,6 +442,8 @@ describe("collectiblesBatchFetcher", () => {
           contracts: [{ id: "C123" }],
         }),
       ).rejects.toThrow("API Error");
+      // a failed read is not cached as "no collectibles"
+      expect(store.dispatch).not.toHaveBeenCalled();
     });
 
     it("should only fetch contracts not in cache", async () => {

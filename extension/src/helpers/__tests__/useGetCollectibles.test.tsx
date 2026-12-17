@@ -178,4 +178,33 @@ describe("useGetCollectibles cache filtering", () => {
     expect(payload.error).toBeInstanceOf(Error);
     expect(fetchCollectiblesMock).not.toHaveBeenCalled();
   });
+  it("resolves with the error when the collectibles request rejects, and caches nothing", async () => {
+    hasValidCacheMock.mockReturnValue(false);
+    getCollectiblesMock.mockResolvedValue({
+      collectiblesList: [{ id: "contract-1", tokenIds: ["1"] }],
+    } as any);
+    fetchCollectiblesMock.mockRejectedValue(new Error("backend down"));
+
+    const { store, Wrapper } = buildWrapper();
+    const { result } = renderHook(() => useGetCollectibles(), {
+      wrapper: Wrapper,
+    });
+
+    let payload: any;
+    await act(async () => {
+      payload = await result.current.fetchData({
+        publicKey: TEST_PUBLIC_KEY,
+        networkDetails: TESTNET_NETWORK_DETAILS,
+      });
+    });
+
+    expect(payload.collections).toEqual([]);
+    expect(payload.error).toEqual(new Error("backend down"));
+    expect(result.current.state.state).toBe("ERROR");
+    expect(
+      store.getState().cache.collections[TESTNET_NETWORK_DETAILS.network]?.[
+        TEST_PUBLIC_KEY
+      ],
+    ).toBeUndefined();
+  });
 });

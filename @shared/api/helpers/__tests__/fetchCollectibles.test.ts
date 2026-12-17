@@ -1,3 +1,4 @@
+import { captureException } from "@sentry/browser";
 import {
   fetchCollectibleMetadata,
   fetchCollectibles,
@@ -7,6 +8,10 @@ import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { SERVICE_TYPES } from "@shared/constants/services";
 import { sendMessageToBackground } from "../extensionMessaging";
 
+jest.mock("@sentry/browser", () => ({
+  captureException: jest.fn(),
+}));
+
 jest.mock("../fetchMetadataJson", () => ({
   fetchMetadataJson: jest.fn(),
 }));
@@ -15,6 +20,7 @@ jest.mock("../extensionMessaging", () => ({
   sendMessageToBackground: jest.fn(),
 }));
 
+const mockedCaptureException = captureException as jest.Mock;
 const mockedFetchMetadataJson = fetchMetadataJson as jest.Mock;
 const mockedSendMessageToBackground = sendMessageToBackground as jest.Mock;
 
@@ -287,5 +293,62 @@ describe("fetchCollectibles", () => {
         },
       },
     ]);
+  });
+  it("should reject when the backend answers with a non-200 status", async () => {
+    mockedSendMessageToBackground.mockResolvedValue({
+      status: 500,
+      body: { error: "unavailable" },
+    });
+
+    await expect(
+      fetchCollectibles({
+        publicKey: "G1",
+        contracts: [{ id: "C1", token_ids: ["1"] }],
+        networkDetails: TESTNET_NETWORK_DETAILS,
+      }),
+    ).rejects.toThrow("Failed to fetch collectibles - 500");
+    expect(mockedCaptureException).toHaveBeenCalledTimes(1);
+  });
+
+  it("should reject when the request fails", async () => {
+    mockedSendMessageToBackground.mockRejectedValue(new Error("network down"));
+
+    await expect(
+      fetchCollectibles({
+        publicKey: "G1",
+        contracts: [{ id: "C1", token_ids: ["1"] }],
+        networkDetails: TESTNET_NETWORK_DETAILS,
+      }),
+    ).rejects.toThrow("network down");
+    expect(mockedCaptureException).toHaveBeenCalledTimes(1);
+  });
+
+  it("should resolve with the error entry when a collection fails inside a 200", async () => {
+    mockedSendMessageToBackground.mockResolvedValue({
+      status: 200,
+      body: {
+        data: {
+          collections: [
+            {
+              error: {
+                collection_address: "C1",
+                error_message: "not found",
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    const collectibles = await fetchCollectibles({
+      publicKey: "G1",
+      contracts: [{ id: "C1", token_ids: ["1"] }],
+      networkDetails: TESTNET_NETWORK_DETAILS,
+    });
+
+    expect(collectibles).toEqual([
+      { error: { collectionAddress: "C1", errorMessage: "not found" } },
+    ]);
+    expect(mockedCaptureException).not.toHaveBeenCalled();
   });
 });
