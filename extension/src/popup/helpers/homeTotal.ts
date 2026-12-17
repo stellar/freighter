@@ -1,0 +1,190 @@
+import BigNumber from "bignumber.js";
+
+import { ApiTokenPrices } from "@shared/api/types";
+import { AssetType } from "@shared/api/types/account-balance";
+import { PoolPosition } from "@shared/api/types/blend";
+import { getPoolPositionSummary } from "popup/components/earn/helpers/poolPositionSummary";
+import { getTotalUsd } from "popup/helpers/balance";
+import { NO_FIAT_VALUE, formatFiatAmount } from "popup/helpers/formatters";
+
+export type HomeTotalLook =
+  | "complete"
+  | "loading"
+  | "partialLoading"
+  | "partial"
+  | "unknown";
+
+/** In the order the balance information sheet lists them. */
+export const HOME_TOTAL_REASONS = [
+  "positions_loading",
+  "positions_updating",
+  "tokens_loading",
+  "positions_failed",
+  "positions_unpriced",
+  "prices_failed",
+  "tokens_failed",
+] as const;
+export type HomeTotalReason = (typeof HOME_TOTAL_REASONS)[number];
+
+/** "failed" means the read failed and nothing ever loaded. */
+export type HomePartStatus = "loading" | "loaded" | "failed";
+
+export interface HomeTotalTokensPart {
+  status: HomePartStatus;
+  /** Visible balances, hidden ones filtered out. */
+  balances: AssetType[];
+  isFunded: boolean | null;
+  /** Null: the price request failed and there is no good copy. */
+  tokenPrices: ApiTokenPrices | null | undefined;
+}
+
+export interface HomeTotalPositionsPart {
+  /** Flags still loading map to "loading" in the caller. */
+  status: HomePartStatus | "notOffered";
+  positions: PoolPosition[];
+  /** A deposit or withdraw is awaited for this account. */
+  isUpdating: boolean;
+}
+
+export interface HomeTotal {
+  look: HomeTotalLook;
+  totalUsd: BigNumber | null;
+  reasons: HomeTotalReason[];
+}
+
+/**
+ * The USD value of the account's positions. Counts each pool's supplied side
+ * (not net of borrows) and only the pools that have a price.
+ */
+export const getPositionsUsd = (positions: PoolPosition[]) => {
+  let totalUsd = new BigNumber(0);
+  let hasPricedPool = false;
+  let isFullyPriced = true;
+
+  positions.forEach((position) => {
+    const poolUsd = getPoolPositionSummary(position).totalUsd;
+    const hasUnpricedRow = (position.blend?.supply || []).some(
+      (supplyRow) => supplyRow.usdValue === null,
+    );
+    if (poolUsd === null) {
+      isFullyPriced = false;
+      return;
+    }
+    hasPricedPool = true;
+    totalUsd = totalUsd.plus(poolUsd);
+    if (hasUnpricedRow) {
+      isFullyPriced = false;
+    }
+  });
+
+  return { totalUsd, hasPricedPool, isFullyPriced };
+};
+
+export const getHomeTotal = ({
+  tokens,
+  positions,
+  hasPriceFeed,
+  isWaitOver,
+}: {
+  tokens: HomeTotalTokensPart;
+  positions: HomeTotalPositionsPart;
+  hasPriceFeed: boolean;
+  isWaitOver: boolean;
+}): HomeTotal => {
+  const tokensLoading = tokens.status === "loading";
+  const tokensLoaded = tokens.status === "loaded";
+
+  // A network that prices no tokens has nothing to add up: the total is zero.
+  if (!hasPriceFeed) {
+    if (tokensLoading) {
+      return { look: "loading", totalUsd: null, reasons: [] };
+    }
+    if (tokens.status === "failed") {
+      return { look: "unknown", totalUsd: null, reasons: ["tokens_failed"] };
+    }
+    return { look: "complete", totalUsd: new BigNumber(0), reasons: [] };
+  }
+
+  // An unfunded account holds nothing, whatever the positions say.
+  if (tokensLoaded && tokens.isFunded === false) {
+    return { look: "complete", totalUsd: new BigNumber(0), reasons: [] };
+  }
+
+  const positionsCounted = positions.status !== "notOffered";
+  const positionsLoading = positionsCounted && positions.status === "loading";
+  const positionsLoaded = positionsCounted && positions.status === "loaded";
+  const positionsUsd = getPositionsUsd(positions.positions);
+
+  const tokensPrices =
+    tokensLoaded && tokens.tokenPrices
+      ? getTotalUsd(tokens.tokenPrices, tokens.balances)
+      : null;
+  const tokensPriced = !!tokensPrices?.hasPrices;
+
+  const active = new Set<HomeTotalReason>();
+  if (positionsLoading) {
+    active.add("positions_loading");
+  }
+  if (positionsLoaded && positions.isUpdating) {
+    active.add("positions_updating");
+  }
+  if (tokensLoading) {
+    active.add("tokens_loading");
+  }
+  if (positionsCounted && positions.status === "failed") {
+    active.add("positions_failed");
+  }
+  if (positionsLoaded && !positionsUsd.isFullyPriced) {
+    active.add("positions_unpriced");
+  }
+  if (tokensLoaded && !tokensPriced) {
+    active.add("prices_failed");
+  }
+  if (tokens.status === "failed") {
+    active.add("tokens_failed");
+  }
+  const reasons = HOME_TOTAL_REASONS.filter((reason) => active.has(reason));
+
+  const onePartLoading =
+    (tokensLoading && positionsLoading) || (tokensLoading && !positionsCounted);
+  const exactlyOneLoading = tokensLoading !== positionsLoading;
+  if (onePartLoading || (exactlyOneLoading && !isWaitOver)) {
+    return { look: "loading", totalUsd: null, reasons: [] };
+  }
+
+  // Only parts that contributed a priced amount make a figure.
+  const tokensContribute = tokensPriced;
+  const positionsContribute = positionsLoaded && positionsUsd.hasPricedPool;
+  let totalUsd: BigNumber | null = null;
+  if (tokensContribute || positionsContribute) {
+    totalUsd = new BigNumber(0);
+    if (tokensContribute && tokensPrices) {
+      totalUsd = totalUsd.plus(tokensPrices.totalUsd);
+    }
+    if (positionsContribute) {
+      totalUsd = totalUsd.plus(positionsUsd.totalUsd);
+    }
+  }
+
+  if (reasons.length === 0) {
+    return { look: "complete", totalUsd, reasons };
+  }
+  if (
+    active.has("positions_loading") ||
+    active.has("positions_updating") ||
+    active.has("tokens_loading")
+  ) {
+    return { look: "partialLoading", totalUsd, reasons };
+  }
+  return {
+    look: totalUsd === null ? "unknown" : "partial",
+    totalUsd,
+    reasons,
+  };
+};
+
+/** "$--" when there is no figure, else the USD amount. */
+export const formatHomeTotal = (total: HomeTotal): string =>
+  total.totalUsd === null
+    ? `$${NO_FIAT_VALUE}`
+    : formatFiatAmount(total.totalUsd.toString());
