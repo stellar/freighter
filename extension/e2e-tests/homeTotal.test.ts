@@ -179,27 +179,10 @@ test("a failed balances read shows the Tokens panel while positions land", async
 // ---------------------------------------------------------------------------
 // 4. A failed collectibles read recovers on the next poll
 // ---------------------------------------------------------------------------
-// The popup's collectibles read goes background (the stored contract list),
-// then the backend's /collectibles, whose own failures come back as an empty
-// list rather than an error. What fails a read is the background's answer
-// carrying an `error`, so the test answers GET_COLLECTIBLES that way, from the
-// popup's side of the message, until it is switched off.
-const FAIL_COLLECTIBLES_KEY = "e2e-fail-collectibles";
-
-const failCollectiblesWhileFlagged = (page: Page) =>
-  page.addInitScript(
-    ({ key, type }) => {
-      const original = chrome.runtime.sendMessage.bind(chrome.runtime);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (chrome.runtime as any).sendMessage = (message: any, ...rest: any[]) =>
-        message?.type === type && sessionStorage.getItem(key)
-          ? Promise.resolve({ error: "unavailable", collectiblesList: [] })
-          : // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            (original as any)(message, ...rest);
-    },
-    { key: FAIL_COLLECTIBLES_KEY, type: "GET_COLLECTIBLES" },
-  );
-
+// The popup reads the stored contract list from the background, then the
+// backend's /collectibles, which the background fetches, so the route is
+// stubbed on the context. A 500 there fails the read; switching the stub to a
+// good answer lets the next poll recover.
 test("a failed collectibles read shows the Collectibles panel and recovers on the next poll", async ({
   page,
   extensionId,
@@ -207,13 +190,16 @@ test("a failed collectibles read shows the Collectibles panel and recovers on th
 }) => {
   test.slow();
   await flags(context);
-  await failCollectiblesWhileFlagged(page);
   await loginToTestAccount({ page, extensionId, context });
 
-  await page.evaluate(
-    (key) => sessionStorage.setItem(key, "1"),
-    FAIL_COLLECTIBLES_KEY,
-  );
+  let collectiblesDown = true;
+  await context.route("**/collectibles**", async (route) => {
+    if (collectiblesDown) {
+      await route.fulfill({ status: 500, json: { error: "unavailable" } });
+    } else {
+      await route.fulfill({ json: { data: { collections: [] } } });
+    }
+  });
   await page.clock.install();
   await page.reload();
   await expectHomeReady(page, 30000);
@@ -224,10 +210,7 @@ test("a failed collectibles read shows the Collectibles panel and recovers on th
   });
 
   // Fixed; the next poll (every 15 s while Home is shown) picks it up.
-  await page.evaluate(
-    (key) => sessionStorage.removeItem(key),
-    FAIL_COLLECTIBLES_KEY,
-  );
+  collectiblesDown = false;
   await page.clock.runFor(15000);
 
   await expect(page.getByTestId("home-tab-error-collectibles")).toBeHidden();
