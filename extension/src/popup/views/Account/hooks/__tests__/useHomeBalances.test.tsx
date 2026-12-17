@@ -352,6 +352,60 @@ describe("useHomeBalances", () => {
     expect(skipScanArgs().slice(2)).toEqual([false, false, true]);
   });
 
+  describe("a poll round's scan that outlasts the timeout", () => {
+    const scannedReads = () => skipScanArgs().filter((skip) => !skip).length;
+    /** The load's scan answers; every later scanned read waits. */
+    const holdPollScans = () => {
+      const held: ReturnType<typeof deferred<AccountBalancesInterface>>[] = [];
+      let scans = 0;
+      balancesSpy.mockImplementation(
+        (_publicKey, _network, _isMainnet, shouldSkipScan) => {
+          if (shouldSkipScan) {
+            return Promise.resolve(UNSCANNED);
+          }
+          scans += 1;
+          if (scans === 1) {
+            return Promise.resolve(SCANNED);
+          }
+          const hold = deferred<AccountBalancesInterface>();
+          held.push(hold);
+          return hold.promise;
+        },
+      );
+      return held;
+    };
+
+    it("starts no second scan while the first is still running", async () => {
+      const held = holdPollScans();
+      renderSection(makeStore());
+      await advance();
+      expect(scannedReads()).toBe(1);
+
+      await advance(HOME_POLL_INTERVAL_MS + HOME_REQUEST_TIMEOUT_MS);
+      expect(scannedReads()).toBe(2);
+      await advance(4 * HOME_POLL_INTERVAL_MS);
+
+      expect(held).toHaveLength(1);
+      expect(scannedReads()).toBe(2);
+    });
+
+    it("scans again once the late scan has landed", async () => {
+      const held = holdPollScans();
+      renderSection(makeStore());
+      await advance();
+      await advance(HOME_POLL_INTERVAL_MS + HOME_REQUEST_TIMEOUT_MS);
+      await advance(2 * HOME_POLL_INTERVAL_MS);
+      expect(scannedReads()).toBe(2);
+
+      await act(async () => {
+        held[0].resolve(SCANNED);
+      });
+      await advance(HOME_POLL_INTERVAL_MS);
+
+      expect(scannedReads()).toBe(3);
+    });
+  });
+
   it("scans on reconnect and on refresh", async () => {
     const { result, rerender } = renderSection(makeStore());
     await advance();

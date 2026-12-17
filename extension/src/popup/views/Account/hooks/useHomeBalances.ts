@@ -167,7 +167,8 @@ interface Account {
  * rounds between keep each token's last verdict (`useGetBalances` carries it
  * over, in the cache too). A scanned round that fails keeps the next one
  * scanned, and an unscanned read that brings a token with no verdict yet is
- * scanned again at once. A reconnect and `refresh` always scan. A round
+ * scanned again at once. A reconnect and `refresh` always scan. None of them
+ * starts a scan while another is still running, a timed-out one included. A round
  * that fails keeps the last good balances and prices, and one whose balances
  * changed re-reads History. Every read times out after 15 s, and a result is
  * dropped unless the account on screen is still the one it was read for. A
@@ -227,6 +228,8 @@ export const useHomeBalances = ({
   const newestLandedRef = useRef(0);
   const signatureRef = useRef<{ key: string; signature: string } | null>(null);
   const shouldNextPollScanRef = useRef(true);
+  // Scanned reads still running, a timed-out one included: it may land late.
+  const scansInFlightRef = useRef(0);
 
   const land = useCallback(
     (
@@ -296,6 +299,14 @@ export const useHomeBalances = ({
         canUseCache,
         shouldSkipScan,
       );
+      if (!shouldSkipScan) {
+        scansInFlightRef.current += 1;
+        read
+          .finally(() => {
+            scansInFlightRef.current -= 1;
+          })
+          .catch(noop);
+      }
       let result: Awaited<typeof read>;
       try {
         result = await withTimeout(
@@ -359,7 +370,7 @@ export const useHomeBalances = ({
     async (
       account: Account,
       {
-        shouldScan,
+        shouldScan: wantsScan,
         isLoadFollowUp = false,
         shouldRefreshHistory = false,
       }: {
@@ -369,6 +380,8 @@ export const useHomeBalances = ({
         shouldRefreshHistory?: boolean;
       },
     ) => {
+      // A scan still running isn't stacked on: the round reads unscanned.
+      const shouldScan = wantsScan && scansInFlightRef.current === 0;
       readCountRef.current += 1;
       const readNumber = readCountRef.current;
       let isScanned = shouldScan;
@@ -410,6 +423,7 @@ export const useHomeBalances = ({
         // the default it came with reads as benign, in the cache too.
         if (
           verdictKeys &&
+          scansInFlightRef.current === 0 &&
           (balances.unfilteredBalances ?? balances.balances).some(
             (balance) => !verdictKeys.has(getBalanceCanonicalKey(balance)),
           )
