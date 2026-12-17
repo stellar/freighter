@@ -4,6 +4,7 @@ import { captureException } from "@sentry/browser";
 
 import { ApiTokenPrices } from "@shared/api/types";
 import { AssetType } from "@shared/api/types/account-balance";
+import { BalanceMap } from "@shared/api/types/backend-api";
 import { NetworkDetails } from "@shared/constants/stellar";
 import { isCacheValid, isError } from "helpers/request";
 import { isMainnet } from "helpers/stellar";
@@ -11,9 +12,10 @@ import { AccountBalances, useGetBalances } from "helpers/hooks/useGetBalances";
 import { useGetTokenPrices } from "helpers/hooks/useGetTokenPrices";
 import { AppState } from "popup/App";
 import { HOME_REQUEST_TIMEOUT_MS } from "popup/constants/home";
-import { balancesSelector } from "popup/ducks/cache";
+import { balancesSelector, tokenPricesSelector } from "popup/ducks/cache";
 import { waitForRemoteConfig } from "popup/ducks/remoteConfig";
 import { getBalanceCanonicalKey } from "popup/helpers/balance";
+import { sortBalances } from "popup/helpers/account";
 import { withTimeout } from "popup/helpers/withTimeout";
 import {
   accountKey,
@@ -48,11 +50,21 @@ const NOTHING_LANDED: HomeBalances = {
 const LOADING: HomeBalances = { ...NOTHING_LANDED, status: "loading" };
 
 /**
- * What the section last showed for an account, by the balances cache entry
- * that was current when it landed. Each read that reaches the network writes
- * a new entry, so an entry still there means nothing newer was read since.
+ * The tokens the section last showed for each account, per store. The cache
+ * holds every token the account has, hidden ones too, and which ones are
+ * hidden takes a read: Home starts from the cached tokens it has shown, and
+ * one it hasn't (hidden, or new since) waits for the read.
  */
-const shownByCacheEntry = new WeakMap<object, HomeBalances>();
+const shownTokensByStore = new WeakMap<object, Map<string, Set<string>>>();
+
+const getShownTokens = (store: object) => {
+  let shownTokens = shownTokensByStore.get(store);
+  if (!shownTokens) {
+    shownTokens = new Map();
+    shownTokensByStore.set(store, shownTokens);
+  }
+  return shownTokens;
+};
 
 /**
  * Tells two reads' balances apart: each token with its total, in any order.
@@ -77,21 +89,54 @@ const getCacheEntry = (state: AppState, account: Account) =>
   balancesSelector(state)[account.networkDetails.network]?.[account.publicKey];
 
 /**
- * The state a load starts from: what the section last showed for the
- * account, when the cache entry it came from is still the current one and
- * still fresh and the caller allows the cache, shown as loaded; else
- * loading. A return to Home thus shows its figures from the first render,
- * with no loading state, while the cached read formats them again.
+ * The state a load starts from, when the caller allows the cache: the cached
+ * balances and prices for the account, whoever cached them (Home, or a send
+ * or a deposit that read them again), while both are fresh and the section
+ * has shown the account before; else loading. A return to Home thus shows
+ * its figures from the first render, with no loading state, while the
+ * cached read formats them again.
  */
 const getFirstState = (
   state: AppState,
+  shownTokens: Set<string> | undefined,
   account: Account,
   canUseCache: boolean,
 ): HomeBalances => {
-  const entry = canUseCache ? getCacheEntry(state, account) : undefined;
-  return (
-    (entry && isCacheValid(entry) && shownByCacheEntry.get(entry)) || LOADING
-  );
+  const entry = getCacheEntry(state, account);
+  if (!canUseCache || !shownTokens || !entry || !isCacheValid(entry)) {
+    return LOADING;
+  }
+  let tokenPrices: HomeBalances["tokenPrices"];
+  if (isMainnet(account.networkDetails)) {
+    const cachedPrices =
+      tokenPricesSelector(state)[account.networkDetails.networkPassphrase]?.[
+        account.publicKey
+      ];
+    if (!cachedPrices || !isCacheValid(cachedPrices)) {
+      return LOADING;
+    }
+    const { updatedAt: _updatedAt, ...prices } = cachedPrices;
+    tokenPrices = prices as ApiTokenPrices;
+  }
+  const allTokens = (entry.balances ?? {}) as NonNullable<BalanceMap>;
+  const shown = Object.fromEntries(
+    Object.entries(allTokens).filter(([, balance]) =>
+      shownTokens.has(getBalanceCanonicalKey(balance as unknown as AssetType)),
+    ),
+  ) as NonNullable<BalanceMap>;
+  return {
+    status: "loaded",
+    balances: {
+      isFunded: entry.isFunded,
+      subentryCount: entry.subentryCount,
+      error: entry.error,
+      localOnlyTokenIds: entry.localOnlyTokenIds,
+      balances: sortBalances(shown),
+      unfilteredBalances: sortBalances(allTokens),
+    },
+    tokenPrices,
+    isScanAppended: false,
+  };
 };
 
 /** A failed price read keeps the last good prices. */
@@ -199,11 +244,11 @@ export const useHomeBalances = ({
       const next = { key: startKey, value: change(current) };
       sectionRef.current = next;
       setSection(next);
-      const entry = accountRef.current
-        ? getCacheEntry(store.getState(), accountRef.current)
-        : undefined;
-      if (entry && next.value.status === "loaded") {
-        shownByCacheEntry.set(entry, next.value);
+      if (next.value.balances) {
+        getShownTokens(store).set(
+          startKey,
+          new Set(next.value.balances.balances.map(getBalanceCanonicalKey)),
+        );
       }
       return true;
     },
@@ -442,7 +487,12 @@ export const useHomeBalances = ({
     shouldNextPollScanRef.current = true;
     const first = {
       key: account.key,
-      value: getFirstState(store.getState(), account, useCacheRef.current),
+      value: getFirstState(
+        store.getState(),
+        getShownTokens(store).get(account.key),
+        account,
+        useCacheRef.current,
+      ),
     };
     sectionRef.current = first;
     setSection(first);
@@ -461,7 +511,12 @@ export const useHomeBalances = ({
   if (section.key === key) {
     shown = section.value;
   } else if (accountRef.current) {
-    shown = getFirstState(store.getState(), accountRef.current, useCache);
+    shown = getFirstState(
+      store.getState(),
+      getShownTokens(store).get(accountRef.current.key),
+      accountRef.current,
+      useCache,
+    );
   }
 
   return { ...shown, refresh };

@@ -652,12 +652,14 @@ describe("useHomeBalances", () => {
     expect(renders.length).toBeGreaterThan(0);
     renders.forEach((render) => {
       expect(render.status).toBe("loaded");
-      expect(render.balances).toBe(shown.balances);
+      expect(render.balances).toEqual(shown.balances);
       expect(render.tokenPrices).toEqual(PRICES);
     });
   });
 
-  it("doesn't start from what it last showed after the cache changed", async () => {
+  // A send or a deposit reads the balances again and caches them; Home opens
+  // on those, not on a loading state.
+  it("starts from the cache another screen wrote since it last showed the account", async () => {
     const store = makeStore();
     const firstVisit = renderSection(store, { useCache: true });
     await advance();
@@ -675,9 +677,48 @@ describe("useHomeBalances", () => {
     jest
       .spyOn(ApiInternal, "getHiddenAssets")
       .mockReturnValue(new Promise(() => {}));
+    const { renders } = renderSection(store, { useCache: true });
+    await advance();
+
+    renders.forEach((render) => {
+      expect(render.status).toBe("loaded");
+      expect(xlmTotalOf(render)).toBe("60");
+      expect(render.tokenPrices).toEqual(PRICES);
+    });
+  });
+
+  // Until it has shown the account, it can't tell which cached tokens the
+  // user hid.
+  it("waits for its read when it hasn't shown the account yet", async () => {
+    const store = makeStore({
+      cache: cachedBalancesFor(
+        MAINNET_NETWORK_DETAILS,
+        TEST_PUBLIC_KEY,
+        SCANNED,
+      ),
+    });
+    jest
+      .spyOn(ApiInternal, "getHiddenAssets")
+      .mockReturnValue(new Promise(() => {}));
     const { result } = renderSection(store, { useCache: true });
     await advance();
 
+    expect(result.current.status).toBe("loading");
+  });
+
+  it("waits for its read after an account switch, whatever is cached", async () => {
+    const store = makeStore();
+    const firstVisit = renderSection(store, { useCache: true });
+    await advance();
+    firstVisit.unmount();
+
+    jest
+      .spyOn(ApiInternal, "getHiddenAssets")
+      .mockReturnValue(new Promise(() => {}));
+    const { result } = renderSection(store, { useCache: false });
+
+    expect(result.current.status).toBe("loading");
+    await advance();
     expect(result.current.status).toBe("loading");
   });
 });

@@ -32,6 +32,7 @@ import * as ExtensionMessaging from "@shared/api/helpers/extensionMessaging";
 import { defaultBlockaidScanAssetResult } from "@shared/helpers/stellar";
 import * as UseAssetDomain from "popup/helpers/useAssetDomain";
 import * as BlendLiquidity from "popup/helpers/blendLiquidity";
+import * as BlendHelpers from "@shared/api/helpers/blend";
 import * as ChangeTrustInternalModule from "popup/components/manageAssets/ManageAssetRows/ChangeTrustInternal";
 import { INDEXER_URL } from "@shared/constants/mercury";
 import { SERVICE_TYPES } from "@shared/constants/services";
@@ -84,6 +85,7 @@ import {
 } from "../Account/contexts/activeTabContext";
 import { onAccountValue } from "helpers/accountFunding";
 import { HOME_POLL_INTERVAL_MS } from "popup/constants/home";
+import { saveBalancesForAccount } from "popup/ducks/cache";
 
 const mockHistoryOperations = {
   operations: [
@@ -3284,45 +3286,71 @@ describe("Account view", () => {
       });
     });
 
+    // Home leaves and comes back within one store, as a popup session's
+    // routes do.
+    const HomeAndBack = () => {
+      const [isHome, setIsHome] = React.useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setIsHome(!isHome)}>
+            toggle Home
+          </button>
+          {isHome ? <Account /> : <div data-testid="elsewhere" />}
+        </>
+      );
+    };
+
+    const leaveHome = async () => {
+      fireEvent.click(screen.getByText("toggle Home"));
+      await screen.findByTestId("elsewhere");
+    };
+
+    /**
+     * Back to Home with every read it makes still in flight, the cached
+     * read's hidden-tokens lookup included: what shows is the first state
+     * the sections start from.
+     */
+    const returnHomeWithReadsInFlight = async () => {
+      const balancesSpy = ApiInternal.getAccountBalances as jest.Mock;
+      const readsBefore = balancesSpy.mock.calls.length;
+      const refresh = deferred<typeof mockBalances>();
+      balancesSpy.mockImplementation(() => refresh.promise);
+      const hiddenAssets = deferred<{ hiddenAssets: {}; error: string }>();
+      (ApiInternal.getHiddenAssets as jest.Mock).mockImplementation(
+        () => hiddenAssets.promise,
+      );
+      fireEvent.click(screen.getByText("toggle Home"));
+      await screen.findByTestId("account-view");
+      /** Lets the cached read finish, and the refresh after it start. */
+      const releaseHiddenAssets = () =>
+        act(async () => {
+          hiddenAssets.resolve({ hiddenAssets: {}, error: "" });
+        });
+      return { balancesSpy, readsBefore, refresh, releaseHiddenAssets };
+    };
+
     it("returning to Home shows the cached data without a shimmer, then refreshes", async () => {
       keepSettingsOn(MAINNET_NETWORK_DETAILS);
       mockForTest(ApiInternal.getAccountBalances, () =>
         Promise.resolve(mockBalances),
       );
-      // Home leaves and comes back within one store, as a popup session's
-      // routes do.
-      const HomeAndBack = () => {
-        const [isHome, setIsHome] = React.useState(true);
-        return (
-          <>
-            <button type="button" onClick={() => setIsHome(!isHome)}>
-              toggle Home
-            </button>
-            {isHome ? <Account /> : <div data-testid="elsewhere" />}
-          </>
-        );
-      };
       renderHome({ children: <HomeAndBack />, isPositionsOn: false });
       await waitFor(() => {
         expect(total()).toHaveAttribute("data-look", "complete");
       });
       const figure = total().textContent;
 
-      fireEvent.click(screen.getByText("toggle Home"));
-      await screen.findByTestId("elsewhere");
-      const balancesSpy = ApiInternal.getAccountBalances as jest.Mock;
-      const readsBefore = balancesSpy.mock.calls.length;
-      const refresh = deferred<typeof mockBalances>();
-      balancesSpy.mockImplementation(() => refresh.promise);
-      fireEvent.click(screen.getByText("toggle Home"));
+      await leaveHome();
+      const { balancesSpy, readsBefore, refresh, releaseHiddenAssets } =
+        await returnHomeWithReadsInFlight();
 
-      await screen.findByTestId("account-view");
       expect(screen.queryByTestId("home-total-shimmer")).toBeNull();
       expect(total()).toHaveAttribute("data-look", "complete");
       expect(total().textContent).toBe(figure);
       expect(screen.queryByTestId("account-assets-loader")).toBeNull();
       expect(screen.getAllByTestId("account-assets-item")).toHaveLength(3);
 
+      await releaseHiddenAssets();
       await waitFor(() => {
         expect(balancesSpy.mock.calls.length).toBeGreaterThan(readsBefore);
       });
@@ -3330,6 +3358,77 @@ describe("Account view", () => {
         refresh.resolve(mockBalances);
       });
       expect(total()).toHaveAttribute("data-look", "complete");
+    });
+
+    // A send (or an Earn deposit) reads the balances again and caches them
+    // before it returns to Home.
+    it("returning to Home after a send shows the new cached balances without a shimmer", async () => {
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      mockForTest(ApiInternal.getAccountBalances, () =>
+        Promise.resolve(mockBalances),
+      );
+      renderHome({ children: <HomeAndBack />, isPositionsOn: false });
+      await waitFor(() => {
+        expect(total()).toHaveAttribute("data-look", "complete");
+      });
+      const figure = total().textContent;
+
+      await leaveHome();
+      const afterSend = {
+        ...mockBalances,
+        balances: {
+          ...mockBalances.balances,
+          native: {
+            ...mockBalances.balances!.native,
+            total: new BigNumber("10"),
+            available: new BigNumber("10"),
+          },
+        },
+      };
+      act(() => {
+        getTestStore()!.dispatch(
+          saveBalancesForAccount({
+            publicKey: TEST_PUBLIC_KEY,
+            networkDetails: MAINNET_NETWORK_DETAILS,
+            balances: afterSend as any,
+          }),
+        );
+      });
+      await returnHomeWithReadsInFlight();
+
+      expect(screen.queryByTestId("account-assets-loader")).toBeNull();
+      expect(screen.queryByTestId("home-total-shimmer")).toBeNull();
+      expect(total()).toHaveAttribute("data-look", "complete");
+      // The figure is the one the send cached, not the one Home last showed.
+      expect(total().textContent).not.toBe(figure);
+      expect(screen.getAllByTestId("account-assets-item")).toHaveLength(3);
+    });
+
+    it("returning to Home shows the cached positions without a shimmer", async () => {
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      mockForTest(ApiInternal.getAccountBalances, () =>
+        Promise.resolve(mockBalances),
+      );
+      const positionsSpy = jest
+        .spyOn(BlendHelpers, "getBlendPositions")
+        .mockResolvedValue(POOL_POSITIONS as any);
+      homeSpies.push(positionsSpy);
+      renderHome({ children: <HomeAndBack /> });
+      await waitFor(() => {
+        expect(total()).toHaveAttribute("data-look", "complete");
+      });
+      const figure = total().textContent;
+
+      await leaveHome();
+      positionsSpy.mockImplementation(() => new Promise(() => {}));
+      await returnHomeWithReadsInFlight();
+
+      expect(screen.queryByTestId("home-total-shimmer")).toBeNull();
+      expect(total()).toHaveAttribute("data-look", "complete");
+      expect(total().textContent).toBe(figure);
+      await openTab("positions");
+      expect(screen.queryByTestId("account-positions-loader")).toBeNull();
+      expect(screen.getByTestId(`pool-card-${poolId}`)).toBeInTheDocument();
     });
   });
 
