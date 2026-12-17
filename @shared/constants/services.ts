@@ -89,6 +89,27 @@ export enum SERVICE_TYPES {
 // only sent over the long-lived sidebar port, never through the standard
 // browser.runtime.onMessage routing that dispatches on SERVICE_TYPES/EXTERNAL_SERVICE_TYPES.
 export const SIDEBAR_NAVIGATE = "SIDEBAR_NAVIGATE";
+// sidebar -> background: the user confirmed or rejected the request on screen.
+export const SIDEBAR_REQUEST_DONE = "SIDEBAR_REQUEST_DONE";
+// background -> sidebar: close the panel (no more requests arrived).
+export const SIDEBAR_CLOSE = "SIDEBAR_CLOSE";
+// background -> sidebar: the hand-off opened this sidebar. The sidebar sends
+// it back when it reconnects, as a new or restarted background has lost it.
+export const SIDEBAR_OPENED_BY_HANDOFF = "SIDEBAR_OPENED_BY_HANDOFF";
+
+// Messages for opening the sidebar when a dApp request arrives (Chrome only).
+// Chrome only lets sidePanel.open() run in response to a user gesture, so the
+// background asks the dApp tab's content script whether the page has a recent
+// click, and the content script asks the background to open the sidebar.
+// These are kept out of SERVICE_TYPES and EXTERNAL_SERVICE_TYPES: the
+// background handles them in their own synchronous listener, because any
+// `await` before sidePanel.open() loses the user gesture.
+export enum SIDEBAR_HANDOFF_TYPES {
+  // background -> content script: "does this page have a recent click?"
+  REQUEST_OPEN_SIDEBAR = "SIDEBAR_HANDOFF_REQUEST_OPEN_SIDEBAR",
+  // content script -> background: "the page has a recent click; open it"
+  CONTENT_OPEN_SIDEBAR = "SIDEBAR_HANDOFF_CONTENT_OPEN_SIDEBAR",
+}
 
 export enum EXTERNAL_SERVICE_TYPES {
   REQUEST_ACCESS = "REQUEST_ACCESS",

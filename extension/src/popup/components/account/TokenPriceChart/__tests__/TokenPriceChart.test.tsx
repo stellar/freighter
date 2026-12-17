@@ -987,6 +987,30 @@ describe("TokenPriceChart", () => {
     );
   });
 
+  it("labels the high and low with the token price rule", async () => {
+    // The old chart formatter rounds these to "$0.1765" and "$0.000012".
+    respondByRange({
+      "1D": makeHistory({
+        points: [
+          { t: 0, p: "0.000012345" },
+          { t: 900, p: "0.17649" },
+        ],
+        resolutionSeconds: 900,
+      }),
+    });
+    renderChart();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("TokenPriceChart__polyline")).toBeDefined(),
+    );
+    expect(screen.getByTestId("TokenPriceChart__axis-high")).toHaveTextContent(
+      "$0.1764",
+    );
+    expect(screen.getByTestId("TokenPriceChart__axis-low")).toHaveTextContent(
+      "$0.00001234",
+    );
+  });
+
   describe("drag to inspect", () => {
     // 3 evenly-spaced buckets → bucket ends 900, 1800, 2700 → viewBox x 0,
     // 160, 320 (§ getChartCoordinates), independent of `resolutionSeconds`.

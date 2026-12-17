@@ -8,6 +8,7 @@ import IconSoroban from "popup/assets/icon-soroban.svg?react";
 import {
   NO_FIAT_VALUE,
   formatAmount,
+  formatTokenPrice,
   roundUsdValue,
 } from "popup/helpers/formatters";
 import { getPriceDeltaColor } from "popup/helpers/balance";
@@ -19,7 +20,6 @@ import {
 import {
   RangeDeltaState,
   TokenPriceChart,
-  formatInspectedPriceLabel,
 } from "popup/components/account/TokenPriceChart";
 import { AssetAbout } from "popup/components/account/AssetAbout";
 import { TokenStats } from "popup/components/account/TokenStats";
@@ -146,23 +146,19 @@ export const AssetDetailBody = ({
       </div>
       <div className="AssetDetail__title">{title}</div>
       {/* Spot, or the inspected point's close while a drag-to-inspect is
-          in progress. Inspecting describes a chart point, so it uses
-          the chart's precision, as the delta already does. */}
+          in progress. Both use the token price rule, so the header shows
+          one format at rest and while the user inspects. */}
       <div
         className={`AssetDetail__price${
           isPricePlaceholder ? " AssetDetail__price--placeholder" : ""
         }`}
         data-testid="AssetDetail__price"
       >
-        {inspectedHeaderPrice
-          ? formatInspectedPriceLabel(inspectedHeaderPrice)
-          : headerPrice
-            ? `$${formatAmount(
-                roundUsdValue(new BigNumber(headerPrice).toString()),
-              )}`
-            : isPricePlaceholder
-              ? `$${NO_FIAT_VALUE}`
-              : null}
+        {headerPrice
+          ? formatTokenPrice(headerPrice)
+          : isPricePlaceholder
+            ? `$${NO_FIAT_VALUE}`
+            : null}
       </div>
       {isChartShown ? (
         /* The view's one delta, reported by the chart section. Rendered in

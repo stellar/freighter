@@ -42,8 +42,10 @@ import {
  * are rejected with a 400 — callers should gate on `isEarnSupportedNetwork`
  * rather than relying on the error.
  *
- * Each client keeps only the pools Freighter supports (`isEarnSupportedPool`,
- * the Fixed pool today), so no caller sees a pool it can't deposit into.
+ * Earn options and the pool catalog keep only the pool Freighter supports
+ * (`isEarnSupportedPool`, the Fixed pool today), so Earn never offers a pool it
+ * can't deposit into. Positions keep every pool the account supplies tokens to:
+ * which of them take deposits is the screens' call.
  */
 
 /**
@@ -79,6 +81,26 @@ const fetchBlendData = async <T>({
 
   return parsed.data;
 };
+
+/**
+ * The most decimals a token's scale can have, as wallet-backend caps a
+ * token's own `decimals()`. No real token comes close: an i128 amount has at
+ * most 39 digits.
+ */
+const MAX_TOKEN_DECIMALS = 70;
+
+/**
+ * A supplied token's decimals as its pool reports them, kept only when a
+ * token can have that scale: a whole number from 0 to `MAX_TOKEN_DECIMALS`.
+ * Anything else reads as unknown, as a missing value does, as on mobile.
+ */
+const readTokenDecimals = (decimals: unknown): number | null =>
+  typeof decimals === "number" &&
+  Number.isInteger(decimals) &&
+  decimals >= 0 &&
+  decimals <= MAX_TOKEN_DECIMALS
+    ? decimals
+    : null;
 
 const mapEarnPool = (pool: ApiBlendEarnPool): BlendEarnPool => ({
   id: pool.id,
@@ -133,7 +155,7 @@ const mapSupplyRow = (row: ApiBlendSupplyRow): BlendSupplyRow => ({
   assetId: row.asset_id,
   symbol: row.symbol,
   name: row.name,
-  decimals: row.decimals,
+  decimals: readTokenDecimals(row.decimals),
   suppliedTokens: row.supplied_tokens,
   collateralTokens: row.collateral_tokens,
   totalTokens: row.total_tokens,
@@ -185,7 +207,7 @@ const mapPoolPosition = (position: ApiPoolPosition): PoolPosition => ({
   netApy: position.net_apy ?? null,
   // Left undefined rather than defaulted to empty arrays: absent detail is
   // unknown, while detail holding nothing is a pool the account has left
-  // (see holdsTokens).
+  // (see suppliesTokens).
   blend: position.blend
     ? {
         supply: (position.blend.supply || []).map(mapSupplyRow),
@@ -256,22 +278,24 @@ export const emptyAccountPositions = (address: string): AccountPositions => ({
 });
 
 /**
- * Whether a pool still holds any of the account's tokens. The indexer keeps a
- * pool the account has fully left, to carry the earnings it realized there,
- * and the backend drops its emptied rows but not the pool, so it arrives with
- * nothing supplied and nothing borrowed. A pool with no detail at all is kept:
- * what it holds is unknown, not nothing.
+ * Whether the account supplies any token to a pool. Positions show supplied
+ * tokens only, so a pool it supplies nothing to has nothing to show, as on
+ * mobile: one it only borrows from, or one it has fully left (the indexer
+ * keeps such a pool, to carry the earnings it realized there, and the backend
+ * drops its emptied rows but not the pool). A pool with no detail at all is
+ * kept: what it holds is unknown, not nothing.
  */
-const holdsTokens = (position: PoolPosition) =>
-  !position.blend ||
-  position.blend.supply.length > 0 ||
-  position.blend.borrow.length > 0;
+const suppliesTokens = (position: PoolPosition) =>
+  !position.blend || position.blend.supply.length > 0;
 
 /**
- * The account's Blend positions in the supported pool, leaving it out once the
- * account has fully left it. Positions in other pools are dropped, and so are
- * their backstop rows. The account-level `totalValueUsd` and `netApy` still
- * cover every pool the indexer tracks; nothing reads them.
+ * The account's Blend positions in every pool, leaving out the pools the
+ * account supplies nothing to. Rows from any other protocol are left out too:
+ * the screens show every row as a Blend pool. Backstop rows are kept as they
+ * come. Which pools take deposits is the screens' call (`isEarnSupportedPool`),
+ * not this client's.
+ * The account-level `totalValueUsd` and `netApy` cover every pool the indexer
+ * tracks; nothing reads them.
  *
  * Powers the Home Positions tab, and the deposit screen's "before" balance
  * through `getBlendSuppliedTokens` below. This is the one client for the
@@ -305,15 +329,10 @@ export const getBlendPositions = async ({
     totalValueUsd: entry.total_value_usd ?? null,
     netApy: entry.net_apy ?? null,
     positions: (entry.positions || [])
+      .filter((position) => position.protocol === "blend")
       .map(mapPoolPosition)
-      .filter(
-        (position) =>
-          isEarnSupportedPool(position.id, networkDetails) &&
-          holdsTokens(position),
-      ),
-    backstop: (entry.backstop || [])
-      .map(mapBackstopRow)
-      .filter((row) => isEarnSupportedPool(row.poolId, networkDetails)),
+      .filter(suppliesTokens),
+    backstop: (entry.backstop || []).map(mapBackstopRow),
   };
 };
 

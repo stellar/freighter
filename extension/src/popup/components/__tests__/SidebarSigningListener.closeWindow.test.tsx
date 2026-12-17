@@ -11,6 +11,7 @@ jest.mock("webextension-polyfill", () => ({
     connect: jest.fn(() => ({
       postMessage: jest.fn(),
       disconnect: jest.fn(),
+      onDisconnect: { addListener: jest.fn(), removeListener: jest.fn() },
       onMessage: { addListener: jest.fn(), removeListener: jest.fn() },
     })),
   },

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Button, Heading, Icon, Text } from "@stellar/design-system";
@@ -6,7 +6,8 @@ import { Button, Heading, Icon, Text } from "@stellar/design-system";
 import { ROUTES } from "popup/constants/routes";
 import { View } from "popup/basics/layout/View";
 import { rejectSigningRequest } from "@shared/api/internal";
-import { parsedSearchParam } from "helpers/urls";
+import { getSidebarRequestUuid } from "popup/helpers/sidebarOverlay";
+import { isSidebarMode } from "popup/helpers/isSidebarMode";
 
 import "./styles.scss";
 
@@ -17,6 +18,17 @@ export const ConfirmSidebarRequest = () => {
 
   const params = new URLSearchParams(location.search);
   const next = params.get("next") || "";
+  // The request this screen shows now. A newer request reuses this screen
+  // with a new `next`, so a Reject still pending must check it is current.
+  const currentNextRef = useRef<string | null>(next);
+  currentNextRef.current = next;
+  useEffect(
+    () => () => {
+      // Gone: a Reject still pending must not act.
+      currentNextRef.current = null;
+    },
+    [],
+  );
 
   // Only allow safe, in-extension routes for "next"; fall back to account route.
   const isValidNextRoute = (value: string) => {
@@ -45,18 +57,26 @@ export const ConfirmSidebarRequest = () => {
     // transactionQueue, blobQueue, authEntryQueue, tokenQueue) so the dapp's
     // promise resolves immediately instead of hanging until the TTL fires.
     try {
-      const nextRoute = isValidNextRoute(next) ? next : "";
-      const queryString = nextRoute.split("?")[1] || "";
-      if (queryString) {
-        const parsed = parsedSearchParam(queryString);
-        if (parsed.uuid) {
-          await rejectSigningRequest({ uuid: parsed.uuid });
-        }
+      const uuid = isValidNextRoute(next) ? getSidebarRequestUuid(next) : "";
+      if (uuid) {
+        await rejectSigningRequest({ uuid });
       }
     } catch {
-      // Best-effort — navigate home regardless
+      // Best-effort — leave this screen regardless
     }
-    navigate(ROUTES.account);
+    // A newer request replaced the rejected one while it was being rejected,
+    // or the screen is gone: stay where the user is. Closing would reject the
+    // newer request.
+    if (currentNextRef.current !== next) {
+      return;
+    }
+    if (isSidebarMode()) {
+      // The sidebar listener turns this into going home, or closes the sidebar
+      // if the hand-off opened it for these requests.
+      window.close();
+    } else {
+      navigate(ROUTES.account);
+    }
   };
 
   return (

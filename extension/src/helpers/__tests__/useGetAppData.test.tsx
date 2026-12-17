@@ -4,6 +4,7 @@ import { renderHook, act } from "@testing-library/react";
 
 import { useGetAppData, AppDataType } from "../hooks/useGetAppData";
 import { makeDummyStore } from "popup/__testHelpers__";
+import { saveAccount } from "popup/ducks/accountServices";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import { ROUTES } from "popup/constants/routes";
 import { POPUP_WIDTH } from "constants/dimensions";
@@ -177,5 +178,98 @@ describe("useGetAppData — shouldOpenTab hands onboarding to a full tab", () =>
       routeTarget: ROUTES.unlockAccount,
       shouldOpenTab: false,
     });
+  });
+});
+
+describe("useGetAppData — an account switch during the fetch", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("keeps the account a request activates while a cold sidebar's first fetch is pending", async () => {
+    let answerLoadAccount: (account: unknown) => void = () => undefined;
+    jest.spyOn(ApiInternal, "loadAccount").mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answerLoadAccount = resolve as (account: unknown) => void;
+        }) as any,
+    );
+    jest.spyOn(ApiInternal, "loadSettings").mockResolvedValueOnce({} as any);
+    jest.spyOn(ApiInternal, "loadBackendSettings").mockResolvedValue({} as any);
+    const accountA = {
+      publicKey: "GACCOUNTA",
+      hasPrivateKey: true,
+      allAccounts: [],
+      applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
+    };
+    // Nothing loaded yet.
+    const store = makeDummyStore({
+      auth: { ...accountA, publicKey: "", accountStatus: "IDLE" },
+      settings: {},
+    });
+    const Wrapper = ({ children }: { children: React.ReactNode }) => (
+      <Provider store={store}>{children}</Provider>
+    );
+    const { result } = renderHook(() => useGetAppData(), { wrapper: Wrapper });
+
+    let fetching: Promise<unknown> = Promise.resolve();
+    act(() => {
+      fetching = result.current.fetchData(false);
+    });
+    act(() => {
+      store.dispatch(saveAccount({ ...accountA, publicKey: "GACCOUNTB" }));
+    });
+    await act(async () => {
+      answerLoadAccount(accountA);
+      await fetching;
+    });
+
+    expect(store.getState().auth.publicKey).toBe("GACCOUNTB");
+  });
+
+  it("keeps the account switched to rather than the one fetched before the switch", async () => {
+    let answerLoadAccount: (account: unknown) => void = () => undefined;
+    jest.spyOn(ApiInternal, "loadAccount").mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answerLoadAccount = resolve as (account: unknown) => void;
+        }) as any,
+    );
+    jest.spyOn(ApiInternal, "loadSettings").mockResolvedValueOnce({} as any);
+    jest.spyOn(ApiInternal, "loadBackendSettings").mockResolvedValue({} as any);
+    const accountA = {
+      publicKey: "GACCOUNTA",
+      hasPrivateKey: true,
+      allAccounts: [],
+      applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
+    };
+    const store = makeDummyStore({
+      auth: { ...accountA, accountStatus: "IDLE" },
+      settings: {},
+    });
+    const Wrapper = ({ children }: { children: React.ReactNode }) => (
+      <Provider store={store}>{children}</Provider>
+    );
+    const { result } = renderHook(() => useGetAppData(), { wrapper: Wrapper });
+
+    let fetching: Promise<unknown> = Promise.resolve();
+    act(() => {
+      fetching = result.current.fetchData(false);
+    });
+    // Meanwhile a sidebar request activates the account it signs with.
+    act(() => {
+      store.dispatch(saveAccount({ ...accountA, publicKey: "GACCOUNTB" }));
+    });
+    let payload: any;
+    await act(async () => {
+      answerLoadAccount(accountA);
+      payload = await fetching;
+    });
+
+    expect(store.getState().auth.publicKey).toBe("GACCOUNTB");
+    expect(payload?.account?.publicKey).toBe("GACCOUNTB");
+    expect(store.getState().auth.applicationState).toBe(
+      APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
+    );
   });
 });

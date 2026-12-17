@@ -1,0 +1,35 @@
+// Home and the request drawn over it (helpers/sidebarOverlay.ts).
+// No z-index here: warning screens (#modal-root) still stack above the
+// request, as they did over a full-page request.
+
+// Under a request, Home's own layers (the header, the tab bar) stay
+// beneath the request layer, which comes later in the page.
+.SidebarBaseLayer--covered {
+  isolation: isolate;
+}
+
+// A request screen that isn't a sheet (loading, password, Add Token, the New
+// Signing Request screen) covers Home, as a full page did before.
+.SidebarBaseLayer--hidden {
+  visibility: hidden;
+}
+
+.SidebarRequestOverlay {
+  position: fixed;
+  inset: 0;
+
+  // Over a visible Home, only the sheet, its backdrop and the hardware wallet
+  // screen take clicks; the rest of the request layer is see-through.
+  &--sheet {
+    pointer-events: none;
+
+    .SlideupModal,
+    .LoadingBackground,
+    // The hardware wallet screen: dApp requests render .HardwareSign,
+    // in-extension flows .HardwareSign__internal.
+    .HardwareSign,
+    .HardwareSign__internal {
+      pointer-events: auto;
+    }
+  }
+}

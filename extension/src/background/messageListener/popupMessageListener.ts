@@ -34,6 +34,7 @@ import {
   activeQueueUuids,
   sidebarQueueUuids,
 } from "background/helpers/queueCleanup";
+import { notifySidebarConnected } from "background/helpers/sidebarHandoff";
 
 import { fundAccount } from "./handlers/fundAccount";
 import { createAccount } from "./handlers/createAccount";
@@ -121,6 +122,8 @@ let sidebarWindowId: number | null = null;
 export const getSidebarWindowId = (): number | null => sidebarWindowId;
 export const setSidebarWindowId = (id: number) => {
   sidebarWindowId = id;
+  // A request may be waiting for a sidebar it just opened.
+  notifySidebarConnected(id);
 };
 export const clearSidebarWindowId = () => {
   sidebarWindowId = null;

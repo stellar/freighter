@@ -10,11 +10,11 @@ import {
 } from "helpers/hooks/useGetCollectibles";
 import {
   FetchPositionsParams,
+  getCachedPositions,
   useGetPositions,
 } from "helpers/hooks/useGetPositions";
 import { isMainnet } from "helpers/stellar";
 import { AllowList, ApiTokenPrices } from "@shared/api/types";
-import { getBlendEarnOptions, getBlendPools } from "@shared/api/helpers/blend";
 import {
   AccountPositions,
   BlendCatalogPool,
@@ -29,10 +29,13 @@ import { NetworkDetails } from "@shared/constants/stellar";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import { AppDispatch, AppState } from "popup/App";
+import { waitForEarnCatalogNeeded } from "popup/components/earn/helpers/positionsAvailability";
 import {
-  waitForEarnDepositAvailable,
-  waitForPositionsAvailable,
-} from "popup/components/earn/helpers/positionsAvailability";
+  getCachedEarnOptions,
+  getCachedEarnPools,
+  readEarnOptions,
+  readEarnPools,
+} from "popup/components/earn/helpers/earnCatalog";
 import { makeAccountActive } from "popup/ducks/accountServices";
 import { awaitedDepositSelector, saveAwaitedDeposit } from "popup/ducks/earn";
 import {
@@ -41,6 +44,7 @@ import {
 } from "popup/components/earn/helpers/awaitedDeposit";
 import { changeNetwork, saveBackendSettingsAction } from "popup/ducks/settings";
 import { useGetTokenPrices } from "helpers/hooks/useGetTokenPrices";
+import { useGetHistory } from "helpers/hooks/useGetHistory";
 import { loadBackendSettings } from "@shared/api/internal";
 import { Collectibles } from "@shared/api/types/types";
 import { isCustomNetwork } from "@shared/helpers/stellar";
@@ -66,20 +70,26 @@ interface ResolvedAccountData {
   hasCollectiblesError: boolean;
   positions: AccountPositions | null;
   /**
-   * False until the positions request settles. `positions` is empty both before
-   * it lands and when the account genuinely holds none, so anything that has to
-   * tell those apart -- the Positions tab decides between a spinner and its
-   * empty state from it -- needs this rather than the list length.
+   * False until there are positions to show: a cached copy, which the load's
+   * first data carries, or else the load's own read settling. `positions` is
+   * empty both before then and when the account genuinely holds none, so
+   * anything that has to tell those apart -- the Positions tab decides between
+   * a spinner and its empty state from it -- needs this rather than the list
+   * length.
    */
   hasLoadedPositions: boolean;
   /**
-   * The positions request rejected. Distinct from an empty result: the tab
-   * renders an error rather than claiming the account holds nothing.
+   * A positions read failed with no copy on screen to keep showing. Distinct
+   * from an empty result: the tab renders an error rather than claiming the
+   * account holds nothing. A read that fails with a copy on screen leaves the
+   * copy and this flag alone, and the next good read clears it.
    */
   hasPositionsError: boolean;
   /**
-   * Earn catalog, fetched only once positions land empty -- it exists purely to
-   * price the empty state's "you could earn up to" projection. Null otherwise.
+   * The tokens Earn takes, with their rates, read wherever Positions shows or
+   * Earn takes deposits (`waitForEarnCatalogNeeded`). Home prices the empty
+   * state's "you could earn up to" projection with them; the read also fills
+   * the session cache Earn's token picker lists from. Null until read.
    *
    * Fetched here rather than by the empty-state component because MultiPaneSlider
    * unmounts inactive panes, so a component-owned fetch would re-request on
@@ -87,10 +97,9 @@ interface ResolvedAccountData {
    */
   earnOptions: BlendEarnAssetOption[] | null;
   /**
-   * The full pool catalog, fetched wherever Positions shows or Earn takes
-   * deposits. It backs a position's Deposit and pool details, so unlike
-   * `earnOptions` it is needed when the account already holds positions too,
-   * and it says whether Earn's pool is frozen before Home opens Earn.
+   * The full pool catalog, read with `earnOptions`. It backs a position's
+   * Deposit and pool details, and says whether Earn's pool is frozen before
+   * Home opens Earn.
    */
   pools: BlendCatalogPool[];
 }
@@ -132,7 +141,10 @@ function useGetAccountData(options: {
   const { fetchData: fetchCollectibles } = useGetCollectibles({
     useCache: true,
   });
-  const { fetchData: fetchPositions } = useGetPositions({ useCache: true });
+  // Every positions read here hits the network: the load shows the cached copy
+  // itself (`getCachedPositions`) while its fresh read runs.
+  const { fetchData: fetchPositions } = useGetPositions({ useCache: false });
+  const { fetchData: fetchHistory } = useGetHistory();
   const store = useStore<AppState>();
   const awaitedDeposit = useSelector(awaitedDepositSelector);
   // Writes that outlive the render they started in (the deposit follow-up,
@@ -143,12 +155,13 @@ function useGetAccountData(options: {
   latestDataRef.current = state.data;
 
   // Several readers write positions here, and they overlap: Home's load, the
-  // 30s poll and the deposit follow-up below. Each writes a whole copy of the
-  // data, so a slow writer could put back older positions than a faster one
-  // already showed; the load's Blockaid-scanned balances take seconds, and
-  // their write would carry the positions the load read from the cache
-  // before the deposit. So every positions read is numbered when it starts,
-  // and every write carries the positions of the read that started last.
+  // 30s poll, the deposit follow-up below, and the re-read when a token's
+  // position screen opens (`refreshPositionData`). Each writes a whole copy of
+  // the data, so a slow writer could put back older positions than a faster
+  // one already showed; the load's Blockaid-scanned balances take seconds, and
+  // their write would carry the positions the load read before the deposit
+  // was indexed. So every positions read is numbered when it starts, and
+  // every write carries the positions of the read that started last.
   const positionsReadCountRef = useRef(0);
   const newestPositionsRef = useRef<{
     account: string;
@@ -239,14 +252,20 @@ function useGetAccountData(options: {
           ? Promise.resolve({ collections: [] })
           : fetchCollectibles({ publicKey, networkDetails });
 
-      // Also started before the balances await, and not awaited yet, so the
-      // Positions tab's spinner is as short as it can be.
-      // `useCache` mirrors the balances call below: an account switch
-      // (`shouldForceBalancesRefresh`) reads both fresh, not from the cache.
+      // Read fresh on every open, as History is. A copy cached in the last 3
+      // minutes lands first, with the first balances, so the Positions tab
+      // shows it with no spinner, and the fresh read replaces it. An account
+      // switch (`shouldForceBalancesRefresh`) shows no cached copy, as its
+      // balances don't either. The read is also started before the balances
+      // await, and not awaited yet, so with nothing cached the tab's spinner
+      // is as short as it can be.
+      const cachedPositions = shouldForceBalancesRefresh
+        ? null
+        : getCachedPositions(store.getState(), { publicKey, networkDetails });
       const positionsRequest = readPositions({
         publicKey,
         networkDetails,
-        useCache: !shouldForceBalancesRefresh,
+        useCache: false,
       });
       // Marks the promise handled without changing what `await positionsRequest`
       // throws below: it is first awaited several `await`s later (inside its own
@@ -255,30 +274,30 @@ function useGetAccountData(options: {
       // `captureException` call there.
       positionsRequest.catch(() => {});
 
-      // Same treatment as positions: started before the balances await so its
-      // round trip overlaps balances/collectibles/positions instead of adding
-      // to the critical path in front of the Blockaid rescan below. Only
-      // fetched where Earn exists at all, and landed as soon as it arrives,
-      // after the first balances dispatch.
-      //
-      // The earn options below back only the Positions tab, so they wait on
-      // `positions_enabled`: with it off, Home makes none of the tab's
-      // requests. The catalog also says whether Earn's pool is frozen, which
-      // Home's Earn tile checks before opening Earn, so it is read wherever
-      // deposits are offered too. Both resolve once the flags settle, without
-      // holding up the requests started above.
-      const isPositionsEnabledRequest = waitForPositionsAvailable(
+      // Earn's catalog, the pools and the tokens they take: same treatment as
+      // positions, started before the balances await so its round trips
+      // overlap balances/collectibles/positions instead of adding to the
+      // critical path in front of the Blockaid rescan below. Read wherever
+      // Positions shows or Earn takes deposits, once the flags settle, without
+      // holding up the requests started above, and landed as each arrives,
+      // after the first balances dispatch. The pools say whether Earn's pool
+      // is frozen, which Home's Earn tile checks before opening Earn; the
+      // tokens price the empty state's "Earn up to". Both go to the session
+      // cache too, which Earn's token picker lists from, so it opens with no
+      // spinner. The copy cached there lands with the first balances, as
+      // positions' does.
+      const isCatalogNeededRequest = waitForEarnCatalogNeeded(
         store,
         networkDetails,
       );
-      const isPoolsNeededRequest = Promise.all([
-        isPositionsEnabledRequest,
-        waitForEarnDepositAvailable(store, networkDetails),
-      ]).then(([isPositions, isDeposit]) => isPositions || isDeposit);
-      const poolsRequest = isPoolsNeededRequest.then((isNeeded) =>
-        isNeeded ? getBlendPools({ networkDetails }) : null,
+      const poolsRequest = isCatalogNeededRequest.then((isNeeded) =>
+        isNeeded ? readEarnPools({ store, networkDetails }) : null,
       );
       poolsRequest.catch(() => {});
+      const earnOptionsRequest = isCatalogNeededRequest.then((isNeeded) =>
+        isNeeded ? readEarnOptions({ store, networkDetails }) : null,
+      );
+      earnOptionsRequest.catch(() => {});
 
       // let's fetch *just* the balances (without Blockaid scan results) to quickly be able to show the user their balances
       const balancesResult = await fetchBalances(
@@ -304,11 +323,11 @@ function useGetAccountData(options: {
         collectibles: { collections: [] },
         hasLoadedCollectibles: false,
         hasCollectiblesError: false,
-        positions: null,
-        hasLoadedPositions: false,
+        positions: cachedPositions,
+        hasLoadedPositions: Boolean(cachedPositions),
         hasPositionsError: false,
-        earnOptions: null,
-        pools: [],
+        earnOptions: getCachedEarnOptions(store.getState(), networkDetails),
+        pools: getCachedEarnPools(store.getState(), networkDetails) ?? [],
       } as ResolvedAccountData;
 
       if (isMainnetNetwork) {
@@ -328,7 +347,7 @@ function useGetAccountData(options: {
 
       dispatchData(payload);
 
-      // The catalog lands as soon as it arrives rather than after the slower
+      // The pool catalog lands as soon as it arrives rather than after the slower
       // reads below: until it does, Home can't tell whether Earn's pool is
       // frozen, and its entries into Earn open Earn regardless. It goes onto
       // `payload` too, so the load's later writes keep it.
@@ -341,6 +360,21 @@ function useGetAccountData(options: {
         },
         (error) => {
           captureException(`Error fetching pools on Account - ${error}`);
+        },
+      );
+      // Not after the Blockaid rescan below either, which takes seconds for an
+      // account holding tokens.
+      earnOptionsRequest.then(
+        (earnOptions) => {
+          if (earnOptions) {
+            payload.earnOptions = earnOptions;
+            dispatchData({ ...payload });
+          }
+        },
+        (error) => {
+          // The empty state drops its "Earn up to" row, and Earn's token
+          // picker reads them itself.
+          captureException(`Error fetching earn options on Account - ${error}`);
         },
       );
 
@@ -376,39 +410,15 @@ function useGetAccountData(options: {
       } catch (error) {
         // Non-fatal for the rest of Home: balances are already on screen, and
         // collectibles land on their own. Only the Positions tab changes what
-        // it renders.
-        payload.hasPositionsError = true;
+        // it renders: a cached copy on screen stays, as on a failed 30s
+        // refresh, and with none the tab says it couldn't load.
+        payload.hasPositionsError = !cachedPositions;
         captureException(`Error fetching positions on Account - ${error}`);
       }
       payload.hasLoadedPositions = true;
       // Dispatched rather than only assigned, for the reason spelled out on the
       // collectibles dispatch above: the reducer holds this very object.
       dispatchData({ ...payload });
-
-      // Only the empty state needs the earn options, and only to price its
-      // "Earn up to". Skipped entirely for an account that already has
-      // positions. They land as soon as they arrive, as the pool catalog does,
-      // not after the Blockaid rescan below, which takes seconds for an account
-      // holding tokens.
-      if (
-        (await isPositionsEnabledRequest) &&
-        !payload.hasPositionsError &&
-        !payload.positions?.positions.length
-      ) {
-        getBlendEarnOptions({ networkDetails }).then(
-          (earnOptions) => {
-            payload.earnOptions = earnOptions;
-            dispatchData({ ...payload });
-          },
-          (error) => {
-            // The empty state drops its "Earn up to" row; nothing else
-            // depends on this.
-            captureException(
-              `Error fetching earn options on Account - ${error}`,
-            );
-          },
-        );
-      }
 
       if (isMainnetNetwork) {
         // now that the UI has renderered, on Mainnet, let's make an additional call to fetch the balances with the Blockaid scan results included
@@ -526,13 +536,55 @@ function useGetAccountData(options: {
     }
   };
 
-  // Once Home has loaded this account's positions, follow a deposit until
+  /**
+   * Re-read positions and the account's History as a token's position screen
+   * opens, so its figures and Activity (built from the History cache) are
+   * current. The two reads run side by side and land on their own: positions
+   * onto the data on screen, through the numbered reads above, so an older
+   * read landing later can't put back older figures; History into its cache.
+   * The screen keeps what it shows until then, and a read that fails changes
+   * nothing.
+   */
+  const refreshPositionData = async () => {
+    const data = latestDataRef.current;
+    if (!data || data.type !== AppDataType.RESOLVED) {
+      return;
+    }
+    const { publicKey, networkDetails } = data;
+
+    await Promise.all([
+      readPositions({ publicKey, networkDetails, useCache: false }).then(
+        (positions) => {
+          const latest = sameAccountData(latestDataRef.current, data);
+          if (latest) {
+            dispatchData({ ...latest, positions, hasPositionsError: false });
+          }
+        },
+        (error) => {
+          captureException(
+            `Error refreshing a token's position on Account - ${error}`,
+          );
+        },
+      ),
+      // Asked to throw: otherwise a failed read comes back as an empty
+      // History, which would replace the cached one.
+      fetchHistory(publicKey, networkDetails, false, {
+        throwOnFailure: true,
+      }).catch((error) => {
+        captureException(
+          `Error refreshing a token's activity on Account - ${error}`,
+        );
+      }),
+    ]);
+  };
+
+  // Once Home has this account's positions on screen, follow a deposit until
   // Positions show it. Positions trail the ledger by a few seconds (see
-  // AwaitedDeposit), so the read at load, from the cache or from the network,
-  // can still be missing it. Re-read every few seconds, putting each read on
+  // AwaitedDeposit), so the copy shown at load, cached or freshly read, can
+  // still be missing it. Re-read every few seconds, putting each read on
   // screen, until the deposit shows or the wait expires; the 30s poll carries
   // on from there. Always reads at least once, even after the wait expired:
-  // that read is what replaces the pre-deposit copy Home loaded from the cache.
+  // the load's own read may have run before the deposit was indexed.
   const loadedAccount =
     state.data?.type === AppDataType.RESOLVED && state.data.hasLoadedPositions
       ? accountKey(state.data.networkDetails.network, state.data.publicKey)
@@ -645,6 +697,48 @@ function useGetAccountData(options: {
       try {
         const publicKey = resolvedData.publicKey;
         const networkDetails = resolvedData.networkDetails;
+        // Earn's catalog too, so the rates Earn's token picker opens with
+        // follow Home's ticks and a pool frozen meanwhile shows. It lands in
+        // a write of its own, onto the data on screen, so a slow Earn backend
+        // doesn't hold up the balances. A list whose read fails keeps the
+        // copy on screen.
+        const keepOnFailure = <T,>(request: Promise<T>, list: string) =>
+          request.catch((error) => {
+            captureException(`Error refreshing ${list} on Account - ${error}`);
+            return null;
+          });
+        waitForEarnCatalogNeeded(store, networkDetails)
+          .then((isNeeded) =>
+            isNeeded
+              ? Promise.all([
+                  keepOnFailure(
+                    readEarnPools({ store, networkDetails }),
+                    "pools",
+                  ),
+                  keepOnFailure(
+                    readEarnOptions({ store, networkDetails }),
+                    "earn options",
+                  ),
+                ])
+              : null,
+          )
+          .then((catalog) => {
+            const [refreshedPools, refreshedEarnOptions] = catalog ?? [];
+            const latest = sameAccountData(latestDataRef.current, resolvedData);
+            if (!latest || (!refreshedPools && !refreshedEarnOptions)) {
+              return;
+            }
+            dispatchData({
+              ...latest,
+              pools: refreshedPools ?? latest.pools,
+              earnOptions: refreshedEarnOptions ?? latest.earnOptions,
+            } as AccountData);
+          })
+          .catch((error) => {
+            captureException(
+              `Error refreshing Earn's catalog on Account - ${error}`,
+            );
+          });
         const balancesResult = await fetchBalances(
           publicKey,
           _isMainnet,
@@ -655,8 +749,7 @@ function useGetAccountData(options: {
         let refreshedPositions = resolvedData.positions;
         let refreshedPositionsError = false;
         try {
-          // Unlike the initial load, this must hit the network every tick —
-          // the whole point of the interval is a fresh read.
+          // A fresh read every tick: the whole point of the interval.
           refreshedPositions = await readPositions({
             publicKey,
             networkDetails,
@@ -681,8 +774,8 @@ function useGetAccountData(options: {
           // otherwise a single flaky tick would flip the Positions tab from
           // rows to an error banner and back every 30s even though the last
           // good read is still sitting right here in `refreshedPositions`.
-          // Initial-load failures are untouched: `fetchData` above sets this
-          // unconditionally, since there is nothing prior to fall back to.
+          // The load's failed read does the same when it has a cached copy
+          // on screen (`fetchData` above).
           hasPositionsError: refreshedPositionsError && !resolvedData.positions,
         } as AccountData;
         dispatchData(payload);
@@ -691,13 +784,21 @@ function useGetAccountData(options: {
       }
     }, 30000);
     return () => clearInterval(interval);
-  }, [_isMainnet, state.data, fetchBalances, readPositions, dispatchData]);
+  }, [
+    _isMainnet,
+    state.data,
+    fetchBalances,
+    readPositions,
+    dispatchData,
+    store,
+  ]);
 
   return {
     state,
     fetchData,
     refreshAppData,
     refreshBalances,
+    refreshPositionData,
   };
 }
 

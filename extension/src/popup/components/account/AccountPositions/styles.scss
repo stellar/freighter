@@ -128,11 +128,17 @@
     @include text(xs);
   }
 
+  // Pool names are free-form on chain: a long one is cut short with an
+  // ellipsis, so Blend's name stays in view.
   &__pool {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: var(--sds-clr-gray-12);
   }
 
   &__provider {
+    flex-shrink: 0;
     color: var(--sds-clr-gray-11);
   }
 

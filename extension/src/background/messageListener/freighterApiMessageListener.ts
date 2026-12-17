@@ -28,6 +28,7 @@ import {
 import {
   EXTERNAL_SERVICE_TYPES,
   SIDEBAR_NAVIGATE,
+  SIDEBAR_OPENED_BY_HANDOFF,
 } from "@shared/constants/services";
 import {
   MAINNET_NETWORK_DETAILS,
@@ -79,6 +80,17 @@ import {
 } from "background/helpers/queueCleanup";
 
 import { getSidebarPort } from "background/helpers/sidebarPort";
+import {
+  beginRequestPreparation,
+  cancelSidebarClose,
+  isSidebarClosing,
+  markSidebarOpenedByHandoff,
+} from "background/helpers/sidebarClose";
+import {
+  requestSidebarHandoff,
+  shouldTrySidebarHandoff,
+  waitForSidebarConnection,
+} from "background/helpers/sidebarHandoff";
 import { DataStorageAccess } from "background/helpers/dataStorageAccess";
 
 /** Create a resolve wrapper that silently ignores duplicate calls. */
@@ -91,13 +103,81 @@ const makeSafeResolve = (resolve: (value: unknown) => void) => {
   };
 };
 
-const openSigningWindow = async (
+// Requests that can open a signing window.
+const WINDOW_REQUEST_TYPES = new Set<string>([
+  EXTERNAL_SERVICE_TYPES.REQUEST_ACCESS,
+  EXTERNAL_SERVICE_TYPES.SUBMIT_TOKEN,
+  EXTERNAL_SERVICE_TYPES.SUBMIT_TRANSACTION,
+  EXTERNAL_SERVICE_TYPES.SUBMIT_BLOB,
+  EXTERNAL_SERVICE_TYPES.SUBMIT_AUTH_ENTRY,
+  EXTERNAL_SERVICE_TYPES.SET_ALLOWED_STATUS,
+]);
+
+const openSigningWindowForRequest = async (
   hashRoute: string,
   uuid: string,
+  sender: browser.Runtime.MessageSender,
   width?: number,
 ) => {
+  const openPopupWindow = () =>
+    browser.windows.create({
+      url: browser.runtime.getURL(`/index.html#${hashRoute}`),
+      ...WINDOW_SETTINGS,
+      ...(width !== undefined ? { width } : {}),
+    });
+
+  // The sidebar is closing because the dApp sent nothing more in time (see
+  // helpers/sidebarClose.ts). It can't show this request, and the user's
+  // click was in the sidebar, so it can't be reopened either.
+  if (isSidebarClosing()) {
+    return openPopupWindow();
+  }
+
+  // The user prefers the sidebar and none is open: try to open it from the
+  // dApp tab's recent click (Chrome only, see helpers/sidebarHandoff.ts).
+  // If it opens and connects, the request goes to the sidebar below.
+  // Otherwise the popup window opens, as before.
+  // Once the hand-off is tried, only the dApp tab's window's sidebar may get
+  // this request. A sidebar can connect in another window while the hand-off
+  // is in progress, whether or not the hand-off succeeds, and the request must
+  // not go there.
+  let expectedWindowId: number | null = null;
+  // True when the hand-off opened the sidebar for this request. The
+  // background then closes it once the dApp has no more requests for it.
+  let openedByHandoff = false;
+  if (
+    // A connected port is an open sidebar, even before it reports its window.
+    getSidebarPort() === null &&
+    getSidebarWindowId() === null &&
+    typeof sender.tab?.id === "number" &&
+    typeof sender.tab.windowId === "number" &&
+    shouldTrySidebarHandoff()
+  ) {
+    expectedWindowId = sender.tab.windowId;
+    const result = await requestSidebarHandoff({
+      tabId: sender.tab.id,
+      frameId: sender.frameId,
+    });
+    openedByHandoff = result.status === "opened";
+    if (openedByHandoff && getSidebarWindowId() !== expectedWindowId) {
+      await waitForSidebarConnection(expectedWindowId);
+    }
+  }
+
   const sidebarWindowId = getSidebarWindowId();
-  if (sidebarWindowId !== null) {
+  if (
+    sidebarWindowId !== null &&
+    (expectedWindowId === null || sidebarWindowId === expectedWindowId) &&
+    !isSidebarClosing()
+  ) {
+    if (openedByHandoff) {
+      markSidebarOpenedByHandoff();
+      // The sidebar keeps this, and sends it back if it reconnects.
+      getSidebarPort()?.postMessage({ type: SIDEBAR_OPENED_BY_HANDOFF });
+    }
+    // A request for the sidebar keeps it open.
+    cancelSidebarClose();
+
     // Track this UUID as sidebar-routed at routing time so it gets
     // cleaned up on sidebar disconnect, even if the signing view
     // hasn't mounted yet (e.g. ConfirmSidebarRequest interstitial).
@@ -107,7 +187,10 @@ const openSigningWindow = async (
     // instead of broadcasting to all extension listeners
     const currentPort = getSidebarPort();
     if (currentPort) {
-      currentPort.postMessage({ type: SIDEBAR_NAVIGATE, route: hashRoute });
+      currentPort.postMessage({
+        type: SIDEBAR_NAVIGATE,
+        route: hashRoute,
+      });
     }
     try {
       if ((browser as any).sidebarAction) {
@@ -122,11 +205,7 @@ const openSigningWindow = async (
     }
     return null;
   }
-  return browser.windows.create({
-    url: browser.runtime.getURL(`/index.html#${hashRoute}`),
-    ...WINDOW_SETTINGS,
-    ...(width !== undefined ? { width } : {}),
-  });
+  return openPopupWindow();
 };
 
 /** Reject the dapp's pending request when the popup window is closed. */
@@ -165,6 +244,16 @@ export const freighterApiMessageListener = (
   sessionStore: Store,
   localStore: DataStorageAccess,
 ) => {
+  // Until this request is routed, a sidebar the hand-off opened stays open
+  // for it (helpers/sidebarClose.ts). Released once a window opens, or when
+  // the request ends without one.
+  const releasePreparation = WINDOW_REQUEST_TYPES.has(request.type)
+    ? beginRequestPreparation()
+    : () => undefined;
+  const openSigningWindow = (
+    ...args: Parameters<typeof openSigningWindowForRequest>
+  ) => openSigningWindowForRequest(...args).finally(releasePreparation);
+
   const requestAccess = async () => {
     const publicKey = publicKeySelector(sessionStore.getState());
 
@@ -190,6 +279,7 @@ export const freighterApiMessageListener = (
     const popup = await openSigningWindow(
       `/grant-access?${encodeOrigin}`,
       uuid,
+      sender,
     );
 
     return new Promise((resolve) => {
@@ -301,6 +391,7 @@ export const freighterApiMessageListener = (
       const popup = await openSigningWindow(
         `/add-token?${encodedTokenInfo}`,
         uuid,
+        sender,
       );
 
       return new Promise((resolve) => {
@@ -464,6 +555,7 @@ export const freighterApiMessageListener = (
       const popup = await openSigningWindow(
         `/sign-transaction?${encodedBlob}`,
         uuid,
+        sender,
       );
 
       return new Promise((resolve) => {
@@ -545,6 +637,7 @@ export const freighterApiMessageListener = (
       const popup = await openSigningWindow(
         `/sign-message?${encodedBlob}`,
         uuid,
+        sender,
       );
 
       return new Promise((resolve) => {
@@ -642,6 +735,7 @@ export const freighterApiMessageListener = (
       const popup = await openSigningWindow(
         `/sign-auth-entry?${encodedAuthEntry}`,
         uuid,
+        sender,
       );
 
       return new Promise((resolve) => {
@@ -784,6 +878,7 @@ export const freighterApiMessageListener = (
     const popup = await openSigningWindow(
       `/grant-access?${encodeOrigin}`,
       uuid,
+      sender,
       400,
     );
 
@@ -912,5 +1007,7 @@ export const freighterApiMessageListener = (
     [EXTERNAL_SERVICE_TYPES.DISCONNECT]: disconnect,
   };
 
-  return messageResponder[request.type]();
+  return Promise.resolve(messageResponder[request.type]()).finally(
+    releasePreparation,
+  );
 };

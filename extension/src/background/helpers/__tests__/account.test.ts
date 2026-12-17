@@ -2,9 +2,22 @@ import {
   getIsRpcHealthy,
   removeAllowListDomain,
   setAllowListDomain,
+  verifySorobanRpcUrls,
 } from "../account";
-import { ALLOWLIST_ID, NETWORK_ID } from "constants/localStorageTypes";
-import { DEFAULT_NETWORKS } from "@shared/constants/stellar";
+import {
+  ALLOWLIST_ID,
+  NETWORK_ID,
+  NETWORKS_LIST_ID,
+} from "constants/localStorageTypes";
+import {
+  DEFAULT_NETWORKS,
+  FUTURENET_NETWORK_DETAILS,
+  NETWORKS,
+  NetworkDetails,
+  SOROBAN_RPC_URLS,
+  TESTNET_NETWORK_DETAILS,
+} from "@shared/constants/stellar";
+import { CUSTOM_NETWORK } from "@shared/helpers/stellar";
 import type { DataStorageAccess } from "background/helpers/dataStorageAccess";
 import { callBackendV2 } from "background/helpers/callBackendV2";
 
@@ -218,5 +231,61 @@ describe("allowlist updates", () => {
     await expect(failed).rejects.toThrow("storage failure");
     await succeeded;
     expect(data[ALLOWLIST_ID]).toEqual({ Testnet: { [PUBLIC_KEY]: [] } });
+  });
+});
+
+describe("verifySorobanRpcUrls", () => {
+  const customNetwork: NetworkDetails = {
+    network: CUSTOM_NETWORK,
+    networkName: "My custom network",
+    networkUrl: "https://horizon.example.com",
+    networkPassphrase: "Custom Network ; 2026",
+    sorobanRpcUrl: "",
+  };
+
+  const makeLocalStore = (initial: Record<string, unknown>) => {
+    const data: Record<string, unknown> = { ...initial };
+    return {
+      data,
+      store: {
+        getItem: jest.fn(async (key: string) => data[key]),
+        setItem: jest.fn(async (key: string, value: unknown) => {
+          data[key] = value;
+        }),
+        removeItem: jest.fn(),
+        clear: jest.fn(),
+      } as unknown as DataStorageAccess,
+    };
+  };
+
+  it("leaves a blank custom network blank and fills a built-in network with its own RPC URL", async () => {
+    const { data, store } = makeLocalStore({
+      [NETWORK_ID]: TESTNET_NETWORK_DETAILS,
+      [NETWORKS_LIST_ID]: [
+        { ...FUTURENET_NETWORK_DETAILS, sorobanRpcUrl: undefined },
+        { ...customNetwork },
+      ],
+    });
+
+    await verifySorobanRpcUrls({ localStore: store });
+
+    const list = data[NETWORKS_LIST_ID] as NetworkDetails[];
+    expect(list[0].sorobanRpcUrl).toBe(SOROBAN_RPC_URLS[NETWORKS.FUTURENET]);
+    expect(list[1].sorobanRpcUrl).toBe("");
+    expect(list[1].sorobanRpcUrl).not.toBe(SOROBAN_RPC_URLS[NETWORKS.TESTNET]);
+  });
+
+  it("does not write the networks list when nothing changed", async () => {
+    const { store } = makeLocalStore({
+      [NETWORK_ID]: TESTNET_NETWORK_DETAILS,
+      [NETWORKS_LIST_ID]: [...DEFAULT_NETWORKS, { ...customNetwork }],
+    });
+
+    await verifySorobanRpcUrls({ localStore: store });
+
+    expect(store.setItem).not.toHaveBeenCalledWith(
+      NETWORKS_LIST_ID,
+      expect.anything(),
+    );
   });
 });

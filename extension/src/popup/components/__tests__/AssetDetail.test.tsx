@@ -2084,7 +2084,7 @@ describe("AssetDetail", () => {
       );
     });
 
-    it("prints an inspected price at a dollar and above in the same two decimals as spot", async () => {
+    it("prints an inspected price at a dollar and above with the same rule as spot", async () => {
       const INSPECTABLE_HISTORY = makeHistory({
         points: [
           { t: 0, p: "1.20" },
@@ -2105,15 +2105,15 @@ describe("AssetDetail", () => {
       rectSpy = mockChartRect();
       const svg = await screen.findByTestId("TokenPriceChart__svg");
 
-      // 1.235 → "$1.24": at a dollar and above the chart's formatter is the
-      // standard fiat format, same as spot.
+      // 1.235 → "$1.235": from $1 up to $10 the token price rule keeps 4
+      // decimal places and removes trailing zeros, same as spot.
       fireEvent.pointerDown(svg, {
         pointerType: "touch",
         clientX: 320,
         pointerId: 1,
       });
       expect(screen.getByTestId("AssetDetail__price")).toHaveTextContent(
-        "$1.24",
+        "$1.235",
       );
     });
 
@@ -2203,7 +2203,7 @@ describe("AssetDetail", () => {
         { timeout: 3000 },
       );
       // The spot price is live, not per-timeframe.
-      expect(screen.getByText("$0.28")).toBeInTheDocument();
+      expect(screen.getByText("$0.2763")).toBeInTheDocument();
     });
 
     it("shows the placeholder for an uncached range, never the previous number", async () => {

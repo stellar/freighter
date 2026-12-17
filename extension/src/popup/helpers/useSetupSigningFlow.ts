@@ -16,6 +16,7 @@ import {
   startHwSign,
   transactionSubmissionSelector,
 } from "popup/ducks/transactionSubmission";
+import { useCloseWhileShown } from "popup/helpers/useCloseWhileShown";
 type AppThunk<Arg = void> = AsyncThunk<void, Arg, { state: AppState }>;
 
 // The only payload shape this hook ever dispatches to signFn. `url` (the dApp
@@ -39,6 +40,7 @@ export function useSetupSigningFlow(
   const [startedHwSign, setStartedHwSign] = useState(false);
 
   const dispatch: AppDispatch = useDispatch();
+  const closeWhileShown = useCloseWhileShown();
   const hasPrivateKey = useSelector(hasPrivateKeySelector);
   const hardwareWalletType = useSelector(hardwareWalletTypeSelector);
 
@@ -70,7 +72,7 @@ export function useSetupSigningFlow(
       setStartedHwSign(true);
     } else {
       await dispatch(signFn({ apiVersion, uuid, url }));
-      window.close();
+      closeWhileShown();
     }
   };
 
