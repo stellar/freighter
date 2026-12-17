@@ -100,6 +100,7 @@ jest.mock("helpers/metrics", () => ({
   reconcileAnalyticsUserId: jest.fn().mockResolvedValue(undefined),
   resetAnalyticsUserIdReconciliation: jest.fn(),
   identifyNewWalletForAnalytics: jest.fn().mockResolvedValue(undefined),
+  clearWalletUserIdForAnalytics: jest.fn(),
   whenAnalyticsUserIdReady: (callback: () => void) => callback(),
   isWalletUserId: (id: string | null | undefined) =>
     !!id && /^[0-9a-f]{64}$/.test(id),

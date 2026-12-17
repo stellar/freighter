@@ -418,7 +418,8 @@ describe("initAmplitude user id (identity split)", () => {
 
   it("leaves a fresh install anonymous (no user id before the wallet exists)", async () => {
     const sdk = await initIsolated();
-    expect(sdk.setUserId).not.toHaveBeenCalled();
+    expect(sdk.setUserId).toHaveBeenCalledTimes(1);
+    expect(sdk.setUserId).toHaveBeenCalledWith(undefined);
     // A fresh install must not get a placeholder id persisted for Amplitude.
     expect(localStorage.getItem(METRICS_USER_ID)).toBeNull();
   });
@@ -436,10 +437,28 @@ describe("initAmplitude user id (identity split)", () => {
     expect(sdk.setUserId).toHaveBeenCalledWith(WALLET_ID);
   });
 
-  it("does not call setUserId when the SDK already has the wallet id", async () => {
-    localStorage.setItem(METRICS_USER_ID, WALLET_ID);
-    const sdk = await initIsolated(WALLET_ID);
-    expect(sdk.setUserId).not.toHaveBeenCalled();
+  it("queues the clear even when the SDK getter is not ready yet", async () => {
+    // amplitude.init() is async: before it ends, getUserId() is undefined,
+    // and init later restores a saved numeric id. The clear must still go.
+    localStorage.setItem(METRICS_USER_ID, "5731829350482309");
+    const sdk = await initIsolated(undefined);
+    expect(sdk.setUserId).toHaveBeenCalledWith(undefined);
+  });
+
+  it("finishes init when the storage read throws", async () => {
+    const getItem = jest
+      .spyOn(Storage.prototype, "getItem")
+      .mockImplementation(() => {
+        throw new Error("storage unavailable");
+      });
+    try {
+      const sdk = await initIsolated();
+      expect(sdk.setUserId).toHaveBeenCalledWith(undefined);
+      // Init went past the user id step: the bundle id Identify was sent.
+      expect(sdk.identify).toHaveBeenCalled();
+    } finally {
+      getItem.mockRestore();
+    }
   });
 });
 

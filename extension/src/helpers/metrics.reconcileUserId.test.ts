@@ -11,6 +11,7 @@ import * as Sentry from "@sentry/browser";
 import { getAnalyticsUserId } from "@shared/api/internal";
 import { METRICS_USER_ID } from "constants/localStorageTypes";
 import {
+  clearWalletUserIdForAnalytics,
   identifyNewWalletForAnalytics,
   initAmplitude,
   isWalletUserId,
@@ -108,7 +109,12 @@ describe("reconcileAnalyticsUserId (auth id migration)", () => {
 
     await reconcileAnalyticsUserId();
 
-    expect(amplitude.setUserId).not.toHaveBeenCalled();
+    // The SDK gets the same id again (a no-op in the SDK), but storage and
+    // Sentry are not touched.
+    expect((amplitude.setUserId as jest.Mock).mock.calls).toEqual([
+      ["a".repeat(64)],
+    ]);
+    expect(localStorage.getItem(METRICS_USER_ID)).toBe("a".repeat(64));
     expect(Sentry.setUser).not.toHaveBeenCalled();
   });
 
@@ -285,7 +291,37 @@ describe("new-wallet identification (onboarding)", () => {
     await Promise.resolve();
 
     expect(callback).toHaveBeenCalledTimes(1);
-    expect(amplitude.setUserId).not.toHaveBeenCalled();
+    // Only the clear: no id was set.
+    expect(amplitude.setUserId).toHaveBeenCalledTimes(1);
+    expect(amplitude.setUserId).toHaveBeenCalledWith(undefined);
+  });
+
+  it("clears a previous wallet's id first, so a failed lookup leaves the event anonymous", async () => {
+    mockSdkUserId = "7".repeat(64); // previous wallet
+    mockGetAnalyticsUserId.mockResolvedValue({ analyticsUserId: null });
+    const userIdAtCallback: Array<string | undefined> = [];
+
+    const pending = identifyNewWalletForAnalytics();
+    whenAnalyticsUserIdReady(() => userIdAtCallback.push(mockSdkUserId));
+    await pending;
+    await Promise.resolve();
+
+    expect(userIdAtCallback).toEqual([undefined]);
+  });
+
+  it("clearWalletUserIdForAnalytics clears the SDK id and lets the next unlock reconcile", async () => {
+    mockGetAnalyticsUserId.mockResolvedValue({
+      analyticsUserId: "3".repeat(64),
+    });
+    await reconcileAnalyticsUserId();
+    expect(mockSdkUserId).toBe("3".repeat(64));
+
+    clearWalletUserIdForAnalytics();
+    expect(mockSdkUserId).toBeUndefined();
+
+    await reconcileAnalyticsUserId();
+    expect(mockGetAnalyticsUserId).toHaveBeenCalledTimes(2);
+    expect(mockSdkUserId).toBe("3".repeat(64));
   });
 
   it("runs the callback synchronously when nothing is in flight", () => {

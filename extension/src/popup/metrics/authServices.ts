@@ -3,6 +3,7 @@ import { METRIC_NAMES } from "popup/constants/metricsNames";
 import {
   registerHandler,
   emitMetric,
+  clearWalletUserIdForAnalytics,
   identifyNewWalletForAnalytics,
   whenAnalyticsUserIdReady,
 } from "helpers/metrics";
@@ -13,6 +14,7 @@ import {
   confirmPassword,
   confirmMnemonicPhrase,
   recoverAccount,
+  resetWallet,
 } from "popup/ducks/accountServices";
 import { AppState } from "popup/App";
 
@@ -76,4 +78,11 @@ registerHandler<AppState>(recoverAccount.rejected, (_state, action) => {
   emitMetric(METRIC_NAMES.accountRecoveryFailed, {
     reason_code: scrubStrKeys(errorMessage) ?? errorMessage,
   });
+});
+
+registerHandler<AppState>(resetWallet.fulfilled, () => {
+  // The wallet is erased, and the thunk removed the stored id. Clear the
+  // Amplitude user id too, so the next wallet's onboarding in this page is
+  // not sent under the erased wallet's user.
+  clearWalletUserIdForAnalytics();
 });

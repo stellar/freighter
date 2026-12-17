@@ -185,11 +185,31 @@ export const isWalletUserId = (id: string | null | undefined): id is string =>
  * events into the first user id it sees, but never merges two user ids.
  * Thus we must not send a placeholder id before the wallet exists.
  * This does not change the device id.
+ *
+ * Calls setUserId every time, and does not compare with
+ * amplitude.getUserId(). amplitude.init() is async: before it ends, the
+ * getter returns undefined, and init later restores the saved id. The SDK
+ * queues setUserId until init ends, and the same id again is a no-op.
  */
+const applyAmplitudeUserId = (walletUserId: string | undefined): void => {
+  amplitude.setUserId(walletUserId);
+};
+
 const syncAmplitudeUserId = (walletUserId: string | undefined): void => {
   if (!hasInitialized || !AMPLITUDE_KEY) return;
-  if (amplitude.getUserId() === walletUserId) return;
-  amplitude.setUserId(walletUserId);
+  applyAmplitudeUserId(walletUserId);
+};
+
+/**
+ * Reads the stored analytics user id. Returns null when storage is not
+ * available, so a storage error does not stop Amplitude init.
+ */
+const readStoredUserId = (): string | null => {
+  try {
+    return localStorage.getItem(METRICS_USER_ID);
+  } catch {
+    return null;
+  }
 };
 
 /**
@@ -296,9 +316,9 @@ export const reconcileAnalyticsUserId = async ({
     hasReconciledUserId = true;
 
     // amplitude.setUserId is local-only (setOptOut governs upload), so this
-    // runs regardless of the data-sharing consent setting. Check the SDK
-    // value too: it can lag the stored id (e.g. another extension page
-    // stored the id first).
+    // runs regardless of the data-sharing consent setting. Send it even when
+    // storage already holds the id: the SDK value can lag the stored id
+    // (e.g. another extension page stored the id first).
     syncAmplitudeUserId(authUserId);
 
     if (localStorage.getItem(METRICS_USER_ID) === authUserId) return;
@@ -327,6 +347,11 @@ export const reconcileAnalyticsUserId = async ({
  * it. Never throws.
  */
 export const identifyNewWalletForAnalytics = (): Promise<void> => {
+  // A previous wallet's id can still be in the SDK (for example, a wallet
+  // reset in this page). Clear it first: if the new id cannot be resolved,
+  // the completion event is anonymous, not on the previous wallet's user.
+  // The next unlock reconcile then sets the id.
+  syncAmplitudeUserId(undefined);
   const pending = reconcileAnalyticsUserId({ force: true }).finally(() => {
     if (pendingWalletIdentification === pending) {
       pendingWalletIdentification = null;
@@ -334,6 +359,22 @@ export const identifyNewWalletForAnalytics = (): Promise<void> => {
   });
   pendingWalletIdentification = pending;
   return pending;
+};
+
+/**
+ * Forgets the wallet id when the wallet is erased, so the next wallet's
+ * onboarding is not sent under the erased wallet's Amplitude user. Clears
+ * only the user id. It does not call amplitude.reset(), so the device id
+ * stays the same. The caller removes the stored id.
+ */
+export const clearWalletUserIdForAnalytics = (): void => {
+  sessionUserId = null;
+  hasReconciledUserId = false;
+  try {
+    syncAmplitudeUserId(undefined);
+  } catch {
+    // never throw into callers
+  }
 };
 
 /**
@@ -389,13 +430,10 @@ export const initAmplitude = async () => {
     // persisted in the SDK storage. Do NOT call amplitude.reset() here: the
     // device id must stay the same, so Amplitude can merge the anonymous
     // events into the wallet's user when the wallet id arrives.
-    const storedUserId = localStorage.getItem(METRICS_USER_ID);
-    const walletUserId = isWalletUserId(storedUserId)
-      ? storedUserId
-      : undefined;
-    if (amplitude.getUserId() !== walletUserId) {
-      amplitude.setUserId(walletUserId);
-    }
+    const storedUserId = readStoredUserId();
+    applyAmplitudeUserId(
+      isWalletUserId(storedUserId) ? storedUserId : undefined,
+    );
 
     // Set persistent user properties (mirrors mobile's setAmplitudeUserProperties)
     const identify = new amplitude.Identify();
