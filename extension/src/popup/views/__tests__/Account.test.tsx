@@ -1956,12 +1956,12 @@ describe("Account view", () => {
   });
 
   it("renders the error notification without crashing when account data is in ERROR state", async () => {
-    // The app data request failed, and so did the balances read: Home still
-    // renders, from Redux's account, with the notice in the Tokens pane.
-    mockHome({
-      shell: failedShell(),
-      balances: { status: "error", balances: null, tokenPrices: undefined },
-    });
+    // A cold open whose app data request fails: Redux holds no account yet,
+    // so no section has one to load. Home still renders, with the notice in
+    // the Tokens pane and a total it can't count, rather than spinning.
+    mockForTest(ApiInternal.loadAccount, () =>
+      Promise.reject(new Error("boom")),
+    );
 
     render(
       <Wrapper
@@ -1970,8 +1970,8 @@ describe("Account view", () => {
           auth: {
             error: null,
             applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
-            publicKey: TEST_PUBLIC_KEY,
-            allAccounts: mockAccounts,
+            publicKey: "",
+            allAccounts: [],
           },
           settings: {
             networkDetails: MAINNET_NETWORK_DETAILS,
@@ -1990,12 +1990,13 @@ describe("Account view", () => {
         ),
       ).toBeInTheDocument();
     });
+    expect(screen.queryByTestId("account-assets-loader")).toBeNull();
 
     // Balances are unknown here, not zero, so the hero shows the same dash
     // the token rows use while the notice above carries the failure.
-    expect(screen.getByTestId("account-view-total-balance")).toHaveTextContent(
-      "--",
-    );
+    const total = screen.getByTestId("account-view-total-balance");
+    expect(total).toHaveAttribute("data-look", "unknown");
+    expect(total).toHaveTextContent("--");
 
     // Deliberately no identicon assertion here: jsdom has no canvas, so
     // createStellarIdenticon().toDataURL() returns the same constant for

@@ -66,7 +66,7 @@ import {
 } from "@shared/constants/blend";
 
 import { useGetAccountData, RequestState } from "./hooks/useGetAccountData";
-import { accountKey } from "./hooks/homeSection";
+import { accountKey, HomeSectionStatus } from "./hooks/homeSection";
 import { useHomeBalances } from "./hooks/useHomeBalances";
 import { useHomePositions } from "./hooks/useHomePositions";
 import { useHomeCollectibles } from "./hooks/useHomeCollectibles";
@@ -208,6 +208,16 @@ export const Account = () => {
     isOnline,
   });
 
+  // A failed app data request with no account in Redux (a cold open) leaves
+  // the sections none to load: each stops at its error instead of waiting.
+  const hasNoAccountToLoad =
+    shellState.state === RequestState.ERROR && !sectionPublicKey;
+  const toStatus = (status: HomeSectionStatus): HomeSectionStatus =>
+    hasNoAccountToLoad ? "error" : status;
+  const balancesStatus = toStatus(balancesSection.status);
+  const positionsStatus = toStatus(positionsSection.status);
+  const collectiblesStatus = toStatus(collectiblesSection.status);
+
   const accountBalances = balancesSection.balances;
   const { tokenPrices } = balancesSection;
   const isFlagsReady = useSelector(isRemoteConfigInitializedSelector);
@@ -216,13 +226,13 @@ export const Account = () => {
   const tokensPart = useMemo(
     () =>
       toTokensPart({
-        status: balancesSection.status,
+        status: balancesStatus,
         balances: accountBalances,
         tokenPrices,
         isScanAppended: balancesSection.isScanAppended,
       }),
     [
-      balancesSection.status,
+      balancesStatus,
       accountBalances,
       tokenPrices,
       balancesSection.isScanAppended,
@@ -232,20 +242,23 @@ export const Account = () => {
     () =>
       toPositionsPart({
         section: {
-          status: positionsSection.status,
+          status: positionsStatus,
           positions: positionsSection.positions,
           isUpdating: positionsSection.isUpdating,
         },
         isOffered: canShowPositions,
-        isFlagsReady,
+        // With no account, whether positions are offered can't hold the
+        // total back.
+        isFlagsReady: isFlagsReady || hasNoAccountToLoad,
         isEarnNetwork,
       }),
     [
-      positionsSection.status,
+      positionsStatus,
       positionsSection.positions,
       positionsSection.isUpdating,
       canShowPositions,
       isFlagsReady,
+      hasNoAccountToLoad,
       isEarnNetwork,
     ],
   );
@@ -331,7 +344,7 @@ export const Account = () => {
 
   const canUseFriendbot = !!networkDetails?.friendbotUrl;
   const isBalancesLoading =
-    balancesSection.status === "idle" || balancesSection.status === "loading";
+    balancesStatus === "idle" || balancesStatus === "loading";
   // Deliberately the section's refresh, which keeps Home on screen. Asset
   // Details calls this from its own close handler -- the X, and after Hide as
   // well as after Remove.
@@ -358,9 +371,9 @@ export const Account = () => {
   // back into view. The hook reports a failed fetch as loaded, so this cannot
   // spin forever either: an unfiltered grid beats a permanent loader.
   const isCollectiblesLoading =
-    collectiblesSection.status === "idle" ||
-    collectiblesSection.status === "loading" ||
-    isHiddenCollectiblesLoading;
+    collectiblesStatus === "idle" ||
+    collectiblesStatus === "loading" ||
+    (isHiddenCollectiblesLoading && !hasNoAccountToLoad);
 
   // Feeds the Positions tab's empty-state card, the only place it shows. Null
   // until Earn's catalog has read `earnOptions` (useEarnCatalog).
@@ -443,7 +456,7 @@ export const Account = () => {
         </div>
       );
     }
-    if (balancesSection.status === "error") {
+    if (balancesStatus === "error") {
       return (
         <div
           className="AccountView__assets-error"
@@ -575,13 +588,13 @@ export const Account = () => {
                   <AccountPositions
                     positions={positionsSection.positions}
                     isLoading={
-                      positionsSection.status === "idle" ||
-                      positionsSection.status === "loading"
+                      positionsStatus === "idle" ||
+                      positionsStatus === "loading"
                     }
                     // Its own read failed with nothing loaded: the tab says
                     // so rather than claiming the account holds nothing. A
                     // position is money; see that component's doc comment.
-                    hasError={positionsSection.status === "error"}
+                    hasError={positionsStatus === "error"}
                     assetIcons={resolvedIcons}
                     networkDetails={networkDetails}
                     publicKey={reduxPublicKey}
@@ -604,7 +617,7 @@ export const Account = () => {
                 <AccountCollectibles
                   collections={collectiblesSection.collections}
                   isLoading={isCollectiblesLoading}
-                  hasError={collectiblesSection.status === "error"}
+                  hasError={collectiblesStatus === "error"}
                   refreshHiddenCollectibles={refreshHiddenCollectibles}
                   isCollectibleHidden={isCollectibleHidden}
                 />
