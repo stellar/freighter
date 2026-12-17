@@ -49,13 +49,14 @@ const toDepositRow = (
     row.interestEarnedUsd !== null &&
     row.interestEarnedUsd > row.usdValue;
 
-  // `interestEarned` is lifetime; `totalTokens` is the current balance (see
-  // the comment above). A fully-exited position, or any over-withdrawal,
-  // makes this subtraction negative -- a real payload state, not a bug: the
-  // principal assumption this row depends on simply does not hold for it, so
-  // report "no principal reading" (0 tokens, null usd) rather than a
-  // negative balance no other figure on the card would agree with. A token
-  // whose scale is unknown reads "--" there too, as its amounts do elsewhere.
+  // `interestEarned` is the interest on what is still supplied, so
+  // `totalTokens - interestEarned` is what the account put into the tokens
+  // it still holds, and it should not go negative. Positions the backend
+  // indexed before wallet-backend#856 keep their old lifetime interest until
+  // it rebuilds its Blend state, and for those it can: report "no principal
+  // reading" (0 tokens, null usd) rather than a negative balance no other
+  // figure on the card would agree with. A token whose scale is unknown
+  // reads "--" there too, as its amounts do elsewhere.
   const isOutOfRange =
     interestEarned.isGreaterThan(totalTokens) || usdOutOfRange;
 

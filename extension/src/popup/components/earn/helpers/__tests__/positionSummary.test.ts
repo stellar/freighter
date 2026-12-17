@@ -161,25 +161,27 @@ describe("getPositionSummary", () => {
   });
 
   describe("principal out of range", () => {
-    it("reports no principal reading for a fully-exited row, rather than a negative figure", () => {
-      // total_tokens is the CURRENT balance; a fully-exited row still carries
-      // its lifetime interest_earned, so total_tokens - interest_earned goes
-      // negative even though nothing is wrong with the payload.
+    it("reports no principal reading for a pre-#856 fully-exited row, rather than a negative figure", () => {
+      // Legacy data: positions indexed before wallet-backend#856 keep their
+      // old lifetime interest_earned, so a fully-exited one can still carry
+      // it and total_tokens - interest_earned goes negative. Since #856 a
+      // fully-exited row reports 0, and backend-v2 drops zero-balance rows.
       const result = summary(USDC_SAC, [
         { ...usdcSupply, totalTokens: "0", collateralTokens: "0", usdValue: 0 },
       ]);
 
       expect(result.deposits[0].tokens).toBe("0");
       expect(result.deposits[0].usd).toBeNull();
-      // Untouched by the guard: earnings still reports the real lifetime
+      // Untouched by the guard: earnings still reports the payload's
       // interest, and the header balance still reads the real (zero) total.
       expect(result.earnings[0].usd).toBeCloseTo(0.12);
       expect(result.currentBalanceUsd).toBe(0);
     });
 
-    it("reports no principal reading for an over-withdrawn row, rather than a negative figure", () => {
-      // Supply 1,000 USDC, accrue 50, withdraw 1,020 -> total_tokens = 30,
-      // interest_earned = 50.
+    it("reports no principal reading for a pre-#856 over-withdrawn row, rather than a negative figure", () => {
+      // Pre-#856 payload: supply 1,000 USDC, accrue 50, withdraw 1,020 ->
+      // total_tokens = 30, interest_earned = 50. Since #856 the same sequence
+      // reports about 1.43 (30 - 1,000 * 30 / 1,050).
       const result = summary(USDC_SAC, [
         {
           ...usdcSupply,
@@ -219,9 +221,9 @@ describe("getPositionSummary", () => {
     it("treats an exact match as a real zero principal, not an out-of-range guard", () => {
       // Off-by-one guard: interestEarned === totalTokens is a genuinely (not
       // negatively) exhausted principal -- the comparison is strictly
-      // greater-than, so this must NOT trip the same guard as an actual
-      // over-withdrawal. usdValue/interestEarnedUsd are untouched here, so a
-      // real (non-null) usd figure proves the guard did not fire.
+      // greater-than, so this must NOT trip the same guard as interest that
+      // exceeds the balance. usdValue/interestEarnedUsd are untouched here, so
+      // a real (non-null) usd figure proves the guard did not fire.
       const result = summary(USDC_SAC, [
         { ...usdcSupply, totalTokens: "1234000", interestEarned: "1234000" },
       ]);
