@@ -225,7 +225,7 @@ export const TokenPositionScreen = ({
     canWithdraw && isMissingTrustline(row, heldBalances);
   // While Home waits for a deposit or withdrawal on this token to show in
   // Positions, the row still holds the amounts from before it, which a
-  // withdrawal would start from. Home's wait (useGetAccountData) clears the
+  // withdrawal would start from. Home's wait (useHomePositions) clears the
   // change when it ends. It follows the account Home shows, and so does
   // this: only a rare race on an account switch can leave Withdraw waiting
   // on a change nothing will clear, until Home remounts.

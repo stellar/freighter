@@ -13,8 +13,8 @@ import {
  * order **frozen for the lifetime of the calling component** unless the
  * set of held assets changes.
  *
- * Token prices on the Account view refresh periodically (and again when
- * `useGetAccountData` re-fetches). Re-sorting on every refresh would
+ * Token prices on the Account view refresh periodically (Home's balances
+ * section re-reads them every 15 s). Re-sorting on every refresh would
  * shuffle rows mid-view, which is jarring — especially in sidebar mode
  * where Freighter can stay open indefinitely. Instead, this hook captures
  * the sort order on first arrival of priced data and re-uses it on

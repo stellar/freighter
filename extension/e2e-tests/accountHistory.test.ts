@@ -15,6 +15,7 @@ import {
   Networks,
   Memo,
 } from "stellar-sdk";
+import { expectHomeReady } from "./helpers/network";
 
 test("View Account History", async ({ page, extensionId, context }) => {
   // Login walks Settings -> Network for the network switch, which puts this
@@ -376,9 +377,7 @@ test("Orders failed transactions by date alongside successful ones", async ({
   // Now verify the same ordering inside the asset (USDC) detail view. History is
   // a tab root, so it has no back button -- return via the Home tab.
   await page.getByTestId("nav-link-account").click();
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 10000,
-  });
+  await expectHomeReady(page, 10000);
   await page
     .getByTestId("account-assets-item")
     .filter({ hasText: "USDC" })

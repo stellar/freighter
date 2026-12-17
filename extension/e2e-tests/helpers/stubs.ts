@@ -3850,7 +3850,7 @@ export const TEST_ACCOUNT_PUBLIC_KEY =
  * Baseline positions response: a known account holding nothing.
  *
  * Home requests positions on every load while `positions_enabled` is on
- * (`getBlendPositions`, through `useGetAccountData`), so every suite that
+ * (`getBlendPositions`, through `useHomePositions`), so every suite that
  * reaches Home needs this route stubbed or the request falls through to a real
  * call against INDEXER_V2_URL.
  * Registered from `stubAllExternalApis` for exactly that reason.

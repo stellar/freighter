@@ -5,6 +5,7 @@ import {
   stubDiscoverProtocols,
   stubDiscoverProtocolsError,
 } from "./helpers/stubs";
+import { expectHomeReady } from "./helpers/network";
 
 const isIntegrationMode = process.env.IS_INTEGRATION_MODE === "true";
 
@@ -190,9 +191,7 @@ test.describe("Discover critical flows (stubbed)", () => {
     context,
   }) => {
     await loginToTestAccount({ page, extensionId, context });
-    await expect(page.getByTestId("account-view")).toBeVisible({
-      timeout: 30000,
-    });
+    await expectHomeReady(page, 30000);
 
     const minContentWidth = () =>
       page.evaluate(() => {
@@ -230,7 +229,7 @@ test.describe("Discover critical flows (stubbed)", () => {
     await expect(page.getByTestId("BackButton")).toHaveCount(0);
     await page.getByTestId("nav-link-account").click();
     await expect(page.getByTestId("trending-carousel")).not.toBeVisible();
-    await expect(page.getByTestId("account-view")).toBeVisible();
+    await expectHomeReady(page);
   });
 
   test("row-level Open button bypasses the details panel and captures the URL", async ({

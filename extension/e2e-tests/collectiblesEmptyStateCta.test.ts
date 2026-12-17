@@ -3,7 +3,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { test, expect } from "./test-fixtures";
 import { loginToTestAccount } from "./helpers/login";
 import { stubAccountBalancesV2 } from "./helpers/stubs";
-import { switchNetwork } from "./helpers/network";
+import { expectHomeReady, switchNetwork } from "./helpers/network";
 
 // The Collectibles tab offers one Add action at a time: the button inside its
 // empty state, or the inline Add collectible button that ends a grid with
@@ -49,9 +49,7 @@ test("Collectibles empty state carries the Add action on an unfunded account", a
       await stubNoCollectibles(context);
     },
   });
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(page, 30000);
 
   // Tokens' empty state carries the funding action itself, and no Add token.
   await expect(page.getByText("Activate your wallet")).toBeVisible({
@@ -90,9 +88,7 @@ test("Collectibles empty state carries the Add action on a funded account too", 
       await stubNoCollectibles(context);
     },
   });
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(page, 30000);
   await expect(page.getByTestId("add-token-btn")).toBeVisible({
     timeout: 20000,
   });
@@ -122,9 +118,7 @@ test("Collectibles ends its grid with Add collectible when it has collectibles t
       await stubUnfundedBalances(page);
     },
   });
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(page, 30000);
   await expect(page.getByText("Activate your wallet")).toBeVisible({
     timeout: 20000,
   });
@@ -182,13 +176,11 @@ test("Collectibles shows a spinner until the request resolves", async ({
     },
   });
 
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(page, 30000);
   // Mainnet: the later scanned-balances dispatch is what used to reveal the
   // collectibles, and with it the swap this guards against.
   await switchNetwork(page, "Mainnet");
-  await expect(page.getByTestId("account-view")).toBeVisible();
+  await expectHomeReady(page);
   await page.getByTestId("account-tab-collectibles").click();
 
   // A spinner while the request is outstanding -- not the empty state, which

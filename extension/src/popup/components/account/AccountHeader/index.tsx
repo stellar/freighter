@@ -20,6 +20,8 @@ import { AccountChip } from "popup/components/account/AccountChip";
 import { AccountSheet } from "popup/components/account/AccountSheet";
 import { ConnectedAppsSheet } from "popup/components/account/ConnectedAppsSheet";
 import { AccountTabs } from "popup/components/account/AccountTabs";
+import { HomeTotal } from "popup/components/account/HomeTotal";
+import { HomeTotal as HomeTotalData } from "popup/helpers/homeTotal";
 import { MaintenanceBanner } from "popup/components/MaintenanceBanner";
 
 import "./styles.scss";
@@ -63,7 +65,8 @@ interface AccountHeaderProps {
   onAccountChanged: (updated: { publicKey: string }) => Promise<void>;
   onAllowListRemove: () => void;
   publicKey: string;
-  roundedTotalBalanceUsd: string;
+  /** Home's total: tokens and positions, in one of its looks. */
+  total: HomeTotalData;
   /**
    * Set while Earn's pool is frozen: the Earn tile runs it, to say why,
    * instead of opening Earn.
@@ -77,7 +80,7 @@ export const AccountHeader = ({
   onAccountChanged,
   onAllowListRemove,
   publicKey,
-  roundedTotalBalanceUsd,
+  total,
   onEarnUnavailable,
 }: AccountHeaderProps) => {
   const { t } = useTranslation();
@@ -137,12 +140,7 @@ export const AccountHeader = ({
           className="AccountHeader__account-info"
           data-testid="account-header"
         >
-          <div
-            className="AccountHeader__total-usd-balance"
-            data-testid="account-view-total-balance"
-          >
-            {roundedTotalBalanceUsd}
-          </div>
+          <HomeTotal total={total} />
           <div className="AccountHeader__actions">
             {actionTiles.map(({ route, icon, label, testId }) => (
               <NavLink

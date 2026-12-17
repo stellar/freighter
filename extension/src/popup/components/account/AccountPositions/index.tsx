@@ -176,7 +176,7 @@ export const AccountPositions = ({
   });
 
   // Resolved from ids rather than held directly, so the screens always render
-  // the live figures of the 30-second refresh, not a snapshot from the tap.
+  // the live figures of the 15-second refresh, not a snapshot from the tap.
   const poolPositions = positions?.positions ?? [];
   // Earn's pool first, then the highest value first, as on Tokens.
   const sortedPositions = useMemo(

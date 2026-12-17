@@ -2,7 +2,7 @@ import StellarHDWallet from "stellar-hd-wallet";
 import { Page, BrowserContext } from "@playwright/test";
 import { expect } from "../test-fixtures";
 import { stubAllExternalApis } from "./stubs";
-import { switchNetwork } from "./network";
+import { expectHomeReady, switchNetwork } from "./network";
 
 const { generateMnemonic } = StellarHDWallet;
 
@@ -51,6 +51,9 @@ export const login = async ({
   await expect(page.getByTestId("account-chip")).toBeVisible({
     timeout: 10000,
   });
+  // Home shows once the account is known; let its sections land before
+  // switchNetwork opens the account sheet, which reads the same accounts.
+  await expectHomeReady(page, 10000);
   // Register the balances-response listener BEFORE the network-selection
   // clicks: clicking "Test Net" starts the request, and a context-routed v2
   // stub can respond before a later-registered waitForEvent exists, leaving
@@ -72,9 +75,7 @@ export const login = async ({
   // Wait for the balances API call to complete
   await balancesPromise;
 
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 10000,
-  });
+  await expectHomeReady(page, 10000);
 };
 
 /**
@@ -164,17 +165,16 @@ export const loginToTestAccount = async ({
   await expect(page.getByTestId("account-chip")).toBeVisible({
     timeout: 50000,
   });
+  // Home shows once the account is known; let its sections land before
+  // switchNetwork opens the account sheet, which reads the same accounts.
+  await expectHomeReady(page, 50000);
   await switchNetwork(page, "Testnet");
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(page, 30000);
 };
 
 export const switchToMainnet = async (page: Page) => {
   await switchNetwork(page, "Mainnet");
   // Nothing in the header names the active network any more, so Home coming
   // back is the observable signal that the switch landed.
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(page, 30000);
 };

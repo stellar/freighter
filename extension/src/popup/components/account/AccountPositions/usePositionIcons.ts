@@ -38,7 +38,7 @@ import {
  * then the issuer's stellar.toml. XLM's icon is bundled and a contract token
  * has no issuer to ask, so neither is looked up.
  *
- * Each token is looked up once per network, so the positions' 30-second
+ * Each token is looked up once per network, so the positions' 15-second
  * refresh asks again for nothing. Icons are cosmetic: a failed lookup leaves
  * the placeholder.
  */

@@ -1,4 +1,5 @@
 import { expect, Page } from "@playwright/test";
+import { expectHomeReady } from "./network";
 
 /**
  * Open the asset search from Home.
@@ -9,9 +10,7 @@ import { expect, Page } from "@playwright/test";
  * same ManageAssetRows, so every row-level selector is unchanged.
  */
 export const goToAddAsset = async (page: Page) => {
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(page, 30000);
   await page.getByTestId("add-token-btn").click();
   // Experimental mode (Futurenet) renders a different search screen, so match
   // either input rather than pinning the helper to the mainnet variant.
@@ -26,9 +25,7 @@ export const goToAddAsset = async (page: Page) => {
  * Open an asset's detail sheet from the balances list on Home.
  */
 export const openAssetDetails = async (page: Page, code: string) => {
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(page, 30000);
   await page
     .getByTestId("account-assets-item")
     .filter({ hasText: code })

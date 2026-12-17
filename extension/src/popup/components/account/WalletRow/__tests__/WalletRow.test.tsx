@@ -78,3 +78,59 @@ describe("WalletRow balance cell", () => {
     expect(onClick).toHaveBeenCalledWith(PUBLIC_KEY);
   });
 });
+
+describe("WalletRow while an account switch runs", () => {
+  it("dims the tapped row with a spinner centred over the row, keeps its balance, and shows the selected badge on it", () => {
+    renderRow({
+      accountValue: "$1.00",
+      isSelected: false,
+      isSwitching: true,
+      isAccountSwitching: true,
+    });
+
+    const row = screen.getByTestId("wallet-row-select");
+    const spinner = screen.getByTestId("wallet-row-switching-spinner");
+    expect(row).toHaveClass("WalletRow--switching");
+    // Over the row, not in the balance's place.
+    expect(spinner.parentElement).toHaveClass("WalletRow__switching-overlay");
+    expect(row).toContainElement(spinner);
+    expect(screen.getByTestId("wallet-row-balance")).not.toContainElement(
+      spinner,
+    );
+    expect(screen.getByTestId("wallet-row-balance")).toHaveTextContent("$1.00");
+    expect(screen.getByTestId("wallet-row-selected-check")).toBeInTheDocument();
+  });
+
+  it("moves the badge off the selected row and disables the other rows without dimming them", () => {
+    const onClick = jest.fn();
+    renderRow({
+      accountValue: "$2.00",
+      isSelected: true,
+      isSwitching: false,
+      isAccountSwitching: true,
+      onClick,
+    });
+
+    const row = screen.getByTestId("wallet-row-select");
+    expect(row).toHaveAttribute("aria-disabled", "true");
+    expect(row).not.toHaveClass("WalletRow--switching");
+    expect(
+      screen.queryByTestId("wallet-row-switching-spinner"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("wallet-row-selected-check"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(row);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("is a plain row when no switch runs", () => {
+    renderRow({ accountValue: "$2.00", isSelected: true });
+
+    const row = screen.getByTestId("wallet-row-select");
+    expect(row).not.toHaveAttribute("aria-disabled");
+    expect(row).not.toHaveClass("WalletRow--switching");
+    expect(screen.getByTestId("wallet-row-selected-check")).toBeInTheDocument();
+  });
+});

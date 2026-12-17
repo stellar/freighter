@@ -10,7 +10,11 @@ import {
   stubCollectibles,
   stubCollectiblesUnsuccessfulMetadata,
 } from "./helpers/stubs";
-import { goToSettings, switchNetwork } from "./helpers/network";
+import {
+  expectHomeReady,
+  goToSettings,
+  switchNetwork,
+} from "./helpers/network";
 
 // XLM-only fixture served on both the v1 and v2 balances endpoints.
 const makeXlmBalances = (total: string, available: string) => ({
@@ -76,9 +80,7 @@ test("Load accounts on standalone network", async ({
   await page.getByTestId("NetworkForm__add").click();
   await page.getByTestId("BackButton").click();
   await page.getByTestId("BackButton").click();
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(page, 30000);
   // The native row shows the "Stellar Lumens" display name, not "XLM"
   // (BalanceRow).
   await expect(page.getByTestId("account-assets")).toContainText(
@@ -237,14 +239,10 @@ test("Can't change settings on a stale window", async ({
   await stubScanDapp(context);
 
   await pageTwo.goto(`chrome-extension://${extensionId}/index.html`);
-  await expect(pageTwo.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(pageTwo, 30000);
   await pageTwo.getByTestId("account-view-account-name").click();
   await pageTwo.getByText("Account 2").click();
-  await expect(pageTwo.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(pageTwo, 30000);
 
   await expect(pageTwo.getByTestId("account-chip")).toBeVisible({
     timeout: 30000,

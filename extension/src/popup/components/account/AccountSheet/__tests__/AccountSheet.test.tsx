@@ -1,0 +1,150 @@
+import React from "react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+
+import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
+import { APPLICATION_STATE } from "@shared/constants/applicationState";
+import { RequestState } from "constants/request";
+import { AppDataType } from "helpers/hooks/useGetAppData";
+import { mockAccounts, Wrapper } from "popup/__testHelpers__";
+import { AccountSheet } from "popup/components/account/AccountSheet";
+
+import * as WalletsDataHooks from "../hooks/useGetWalletsData";
+
+/** A promise the test settles when it chooses. */
+function deferred() {
+  let resolve!: () => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<void>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
+}
+
+const ACCOUNT_VALUES = { G1: "$1.00", G2: "$2.00", L1: "$3.00" };
+
+const renderSheet = (onAccountChanged: () => Promise<void>) => {
+  const onClose = jest.fn();
+  render(
+    <Wrapper
+      routes={["/"]}
+      state={{
+        auth: {
+          publicKey: "G1",
+          allAccounts: mockAccounts,
+          applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
+        },
+        settings: { networkDetails: TESTNET_NETWORK_DETAILS },
+      }}
+    >
+      <AccountSheet
+        isOpen
+        onClose={onClose}
+        onAccountChanged={onAccountChanged}
+      />
+    </Wrapper>,
+  );
+  return { onClose };
+};
+
+const rows = () => screen.getAllByTestId("wallet-row-select");
+const rowOf = (index: number) => rows()[index];
+
+describe("AccountSheet's account switch", () => {
+  beforeEach(() => {
+    jest.spyOn(WalletsDataHooks, "useGetWalletsData").mockReturnValue({
+      state: {
+        state: RequestState.SUCCESS,
+        error: null,
+        data: {
+          type: AppDataType.RESOLVED,
+          publicKey: "G1",
+          accountValue: ACCOUNT_VALUES,
+          isFetchingTokenPrices: false,
+        },
+      },
+      fetchData: jest.fn(),
+    } as any);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("dims the tapped row with a spinner centred over the row, keeps its balance, moves the selected badge to it, and disables the other rows without dimming them", async () => {
+    const switching = deferred();
+    const onAccountChanged = jest.fn(() => switching.promise);
+    renderSheet(onAccountChanged);
+
+    await act(async () => {
+      fireEvent.click(rowOf(1));
+    });
+
+    expect(onAccountChanged).toHaveBeenCalledWith({ publicKey: "G2" });
+    const tapped = rowOf(1);
+    const spinner = screen.getByTestId("wallet-row-switching-spinner");
+    expect(tapped).toHaveClass("WalletRow--switching");
+    expect(tapped).toContainElement(spinner);
+    expect(
+      tapped.querySelector("[data-testid='wallet-row-balance']"),
+    ).toHaveTextContent("$2.00");
+    expect(
+      tapped.querySelector("[data-testid='wallet-row-selected-check']"),
+    ).not.toBeNull();
+    // The badge leaves the account that was selected.
+    expect(
+      rowOf(0).querySelector("[data-testid='wallet-row-selected-check']"),
+    ).toBeNull();
+    [rowOf(0), rowOf(2)].forEach((row) => {
+      expect(row).toHaveAttribute("aria-disabled", "true");
+      expect(row).not.toHaveClass("WalletRow--switching");
+    });
+
+    // A second tap on another row does nothing while the switch runs.
+    fireEvent.click(rowOf(2));
+    expect(onAccountChanged).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      switching.resolve();
+    });
+  });
+
+  it("closes once the new account is known", async () => {
+    const switching = deferred();
+    const { onClose } = renderSheet(() => switching.promise);
+
+    await act(async () => {
+      fireEvent.click(rowOf(1));
+    });
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => {
+      switching.resolve();
+    });
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failed switch stops the spinner and keeps the sheet open", async () => {
+    const switching = deferred();
+    const { onClose } = renderSheet(() => switching.promise);
+
+    await act(async () => {
+      fireEvent.click(rowOf(1));
+    });
+    await act(async () => {
+      switching.reject(new Error("locked"));
+    });
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(
+      screen.queryByTestId("wallet-row-switching-spinner"),
+    ).not.toBeInTheDocument();
+    rows().forEach((row) => {
+      expect(row).not.toHaveAttribute("aria-disabled");
+    });
+    expect(
+      rowOf(0).querySelector("[data-testid='wallet-row-selected-check']"),
+    ).not.toBeNull();
+  });
+});

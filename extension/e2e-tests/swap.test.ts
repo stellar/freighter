@@ -54,6 +54,7 @@ import {
   TESTNET_TRENDING_ASSETS_ROUTE,
   TRENDING_ASSETS_ROUTE,
 } from "./helpers/stubs";
+import { expectHomeReady } from "./helpers/network";
 // A Soroban-only token's contract address.
 const SOROBAN_CONTRACT_ADDRESS =
   "CAZXRTOKNUQ2JQQF3NCRU7GYMDJNZ2NMQN6IGN4FCT5DWPODMPVEXSND";
@@ -748,9 +749,7 @@ test("completes a swap to a new token and shows the success summary", async ({
   );
 
   await page.getByText("Done").click({ force: true });
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 20000,
-  });
+  await expectHomeReady(page, 20000);
 });
 
 // ---------------------------------------------------------------------------
@@ -825,9 +824,7 @@ test("switching networks repopulates the swap picker held tokens", async ({
   // Back out of the swap flow to Home (picker → amount → home).
   await page.getByTestId("BackButton").click();
   await page.getByTestId("BackButton").click();
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 15000,
-  });
+  await expectHomeReady(page, 15000);
 
   // --- Switch to Mainnet via the globe, then reopen the picker. ---
   await switchToMainnet(page);

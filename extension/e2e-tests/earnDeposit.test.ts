@@ -11,7 +11,7 @@
  *  5. Held-token happy path: a typed amount short of the fee is left to the
  *     user, Max is lowered by the fee -> review -> confirm -> Deposit complete
  *  5b. After Done, Positions show the deposit as soon as the indexer has it,
- *     well before the 30s poll, stop re-reading once they do, and keep it
+ *     well before the 15 s poll, stop re-reading once they do, and keep it
  *     shown while the rest of Home's load lands
  *  6. Pool details sheet, including its Backstop row
  *  7. Earn tile hidden on a custom network with no allowlisted pool
@@ -120,9 +120,7 @@ test("Earn tile opens the interstitial once, then goes straight to the picker", 
     .getByTestId("earn-token-picker")
     .getByTestId("earn-token-picker-close")
     .click();
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(page, 30000);
 
   await page.getByTestId("nav-link-earn").click();
 
@@ -455,7 +453,7 @@ test("a deposit shows in Positions once the indexer has it", async ({
   });
 
   // Home shows positions from before the deposit was indexed, then keeps
-  // re-reading until the deposit shows. Well inside the 30s poll, which this
+  // re-reading until the deposit shows. Well inside the 15 s poll, which this
   // must not rely on.
   await expect(page.getByTestId(`pool-card-${POOL_ID}`)).toBeVisible({
     timeout: 12000,

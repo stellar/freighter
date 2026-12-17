@@ -9,6 +9,26 @@
   padding: #{pxToRem(2px)} 0;
   border-radius: #{pxToRem(8px)};
   cursor: pointer;
+  position: relative;
+
+  // The row an account switch is moving to: dimmed under its spinner.
+  &--switching > :not(.WalletRow__switching-overlay) {
+    opacity: 0.5;
+  }
+
+  &--switching,
+  &--disabled {
+    cursor: default;
+  }
+
+  &__switching-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    pointer-events: none;
+  }
 
   &__identicon {
     width: #{pxToRem(40px)};

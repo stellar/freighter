@@ -26,7 +26,6 @@ import { SheetLayout } from "popup/components/SheetLayout";
 import { SlideupModal } from "popup/components/SlideupModal";
 import { showToast } from "popup/basics/shadcn/Toast";
 import {
-  makeAccountActive,
   allAccountsSelector,
   publicKeySelector,
 } from "popup/ducks/accountServices";
@@ -73,6 +72,8 @@ export const AccountSheet = ({
   const navigate = useNavigate();
   const [body, setBody] = useState<SheetBody>("list");
   const [renameKey, setRenameKey] = useState("");
+  // The account a switch, still running, is moving to.
+  const [switchingKey, setSwitchingKey] = useState<string | null>(null);
   const { state: dataState, fetchData } = useGetWalletsData();
   const networkDetails = useSelector(settingsNetworkDetailsSelector);
   const allAccounts = useSelector(allAccountsSelector);
@@ -88,6 +89,7 @@ export const AccountSheet = ({
     // come back to a stale form.
     setBody("list");
     setRenameKey("");
+    setSwitchingKey(null);
     const getData = async () => {
       await fetchData(true);
     };
@@ -114,6 +116,31 @@ export const AccountSheet = ({
   const activeAccountName =
     allAccounts.find((account) => account.publicKey === activePublicKey)
       ?.name || "";
+
+  /**
+   * Switches to `publicKey` with the sheet open, as on mobile: the tapped row
+   * shows a spinner and the others take no tap while Home makes the account
+   * active and reads its app data, then the sheet closes. Home stays on
+   * screen throughout. A switch that fails leaves the sheet open, its rows
+   * tappable again; Home reports the failure.
+   */
+  const switchAccount = async (publicKey: string) => {
+    if (switchingKey) {
+      return;
+    }
+    setSwitchingKey(publicKey);
+    dispatch(clearBalancesForAccount({ publicKey, networkDetails }));
+    dispatch(clearCollectiblesForAccount({ publicKey, networkDetails }));
+    try {
+      await onAccountChanged({ publicKey });
+    } catch {
+      setSwitchingKey(null);
+      return;
+    }
+    // The badge stays on the new account while the sheet slides away; the
+    // next open starts over.
+    onClose();
+  };
 
   const copyAddress = async () => {
     try {
@@ -311,27 +338,9 @@ export const AccountSheet = ({
                       hardwareWalletType={hardwareWalletType}
                       publicKey={publicKey}
                       isSelected={isSelected}
-                      onClick={async (publicKey) => {
-                        await dispatch(makeAccountActive(publicKey));
-                        dispatch(
-                          clearBalancesForAccount({
-                            publicKey,
-                            networkDetails,
-                          }),
-                        );
-                        dispatch(
-                          clearCollectiblesForAccount({
-                            publicKey,
-                            networkDetails,
-                          }),
-                        );
-                        // Close before refetching: Home renders <Loading /> while
-                        // the new account loads, which unmounts this sheet
-                        // anyway. Closing first keeps that from reading as a
-                        // flicker.
-                        onClose();
-                        await onAccountChanged({ publicKey });
-                      }}
+                      isSwitching={switchingKey === publicKey}
+                      isAccountSwitching={switchingKey !== null}
+                      onClick={switchAccount}
                     />
                   );
                 },

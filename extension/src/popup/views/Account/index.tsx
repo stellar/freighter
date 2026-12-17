@@ -1,9 +1,8 @@
-import React, { useEffect, useRef, useContext, useState } from "react";
+import React, { useEffect, useMemo, useRef, useContext, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { Notification } from "@stellar/design-system";
+import { Loader, Notification } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
-import { isEqual } from "lodash";
 import { toast } from "sonner";
 
 import {
@@ -18,6 +17,7 @@ import {
 } from "popup/ducks/accountServices";
 import { resetSubmission } from "popup/ducks/transactionSubmission";
 import { canShowPositionsSelector } from "popup/components/earn/helpers/positionsAvailability";
+import { isRemoteConfigInitializedSelector } from "popup/ducks/remoteConfig";
 import { closeWindow, navigateTo, openTab } from "popup/helpers/navigate";
 import { isFullscreenMode } from "popup/helpers/isFullscreenMode";
 import { useSwapTopTokensPrewarm } from "popup/helpers/useSwapTopTokensPrewarm";
@@ -34,7 +34,7 @@ import { NotFundedMessage } from "popup/components/account/NotFundedMessage";
 import { isMainnet } from "helpers/stellar";
 import { onAccountValue } from "helpers/accountFunding";
 import { newTabHref } from "helpers/urls";
-import { getTotalUsd, getTotalUsdLabel } from "popup/helpers/balance";
+import { useIsOnline } from "helpers/hooks/useIsOnline";
 import { BlendCatalogPool, PoolPosition } from "@shared/api/types/blend";
 import { projectAnnualEarnings } from "popup/components/earn/helpers/earnProjection";
 import { PositionTokenRow } from "popup/components/earn/helpers/positionRows";
@@ -46,7 +46,6 @@ import {
 import { reRouteOnboarding } from "popup/helpers/route";
 import { ROUTES } from "popup/constants/routes";
 import { AppDataType } from "helpers/hooks/useGetAppData";
-import { AccountBalances } from "helpers/hooks/useGetBalances";
 import { MultiPaneSlider } from "popup/components/SlidingPaneSwitcher";
 import {
   EARN_PREFILL_QUERY,
@@ -61,9 +60,22 @@ import {
 } from "popup/metrics/earn";
 import { PoolFrozenSheet } from "popup/components/earn/PoolFrozen";
 import { isPoolFrozen } from "popup/components/earn/helpers/poolStatus";
-import { getBlendPoolId } from "@shared/constants/blend";
+import {
+  getBlendPoolId,
+  isEarnSupportedNetwork,
+} from "@shared/constants/blend";
 
 import { useGetAccountData, RequestState } from "./hooks/useGetAccountData";
+import { accountKey } from "./hooks/homeSection";
+import { useHomeBalances } from "./hooks/useHomeBalances";
+import { useHomePositions } from "./hooks/useHomePositions";
+import { useHomeCollectibles } from "./hooks/useHomeCollectibles";
+import { useEarnCatalog } from "./hooks/useEarnCatalog";
+import {
+  toPositionsPart,
+  toTokensPart,
+  useHomeTotal,
+} from "./hooks/useHomeTotal";
 import { useGetAccountHistoryData } from "./hooks/useGetAccountHistoryData";
 import {
   useGetIcons,
@@ -104,16 +116,7 @@ export const Account = () => {
   }, [activeTab, canShowPositions, setActiveTab]);
 
   const isFullscreenModeEnabled = isFullscreenMode();
-  const {
-    state: accountData,
-    fetchData,
-    refreshAppData,
-    refreshBalances,
-    refreshPositionData,
-  } = useGetAccountData({
-    showHidden: false,
-    includeIcons: false,
-  });
+  const { state: shellState, fetchData, refreshAppData } = useGetAccountData();
   const { state: historyData, fetchData: fetchHistoryData } =
     useGetAccountHistoryData();
 
@@ -128,7 +131,6 @@ export const Account = () => {
   // paints Popular instantly; no-op on testnet / when already cached.
   useSwapTopTokensPrewarm();
 
-  const previousAccountBalancesRef = useRef<AccountBalances | null>(null);
   const sorobanErrorShownRef = useRef(false);
   // Home renders again when the feature flags settle, which can land before
   // the redirect below does: onboarding goes to one tab, not one per render.
@@ -139,7 +141,7 @@ export const Account = () => {
       await fetchData({ useAppDataCache: false });
     };
     getData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, on open
   }, []);
 
   useEffect(() => {
@@ -155,52 +157,119 @@ export const Account = () => {
     }
   }, [isSorobanSuported, t]);
 
-  const accountBalances =
-    accountData.state === RequestState.SUCCESS &&
-    accountData.data.type === AppDataType.RESOLVED
-      ? accountData.data?.balances
+  const isShellLoading =
+    shellState.state === RequestState.IDLE ||
+    shellState.state === RequestState.LOADING;
+  const shell =
+    shellState.state === RequestState.SUCCESS &&
+    shellState.data.type === AppDataType.RESOLVED
+      ? shellState.data
       : null;
+  const isReRoute =
+    shellState.state === RequestState.SUCCESS &&
+    shellState.data.type === AppDataType.REROUTE;
 
-  const isScanAppended =
-    accountData.state === RequestState.SUCCESS &&
-    accountData.data.type === AppDataType.RESOLVED
-      ? accountData.data?.isScanAppended
-      : false;
+  // Home's sections read the account and network from Redux once the shell
+  // has settled: the app data request saves both there, an account switch
+  // makes the new account active there before the shell reads the app data
+  // again, and a failed shell still leaves the account it had.
+  const isShellSettled = !isShellLoading && !isReRoute;
+  const sectionPublicKey =
+    isShellSettled && reduxPublicKey ? reduxPublicKey : null;
+  const sectionNetworkDetails = isShellSettled ? networkDetails : null;
+  const homeAccountKey = sectionPublicKey
+    ? accountKey(networkDetails.network, sectionPublicKey)
+    : null;
+  // False after an account switch, so the new account's first load shows
+  // no cached copy.
+  const useCache = shell?.useCache ?? true;
+  const isOnline = useIsOnline();
 
-  // Derive `balances` and `tokenPrices` *before* the early returns below
-  // so that `useStableSortedBalances` is called unconditionally on every
-  // render (Rules of Hooks). When `accountData` is in `RequestState.ERROR`
-  // its reducer sets `data: null`, so `accountBalances` is null and we
-  // pass an empty list — the helpers below stay safe and the error UI
-  // farther down can still render.
+  const balancesSection = useHomeBalances({
+    publicKey: sectionPublicKey,
+    networkDetails: sectionNetworkDetails,
+    useCache,
+    isOnline,
+  });
+  const positionsSection = useHomePositions({
+    publicKey: sectionPublicKey,
+    networkDetails: sectionNetworkDetails,
+    useCache,
+    isOnline,
+    isOffered: canShowPositions,
+  });
+  const collectiblesSection = useHomeCollectibles({
+    publicKey: sectionPublicKey,
+    networkDetails: sectionNetworkDetails,
+    isOnline,
+  });
+  const { pools, earnOptions } = useEarnCatalog({
+    networkDetails: sectionNetworkDetails,
+    isOnline,
+  });
+
+  const accountBalances = balancesSection.balances;
+  const { tokenPrices } = balancesSection;
+  const isFlagsReady = useSelector(isRemoteConfigInitializedSelector);
+  const isEarnNetwork = isEarnSupportedNetwork(networkDetails);
+
+  const tokensPart = useMemo(
+    () =>
+      toTokensPart({
+        status: balancesSection.status,
+        balances: accountBalances,
+        tokenPrices,
+        isScanAppended: balancesSection.isScanAppended,
+      }),
+    [
+      balancesSection.status,
+      accountBalances,
+      tokenPrices,
+      balancesSection.isScanAppended,
+    ],
+  );
+  const positionsPart = useMemo(
+    () =>
+      toPositionsPart({
+        section: {
+          status: positionsSection.status,
+          positions: positionsSection.positions,
+          isUpdating: positionsSection.isUpdating,
+        },
+        isOffered: canShowPositions,
+        isFlagsReady,
+        isEarnNetwork,
+      }),
+    [
+      positionsSection.status,
+      positionsSection.positions,
+      positionsSection.isUpdating,
+      canShowPositions,
+      isFlagsReady,
+      isEarnNetwork,
+    ],
+  );
+  const total = useHomeTotal({
+    accountKey: homeAccountKey,
+    tokens: tokensPart,
+    positions: positionsPart,
+    hasPriceFeed: isMainnet(networkDetails),
+  });
+
+  // Called unconditionally, before the early returns below (Rules of Hooks).
   const balances = accountBalances?.balances ?? [];
-  const tokenPrices =
-    accountData.state === RequestState.SUCCESS &&
-    accountData.data.type === AppDataType.RESOLVED
-      ? accountData.data?.tokenPrices
-      : undefined;
   const sortedBalances = useStableSortedBalances(balances, tokenPrices);
 
-  // Funding detection for the active account. It reads the same balances
-  // and prices as the hero total, so it adds no request. Only a resolved
-  // fetch reaches here; a failed fetch sets no data.
-  const resolvedPublicKey =
-    accountData.state === RequestState.SUCCESS &&
-    accountData.data.type === AppDataType.RESOLVED
-      ? accountData.data.publicKey
-      : null;
-  const resolvedNetworkDetails =
-    accountData.state === RequestState.SUCCESS &&
-    accountData.data.type === AppDataType.RESOLVED
-      ? accountData.data.networkDetails
-      : null;
+  // Funding detection for the active account. It reads the tokens only, the
+  // balances and prices Home's total starts from, so it adds no request;
+  // the total's positions aren't part of it.
   useEffect(() => {
-    if (!accountBalances || !resolvedPublicKey || !resolvedNetworkDetails) {
+    if (!accountBalances || !sectionPublicKey || !sectionNetworkDetails) {
       return;
     }
     onAccountValue({
-      publicKey: resolvedPublicKey,
-      networkDetails: resolvedNetworkDetails,
+      publicKey: sectionPublicKey,
+      networkDetails: sectionNetworkDetails,
       input: {
         isFunded: accountBalances.isFunded,
         balances: accountBalances.balances,
@@ -212,84 +281,61 @@ export const Account = () => {
     });
     // Runs only when new balances or prices arrive. The key and network
     // come with the same data.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key and network arrive with the balances
   }, [accountBalances, tokenPrices]);
 
+  // History and icons are read once per account, on its first balances.
+  const hasBalances = !!accountBalances;
   useEffect(() => {
-    const getData = async () => {
-      if (accountBalances && !isScanAppended) {
-        // tie refresh history data to account balances requests
-        await fetchHistoryData({ balances: accountBalances });
-      }
-    };
-    getData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accountBalances]);
+    if (!accountBalances) {
+      return;
+    }
+    // Tie the History read to the account's balances.
+    fetchHistoryData({ balances: accountBalances });
+    fetchIconsData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per account, not per balances read
+  }, [homeAccountKey, hasBalances]);
 
-  useEffect(() => {
-    const getData = async () => {
-      if (
-        accountBalances &&
-        !isEqual(accountBalances, previousAccountBalancesRef.current) && // unless balances have changed, don't fetch icons; the cache should be hydrated already
-        !isScanAppended // start fetching icons on the first scan-less balance fetch
-      ) {
-        previousAccountBalancesRef.current = accountBalances;
-
-        await fetchIconsData();
-      }
-    };
-    getData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accountBalances]);
-
-  if (
-    accountData.state === RequestState.IDLE ||
-    accountData.state === RequestState.LOADING
-  ) {
+  if (isShellLoading) {
     return <Loading />;
   }
 
-  const hasError = accountData.state === RequestState.ERROR;
-
-  if (accountData.data?.type === AppDataType.REROUTE) {
-    if (accountData.data.shouldOpenTab && !hasHandedOffRef.current) {
+  if (shellState.data?.type === AppDataType.REROUTE) {
+    if (shellState.data.shouldOpenTab && !hasHandedOffRef.current) {
       hasHandedOffRef.current = true;
-      openTab(newTabHref(accountData.data.routeTarget));
+      openTab(newTabHref(shellState.data.routeTarget));
       closeWindow();
     }
     return (
       <Navigate
-        to={`${accountData.data.routeTarget}${location.search}`}
+        to={`${shellState.data.routeTarget}${location.search}`}
         state={{ from: location }}
         replace
       />
     );
   }
 
-  if (!hasError) {
+  if (shell) {
     reRouteOnboarding({
-      type: accountData.data.type,
-      applicationState: accountData.data?.applicationState,
-      state: accountData.state,
+      type: shell.type,
+      applicationState: shell.applicationState,
+      state: shellState.state,
     });
   }
 
-  const resolvedData = accountData.data;
   const resolvedIcons =
     iconsData?.state === IconsRequestState.SUCCESS &&
     iconsData?.data?.type === AppDataType.RESOLVED
       ? iconsData?.data?.icons
       : {};
 
-  const isFunded = !!resolvedData?.balances?.isFunded;
-  const canUseFriendbot = !!resolvedData?.networkDetails?.friendbotUrl;
-  const collections = resolvedData?.collectibles?.collections ?? [];
-  // Deliberately the non-blanking refresh rather than `fetchData`. Asset
+  const canUseFriendbot = !!networkDetails?.friendbotUrl;
+  const isBalancesLoading =
+    balancesSection.status === "idle" || balancesSection.status === "loading";
+  // Deliberately the section's refresh, which keeps Home on screen. Asset
   // Details calls this from its own close handler -- the X, and after Hide as
-  // well as after Remove -- and a full fetch resets the screen to LOADING,
-  // which replaced Home with a full-screen spinner every time a token sheet
-  // was dismissed.
-  const reloadBalances = () => refreshBalances();
+  // well as after Remove.
+  const reloadBalances = balancesSection.refresh;
   // What the account holds, hidden tokens included: a position's token screen
   // looks for its token's trustline here. Unknown until the balances load,
   // and while Horizon fails, since its classic balances are then missing and
@@ -299,42 +345,27 @@ export const Account = () => {
       ? (accountBalances.unfilteredBalances ?? accountBalances.balances)
       : null;
 
-  const { totalUsd: totalBalanceUsd, hasPrices } = getTotalUsd(
-    tokenPrices ?? {},
-    balances,
-  );
-  // The hero is never hidden; see getTotalUsdLabel for which of a total, a
-  // zero or the placeholder it shows. The network comes from Redux because
-  // `resolvedData` is null once the fetch has failed.
-  const roundedTotalBalanceUsd = getTotalUsdLabel({
-    hasError,
-    hasPriceFeed: isMainnet(networkDetails),
-    isFunded,
-    hasPrices,
-    totalUsd: totalBalanceUsd,
-  });
-
+  // The connected apps are complete from the shell: its allow list holds
+  // every account's, so it serves the account on screen through a switch.
   const activeAllowList =
-    resolvedData?.allowList?.[resolvedData?.networkDetails?.networkName]?.[
-      resolvedData?.publicKey
-    ] ?? [];
+    shell?.allowList?.[networkDetails.networkName]?.[reduxPublicKey] ?? [];
 
-  // An empty `collections` means "owns none" only once the request lands, so that
-  // tab spins until it does. Guarded on `resolvedData`: a failed fetch discards
-  // the result, and waiting on it would spin forever.
+  // An empty `collections` means "owns none" only once the section has
+  // loaded, so that tab spins until it does.
   //
   // The visibility map is a second, independent request, and the grid filters
   // against it -- so painting before it lands flashes every hidden collectible
   // back into view. The hook reports a failed fetch as loaded, so this cannot
   // spin forever either: an unfiltered grid beats a permanent loader.
   const isCollectiblesLoading =
-    (!!resolvedData && !resolvedData.hasLoadedCollectibles) ||
+    collectiblesSection.status === "idle" ||
+    collectiblesSection.status === "loading" ||
     isHiddenCollectiblesLoading;
 
   // Feeds the Positions tab's empty-state card, the only place it shows. Null
-  // until Home has read `earnOptions` (useGetAccountData).
+  // until Earn's catalog has read `earnOptions` (useEarnCatalog).
   const projection = projectAnnualEarnings({
-    options: resolvedData?.earnOptions ?? null,
+    options: earnOptions,
     balances,
     tokenPrices,
     networkDetails,
@@ -344,9 +375,7 @@ export const Account = () => {
   // opening Earn, which would have nothing to deposit into. Unset while the
   // pool takes deposits, or its status isn't known yet.
   const earnPool =
-    (resolvedData?.pools ?? []).find(
-      (pool) => pool.id === getBlendPoolId(networkDetails),
-    ) ?? null;
+    pools.find((pool) => pool.id === getBlendPoolId(networkDetails)) ?? null;
   const onDepositUnavailable =
     earnPool && isPoolFrozen(earnPool)
       ? (source: PoolFrozenInfoSource) => {
@@ -392,8 +421,8 @@ export const Account = () => {
     const seed = toEarnWithdrawSeed({
       row,
       position,
-      publicKey: resolvedData?.publicKey || reduxPublicKey,
-      networkDetails: resolvedData?.networkDetails ?? networkDetails,
+      publicKey: reduxPublicKey,
+      networkDetails,
     });
     if (seed) {
       seedEarnWithdraw(dispatch, seed);
@@ -401,21 +430,94 @@ export const Account = () => {
     }
   };
 
+  const renderTokensPane = () => {
+    // Nothing is claimed about the account until its balances land: no
+    // empty list, no unfunded state.
+    if (isBalancesLoading) {
+      return (
+        <div
+          className="AccountView__assets-loader"
+          data-testid="account-assets-loader"
+        >
+          <Loader size="2rem" />
+        </div>
+      );
+    }
+    if (balancesSection.status === "error") {
+      return (
+        <div
+          className="AccountView__assets-error"
+          data-testid="account-assets-error"
+        >
+          <Notification
+            variant="error"
+            title={t("Failed to fetch your account balances.")}
+          >
+            {t("Your account balances could not be fetched at this time.")}
+          </Notification>
+        </div>
+      );
+    }
+    if (accountBalances?.isFunded) {
+      return (
+        <div
+          className="AccountView__assets-wrapper"
+          data-testid="account-assets"
+        >
+          <AccountAssets
+            balances={{
+              ...accountBalances,
+              balances: sortedBalances,
+            }}
+            historyData={historyData.data}
+            hasHistoryError={historyData.state === RequestState.ERROR}
+            assetPrices={tokenPrices ?? {}}
+            assetIcons={resolvedIcons}
+            reloadBalances={reloadBalances}
+          />
+          {/* Ends the list and scrolls with it. Only once funded:
+              adding a token creates a trustline, which needs XLM. */}
+          <InlineAddButton
+            label={t("Add token")}
+            route={ROUTES.searchAsset}
+            data-testid="add-token-btn"
+          />
+        </div>
+      );
+    }
+    if (accountBalances?.error?.horizon) {
+      return null;
+    }
+    return (
+      <NotFundedMessage
+        canUseFriendbot={canUseFriendbot}
+        publicKey={reduxPublicKey}
+        reloadBalances={reloadBalances}
+      />
+    );
+  };
+
   return (
     <>
       <AccountHeader
         allowList={activeAllowList}
         currentAccountName={currentAccountName}
-        publicKey={resolvedData?.publicKey || reduxPublicKey}
+        publicKey={reduxPublicKey}
         onAllowListRemove={refreshAppData}
         onAccountChanged={async (updatedValues: { publicKey: string }) => {
-          await fetchData({
+          // Home stays on screen: its sections follow the account into
+          // Redux and load it, while the shell reads the app data again.
+          const result = await fetchData({
             useAppDataCache: false,
             updatedAppData: updatedValues,
             shouldForceBalancesRefresh: true,
           });
+          if (result instanceof Error) {
+            // The switcher stays open; the shell has reported it.
+            throw result;
+          }
         }}
-        roundedTotalBalanceUsd={roundedTotalBalanceUsd}
+        total={total}
         onEarnUnavailable={
           onDepositUnavailable
             ? () => onDepositUnavailable(POOL_FROZEN_INFO_SOURCE.HOME)
@@ -424,17 +526,7 @@ export const Account = () => {
       />
       <View.Content hasNoPadding>
         <div className="AccountView" data-testid="account-view">
-          {hasError && (
-            <div className="AccountView__fetch-fail">
-              <Notification
-                variant="error"
-                title={t("Failed to fetch your account balances.")}
-              >
-                {t("Your account balances could not be fetched at this time.")}
-              </Notification>
-            </div>
-          )}
-          {resolvedData?.balances?.error?.horizon && (
+          {accountBalances?.error?.horizon && (
             <div className="AccountView__fetch-fail">
               <Notification
                 title={t("Horizon is temporarily experiencing issues")}
@@ -477,77 +569,42 @@ export const Account = () => {
           <MultiPaneSlider
             activeIndex={Object.values(TabsList).indexOf(activeTab)}
             panes={[
-              resolvedData?.balances?.isFunded && !hasError ? (
-                <div
-                  className="AccountView__assets-wrapper"
-                  data-testid="account-assets"
-                >
-                  <AccountAssets
-                    balances={{
-                      ...resolvedData.balances,
-                      balances: sortedBalances,
-                    }}
-                    historyData={historyData.data}
-                    hasHistoryError={historyData.state === RequestState.ERROR}
-                    assetPrices={tokenPrices ?? {}}
-                    assetIcons={resolvedIcons}
-                    reloadBalances={reloadBalances}
-                  />
-                  {/* Ends the list and scrolls with it. Only once funded:
-                      adding a token creates a trustline, which needs XLM. */}
-                  <InlineAddButton
-                    label={t("Add token")}
-                    route={ROUTES.searchAsset}
-                    data-testid="add-token-btn"
-                  />
-                </div>
-              ) : (
-                !hasError &&
-                !resolvedData?.balances?.error?.horizon && (
-                  <NotFundedMessage
-                    canUseFriendbot={canUseFriendbot}
-                    publicKey={resolvedData?.publicKey || ""}
-                    reloadBalances={reloadBalances}
-                  />
-                )
-              ),
+              renderTokensPane(),
               <div data-testid="account-positions-pane">
                 {canShowPositions && (
                   <AccountPositions
-                    positions={resolvedData?.positions ?? null}
+                    positions={positionsSection.positions}
                     isLoading={
-                      !!resolvedData && !resolvedData.hasLoadedPositions
+                      positionsSection.status === "idle" ||
+                      positionsSection.status === "loading"
                     }
-                    // A failed account fetch (hasError) discards `resolvedData`
-                    // entirely (see helpers/request.ts), so hasPositionsError
-                    // alone would never see it -- and AccountPositions would
-                    // fall through to its empty state, telling the account it
-                    // holds nothing when the truth is "unknown". A position is
-                    // money; see that component's doc comment.
-                    hasError={hasError || !!resolvedData?.hasPositionsError}
+                    // Its own read failed with nothing loaded: the tab says
+                    // so rather than claiming the account holds nothing. A
+                    // position is money; see that component's doc comment.
+                    hasError={positionsSection.status === "error"}
                     assetIcons={resolvedIcons}
                     networkDetails={networkDetails}
-                    publicKey={resolvedData?.publicKey || reduxPublicKey}
+                    publicKey={reduxPublicKey}
                     projectedUsd={projection.usd}
                     bestApy={projection.bestApy}
                     onStartEarning={trackPositionsEmptyCtaSelected}
-                    pools={resolvedData?.pools ?? []}
+                    pools={pools}
                     onDeposit={onDepositFromPosition}
                     onPoolDeposit={onDepositFromPool}
                     onWithdraw={onWithdrawFromPosition}
                     heldBalances={heldBalances}
                     onTrustlineAdded={reloadBalances}
-                    onTokenPositionOpen={refreshPositionData}
-                    onPoolPositionOpen={refreshPositionData}
+                    onTokenPositionOpen={positionsSection.refreshPositionData}
+                    onPoolPositionOpen={positionsSection.refreshPositionData}
                     onDepositUnavailable={onDepositUnavailable}
                   />
                 )}
               </div>,
               <div data-testid="account-collectibles">
                 <AccountCollectibles
-                  collections={collections}
+                  collections={collectiblesSection.collections}
                   isLoading={isCollectiblesLoading}
-                  hasError={hasError || !!resolvedData?.hasCollectiblesError}
+                  hasError={collectiblesSection.status === "error"}
                   refreshHiddenCollectibles={refreshHiddenCollectibles}
                   isCollectibleHidden={isCollectibleHidden}
                 />

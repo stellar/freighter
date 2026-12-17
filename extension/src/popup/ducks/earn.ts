@@ -9,7 +9,7 @@ interface AwaitedChangeBase {
   poolId: string;
   /** The reserve's contract address (its SAC), as Positions rows carry it. */
   assetId: string;
-  /** Epoch ms after which Home stops waiting and leaves it to the 30s poll. */
+  /** Epoch ms after which Home stops waiting and leaves it to the 15 s poll. */
   expiresAt: number;
 }
 

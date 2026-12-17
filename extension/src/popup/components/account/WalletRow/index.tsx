@@ -19,6 +19,14 @@ interface WalletRowProps {
   isSelected: boolean;
   publicKey: string;
   onClick: (publicKey: string) => unknown;
+  /** The account a switch, still running, is moving to. */
+  isSwitching?: boolean;
+  /**
+   * A switch is running, to this row's account or another: the selected
+   * badge moves to the row being switched to, and the other rows take no
+   * tap.
+   */
+  isAccountSwitching?: boolean;
 }
 
 export const WalletRow = ({
@@ -30,6 +38,8 @@ export const WalletRow = ({
   isSelected,
   publicKey,
   onClick,
+  isSwitching = false,
+  isAccountSwitching = false,
 }: WalletRowProps) => {
   const { t } = useTranslation();
   const shortPublicKey = truncatedPublicKey(publicKey);
@@ -42,24 +52,33 @@ export const WalletRow = ({
   // The data hook decides zero-vs-unavailable via getTotalUsdLabel and hands
   // down the finished label, so there is nothing to interpret here.
   const balanceLabel = accountValue ?? "";
+  const isBadgeShown = isSwitching || (isSelected && !isAccountSwitching);
+  const isDisabled = isAccountSwitching && !isSwitching;
 
   return (
     // role/aria-current match BalanceRow, the sibling list row. The active
     // account is otherwise conveyed only by the badge on its avatar, which
     // says nothing to a screen reader.
     <div
-      className="WalletRow"
-      onClick={() => onClick(publicKey)}
+      className={`WalletRow${isSwitching ? " WalletRow--switching" : ""}${
+        isDisabled ? " WalletRow--disabled" : ""
+      }`}
+      onClick={isAccountSwitching ? undefined : () => onClick(publicKey)}
       role="button"
       aria-current={isSelected ? true : undefined}
+      aria-disabled={isDisabled ? true : undefined}
+      aria-busy={isSwitching ? true : undefined}
       data-testid="wallet-row-select"
     >
       <div className="WalletRow__identicon">
         <div className="identicon-wrapper">
           <IdenticonImg publicKey={publicKey} />
         </div>
-        {isSelected ? (
-          <div className="WalletRow__identicon__selected-check">
+        {isBadgeShown ? (
+          <div
+            className="WalletRow__identicon__selected-check"
+            data-testid="wallet-row-selected-check"
+          >
             <Icon.Check />
           </div>
         ) : null}
@@ -90,6 +109,14 @@ export const WalletRow = ({
           balanceLabel
         )}
       </div>
+      {isSwitching ? (
+        // Over the whole row, its balance still showing underneath.
+        <div className="WalletRow__switching-overlay">
+          <span data-testid="wallet-row-switching-spinner">
+            <Loader size="1rem" />
+          </span>
+        </div>
+      ) : null}
     </div>
   );
 };

@@ -14,6 +14,7 @@ import {
   stubScanTx,
 } from "./helpers/stubs";
 import { goToAddAsset, startRemoveAsset } from "./helpers/assets";
+import { expectHomeReady } from "./helpers/network";
 
 const MUXED_ACCOUNT_ADDRESS =
   "MCQ7EGW7VXHI4AKJAFADOIHCSK2OCVA42KUETUK5LQ3LVSEQEEKP6AAAAAAAAAAAAFLVY";
@@ -701,9 +702,7 @@ test.fixme("Send SAC to C address", async ({ page, extensionId, context }) => {
   });
 
   await page.getByText("Add asset").dispatchEvent("click");
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 300000,
-  });
+  await expectHomeReady(page, 300000);
 
   // swap to get some USDC
   await page.getByTestId("nav-link-swap").click({ force: true });
@@ -765,16 +764,12 @@ test.fixme("Send SAC to C address", async ({ page, extensionId, context }) => {
   await page.getByTestId("BackButton").click({ force: true });
   await page.getByTestId("BackButton").click({ force: true });
   await page.getByTestId("BackButton").click({ force: true });
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(page, 30000);
 
   // remove USDC
   await startRemoveAsset(page, "USDC");
 
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(page, 30000);
 });
 
 test("SendPayment persists amount and asset when navigating to choose address", async ({
@@ -873,7 +868,7 @@ test("SendPayment resets state when navigating back to account", async ({
   // Press BackButton (X) to exit the flow
   await clickVisibleBackButton(page);
 
-  await expect(page.getByTestId("account-view")).toBeVisible();
+  await expectHomeReady(page);
 
   // Re-enter send flow: should start fresh at token picker
   await page.getByTestId("nav-link-send").click({ force: true });
@@ -1160,7 +1155,7 @@ test("Swap resets state when navigating back to account", async ({
   // dispatches resetSubmission() + resetSimulation(), wiping swap state back to
   // initialState (source -> native/XLM, amount -> "0", destination -> "").
   await clickVisibleBackButton(page);
-  await expect(page.getByTestId("account-view")).toBeVisible();
+  await expectHomeReady(page);
 
   // Re-enter the Swap flow: state is reset. The sell input shows the empty
   // placeholder (redux amount "0" -> "") and the source is back to XLM.
@@ -1342,9 +1337,7 @@ test.afterAll(async ({ page, extensionId, context }) => {
     await loginToTestAccount({ page, extensionId, context });
 
     await startRemoveAsset(page, "USDC");
-    await expect(page.getByTestId("account-view")).toBeVisible({
-      timeout: 30000,
-    });
+    await expectHomeReady(page, 30000);
   }
 });
 
@@ -1697,7 +1690,7 @@ test("Send flow navigation: home to amount to back returns to account home", asy
   await clickVisibleBackButton(page);
 
   // Verify return to account home (not token picker)
-  await expect(page.getByTestId("account-view")).toBeVisible();
+  await expectHomeReady(page);
   await expect(page.getByTestId("token-list")).toHaveCount(0);
 });
 
@@ -1725,7 +1718,7 @@ test("Send flow navigation: collectible selection closes to home account", async
   await clickVisibleBackButton(page);
 
   // Verify return to account home
-  await expect(page.getByTestId("account-view")).toBeVisible();
+  await expectHomeReady(page);
   await expect(page.getByTestId("token-list")).toHaveCount(0);
 });
 
@@ -1812,7 +1805,7 @@ test("Send workflow: navigate, close, re-enter, input, and submit transaction", 
 
   // Close send flow
   await clickVisibleBackButton(page);
-  await expect(page.getByTestId("account-view")).toBeVisible();
+  await expectHomeReady(page);
 
   // Re-enter send flow - clear previous input
   await goToTokenAmountStepFromHomeSend(page);
