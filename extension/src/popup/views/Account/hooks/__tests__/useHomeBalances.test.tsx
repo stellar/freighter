@@ -286,6 +286,65 @@ describe("useHomeBalances", () => {
     );
   });
 
+  it("rescans at once when an unscanned round brings a token with no verdict", async () => {
+    const NEW_TOKEN_KEY = `NEW:${TEST_USDC_CANONICAL.split(":")[1]}`;
+    const withNewToken = (
+      balances: AccountBalancesInterface,
+      blockaidData: object,
+    ) => ({
+      ...balances,
+      balances: {
+        ...balances.balances,
+        [NEW_TOKEN_KEY]: {
+          ...(balances.balances as any)[TEST_USDC_CANONICAL],
+          token: {
+            code: "NEW",
+            issuer: { key: TEST_USDC_CANONICAL.split(":")[1] },
+          },
+          blockaidData,
+        },
+      } as AccountBalancesInterface["balances"],
+    });
+    const store = makeStore();
+    const { result } = renderSection(store);
+    await advance();
+    await advance(HOME_POLL_INTERVAL_MS);
+
+    balancesSpy.mockImplementation(
+      (_publicKey, _network, _isMainnet, shouldSkipScan) =>
+        Promise.resolve(
+          shouldSkipScan
+            ? withNewToken(UNSCANNED, defaultBlockaidScanAssetResult)
+            : withNewToken(SCANNED, USDC_VERDICT),
+        ),
+    );
+    await advance(HOME_POLL_INTERVAL_MS);
+
+    expect(skipScanArgs().slice(3)).toEqual([true, false]);
+    const newToken = result.current.balances?.balances.find(
+      (balance) => "token" in balance && balance.token.code === "NEW",
+    ) as any;
+    expect(newToken.blockaidData).toEqual(USDC_VERDICT);
+    const cached = (store.getState() as any).cache.balanceData[
+      MAINNET_NETWORK_DETAILS.network
+    ][TEST_PUBLIC_KEY];
+    expect(cached.balances[NEW_TOKEN_KEY].blockaidData).toEqual(USDC_VERDICT);
+
+    // That rescan counts as the scanned round.
+    await advance(HOME_POLL_INTERVAL_MS);
+    expect(skipScanArgs().slice(5)).toEqual([true]);
+  });
+
+  it("keeps the next round scanned after a scanned round fails", async () => {
+    renderSection(makeStore());
+    await advance();
+
+    balancesSpy.mockRejectedValueOnce(new Error("Horizon down"));
+    await advance(3 * HOME_POLL_INTERVAL_MS);
+
+    expect(skipScanArgs().slice(2)).toEqual([false, false, true]);
+  });
+
   it("scans on reconnect and on refresh", async () => {
     const { result, rerender } = renderSection(makeStore());
     await advance();

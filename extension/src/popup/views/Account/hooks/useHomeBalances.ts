@@ -54,6 +54,16 @@ export const getBalancesSignature = (balances: AssetType[]) =>
     .sort()
     .join(",");
 
+/** The canonical keys of the tokens in the cached balances for `account`. */
+const getCachedTokenKeys = (state: AppState, account: Account) =>
+  new Set(
+    Object.values(
+      balancesSelector(state)[account.networkDetails.network]?.[
+        account.publicKey
+      ]?.balances ?? {},
+    ).map((balance) => getBalanceCanonicalKey(balance as unknown as AssetType)),
+  );
+
 /** A failed price read keeps the last good prices. */
 const keepGoodPrices = (
   fresh: HomeBalances["tokenPrices"],
@@ -77,7 +87,9 @@ interface Account {
  * Every 15 s a refresh round re-reads both, in one update. Poll rounds scan
  * on every other round, so the scan runs once per 30 s, as before; the
  * rounds between keep each token's last verdict (`useGetBalances` carries it
- * over, in the cache too). A reconnect and `refresh` always scan. A round
+ * over, in the cache too). A scanned round that fails keeps the next one
+ * scanned, and an unscanned read that brings a token with no verdict yet is
+ * scanned again at once. A reconnect and `refresh` always scan. A round
  * that fails keeps the last good balances and prices, and one whose balances
  * changed re-reads History. Every read times out after 15 s, and a result is
  * dropped unless the account on screen is still the one it was read for.
@@ -134,7 +146,7 @@ export const useHomeBalances = ({
   const readCountRef = useRef(0);
   const newestLandedRef = useRef(0);
   const signatureRef = useRef<{ key: string; signature: string } | null>(null);
-  const pollRoundRef = useRef(0);
+  const shouldNextPollScanRef = useRef(true);
 
   const land = useCallback(
     (
@@ -228,7 +240,10 @@ export const useHomeBalances = ({
     [],
   );
 
-  /** Balances, then their prices, landed in one update. */
+  /**
+   * Balances, then their prices, landed in one update. Resolves to whether a
+   * scanned balances read succeeded.
+   */
   const refreshRound = useCallback(
     async (
       account: Account,
@@ -242,16 +257,31 @@ export const useHomeBalances = ({
     ) => {
       readCountRef.current += 1;
       const readNumber = readCountRef.current;
+      let isScanned = shouldScan;
       try {
-        const balances = await readBalances(account, {
+        const verdictKeys = shouldScan
+          ? null
+          : getCachedTokenKeys(store.getState(), account);
+        let balances = await readBalances(account, {
           shouldSkipScan: !shouldScan,
         });
+        // A token new since the last scan has no verdict to carry over, and
+        // the default it came with reads as benign, in the cache too.
+        if (
+          verdictKeys &&
+          (balances.unfilteredBalances ?? balances.balances).some(
+            (balance) => !verdictKeys.has(getBalanceCanonicalKey(balance)),
+          )
+        ) {
+          isScanned = true;
+          balances = await readBalances(account, {});
+        }
         const tokenPrices = await readPrices(account, balances, false);
         const hasLanded = land(account.key, readNumber, (current) => ({
           status: "loaded",
           balances,
           tokenPrices: keepGoodPrices(tokenPrices, current.tokenPrices),
-          isScanAppended: shouldScan || current.isScanAppended,
+          isScanAppended: isScanned || current.isScanAppended,
         }));
         if (
           hasLanded &&
@@ -260,13 +290,15 @@ export const useHomeBalances = ({
         ) {
           refreshHistory(account.publicKey, account.networkDetails);
         }
+        return isScanned;
       } catch (error) {
         // The last good balances and prices stay, and so does an error
         // status when nothing has loaded yet.
         captureException(`Error refreshing balances on Home - ${error}`);
+        return false;
       }
     },
-    [readBalances, readPrices, land, hasBalancesChanged, refreshHistory],
+    [store, readBalances, readPrices, land, hasBalancesChanged, refreshHistory],
   );
 
   const load = useCallback(
@@ -343,12 +375,17 @@ export const useHomeBalances = ({
       if (!account) {
         return;
       }
-      let shouldScan = true;
-      if (trigger === "poll") {
-        pollRoundRef.current += 1;
-        shouldScan = pollRoundRef.current % 2 === 1;
+      if (trigger !== "poll") {
+        await refreshRound(account, { shouldScan: true });
+        return;
       }
-      await refreshRound(account, { shouldScan });
+      const hasScanned = await refreshRound(account, {
+        shouldScan: shouldNextPollScanRef.current,
+      });
+      // Only a scanned read that succeeded lets the next round skip the scan.
+      if (accountRef.current?.key === account.key) {
+        shouldNextPollScanRef.current = !hasScanned;
+      }
     },
     [refreshRound],
   );
@@ -365,7 +402,7 @@ export const useHomeBalances = ({
     if (!account) {
       return;
     }
-    pollRoundRef.current = 0;
+    shouldNextPollScanRef.current = true;
     const loading = {
       key: account.key,
       value: { ...NOTHING_LANDED, status: "loading" as const },

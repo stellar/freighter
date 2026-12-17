@@ -17,7 +17,6 @@ import {
 import { RequestState } from "constants/request";
 import { initialState, isCacheValid, reducer } from "helpers/request";
 import { filterHiddenBalances, sortBalances } from "popup/helpers/account";
-import { getBalanceCanonicalKey } from "popup/helpers/balance";
 import { AssetType } from "@shared/api/types/account-balance";
 import { settingsSelector } from "popup/ducks/settings";
 import { getCombinedAssetListData } from "@shared/api/helpers/token-list";
@@ -63,12 +62,14 @@ const formatBalances = async ({
 };
 
 /**
- * `balances` with each token's Blockaid verdict taken from `previous`, matched
- * by canonical key. For a read that skipped the scan, whose tokens all come
- * back with no verdict: it is saved to the cache that Send, Swap and Earn open
- * from, so without this every such read would drop the warnings the last scan
- * found. A token `previous` doesn't hold keeps what the read returned, and
- * shows as unscanned until the next scanned read.
+ * `balances` with each token's Blockaid verdict taken from `previous`, the
+ * cached map for the same account (matched by the map's own keys). For a read
+ * that skipped the scan, whose tokens all come back with the default verdict:
+ * it is saved to the cache that Send, Swap and Earn open from, so without this
+ * every such read would drop the warnings the last scan found. A token
+ * `previous` doesn't hold keeps that default, which reads as benign until a
+ * scanned read replaces it; Home's balances section rescans at once when an
+ * unscanned read brings one.
  */
 const keepBlockaidVerdicts = (
   balances: Balances,
@@ -77,19 +78,9 @@ const keepBlockaidVerdicts = (
   if (!balances || !previous) {
     return balances;
   }
-  const verdicts = new Map(
-    Object.values(previous)
-      .filter((balance) => balance && "blockaidData" in balance)
-      .map((balance) => [
-        getBalanceCanonicalKey(balance as unknown as AssetType),
-        balance.blockaidData,
-      ]),
-  );
   return Object.fromEntries(
     Object.entries(balances).map(([key, balance]) => {
-      const verdict = verdicts.get(
-        getBalanceCanonicalKey(balance as unknown as AssetType),
-      );
+      const verdict = previous[key]?.blockaidData;
       return [key, verdict ? { ...balance, blockaidData: verdict } : balance];
     }),
   ) as BalanceMap;
