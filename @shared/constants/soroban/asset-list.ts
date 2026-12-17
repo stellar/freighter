@@ -25,6 +25,10 @@ export const DEFAULT_ASSETS_LISTS: AssetsLists = {
       url: "https://lobstr.co/api/v1/sep/assets/curated.json",
       isEnabled: true,
     },
+    {
+      url: "https://assets.stellar.org/assetlist.json",
+      isEnabled: true,
+    },
   ],
   [NETWORKS.TESTNET]: [
     {

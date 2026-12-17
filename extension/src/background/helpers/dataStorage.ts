@@ -31,7 +31,12 @@ import {
   FUTURENET_NETWORK_DETAILS,
   SOROBAN_RPC_URLS,
 } from "@shared/constants/stellar";
-import { DEFAULT_ASSETS_LISTS } from "@shared/constants/soroban/asset-list";
+import {
+  AssetsListItem,
+  AssetsListKey,
+  AssetsLists,
+  DEFAULT_ASSETS_LISTS,
+} from "@shared/constants/soroban/asset-list";
 import {
   dataStorageAccess,
   browserLocalStorage,
@@ -459,6 +464,59 @@ export const migrateAssetIconCache = async (
   }
 };
 
+/**
+ * Puts each default asset list at the start of the stored lists, in the
+ * order of DEFAULT_ASSETS_LISTS. A wallet installed before a default list was
+ * added does not have it. modifyAssetsList treats the first
+ * DEFAULT_ASSETS_LISTS[network].length entries as defaults, so the order is
+ * important. The migration keeps the isEnabled value of a list that is
+ * already stored, and keeps custom lists after the defaults.
+ */
+export const addDefaultAssetsLists = async (
+  localStore: DataStorageAccess = dataStorageAccess(browserLocalStorage),
+) => {
+  const storageVersion = (await localStore.getItem(STORAGE_VERSION)) as string;
+
+  if (shouldRunMigration({ storageVersion, migrationVersion: "5.55.0" })) {
+    const storedAssetsLists = (await localStore.getItem(ASSETS_LISTS_ID)) as
+      | AssetsLists
+      | undefined;
+
+    // When nothing is stored, getAssetsLists writes the defaults on first read.
+    if (storedAssetsLists) {
+      const migratedAssetsLists = { ...storedAssetsLists };
+
+      (Object.keys(DEFAULT_ASSETS_LISTS) as AssetsListKey[]).forEach(
+        (network) => {
+          const storedLists: AssetsListItem[] = Array.isArray(
+            storedAssetsLists[network],
+          )
+            ? storedAssetsLists[network]
+            : [];
+          const defaultLists = DEFAULT_ASSETS_LISTS[network].map(
+            (defaultList) =>
+              storedLists.find(({ url }) => url === defaultList.url) ?? {
+                ...defaultList,
+              },
+          );
+          const customLists = storedLists.filter(
+            ({ url }) =>
+              !DEFAULT_ASSETS_LISTS[network].some(
+                (defaultList) => defaultList.url === url,
+              ),
+          );
+
+          migratedAssetsLists[network] = [...defaultLists, ...customLists];
+        },
+      );
+
+      await localStore.setItem(ASSETS_LISTS_ID, migratedAssetsLists);
+    }
+
+    await migrateDataStorageVersion("5.55.0", localStore);
+  }
+};
+
 export const versionedMigration = async () => {
   // sequentially call migrations in order to enforce smooth schema upgrades
 
@@ -475,6 +533,7 @@ export const versionedMigration = async () => {
   await migrateAllowlistToKeyNetworkSchema();
   await migratePubnetRpcUrl();
   await migrateAssetIconCache();
+  await addDefaultAssetsLists();
 };
 
 // Updates storage version
