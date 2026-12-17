@@ -1,4 +1,4 @@
-import { useReducer } from "react";
+import { useReducer, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
 import { RequestState } from "constants/request";
@@ -38,6 +38,9 @@ function useGetAccountHistoryData() {
   const homeDomains = useSelector(homeDomainsSelector);
   const cachedTokenLists = useSelector(tokensListsSelector);
   const reduxDispatch = useDispatch<AppDispatch>();
+  // Reads are numbered as they start: only the newest one lands, so a late
+  // read for an account that was active before can't replace the new one's.
+  const newestReadRef = useRef(0);
   const fetchData = async ({
     balances,
     useCache = false,
@@ -45,6 +48,9 @@ function useGetAccountHistoryData() {
     balances: AccountBalances;
     useCache?: boolean;
   }) => {
+    newestReadRef.current += 1;
+    const readNumber = newestReadRef.current;
+    const isNewest = () => readNumber === newestReadRef.current;
     dispatch({ type: "FETCH_DATA_START" });
     try {
       const appData = await fetchAppData(true);
@@ -53,6 +59,9 @@ function useGetAccountHistoryData() {
       }
 
       if (appData.type === AppDataType.REROUTE) {
+        if (!isNewest()) {
+          return appData;
+        }
         dispatch({ type: "FETCH_DATA_SUCCESS", payload: appData });
         return appData;
       }
@@ -85,6 +94,10 @@ function useGetAccountHistoryData() {
         }),
       } as ResolvedAccountHistoryData;
 
+      if (!isNewest()) {
+        return payload;
+      }
+
       // If we found new home domains and icons during iteration, save them to the cache
 
       reduxDispatch(saveIconsForBalances({ icons: cachedIcons }));
@@ -95,7 +108,9 @@ function useGetAccountHistoryData() {
       dispatch({ type: "FETCH_DATA_SUCCESS", payload });
       return payload;
     } catch (error) {
-      dispatch({ type: "FETCH_DATA_ERROR", payload: error });
+      if (isNewest()) {
+        dispatch({ type: "FETCH_DATA_ERROR", payload: error });
+      }
       return error;
     }
   };
