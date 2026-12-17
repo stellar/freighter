@@ -1,6 +1,11 @@
 import { METRIC_NAMES } from "popup/constants/metricsNames";
 
-import { registerHandler, emitMetric } from "helpers/metrics";
+import {
+  registerHandler,
+  emitMetric,
+  identifyNewWalletForAnalytics,
+  whenAnalyticsUserIdReady,
+} from "helpers/metrics";
 import { scrubStrKeys } from "helpers/stellarStrKey";
 
 import {
@@ -13,6 +18,11 @@ import { AppState } from "popup/App";
 
 registerHandler<AppState>(createAccount.fulfilled, () => {
   emitMetric(METRIC_NAMES.onboardingPasswordCreated);
+  // The wallet now exists and its mnemonic is in the session. Set the wallet
+  // id as the Amplitude user id now, before onboarding.completed. The
+  // earlier onboarding events are anonymous, and Amplitude merges them into
+  // this user.
+  void identifyNewWalletForAnalytics();
 });
 registerHandler<AppState>(createAccount.rejected, (_state, action) => {
   const { errorMessage } = action.payload;
@@ -37,7 +47,9 @@ registerHandler<AppState>(confirmMnemonicPhrase.fulfilled, () => {
   emitMetric(METRIC_NAMES.onboardingRecoveryPhraseConfirmed);
   // Create-account onboarding completes on mnemonic confirm (also the skip
   // paths dispatch confirmMnemonicPhrase). Mirrors mobile's onboarding.completed.
-  emitMetric(METRIC_NAMES.onboardingCompleted);
+  // Wait for the wallet id from createAccount, in case the user skipped the
+  // phrase screen before the id resolved. Else the event is anonymous.
+  whenAnalyticsUserIdReady(() => emitMetric(METRIC_NAMES.onboardingCompleted));
 });
 registerHandler<AppState>(confirmMnemonicPhrase.rejected, (_state, action) => {
   const { errorMessage } = action.payload;
@@ -48,10 +60,15 @@ registerHandler<AppState>(confirmMnemonicPhrase.rejected, (_state, action) => {
 });
 
 registerHandler<AppState>(recoverAccount.fulfilled, () => {
+  // The recovered wallet now exists. Set its id as the Amplitude user id
+  // (see createAccount.fulfilled above), then send the completion event.
+  void identifyNewWalletForAnalytics();
   // account_recovery.completed carries recovery_method.
-  emitMetric(METRIC_NAMES.accountRecoveryCompleted, {
-    recovery_method: "recovery_phrase",
-  });
+  whenAnalyticsUserIdReady(() =>
+    emitMetric(METRIC_NAMES.accountRecoveryCompleted, {
+      recovery_method: "recovery_phrase",
+    }),
+  );
 });
 registerHandler<AppState>(recoverAccount.rejected, (_state, action) => {
   const { errorMessage } = action.payload;

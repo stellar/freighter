@@ -11,14 +11,24 @@ import * as Sentry from "@sentry/browser";
 import { getAnalyticsUserId } from "@shared/api/internal";
 import { METRICS_USER_ID } from "constants/localStorageTypes";
 import {
+  identifyNewWalletForAnalytics,
   initAmplitude,
+  isWalletUserId,
   reconcileAnalyticsUserId,
   resetAnalyticsUserIdReconciliation,
+  whenAnalyticsUserIdReady,
 } from "./metrics";
+
+// The SDK's current user id. setUserId writes it and getUserId reads it, the
+// same as the real SDK (which also persists it in its identity storage).
+let mockSdkUserId: string | undefined;
 
 jest.mock("@amplitude/analytics-browser", () => ({
   init: jest.fn(),
-  setUserId: jest.fn(),
+  setUserId: jest.fn((id: string | undefined) => {
+    mockSdkUserId = id;
+  }),
+  getUserId: jest.fn(() => mockSdkUserId),
   identify: jest.fn(),
   Identify: jest.fn().mockImplementation(() => ({ set: jest.fn() })),
   setOptOut: jest.fn(),
@@ -70,6 +80,7 @@ describe("reconcileAnalyticsUserId (auth id migration)", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     localStorage.clear();
+    mockSdkUserId = undefined;
     // Clear the once-per-session guard so each case starts from an
     // un-reconciled session (mirrors a fresh unlock).
     resetAnalyticsUserIdReconciliation();
@@ -90,6 +101,7 @@ describe("reconcileAnalyticsUserId (auth id migration)", () => {
 
   it("is a no-op when the persisted id already equals the auth id", async () => {
     localStorage.setItem(METRICS_USER_ID, "a".repeat(64));
+    mockSdkUserId = "a".repeat(64);
     mockGetAnalyticsUserId.mockResolvedValue({
       analyticsUserId: "a".repeat(64),
     });
@@ -203,5 +215,93 @@ describe("reconcileAnalyticsUserId (auth id migration)", () => {
 
     await reconcileAnalyticsUserId();
     expect(mockGetAnalyticsUserId).toHaveBeenCalledTimes(2);
+  });
+
+  it("sets the SDK user id when storage already holds the auth id but the SDK does not", async () => {
+    localStorage.setItem(METRICS_USER_ID, "a".repeat(64));
+    mockGetAnalyticsUserId.mockResolvedValue({
+      analyticsUserId: "a".repeat(64),
+    });
+
+    await reconcileAnalyticsUserId();
+
+    expect(amplitude.setUserId).toHaveBeenCalledWith("a".repeat(64));
+    expect(Sentry.setUser).not.toHaveBeenCalled();
+  });
+
+  it("force re-reconciles after the session already reconciled (new wallet)", async () => {
+    mockGetAnalyticsUserId.mockResolvedValue({
+      analyticsUserId: "1".repeat(64),
+    });
+    await reconcileAnalyticsUserId();
+
+    mockGetAnalyticsUserId.mockResolvedValue({
+      analyticsUserId: "2".repeat(64),
+    });
+    await reconcileAnalyticsUserId();
+    expect(mockSdkUserId).toBe("1".repeat(64));
+
+    await reconcileAnalyticsUserId({ force: true });
+    expect(mockSdkUserId).toBe("2".repeat(64));
+    expect(localStorage.getItem(METRICS_USER_ID)).toBe("2".repeat(64));
+  });
+});
+
+describe("new-wallet identification (onboarding)", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    localStorage.clear();
+    mockSdkUserId = undefined;
+    resetAnalyticsUserIdReconciliation();
+  });
+
+  it("runs the callback after the wallet id is set", async () => {
+    let resolveBackground: (v: { analyticsUserId: string }) => void = () => {};
+    mockGetAnalyticsUserId.mockReturnValue(
+      new Promise((resolve) => {
+        resolveBackground = resolve;
+      }),
+    );
+    const userIdAtCallback: Array<string | undefined> = [];
+
+    const pending = identifyNewWalletForAnalytics();
+    whenAnalyticsUserIdReady(() => userIdAtCallback.push(mockSdkUserId));
+    expect(userIdAtCallback).toEqual([]);
+
+    resolveBackground({ analyticsUserId: "9".repeat(64) });
+    await pending;
+    await Promise.resolve();
+
+    expect(userIdAtCallback).toEqual(["9".repeat(64)]);
+  });
+
+  it("still runs the callback when the wallet id cannot be resolved", async () => {
+    mockGetAnalyticsUserId.mockRejectedValue(new Error("no background"));
+    const callback = jest.fn();
+
+    const pending = identifyNewWalletForAnalytics();
+    whenAnalyticsUserIdReady(callback);
+    await pending;
+    await Promise.resolve();
+
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(amplitude.setUserId).not.toHaveBeenCalled();
+  });
+
+  it("runs the callback synchronously when nothing is in flight", () => {
+    const callback = jest.fn();
+    whenAnalyticsUserIdReady(callback);
+    expect(callback).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("isWalletUserId", () => {
+  it("accepts only a 64-char lowercase hex id", () => {
+    expect(isWalletUserId("a".repeat(64))).toBe(true);
+    expect(isWalletUserId("5731829350482309")).toBe(false);
+    expect(isWalletUserId("A".repeat(64))).toBe(false);
+    expect(isWalletUserId("a".repeat(63))).toBe(false);
+    expect(isWalletUserId(null)).toBe(false);
+    expect(isWalletUserId(undefined)).toBe(false);
   });
 });

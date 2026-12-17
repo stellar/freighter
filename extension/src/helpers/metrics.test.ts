@@ -61,6 +61,7 @@ import {
 } from "constants/localStorageTypes";
 import { AccountType } from "@shared/api/types";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
+import { METRICS_USER_ID } from "constants/localStorageTypes";
 
 describe("getAccountIdHash", () => {
   const PUBLIC_KEY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
@@ -393,6 +394,52 @@ describe("initAmplitude SDK config", () => {
       undefined,
       expect.objectContaining({ appVersion: "9.9.9", autocapture: false }),
     );
+  });
+});
+
+describe("initAmplitude user id (identity split)", () => {
+  const WALLET_ID = "ab".repeat(32);
+
+  const initIsolated = async (sdkUserId?: string) => {
+    let mod: typeof import("helpers/metrics");
+    jest.isolateModules(() => {
+      mod = require("helpers/metrics");
+    });
+    const sdk = require("@amplitude/analytics-browser") as typeof amplitude;
+    (sdk.getUserId as jest.Mock).mockReturnValue(sdkUserId);
+    await mod!.initAmplitude();
+    return sdk;
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it("leaves a fresh install anonymous (no user id before the wallet exists)", async () => {
+    const sdk = await initIsolated();
+    expect(sdk.setUserId).not.toHaveBeenCalled();
+    // A fresh install must not get a placeholder id persisted for Amplitude.
+    expect(localStorage.getItem(METRICS_USER_ID)).toBeNull();
+  });
+
+  it("never sends a numeric placeholder id, and clears one the SDK kept", async () => {
+    localStorage.setItem(METRICS_USER_ID, "5731829350482309");
+    const sdk = await initIsolated("5731829350482309");
+    expect(sdk.setUserId).toHaveBeenCalledTimes(1);
+    expect(sdk.setUserId).toHaveBeenCalledWith(undefined);
+  });
+
+  it("sets the stored wallet id", async () => {
+    localStorage.setItem(METRICS_USER_ID, WALLET_ID);
+    const sdk = await initIsolated();
+    expect(sdk.setUserId).toHaveBeenCalledWith(WALLET_ID);
+  });
+
+  it("does not call setUserId when the SDK already has the wallet id", async () => {
+    localStorage.setItem(METRICS_USER_ID, WALLET_ID);
+    const sdk = await initIsolated(WALLET_ID);
+    expect(sdk.setUserId).not.toHaveBeenCalled();
   });
 });
 

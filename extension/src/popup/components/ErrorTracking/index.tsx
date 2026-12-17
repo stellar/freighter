@@ -48,9 +48,11 @@ export const ErrorTracking = () => {
     });
 
     // Attach a stable anonymous user ID so Sentry can report "users
-    // affected" counts. Reuses the same persisted random ID as Amplitude
-    // (helpers/metrics getUserId) so user counts stay aligned across the two.
-    // No PII / wallet address — just an opaque per-install identifier.
+    // affected" counts (helpers/metrics getUserId). After the wallet is
+    // unlocked, this is the same wallet id that Amplitude uses. Before the
+    // wallet exists, it is a random per-install id that only Sentry gets:
+    // Amplitude stays anonymous until the wallet id exists.
+    // No PII / wallet address — just an opaque identifier.
     // Mirrors freighter-mobile's Sentry.setUser in src/components/App.tsx.
     Sentry.setUser({ id: getUserId() });
   }

@@ -78,6 +78,7 @@ jest.mock("@amplitude/analytics-browser", () => ({
   init: jest.fn(),
   track: jest.fn(),
   setUserId: jest.fn(),
+  getUserId: jest.fn(),
   setOptOut: jest.fn(),
   identify: jest.fn(),
   Identify: jest.fn().mockImplementation(() => ({ set: jest.fn() })),
@@ -98,6 +99,10 @@ jest.mock("helpers/metrics", () => ({
   saveFundingRecord: () => {},
   reconcileAnalyticsUserId: jest.fn().mockResolvedValue(undefined),
   resetAnalyticsUserIdReconciliation: jest.fn(),
+  identifyNewWalletForAnalytics: jest.fn().mockResolvedValue(undefined),
+  whenAnalyticsUserIdReady: (callback: () => void) => callback(),
+  isWalletUserId: (id: string | null | undefined) =>
+    !!id && /^[0-9a-f]{64}$/.test(id),
   getAnalyticsDebugInfo: () => ({
     hasInitialized: false,
     hasAmplitudeKey: false,

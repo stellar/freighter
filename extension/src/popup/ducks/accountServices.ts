@@ -460,7 +460,8 @@ export const resetWallet = createAsyncThunk<
   // has been unlocked it is derived from the recovery phrase, so keeping it
   // would report the Welcome screen and the next wallet's onboarding under
   // the erased wallet's identity until the next wallet is first unlocked.
-  // With no id stored, the Welcome tab's getUserId() creates a random one.
+  // With no id stored, Amplitude stays anonymous on the next page load until
+  // the next wallet's id exists. Sentry's getUserId() creates a random one.
   localStorage.removeItem(METRICS_DATA);
   localStorage.removeItem(METRICS_USER_ID);
   localStorage.removeItem(ACCOUNT_FUNDING_RECORDS_ID);

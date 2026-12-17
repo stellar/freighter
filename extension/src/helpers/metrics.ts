@@ -169,7 +169,33 @@ const resolveAccountType = (account: Account): AccountType => {
 // User identity (mirrors mobile's src/services/analytics/user.ts)
 // ---------------------------------------------------------------------------
 
-/** Mirrors mobile's `generateRandomUserId` — a numeric decimal string. */
+/**
+ * The wallet-level analytics user id is the lowercase hex auth public key
+ * (64 chars). Only this id goes to Amplitude as `user_id`.
+ */
+const WALLET_USER_ID_PATTERN = /^[0-9a-f]{64}$/;
+
+/** Tells if an id is the wallet-level (seed-derived) analytics user id. */
+export const isWalletUserId = (id: string | null | undefined): id is string =>
+  !!id && WALLET_USER_ID_PATTERN.test(id);
+
+/**
+ * Pushes the wallet user id to Amplitude, or clears the Amplitude user id
+ * when there is no wallet id. Amplitude merges anonymous (device-only)
+ * events into the first user id it sees, but never merges two user ids.
+ * Thus we must not send a placeholder id before the wallet exists.
+ * This does not change the device id.
+ */
+const syncAmplitudeUserId = (walletUserId: string | undefined): void => {
+  if (!hasInitialized || !AMPLITUDE_KEY) return;
+  if (amplitude.getUserId() === walletUserId) return;
+  amplitude.setUserId(walletUserId);
+};
+
+/**
+ * Sentry-only fallback id. Mirrors mobile's `generateRandomUserId`: a numeric
+ * decimal string. Amplitude never gets this id (see syncAmplitudeUserId).
+ */
 const generateRandomUserId = (): string =>
   // Math.random() can yield values < 1e-6 (exponential notation, e.g. "4e-7")
   // or exactly 0 ("0"), where `split(".")[1]` is undefined. Fall back to "0"
@@ -203,7 +229,8 @@ export const resetAnalyticsUserIdReconciliation = (): void => {
 };
 
 /**
- * Gets or creates a persistent analytics user ID.
+ * Gets or creates a persistent user ID for Sentry "users affected" counts.
+ * Amplitude only gets this id when it is the wallet id (isWalletUserId).
  * Mirrors mobile's `getUserId` from `src/services/analytics/user.ts`:
  * - Reads from localStorage under key `"metrics_user_id"`
  * - Falls back to a session-only ID if storage is unavailable
@@ -232,18 +259,27 @@ export const getUserId = (): string => {
 };
 
 /**
- * Resolves the seed-derived auth user id from the background and, when it
- * differs from the persisted id, adopts it as the canonical analytics/Sentry
- * user id (overwriting the random bootstrap id — this migrates existing
- * users onto a stable, cross-platform-consistent id). Idempotent; no-op
- * when locked (background returns `null`) or already reconciled. Never
+ * The in-flight reconcile that onboarding started (see
+ * `identifyNewWalletForAnalytics`). `whenAnalyticsUserIdReady` waits for it.
+ */
+let pendingWalletIdentification: Promise<void> | null = null;
+
+/**
+ * Resolves the seed-derived auth user id from the background and adopts it
+ * as the canonical analytics/Sentry user id (overwriting the random
+ * bootstrap id — this migrates existing users onto a stable,
+ * cross-platform-consistent id). Idempotent; no-op when locked (background
+ * returns `null`) or already reconciled, unless `force` is set. Never
  * throws into callers.
  */
-export const reconcileAnalyticsUserId = async (): Promise<void> => {
+export const reconcileAnalyticsUserId = async ({
+  force = false,
+}: { force?: boolean } = {}): Promise<void> => {
   // Already reconciled this unlocked session — skip the background round-trip
   // (mnemonic decrypt + BIP39 derivation) entirely. The guard is reset on
-  // lock so the next unlocked session reconciles once more.
-  if (hasReconciledUserId) return;
+  // lock so the next unlocked session reconciles once more. Onboarding sets
+  // `force`, because a new wallet can replace the one this session knew.
+  if (hasReconciledUserId && !force) return;
 
   // Whole body wrapped in one try/catch — a storage-quota throw from
   // setItem, or anything unexpected from amplitude/Sentry, must never
@@ -258,15 +294,17 @@ export const reconcileAnalyticsUserId = async (): Promise<void> => {
     // A real id resolved — this session is reconciled. Mark it before the
     // already-matching early return so routine reloads short-circuit above.
     hasReconciledUserId = true;
+
+    // amplitude.setUserId is local-only (setOptOut governs upload), so this
+    // runs regardless of the data-sharing consent setting. Check the SDK
+    // value too: it can lag the stored id (e.g. another extension page
+    // stored the id first).
+    syncAmplitudeUserId(authUserId);
+
     if (localStorage.getItem(METRICS_USER_ID) === authUserId) return;
 
     localStorage.setItem(METRICS_USER_ID, authUserId);
     sessionUserId = authUserId;
-    // amplitude.setUserId is local-only (setOptOut governs upload), so this
-    // runs regardless of the data-sharing consent setting.
-    if (hasInitialized && AMPLITUDE_KEY) {
-      amplitude.setUserId(authUserId);
-    }
 
     // Consent-gate the Sentry write: when data-sharing is off, ErrorTracking
     // owns the opted-out identity (setUser(null) + close()) — don't
@@ -278,6 +316,37 @@ export const reconcileAnalyticsUserId = async (): Promise<void> => {
   } catch {
     return; // never throw into callers
   }
+};
+
+/**
+ * Sets the new wallet's id as the Amplitude user id as soon as the wallet
+ * exists (create or recover). Call it when the background has stored the new
+ * mnemonic in the session. `onboarding.completed` waits for it (see
+ * `whenAnalyticsUserIdReady`), so onboarding and post-onboarding events share
+ * one Amplitude user, and Amplitude merges the earlier anonymous events into
+ * it. Never throws.
+ */
+export const identifyNewWalletForAnalytics = (): Promise<void> => {
+  const pending = reconcileAnalyticsUserId({ force: true }).finally(() => {
+    if (pendingWalletIdentification === pending) {
+      pendingWalletIdentification = null;
+    }
+  });
+  pendingWalletIdentification = pending;
+  return pending;
+};
+
+/**
+ * Runs `callback` after any in-flight new-wallet identification. Runs it
+ * synchronously when nothing is in flight, so event order stays the same in
+ * the usual case.
+ */
+export const whenAnalyticsUserIdReady = (callback: () => void): void => {
+  if (!pendingWalletIdentification) {
+    callback();
+    return;
+  }
+  void pendingWalletIdentification.then(callback, callback);
 };
 
 /**
@@ -314,9 +383,19 @@ export const initAmplitude = async () => {
       flushIntervalMillis: AMPLITUDE_FLUSH_INTERVAL_MS,
     });
 
-    // Set a persistent user ID for parity with mobile.
-    const userId = getUserId();
-    amplitude.setUserId(userId);
+    // Send a user id only when it is the wallet id. Before the wallet exists
+    // (welcome and onboarding screens), events stay anonymous (device id
+    // only). This also clears a numeric placeholder id that older versions
+    // persisted in the SDK storage. Do NOT call amplitude.reset() here: the
+    // device id must stay the same, so Amplitude can merge the anonymous
+    // events into the wallet's user when the wallet id arrives.
+    const storedUserId = localStorage.getItem(METRICS_USER_ID);
+    const walletUserId = isWalletUserId(storedUserId)
+      ? storedUserId
+      : undefined;
+    if (amplitude.getUserId() !== walletUserId) {
+      amplitude.setUserId(walletUserId);
+    }
 
     // Set persistent user properties (mirrors mobile's setAmplitudeUserProperties)
     const identify = new amplitude.Identify();
