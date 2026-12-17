@@ -56,9 +56,12 @@ export const goToConnectedApps = async (page: Page) => {
  * own, so ready is the total showing a figure rather than its shimmer.
  */
 export const expectHomeReady = async (page: Page, timeout = 30000) => {
+  // Both waits share the one deadline, so `timeout` bounds the whole wait.
+  const deadline = Date.now() + timeout;
   const total = page.getByTestId("account-view-total-balance");
   await expect(total).toBeVisible({ timeout });
   await expect(total).not.toHaveAttribute("data-look", "loading", {
-    timeout,
+    // At least 1 ms: Playwright reads 0 as "no timeout".
+    timeout: Math.max(deadline - Date.now(), 1),
   });
 };
