@@ -27,6 +27,7 @@ import { AccountCollectibles } from "popup/components/account/AccountCollectible
 import { AccountPositions } from "popup/components/account/AccountPositions";
 import { AccountHeader } from "popup/components/account/AccountHeader";
 import { InlineAddButton } from "popup/components/account/InlineAddButton";
+import { HomeTabErrorPanel } from "popup/components/account/HomeTabErrorPanel";
 import { useHiddenCollectibles } from "popup/components/account/hooks/useHiddenCollectibles";
 import { Loading } from "popup/components/Loading";
 import { NotFundedMessage } from "popup/components/account/NotFundedMessage";
@@ -457,19 +458,7 @@ export const Account = () => {
       );
     }
     if (balancesStatus === "error") {
-      return (
-        <div
-          className="AccountView__assets-error"
-          data-testid="account-assets-error"
-        >
-          <Notification
-            variant="error"
-            title={t("Failed to fetch your account balances.")}
-          >
-            {t("Your account balances could not be fetched at this time.")}
-          </Notification>
-        </div>
-      );
+      return <HomeTabErrorPanel tab={TabsList.TOKENS} />;
     }
     if (accountBalances?.isFunded) {
       return (

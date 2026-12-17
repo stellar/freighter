@@ -13,6 +13,11 @@ interface InlineAddButtonProps {
   search?: string;
   /** Runs on the tap; `preventDefault()` keeps it from following the route. */
   onClick?: React.MouseEventHandler<HTMLAnchorElement>;
+  /**
+   * Shows the button as unavailable: a span announced as a disabled link,
+   * with no route, no focus stop and no click.
+   */
+  isDisabled?: boolean;
   "data-testid"?: string;
 }
 
@@ -25,15 +30,27 @@ export const InlineAddButton = ({
   route,
   search,
   onClick,
+  isDisabled = false,
   "data-testid": dataTestId,
-}: InlineAddButtonProps) => (
-  <Link
-    className="InlineAddButton"
-    to={search ? { pathname: route, search } : route}
-    onClick={onClick}
-    data-testid={dataTestId}
-  >
-    <Icon.Plus />
-    <span>{label}</span>
-  </Link>
-);
+}: InlineAddButtonProps) =>
+  isDisabled ? (
+    <span
+      className="InlineAddButton InlineAddButton--disabled"
+      role="link"
+      aria-disabled="true"
+      data-testid={dataTestId}
+    >
+      <Icon.Plus />
+      <span>{label}</span>
+    </span>
+  ) : (
+    <Link
+      className="InlineAddButton"
+      to={search ? { pathname: route, search } : route}
+      onClick={onClick}
+      data-testid={dataTestId}
+    >
+      <Icon.Plus />
+      <span>{label}</span>
+    </Link>
+  );

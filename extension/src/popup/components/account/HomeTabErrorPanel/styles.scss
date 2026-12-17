@@ -1,0 +1,129 @@
+@use "../../../styles/utils.scss" as *;
+
+// The sample's blur, one radius for all three tabs.
+$sample-blur: pxToRem(4px);
+
+.HomeTabErrorPanel {
+  display: flex;
+  flex-direction: column;
+  gap: pxToRem(8px);
+  margin-top: pxToRem(24px);
+
+  // A picture of the tab, not the tab: blurred past reading, out of reach of
+  // taps and of assistive tech. It takes the theme's own colours.
+  &__sample {
+    filter: blur($sample-blur);
+    pointer-events: none;
+    user-select: none;
+    overflow: hidden;
+  }
+
+  &__primary {
+    @include text(md, semi-bold);
+    color: var(--sds-clr-gray-12);
+  }
+
+  &__secondary {
+    @include text(sm, medium);
+    color: var(--sds-clr-gray-11);
+  }
+
+  &__delta {
+    @include text(sm, medium);
+
+    &--gain {
+      color: var(--sds-clr-green-11);
+    }
+  }
+
+  &__tokens {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__token {
+    display: flex;
+    align-items: center;
+    gap: pxToRem(16px);
+    padding: pxToRem(12px) 0;
+  }
+
+  &__token-logo {
+    width: pxToRem(32px);
+    height: pxToRem(32px);
+    flex-shrink: 0;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  &__token-name,
+  &__token-value {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__token-name {
+    flex: 1;
+  }
+
+  &__token-value {
+    align-items: flex-end;
+  }
+
+  &__pool {
+    display: flex;
+    align-items: center;
+    gap: pxToRem(12px);
+    padding: pxToRem(16px);
+    border-left: pxToRem(4px) solid var(--sds-clr-blue-09);
+    border-radius: pxToRem(16px);
+    background: var(--sds-clr-gray-03);
+  }
+
+  &__pool-icon {
+    width: pxToRem(40px);
+    height: pxToRem(40px);
+    flex-shrink: 0;
+    border-radius: 50%;
+  }
+
+  &__pool-text {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__collection-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: pxToRem(8px) 0;
+  }
+
+  &__collection-end {
+    display: flex;
+    align-items: center;
+    gap: pxToRem(8px);
+    color: var(--sds-clr-gray-11);
+  }
+
+  &__count {
+    @include text(xs, medium);
+    padding: 0 pxToRem(8px);
+    border-radius: pxToRem(100px);
+    background: var(--sds-clr-gray-03);
+    color: var(--sds-clr-gray-11);
+  }
+
+  &__collectibles {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: pxToRem(16px);
+  }
+
+  &__collectible {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: pxToRem(16px);
+    object-fit: cover;
+  }
+}

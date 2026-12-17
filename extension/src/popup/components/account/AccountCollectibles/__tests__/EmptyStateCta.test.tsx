@@ -64,11 +64,17 @@ describe("Collectibles Add actions", () => {
   // Rendering the empty state before then claims something untrue and then pops
   // the real content in, so the tab shows a spinner until the answer is in.
   // An empty list after a failed fetch is unknown, not empty, so the tab
-  // keeps only its Add action.
+  // shows its panel, with the Add action disabled.
   describe("when the account fetch failed", () => {
-    it("drops the empty card but keeps Add Collectible", () => {
+    it("shows the Collectibles panel, not the empty card or its button", () => {
       renderCollectibles({ hasError: true });
 
+      expect(
+        screen.getByTestId("home-tab-error-collectibles"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("Unable to load collectibles"),
+      ).toBeInTheDocument();
       expect(
         screen.queryByText("Collect your first NFT"),
       ).not.toBeInTheDocument();
@@ -76,8 +82,11 @@ describe("Collectibles Add actions", () => {
         screen.queryByTestId("account-collectibles-empty"),
       ).not.toBeInTheDocument();
       expect(
-        screen.getByTestId("add-collectible-empty-btn"),
-      ).toBeInTheDocument();
+        screen.queryByTestId("add-collectible-empty-btn"),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "Add collectible" }),
+      ).toHaveAttribute("aria-disabled", "true");
     });
 
     it("still shows collectibles it does have", () => {

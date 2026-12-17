@@ -31,11 +31,6 @@
     padding: pxToRem(32px) 0;
   }
 
-  // The slider pane already brings the side gutter.
-  &__assets-error {
-    margin-top: pxToRem(24px);
-  }
-
   @keyframes animateNotification {
     from {
       margin-top: 0;

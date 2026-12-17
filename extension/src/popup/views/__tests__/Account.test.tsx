@@ -1959,7 +1959,7 @@ describe("Account view", () => {
 
   it("renders the error notification without crashing when account data is in ERROR state", async () => {
     // A cold open whose app data request fails: Redux holds no account yet,
-    // so no section has one to load. Home still renders, with the notice in
+    // so no section has one to load. Home still renders, with the panel in
     // the Tokens pane and a total it can't count, rather than spinning.
     mockForTest(ApiInternal.loadAccount, () =>
       Promise.reject(new Error("boom")),
@@ -1987,15 +1987,15 @@ describe("Account view", () => {
 
     await waitFor(() => {
       expect(
-        within(screen.getByTestId("account-assets-error")).getByText(
-          "Failed to fetch your account balances.",
+        within(screen.getByTestId("home-tab-error-tokens")).getByText(
+          "Unable to load tokens",
         ),
       ).toBeInTheDocument();
     });
     expect(screen.queryByTestId("account-assets-loader")).toBeNull();
 
     // Balances are unknown here, not zero, so the hero shows the same dash
-    // the token rows use while the notice above carries the failure.
+    // the token rows use while the panel above carries the failure.
     const total = screen.getByTestId("account-view-total-balance");
     expect(total).toHaveAttribute("data-look", "unknown");
     expect(total).toHaveTextContent("--");
@@ -2084,7 +2084,9 @@ describe("Account view", () => {
     fireEvent.click(screen.getByTestId("account-tab-positions"));
 
     await waitFor(() => {
-      expect(screen.getByTestId("account-positions-error")).toBeInTheDocument();
+      expect(
+        screen.getByTestId("home-tab-error-positions"),
+      ).toBeInTheDocument();
     });
 
     expect(
@@ -2778,7 +2780,7 @@ describe("Account view", () => {
 
     // The balances can load while the collectibles request alone fails; the
     // tab still can't claim the account owns none.
-    it("keeps only the Collectibles Add button when only the collectibles fetch failed", async () => {
+    it("shows the Collectibles panel, with its Add button disabled, when only the collectibles fetch failed", async () => {
       await renderWithHoldings({
         collections: [],
         isFunded: true,
@@ -2790,8 +2792,14 @@ describe("Account view", () => {
       await switchToCollectibles();
 
       expect(
-        screen.getByTestId("add-collectible-empty-btn"),
+        screen.getByTestId("home-tab-error-collectibles"),
       ).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "Add collectible" }),
+      ).toHaveAttribute("aria-disabled", "true");
+      expect(
+        screen.queryByTestId("add-collectible-empty-btn"),
+      ).not.toBeInTheDocument();
       expect(
         screen.queryByText("Collect your first NFT"),
       ).not.toBeInTheDocument();
@@ -2807,7 +2815,7 @@ describe("Account view", () => {
         requestState: RequestState.ERROR,
       });
 
-      expect(screen.getByTestId("account-assets-error")).toBeInTheDocument();
+      expect(screen.getByTestId("home-tab-error-tokens")).toBeInTheDocument();
       expect(screen.queryByTestId("not-funded")).not.toBeInTheDocument();
       expect(listEndButtonTestIds()).toEqual([]);
 
@@ -3031,7 +3039,7 @@ describe("Account view", () => {
       fireEvent.click(screen.getByTestId(`account-tab-${tab}`));
       await waitFor(() => {
         expect(screen.queryByTestId("account-assets-loader")).toBeNull();
-        expect(screen.queryByTestId("account-assets-error")).toBeNull();
+        expect(screen.queryByTestId("home-tab-error-tokens")).toBeNull();
       });
     };
 
@@ -3183,7 +3191,7 @@ describe("Account view", () => {
       renderHome();
       await screen.findByTestId("account-view");
 
-      expect(screen.getByTestId("account-assets-error")).toBeInTheDocument();
+      expect(screen.getByTestId("home-tab-error-tokens")).toBeInTheDocument();
       // The positions alone make a figure, marked as missing the tokens.
       expect(total()).toHaveAttribute("data-look", "partial");
       expect(total()).toHaveTextContent("500.12");
@@ -3197,6 +3205,166 @@ describe("Account view", () => {
           COLLECTIBLES_COUNT,
         );
       });
+    });
+
+    it("shows the Tokens panel only when balances never loaded, and clears it on the next good read", async () => {
+      jest.useFakeTimers();
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      let isFailing = true;
+      mockForTest(ApiInternal.getAccountBalances, () =>
+        isFailing
+          ? Promise.reject(new Error("balances down"))
+          : Promise.resolve(mockBalances),
+      );
+      renderHome({ isPositionsOn: false });
+
+      expect(
+        await screen.findByTestId("home-tab-error-tokens"),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Unable to load tokens")).toBeInTheDocument();
+      expect(screen.queryByTestId("account-assets-item")).toBeNull();
+      expect(screen.getByRole("link", { name: "Add token" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+
+      isFailing = false;
+      act(() => {
+        jest.advanceTimersByTime(HOME_POLL_INTERVAL_MS);
+      });
+
+      await waitFor(() => {
+        expect(screen.getAllByTestId("account-assets-item")).toHaveLength(3);
+      });
+      expect(screen.queryByTestId("home-tab-error-tokens")).toBeNull();
+    });
+
+    it("keeps the token list when a refresh fails", async () => {
+      jest.useFakeTimers();
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      const balancesSpy = jest
+        .fn()
+        .mockImplementation(() => Promise.resolve(mockBalances));
+      mockForTest(ApiInternal.getAccountBalances, balancesSpy);
+      renderHome({ isPositionsOn: false });
+      await waitFor(() => {
+        expect(screen.getAllByTestId("account-assets-item")).toHaveLength(3);
+      });
+
+      const readsBefore = balancesSpy.mock.calls.length;
+      balancesSpy.mockImplementation(() =>
+        Promise.reject(new Error("balances down")),
+      );
+      act(() => {
+        jest.advanceTimersByTime(HOME_POLL_INTERVAL_MS);
+      });
+      await waitFor(() => {
+        expect(balancesSpy.mock.calls.length).toBeGreaterThan(readsBefore);
+      });
+
+      expect(screen.getAllByTestId("account-assets-item")).toHaveLength(3);
+      expect(screen.queryByTestId("home-tab-error-tokens")).toBeNull();
+    });
+
+    it("shows the Positions panel only when positions never loaded", async () => {
+      mockHome({ positions: { status: "error", positions: null } });
+      const { unmount } = renderHome();
+      await screen.findByTestId("account-view");
+
+      await openTab("positions");
+      expect(
+        await screen.findByTestId("home-tab-error-positions"),
+      ).toBeInTheDocument();
+      unmount();
+      homeSpies.forEach((spy) => spy.mockRestore());
+      homeSpies = [];
+
+      mockHome();
+      renderHome();
+      await screen.findByTestId("account-view");
+
+      await openTab("positions");
+      await waitFor(() => {
+        expect(
+          screen.getByTestId("account-positions-empty"),
+        ).toBeInTheDocument();
+      });
+      expect(screen.queryByTestId("home-tab-error-positions")).toBeNull();
+    });
+
+    it("retries Collectibles every poll while in error and shows them once loaded", async () => {
+      jest.useFakeTimers();
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      mockForTest(ApiInternal.getAccountBalances, () =>
+        Promise.resolve(mockBalances),
+      );
+      const fetchCollectibles = jest
+        .fn()
+        .mockResolvedValue({ collections: [], error: new Error("down") });
+      const collectiblesSpy = fetchCollectibles;
+      mockForTest(UseGetCollectibles.useGetCollectibles, () => ({
+        state: { collections: [] },
+        fetchData: fetchCollectibles,
+      }));
+      renderHome({ isPositionsOn: false });
+      await screen.findByTestId("account-view");
+      // Collectibles are not part of the total: it stays complete beside the
+      // panel.
+      expect(total()).toHaveAttribute("data-look", "complete");
+      await openTab("collectibles");
+      expect(
+        await screen.findByTestId("home-tab-error-collectibles"),
+      ).toBeInTheDocument();
+
+      const callsBefore = collectiblesSpy.mock.calls.length;
+      collectiblesSpy.mockResolvedValue({ collections: mockCollectibles });
+      act(() => {
+        jest.advanceTimersByTime(HOME_POLL_INTERVAL_MS);
+      });
+
+      await waitFor(() => {
+        expect(collectiblesSpy.mock.calls.length).toBeGreaterThan(callsBefore);
+        expect(screen.getAllByTestId("account-collectible-image")).toHaveLength(
+          COLLECTIBLES_COUNT,
+        );
+      });
+      expect(screen.queryByTestId("home-tab-error-collectibles")).toBeNull();
+    });
+
+    it("keeps the Horizon notice", async () => {
+      mockHome({
+        balances: {
+          balances: {
+            balances: [],
+            isFunded: true,
+            subentryCount: 0,
+            error: { horizon: "Horizon is down", soroban: null },
+          } as any,
+        },
+      });
+      renderHome();
+      await screen.findByTestId("account-view");
+
+      expect(
+        screen.getByText("Horizon is temporarily experiencing issues"),
+      ).toBeInTheDocument();
+    });
+
+    it("no longer shows the red balances notice", async () => {
+      mockHome({
+        balances: { status: "error", balances: null, tokenPrices: null },
+      });
+      renderHome();
+      await screen.findByTestId("home-tab-error-tokens");
+
+      expect(
+        screen.queryByText("Failed to fetch your account balances."),
+      ).toBeNull();
+      expect(
+        screen.queryByText(
+          "Your account balances could not be fetched at this time.",
+        ),
+      ).toBeNull();
     });
 
     it("shows the connected apps from the shell at once", async () => {
