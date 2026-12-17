@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
+import { captureException } from "@sentry/browser";
 
 import { HOME_POLL_INTERVAL_MS } from "popup/constants/home";
 
@@ -68,7 +69,8 @@ export const useHomePoll = ({
       let load: Promise<unknown>;
       try {
         load = Promise.resolve(readRef.current(trigger));
-      } catch {
+      } catch (error) {
+        captureException(`Error starting a Home poll read - ${error}`);
         return;
       }
       track(load);

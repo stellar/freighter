@@ -1,6 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
+import { captureException } from "@sentry/browser";
 
 import { useHomePoll } from "../useHomePoll";
+
+jest.mock("@sentry/browser", () => ({ captureException: jest.fn() }));
 
 const INTERVAL = 15_000;
 
@@ -194,5 +197,26 @@ describe("useHomePoll", () => {
       jest.advanceTimersByTime(3 * INTERVAL);
     });
     expect(read).not.toHaveBeenCalled();
+  });
+
+  it("reports a read that throws and still runs the next round", () => {
+    const read = jest
+      .fn()
+      .mockImplementationOnce(() => {
+        throw new Error("boom");
+      })
+      .mockResolvedValue(undefined);
+    setup({ read });
+    act(() => {
+      jest.advanceTimersByTime(INTERVAL);
+    });
+    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(captureException).toHaveBeenCalledWith(
+      expect.stringContaining("boom"),
+    );
+    act(() => {
+      jest.advanceTimersByTime(INTERVAL);
+    });
+    expect(read).toHaveBeenCalledTimes(2);
   });
 });
