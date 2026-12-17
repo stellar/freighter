@@ -6,6 +6,7 @@ import {
   getSystemColorScheme,
   getThemePreferenceInEffect,
   initColorScheme,
+  mirrorThemePreference,
   setThemePreference,
   subscribeToThemePreference,
   trackUnsavedPick,
@@ -61,6 +62,7 @@ describe("systemTheme", () => {
   afterEach(() => {
     document.body.className = "";
     setThemePreference("system");
+    localStorage.clear();
   });
 
   describe("getSystemColorScheme", () => {
@@ -214,6 +216,73 @@ describe("systemTheme", () => {
       await save;
       writeFromOtherPage("dark");
       expect(getThemePreferenceInEffect()).toBe("dark");
+    });
+  });
+
+  describe("localStorage mirror", () => {
+    const isDark = () => document.body.classList.contains("sds-theme-dark");
+
+    it("starts from the mirrored preference, the one applied before the first paint", () => {
+      localStorage.setItem("themePreference", "dark");
+      mockMatchMedia({ prefersDark: false });
+
+      initColorScheme();
+
+      expect(getThemePreferenceInEffect()).toBe("dark");
+      expect(isDark()).toBe(true);
+    });
+
+    it("starts on the default when the mirror holds an unknown value", () => {
+      localStorage.setItem("themePreference", "sepia");
+      mockMatchMedia({ prefersDark: true });
+
+      initColorScheme();
+
+      expect(getThemePreferenceInEffect()).toBe("system");
+      expect(isDark()).toBe(true);
+    });
+
+    it("starts on the default when localStorage can't be read", () => {
+      (localStorage.getItem as jest.Mock).mockImplementationOnce(() => {
+        throw new Error("denied");
+      });
+      mockMatchMedia({ prefersDark: false });
+
+      initColorScheme();
+
+      expect(getThemePreferenceInEffect()).toBe("system");
+    });
+
+    it("mirrors a change saved from another extension page", () => {
+      mockMatchMedia({ prefersDark: false });
+      initColorScheme();
+
+      writeFromOtherPage("dark");
+      expect(localStorage.getItem("themePreference")).toBe("dark");
+
+      // Erased (a reset): chrome.storage now holds the default.
+      emitStorageChange({ themePreference: {} });
+      expect(localStorage.getItem("themePreference")).toBe("system");
+    });
+
+    it("mirrors this page's own saved pick, even while it's ignored", async () => {
+      mockMatchMedia({ prefersDark: false });
+      initColorScheme();
+      setThemePreference("dark");
+      const save = trackUnsavedPick("dark", Promise.resolve());
+
+      writeFromOtherPage("dark");
+      await save;
+
+      expect(localStorage.getItem("themePreference")).toBe("dark");
+    });
+
+    it("doesn't throw when localStorage can't be written", () => {
+      (localStorage.setItem as jest.Mock).mockImplementationOnce(() => {
+        throw new Error("quota");
+      });
+
+      expect(() => mirrorThemePreference("dark")).not.toThrow();
     });
   });
 

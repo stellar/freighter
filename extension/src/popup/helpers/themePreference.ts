@@ -10,6 +10,7 @@ import { emitThemeChanged } from "popup/metrics/theme";
 import {
   getColorSchemeInEffect,
   getThemePreferenceInEffect,
+  mirrorThemePreference,
   setThemePreference,
   subscribeToThemePreference,
   trackUnsavedPick,
@@ -33,9 +34,12 @@ export const syncThemePreferenceFromStorage = async (): Promise<void> => {
         THEME_PREFERENCE_ID
       ],
     );
-    if (!changedMeanwhile && stored !== getThemePreferenceInEffect()) {
-      setThemePreference(stored);
-      syncPreferredThemeTrait(stored);
+    if (!changedMeanwhile) {
+      mirrorThemePreference(stored);
+      if (stored !== getThemePreferenceInEffect()) {
+        setThemePreference(stored);
+        syncPreferredThemeTrait(stored);
+      }
     }
   } catch {
     // Stay on the current preference.
@@ -68,6 +72,7 @@ export const selectThemePreference = async (
   // A newer pick, here or in another open page, has replaced this one and
   // reports its own value; this late save must not overwrite it.
   if (preference === getThemePreferenceInEffect()) {
+    mirrorThemePreference(preference);
     syncPreferredThemeTrait(preference, { force: true });
   }
   return true;

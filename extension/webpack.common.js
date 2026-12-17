@@ -84,6 +84,13 @@ const commonConfig = (
         use: [
           {
             loader: "html-loader",
+            options: {
+              sources: {
+                // theme-init.js is copied from public/static as is and must
+                // keep its name and stay a plain script, not a bundled asset.
+                urlFilter: (attribute, value) => value !== "theme-init.js",
+              },
+            },
           },
         ],
       },

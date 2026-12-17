@@ -40,6 +40,31 @@ export const getSystemColorScheme = (): ColorScheme =>
 export const getAppliedColorScheme = (): ColorScheme =>
   document.body.classList.contains(THEME_CLASS.dark) ? "dark" : "light";
 
+/**
+ * A copy of the saved preference in this origin's localStorage, which
+ * public/static/theme-init.js reads synchronously to apply the theme before
+ * the first paint. chrome.storage stays the source of truth: the copy is
+ * written whenever a page reads or saves the preference there, or sees it
+ * change. Best-effort: without it the page starts on the default.
+ */
+export const mirrorThemePreference = (preference: ThemePreference) => {
+  try {
+    window.localStorage.setItem(THEME_PREFERENCE_ID, preference);
+  } catch {
+    // No localStorage: the next page starts on the default, as before.
+  }
+};
+
+const readMirroredThemePreference = (): ThemePreference => {
+  try {
+    return coerceThemePreference(
+      window.localStorage.getItem(THEME_PREFERENCE_ID),
+    );
+  } catch {
+    return DEFAULT_THEME_PREFERENCE;
+  }
+};
+
 let currentPreference: ThemePreference = DEFAULT_THEME_PREFERENCE;
 const listeners = new Set<() => void>();
 
@@ -120,12 +145,15 @@ export const trackUnsavedPick = async <T>(
 };
 
 /**
- * Applies the default now and keeps the theme current for the lifetime of the
- * page: live system-theme changes (only visible while the preference is
- * "system") and changes saved from another open extension page. The saved
- * choice itself is loaded by popup/helpers/themePreference.
+ * Applies the mirrored preference now (the one theme-init.js applied before
+ * the first paint, so starting the app doesn't flip the theme), else the
+ * default, and keeps the theme current for the lifetime of the page: live
+ * system-theme changes (only visible while the preference is "system") and
+ * changes saved from another open extension page. The saved choice itself is
+ * loaded by popup/helpers/themePreference.
  */
 export const initColorScheme = () => {
+  currentPreference = readMirroredThemePreference();
   applyColorScheme();
 
   // Re-resolves rather than reading the event, so the initial and live paths
@@ -139,6 +167,7 @@ export const initColorScheme = () => {
       return;
     }
     const stored = coerceThemePreference(changes[THEME_PREFERENCE_ID].newValue);
+    mirrorThemePreference(stored);
     if (!unsavedPicks.includes(stored)) {
       updatePreference(stored);
     }
