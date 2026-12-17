@@ -1,0 +1,87 @@
+import React, { useCallback, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Icon, Loader } from "@stellar/design-system";
+
+import { Shimmer } from "popup/components/Shimmer";
+import {
+  HomeTotal as HomeTotalData,
+  formatHomeTotal,
+} from "popup/helpers/homeTotal";
+import { BalanceInfoSheet } from "./BalanceInfoSheet";
+
+import "./styles.scss";
+
+interface HomeTotalProps {
+  total: HomeTotalData;
+  /** Runs when the sheet opens from a tap. */
+  onInfoOpen?: (total: HomeTotalData) => void;
+}
+
+export const HomeTotal = ({ total, onInfoOpen }: HomeTotalProps) => {
+  const { t } = useTranslation();
+  const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const { look } = total;
+  const figure = formatHomeTotal(total);
+  const closeSheet = useCallback(() => setIsSheetOpen(false), []);
+
+  const isLoading = look === "partialLoading";
+  const isTappable =
+    look === "partialLoading" || look === "partial" || look === "unknown";
+
+  let content: React.ReactNode = figure;
+  if (look === "loading") {
+    content = (
+      <Shimmer
+        width="9.125rem"
+        height="2.5rem"
+        data-testid="home-total-shimmer"
+      />
+    );
+  } else if (isTappable) {
+    content = (
+      <button
+        type="button"
+        className="HomeTotal__button"
+        aria-label={`${figure}, ${t("Balance information")}`}
+        onClick={() => {
+          setIsSheetOpen(true);
+          onInfoOpen?.(total);
+        }}
+      >
+        <span className="HomeTotal__figure HomeTotal__figure--muted">
+          {figure}
+        </span>
+        {isLoading ? (
+          <span
+            className="HomeTotal__indicator"
+            data-testid="home-total-spinner"
+          >
+            <Loader size="1.25rem" />
+          </span>
+        ) : (
+          <span className="HomeTotal__indicator">
+            <Icon.InfoCircle data-testid="home-total-marker" />
+          </span>
+        )}
+      </button>
+    );
+  }
+
+  return (
+    <div
+      className="HomeTotal"
+      data-testid="account-view-total-balance"
+      data-look={look}
+      aria-busy={look === "loading" || isLoading ? true : undefined}
+    >
+      {content}
+      {/* Mounted in every look so it closes itself when the reasons clear,
+          rather than reopening with the next partial total. */}
+      <BalanceInfoSheet
+        isOpen={isSheetOpen}
+        reasons={total.reasons}
+        onClose={closeSheet}
+      />
+    </div>
+  );
+};

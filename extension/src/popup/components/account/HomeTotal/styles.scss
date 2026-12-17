@@ -1,0 +1,88 @@
+@use "../../../styles/utils.scss" as *;
+
+// Mirrors the hero figure it replaces (AccountHeader's total) so the Complete
+// look and the shimmer keep the same 40px line.
+.HomeTotal {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: pxToRem(32);
+  line-height: pxToRem(40px);
+  font-weight: var(--sds-fw-semi-bold);
+  letter-spacing: pxToRem(-1.28px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+
+  &__button {
+    display: inline-flex;
+    align-items: center;
+    gap: pxToRem(8px);
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+  }
+
+  &__figure--muted {
+    color: var(--sds-clr-gray-11);
+  }
+
+  &__indicator {
+    display: inline-flex;
+    align-items: center;
+    color: var(--sds-clr-gray-11);
+
+    svg {
+      width: pxToRem(20px);
+      height: pxToRem(20px);
+    }
+  }
+}
+
+.BalanceInfoSheet {
+  display: flex;
+  flex-direction: column;
+  gap: pxToRem(16px);
+
+  &__intro {
+    margin: 0;
+  }
+
+  &__reasons {
+    display: flex;
+    flex-direction: column;
+    gap: pxToRem(12px);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__reason {
+    display: flex;
+    align-items: center;
+    gap: pxToRem(8px);
+    color: var(--sds-clr-gray-12);
+  }
+
+  &__reason-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    color: var(--sds-clr-gray-11);
+
+    svg {
+      width: pxToRem(16px);
+      height: pxToRem(16px);
+    }
+  }
+
+  &__callout {
+    padding: pxToRem(12px) pxToRem(16px);
+    border-radius: pxToRem(12px);
+    background: var(--sds-clr-gray-03);
+    color: var(--sds-clr-gray-12);
+  }
+}
