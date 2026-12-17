@@ -5,7 +5,8 @@ import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import { RequestState } from "constants/request";
 import { AppDataType } from "helpers/hooks/useGetAppData";
-import { mockAccounts, Wrapper } from "popup/__testHelpers__";
+import { getTestStore, mockAccounts, Wrapper } from "popup/__testHelpers__";
+import { balancesSelector, saveBalancesForAccount } from "popup/ducks/cache";
 import { AccountSheet } from "popup/components/account/AccountSheet";
 
 import * as WalletsDataHooks from "../hooks/useGetWalletsData";
@@ -123,6 +124,36 @@ describe("AccountSheet's account switch", () => {
     });
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  // As on mobile: the account is already active, so there's nothing to switch
+  // to, and its cached data stays for Home.
+  it("closes without switching when the active account is tapped", async () => {
+    const onAccountChanged = jest.fn(() => Promise.resolve());
+    const { onClose } = renderSheet(onAccountChanged);
+    const store = getTestStore()!;
+    act(() => {
+      store.dispatch(
+        saveBalancesForAccount({
+          publicKey: "G1",
+          networkDetails: TESTNET_NETWORK_DETAILS,
+          balances: { balances: {}, isFunded: true, subentryCount: 0 } as any,
+        }),
+      );
+    });
+
+    await act(async () => {
+      fireEvent.click(rowOf(0));
+    });
+
+    expect(onAccountChanged).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(
+      screen.queryByTestId("wallet-row-switching-spinner"),
+    ).not.toBeInTheDocument();
+    expect(
+      balancesSelector(store.getState())[TESTNET_NETWORK_DETAILS.network]?.G1,
+    ).toBeDefined();
   });
 
   it("a failed switch stops the spinner and keeps the sheet open", async () => {

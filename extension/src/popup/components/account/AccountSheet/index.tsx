@@ -122,10 +122,15 @@ export const AccountSheet = ({
    * shows a spinner and the others take no tap while Home makes the account
    * active and reads its app data, then the sheet closes. Home stays on
    * screen throughout. A switch that fails leaves the sheet open, its rows
-   * tappable again; Home reports the failure.
+   * tappable again; Home reports the failure. The active account's row just
+   * closes the sheet, as on mobile: there is nothing to switch to.
    */
   const switchAccount = async (publicKey: string) => {
     if (switchingKey) {
+      return;
+    }
+    if (publicKey === activePublicKey) {
+      onClose();
       return;
     }
     setSwitchingKey(publicKey);
