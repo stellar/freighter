@@ -254,7 +254,38 @@ let hasReconciledUserId = false;
  * `SESSION_LOCKED`).
  */
 export const resetAnalyticsUserIdReconciliation = (): void => {
+  // A lookup that started before the lock drops its result. The next unlock
+  // reconciles again.
+  identityGeneration += 1;
   hasReconciledUserId = false;
+};
+
+/**
+ * Follows wallet id changes that another extension page (popup, fullpage,
+ * sidebar) makes in the shared localStorage: a new wallet, a reset, or a
+ * reconcile. Each page has its own module state, so without this a lookup
+ * that is pending in this page could commit after another page changed the
+ * wallet. The change invalidates pending lookups here, and the Amplitude
+ * user id follows the stored id (with consent). A page that commits a stale
+ * id in the short time before the event arrives is corrected by the next
+ * unlock reconcile, which reads the current wallet from the background.
+ */
+const handleStoredUserIdChange = (event: StorageEvent): void => {
+  // A null key means another page cleared all of localStorage.
+  if (event.key !== null && event.key !== METRICS_USER_ID) return;
+  if (event.oldValue === event.newValue && event.key !== null) return;
+
+  identityGeneration += 1;
+  sessionUserId = null;
+  hasReconciledUserId = false;
+  try {
+    const storedUserId = readStoredUserId();
+    syncAmplitudeUserId(
+      isWalletUserId(storedUserId) ? storedUserId : undefined,
+    );
+  } catch {
+    // never throw into the event loop
+  }
 };
 
 /**
@@ -540,6 +571,10 @@ export const initAmplitude = async () => {
     };
     store.subscribe(syncDataSharing);
     syncDataSharing();
+
+    if (typeof window !== "undefined") {
+      window.addEventListener("storage", handleStoredUserIdChange);
+    }
 
     // Flush any queued events before the popup window closes so they aren't lost.
     if (typeof window !== "undefined") {

@@ -350,6 +350,58 @@ describe("wallet changes during identification", () => {
     return { promise, resolve };
   };
 
+  it("drops a pending lookup when another extension page changes the wallet id", async () => {
+    const oldLookup = deferred();
+    mockGetAnalyticsUserId.mockReturnValueOnce(oldLookup.promise);
+    const staleReconcile = reconcileAnalyticsUserId();
+
+    // Another page (e.g. fullpage onboarding) stores the new wallet's id.
+    localStorage.setItem(METRICS_USER_ID, "8".repeat(64));
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: METRICS_USER_ID,
+        oldValue: null,
+        newValue: "8".repeat(64),
+      }),
+    );
+    expect(mockSdkUserId).toBe("8".repeat(64));
+
+    oldLookup.resolve({ analyticsUserId: "7".repeat(64) }); // previous wallet
+    await staleReconcile;
+
+    expect(localStorage.getItem(METRICS_USER_ID)).toBe("8".repeat(64));
+    expect(mockSdkUserId).toBe("8".repeat(64));
+  });
+
+  it("clears the Amplitude user id when another extension page resets the wallet", () => {
+    localStorage.setItem(METRICS_USER_ID, "7".repeat(64));
+    mockSdkUserId = "7".repeat(64);
+
+    localStorage.removeItem(METRICS_USER_ID);
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: METRICS_USER_ID,
+        oldValue: "7".repeat(64),
+        newValue: null,
+      }),
+    );
+
+    expect(mockSdkUserId).toBeUndefined();
+  });
+
+  it("drops a pending lookup when the session locks", async () => {
+    const lookup = deferred();
+    mockGetAnalyticsUserId.mockReturnValueOnce(lookup.promise);
+    const pendingReconcile = reconcileAnalyticsUserId();
+
+    resetAnalyticsUserIdReconciliation(); // SessionLockListener on lock
+    lookup.resolve({ analyticsUserId: "7".repeat(64) });
+    await pendingReconcile;
+
+    expect(localStorage.getItem(METRICS_USER_ID)).toBeNull();
+    expect(amplitude.setUserId).not.toHaveBeenCalledWith("7".repeat(64));
+  });
+
   it("forgets the previous wallet's stored id, so a failed lookup cannot restore it on the next page load", async () => {
     // isOverwritingAccount recover: no resetWallet, so the old id is stored.
     localStorage.setItem(METRICS_USER_ID, "7".repeat(64));
