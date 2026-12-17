@@ -2,7 +2,9 @@
  * Theme application (freighter-private#18, #38). The whole UI is themed by the
  * body's `.sds-theme-*` class — SDS's tokens and the Varial palette overrides
  * are both keyed to it — so theming is keeping that class in sync with the
- * user's preference, resolving "system" through `prefers-color-scheme`.
+ * user's preference, resolving "system" through `prefers-color-scheme`. The
+ * html element's `data-theme`, which index.html paints the page background
+ * from before the app runs, follows the same value.
  */
 
 import browser from "webextension-polyfill";
@@ -110,8 +112,16 @@ const resolveColorScheme = (preference: ThemePreference): ColorScheme =>
 export const getColorSchemeInEffect = (): ColorScheme =>
   resolveColorScheme(currentPreference);
 
+/**
+ * Sets the body's theme class and the html element's data-theme together.
+ * index.html paints the page background from data-theme (set first by
+ * public/static/theme-init.js, before the body exists), so the two must never
+ * disagree, or the html background would show the other theme wherever the
+ * body doesn't cover it.
+ */
 const applyColorScheme = () => {
   const scheme = getColorSchemeInEffect();
+  document.documentElement.dataset.theme = scheme;
   document.body.classList.remove(THEME_CLASS.dark, THEME_CLASS.light);
   document.body.classList.add(THEME_CLASS[scheme]);
 };
