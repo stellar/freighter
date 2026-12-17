@@ -109,6 +109,7 @@ describe("fetchCollectibles", () => {
         owner: "G1",
         contracts: [{ id: "C1", token_ids: ["1"] }],
       }),
+      timeoutMs: 15_000,
     });
   });
 

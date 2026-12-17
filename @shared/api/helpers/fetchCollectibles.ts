@@ -16,6 +16,14 @@ import { fetchBackendV2 } from "./fetchBackendV2";
 import { redactErrorBody } from "./redactErrorBody";
 
 /**
+ * How long the collectibles request may take before the background aborts it
+ * and it fails as any other failed request does, so a backend that never
+ * answers can't leave the Collectibles tab loading. The same 15 seconds as
+ * Earn's requests and mobile's backend client.
+ */
+const COLLECTIBLES_REQUEST_TIMEOUT_MS = 15_000;
+
+/**
  * Fetches metadata for a collectible from its token URI.
  * The metadata follows the NFT metadata standard and includes name, description,
  * image, external URL, and attributes.
@@ -108,6 +116,7 @@ export const fetchCollectibles = async ({
       method: "POST",
       path: `/collectibles?network=${networkDetails.network}`,
       body: JSON.stringify({ owner: publicKey, contracts }),
+      timeoutMs: COLLECTIBLES_REQUEST_TIMEOUT_MS,
     });
 
     if (status !== 200) {
