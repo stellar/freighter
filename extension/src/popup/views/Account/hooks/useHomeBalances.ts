@@ -4,7 +4,6 @@ import { captureException } from "@sentry/browser";
 
 import { ApiTokenPrices } from "@shared/api/types";
 import { AssetType } from "@shared/api/types/account-balance";
-import { BalanceMap } from "@shared/api/types/backend-api";
 import { NetworkDetails } from "@shared/constants/stellar";
 import { isCacheValid, isError } from "helpers/request";
 import { isMainnet } from "helpers/stellar";
@@ -81,11 +80,11 @@ export const getBalancesSignature = (balances: AssetType[]) =>
 /** The canonical keys of the tokens in the cached balances for `account`. */
 const getCachedTokenKeys = (state: AppState, account: Account) =>
   new Set(
-    Object.values(
+    sortBalances(
       balancesSelector(state)[account.networkDetails.network]?.[
         account.publicKey
-      ]?.balances ?? {},
-    ).map((balance) => getBalanceCanonicalKey(balance as unknown as AssetType)),
+      ]?.balances ?? null,
+    ).map(getBalanceCanonicalKey),
   );
 
 const getCacheEntry = (state: AppState, account: Account) =>
@@ -121,12 +120,10 @@ const getFirstState = (
     const { updatedAt: _updatedAt, ...prices } = cachedPrices;
     tokenPrices = prices as ApiTokenPrices;
   }
-  const allTokens = (entry.balances ?? {}) as NonNullable<BalanceMap>;
-  const shown = Object.fromEntries(
-    Object.entries(allTokens).filter(([, balance]) =>
-      shownTokens.has(getBalanceCanonicalKey(balance as unknown as AssetType)),
-    ),
-  ) as NonNullable<BalanceMap>;
+  const allTokens = sortBalances(entry.balances ?? null);
+  const shown = allTokens.filter((balance) =>
+    shownTokens.has(getBalanceCanonicalKey(balance)),
+  );
   return {
     status: HomeSectionStatus.LOADED,
     balances: {
@@ -134,8 +131,8 @@ const getFirstState = (
       subentryCount: entry.subentryCount,
       error: entry.error,
       localOnlyTokenIds: entry.localOnlyTokenIds,
-      balances: sortBalances(shown),
-      unfilteredBalances: sortBalances(allTokens),
+      balances: shown,
+      unfilteredBalances: allTokens,
     },
     tokenPrices,
     isScanAppended: false,
