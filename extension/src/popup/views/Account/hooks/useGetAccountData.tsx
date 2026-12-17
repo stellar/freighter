@@ -48,7 +48,7 @@ import {
 } from "popup/components/earn/helpers/awaitedPositionChange";
 import { changeNetwork, saveBackendSettingsAction } from "popup/ducks/settings";
 import { useGetTokenPrices } from "helpers/hooks/useGetTokenPrices";
-import { useGetHistory } from "helpers/hooks/useGetHistory";
+import { useRefreshHistory } from "popup/views/Account/hooks/useRefreshHistory";
 import { loadBackendSettings } from "@shared/api/internal";
 import { Collectibles } from "@shared/api/types/types";
 import { isCustomNetwork } from "@shared/helpers/stellar";
@@ -144,12 +144,9 @@ function useGetAccountData(options: {
   // Every positions read here hits the network: the load shows the cached copy
   // itself (`getCachedPositions`) while its fresh read runs.
   const { fetchData: fetchPositions } = useGetPositions({ useCache: false });
-  const { fetchData: fetchHistory } = useGetHistory();
-  // `useGetHistory` hands out a new `fetchData` on every render, so the
-  // History re-read below reads it from here, and the effect that follows a
-  // position change doesn't start over on every render.
-  const fetchHistoryRef = useRef(fetchHistory);
-  fetchHistoryRef.current = fetchHistory;
+  // Keeps its identity across renders, so the effect that follows a position
+  // change doesn't start over on every render.
+  const refreshHistory = useRefreshHistory();
   const store = useStore<AppState>();
   const awaitedChange = useSelector(awaitedPositionChangeSelector);
   // Writes that outlive the render they started in (the position change
@@ -541,23 +538,6 @@ function useGetAccountData(options: {
       captureException(`Error refreshing balances on Account - ${error}`);
     }
   };
-
-  /**
-   * Re-read the account's History into its cache, which a token's Activity is
-   * built from. A read that fails is reported and leaves the cached History
-   * as it is.
-   */
-  const refreshHistory = useCallback(
-    (publicKey: string, networkDetails: NetworkDetails) =>
-      // Asked to throw: otherwise a failed read comes back as an empty
-      // History, which would replace the cached one.
-      fetchHistoryRef
-        .current(publicKey, networkDetails, false, { throwOnFailure: true })
-        .catch((error) => {
-          captureException(`Error refreshing History on Account - ${error}`);
-        }),
-    [],
-  );
 
   /**
    * Re-read positions and the account's History as a position screen

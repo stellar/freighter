@@ -1,0 +1,389 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useStore } from "react-redux";
+import { captureException } from "@sentry/browser";
+
+import { ApiTokenPrices } from "@shared/api/types";
+import { AssetType } from "@shared/api/types/account-balance";
+import { NetworkDetails } from "@shared/constants/stellar";
+import { isCacheValid, isError } from "helpers/request";
+import { isMainnet } from "helpers/stellar";
+import { AccountBalances, useGetBalances } from "helpers/hooks/useGetBalances";
+import { useGetTokenPrices } from "helpers/hooks/useGetTokenPrices";
+import { AppState } from "popup/App";
+import { HOME_REQUEST_TIMEOUT_MS } from "popup/constants/home";
+import { balancesSelector } from "popup/ducks/cache";
+import { waitForRemoteConfig } from "popup/ducks/remoteConfig";
+import { getBalanceCanonicalKey } from "popup/helpers/balance";
+import { withTimeout } from "popup/helpers/withTimeout";
+import {
+  accountKey,
+  HomeSectionStatus,
+} from "popup/views/Account/hooks/homeSection";
+import {
+  HomePollTrigger,
+  useHomePoll,
+} from "popup/views/Account/hooks/useHomePoll";
+import { useRefreshHistory } from "popup/views/Account/hooks/useRefreshHistory";
+
+export interface HomeBalances {
+  status: HomeSectionStatus;
+  /** The last good balances, of the account on screen only. */
+  balances: AccountBalances | null;
+  /**
+   * The last good prices. Null when the price read failed and none has
+   * landed yet; undefined off mainnet, which has no prices.
+   */
+  tokenPrices: ApiTokenPrices | null | undefined;
+  /** A read with the Blockaid scan has landed since the load's first one. */
+  isScanAppended: boolean;
+}
+
+const NOTHING_LANDED: HomeBalances = {
+  status: "idle",
+  balances: null,
+  tokenPrices: undefined,
+  isScanAppended: false,
+};
+
+/**
+ * Tells two reads' balances apart: each token with its total, in any order.
+ */
+export const getBalancesSignature = (balances: AssetType[]) =>
+  balances
+    .map((balance) => `${getBalanceCanonicalKey(balance)}:${balance.total}`)
+    .sort()
+    .join(",");
+
+/** A failed price read keeps the last good prices. */
+const keepGoodPrices = (
+  fresh: HomeBalances["tokenPrices"],
+  last: HomeBalances["tokenPrices"],
+) => (fresh === null && last ? last : fresh);
+
+interface Account {
+  key: string;
+  publicKey: string;
+  networkDetails: NetworkDetails;
+}
+
+/**
+ * Home's balances and token prices, as one section with its own state.
+ *
+ * The load reads the balances with the Blockaid scan skipped, and their
+ * prices, and lands both in one update; on mainnet a scanned read follows.
+ * A load served from the cache is followed by a refresh round instead, so a
+ * return to Home shows the cached figures at once and then current ones.
+ *
+ * Every 15 s a refresh round re-reads both, in one update. Poll rounds scan
+ * on every other round, so the scan runs once per 30 s, as before; the
+ * rounds between keep each token's last verdict (`useGetBalances` carries it
+ * over, in the cache too). A reconnect and `refresh` always scan. A round
+ * that fails keeps the last good balances and prices, and one whose balances
+ * changed re-reads History. Every read times out after 15 s, and a result is
+ * dropped unless the account on screen is still the one it was read for.
+ */
+export const useHomeBalances = ({
+  publicKey,
+  networkDetails,
+  useCache,
+  isOnline,
+}: {
+  publicKey: string | null;
+  networkDetails: NetworkDetails | null;
+  /** False after an account switch: the new account's cache isn't shown. */
+  useCache: boolean;
+  isOnline: boolean;
+}): HomeBalances & { refresh: () => Promise<void> } => {
+  const store = useStore<AppState>();
+  const { fetchData: fetchBalances } = useGetBalances({
+    showHidden: false,
+    includeIcons: false,
+  });
+  const { fetchData: fetchTokenPrices } = useGetTokenPrices();
+  const refreshHistory = useRefreshHistory();
+  // Both hand out a new `fetchData` on every render, so the reads below take
+  // them from here, and no timer or effect starts over on a render.
+  const fetchBalancesRef = useRef(fetchBalances);
+  fetchBalancesRef.current = fetchBalances;
+  const fetchTokenPricesRef = useRef(fetchTokenPrices);
+  fetchTokenPricesRef.current = fetchTokenPrices;
+
+  const key =
+    publicKey && networkDetails
+      ? accountKey(networkDetails.network, publicKey)
+      : null;
+  // The account on screen, which a read checks before it lands.
+  const accountRef = useRef<Account | null>(null);
+  accountRef.current =
+    key && publicKey && networkDetails
+      ? { key, publicKey, networkDetails }
+      : null;
+  const useCacheRef = useRef(useCache);
+  useCacheRef.current = useCache;
+
+  const [section, setSection] = useState<{
+    key: string | null;
+    value: HomeBalances;
+  }>({ key: null, value: NOTHING_LANDED });
+  // Set with the state, so two results landing before the next render build
+  // on each other.
+  const sectionRef = useRef(section);
+  // Reads are numbered as they start, and one that started before a read
+  // that already landed is dropped: a slow poll round can't put back older
+  // balances than a `refresh` that finished first.
+  const readCountRef = useRef(0);
+  const newestLandedRef = useRef(0);
+  const signatureRef = useRef<{ key: string; signature: string } | null>(null);
+  const pollRoundRef = useRef(0);
+
+  const land = useCallback(
+    (
+      startKey: string,
+      readNumber: number,
+      change: (current: HomeBalances) => HomeBalances,
+    ) => {
+      if (
+        accountRef.current?.key !== startKey ||
+        readNumber < newestLandedRef.current
+      ) {
+        return false;
+      }
+      newestLandedRef.current = readNumber;
+      const current =
+        sectionRef.current.key === startKey
+          ? sectionRef.current.value
+          : NOTHING_LANDED;
+      const next = { key: startKey, value: change(current) };
+      sectionRef.current = next;
+      setSection(next);
+      return true;
+    },
+    [],
+  );
+
+  /** Whether `balances` differ from the last ones landed for the account. */
+  const hasBalancesChanged = useCallback(
+    (startKey: string, balances: AccountBalances) => {
+      const signature = getBalancesSignature(
+        balances.unfilteredBalances ?? balances.balances,
+      );
+      const last = signatureRef.current;
+      signatureRef.current = { key: startKey, signature };
+      return last?.key === startKey && last.signature !== signature;
+    },
+    [],
+  );
+
+  const readBalances = useCallback(
+    async (
+      account: Account,
+      { useCache: canUseCache = false, shouldSkipScan = false },
+    ) => {
+      const result = await withTimeout(
+        fetchBalancesRef.current(
+          account.publicKey,
+          isMainnet(account.networkDetails),
+          account.networkDetails,
+          canUseCache,
+          shouldSkipScan,
+        ),
+        HOME_REQUEST_TIMEOUT_MS,
+        "Home balances",
+      );
+      if (isError<AccountBalances>(result)) {
+        throw result;
+      }
+      return result;
+    },
+    [],
+  );
+
+  const readPrices = useCallback(
+    async (
+      account: Account,
+      balances: AccountBalances,
+      canUseCache: boolean,
+    ): Promise<HomeBalances["tokenPrices"]> => {
+      if (!isMainnet(account.networkDetails)) {
+        return undefined;
+      }
+      try {
+        const { tokenPrices } = await withTimeout(
+          fetchTokenPricesRef.current({
+            publicKey: account.publicKey,
+            balances: balances.balances,
+            networkDetails: account.networkDetails,
+            useCache: canUseCache,
+          }),
+          HOME_REQUEST_TIMEOUT_MS,
+          "Home token prices",
+        );
+        return tokenPrices;
+      } catch (error) {
+        // A timeout: `fetchTokenPrices` reports its own failures.
+        captureException(`Error reading token prices on Home - ${error}`);
+        return null;
+      }
+    },
+    [],
+  );
+
+  /** Balances, then their prices, landed in one update. */
+  const refreshRound = useCallback(
+    async (
+      account: Account,
+      {
+        shouldScan,
+        isLoadFollowUp = false,
+      }: {
+        shouldScan: boolean;
+        isLoadFollowUp?: boolean;
+      },
+    ) => {
+      readCountRef.current += 1;
+      const readNumber = readCountRef.current;
+      try {
+        const balances = await readBalances(account, {
+          shouldSkipScan: !shouldScan,
+        });
+        const tokenPrices = await readPrices(account, balances, false);
+        const hasLanded = land(account.key, readNumber, (current) => ({
+          status: "loaded",
+          balances,
+          tokenPrices: keepGoodPrices(tokenPrices, current.tokenPrices),
+          isScanAppended: shouldScan || current.isScanAppended,
+        }));
+        if (
+          hasLanded &&
+          hasBalancesChanged(account.key, balances) &&
+          !isLoadFollowUp
+        ) {
+          refreshHistory(account.publicKey, account.networkDetails);
+        }
+      } catch (error) {
+        // The last good balances and prices stay, and so does an error
+        // status when nothing has loaded yet.
+        captureException(`Error refreshing balances on Home - ${error}`);
+      }
+    },
+    [readBalances, readPrices, land, hasBalancesChanged, refreshHistory],
+  );
+
+  const load = useCallback(
+    async (account: Account, canUseCache: boolean) => {
+      await waitForRemoteConfig(store);
+      const isServedFromCache =
+        canUseCache &&
+        isCacheValid(
+          balancesSelector(store.getState())[account.networkDetails.network]?.[
+            account.publicKey
+          ],
+        );
+
+      readCountRef.current += 1;
+      const readNumber = readCountRef.current;
+      let balances: AccountBalances;
+      try {
+        balances = await readBalances(account, {
+          useCache: canUseCache,
+          shouldSkipScan: true,
+        });
+      } catch (error) {
+        captureException(`Error loading balances on Home - ${error}`);
+        land(account.key, readNumber, (current) =>
+          current.balances ? current : { ...current, status: "error" },
+        );
+        return;
+      }
+      const tokenPrices = await readPrices(account, balances, true);
+      if (
+        !land(account.key, readNumber, () => ({
+          status: "loaded",
+          balances,
+          tokenPrices,
+          isScanAppended: false,
+        }))
+      ) {
+        return;
+      }
+      hasBalancesChanged(account.key, balances);
+
+      if (isServedFromCache) {
+        await refreshRound(account, { shouldScan: true, isLoadFollowUp: true });
+        return;
+      }
+      if (!isMainnet(account.networkDetails)) {
+        return;
+      }
+      // Now that the balances are on screen, read them again with the
+      // Blockaid scan, which takes seconds for an account holding tokens.
+      readCountRef.current += 1;
+      const scanNumber = readCountRef.current;
+      try {
+        const scanned = await readBalances(account, {});
+        if (
+          land(account.key, scanNumber, (current) => ({
+            ...current,
+            balances: scanned,
+            isScanAppended: true,
+          }))
+        ) {
+          hasBalancesChanged(account.key, scanned);
+        }
+      } catch (error) {
+        captureException(`Error fetching scanned balances on Home - ${error}`);
+      }
+    },
+    [store, readBalances, readPrices, land, hasBalancesChanged, refreshRound],
+  );
+
+  const pollRead = useCallback(
+    async (trigger: HomePollTrigger) => {
+      const account = accountRef.current;
+      if (!account) {
+        return;
+      }
+      let shouldScan = true;
+      if (trigger === "poll") {
+        pollRoundRef.current += 1;
+        shouldScan = pollRoundRef.current % 2 === 1;
+      }
+      await refreshRound(account, { shouldScan });
+    },
+    [refreshRound],
+  );
+
+  const { track } = useHomePoll({
+    pollKey: key,
+    isEnabled: key !== null,
+    isOnline,
+    read: pollRead,
+  });
+
+  useEffect(() => {
+    const account = accountRef.current;
+    if (!account) {
+      return;
+    }
+    pollRoundRef.current = 0;
+    const loading = {
+      key: account.key,
+      value: { ...NOTHING_LANDED, status: "loading" as const },
+    };
+    sectionRef.current = loading;
+    setSection(loading);
+    track(load(account, useCacheRef.current));
+  }, [key, load, track]);
+
+  const refresh = useCallback(async () => {
+    const account = accountRef.current;
+    if (account) {
+      await refreshRound(account, { shouldScan: true });
+    }
+  }, [refreshRound]);
+
+  return {
+    ...(section.key === key ? section.value : NOTHING_LANDED),
+    refresh,
+  };
+};

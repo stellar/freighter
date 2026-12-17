@@ -1,0 +1,599 @@
+import React from "react";
+import BigNumber from "bignumber.js";
+import { Provider } from "react-redux";
+import { act, renderHook } from "@testing-library/react";
+
+import {
+  MAINNET_NETWORK_DETAILS,
+  NetworkDetails,
+  TESTNET_NETWORK_DETAILS,
+} from "@shared/constants/stellar";
+import { ApiTokenPrices } from "@shared/api/types";
+import { AssetType } from "@shared/api/types/account-balance";
+import { AccountBalancesInterface } from "@shared/api/types/backend-api";
+import { defaultBlockaidScanAssetResult } from "@shared/helpers/stellar";
+import * as ApiInternal from "@shared/api/internal";
+import { reducer as cacheReducer } from "popup/ducks/cache";
+import { fetchFeatureFlags } from "popup/ducks/remoteConfig";
+import { HOME_POLL_INTERVAL_MS } from "popup/constants/home";
+import {
+  makeDummyStore,
+  mockBalances,
+  TEST_CANONICAL,
+  TEST_PUBLIC_KEY,
+  TEST_REMOTE_CONFIG,
+  TEST_USDC_CANONICAL,
+} from "popup/__testHelpers__";
+
+import {
+  getBalancesSignature,
+  HomeBalances,
+  useHomeBalances,
+} from "../useHomeBalances";
+
+jest.mock("@sentry/browser", () => ({
+  ...jest.requireActual("@sentry/browser"),
+  captureException: jest.fn(),
+}));
+
+const OTHER_PUBLIC_KEY =
+  "GCKUVXILBNYS4FDNWCGCYSJBY2PBQ4KAW2M5CODRVJPUFM62IJFH67J2";
+
+/** What a scanned read returns: USDC is flagged as spam. */
+const SCANNED = mockBalances as unknown as AccountBalancesInterface;
+const USDC_VERDICT = (SCANNED.balances as any)[TEST_USDC_CANONICAL]
+  .blockaidData;
+
+const mapBalances = (
+  balances: AccountBalancesInterface,
+  change: (balance: any) => any,
+): AccountBalancesInterface => ({
+  ...balances,
+  balances: Object.fromEntries(
+    Object.entries(balances.balances ?? {}).map(([key, balance]) => [
+      key,
+      change(balance),
+    ]),
+  ) as AccountBalancesInterface["balances"],
+});
+
+/** What a read that skipped the scan returns: no verdicts. */
+const UNSCANNED = mapBalances(SCANNED, (balance) => ({
+  ...balance,
+  blockaidData: defaultBlockaidScanAssetResult,
+}));
+
+/** The same tokens, with a different XLM total. */
+const withXlmTotal = (balances: AccountBalancesInterface, total: string) =>
+  mapBalances(balances, (balance) =>
+    balance.token.code === "XLM"
+      ? { ...balance, total: new BigNumber(total) }
+      : balance,
+  );
+
+const PRICES: ApiTokenPrices = {
+  native: { currentPrice: "0.5", percentagePriceChange24h: "1" },
+  [TEST_CANONICAL]: { currentPrice: "2", percentagePriceChange24h: "0" },
+  [TEST_USDC_CANONICAL]: { currentPrice: "1", percentagePriceChange24h: "0" },
+};
+const NEWER_PRICES: ApiTokenPrices = {
+  native: { currentPrice: "0.6", percentagePriceChange24h: "2" },
+  [TEST_CANONICAL]: { currentPrice: "2", percentagePriceChange24h: "0" },
+  [TEST_USDC_CANONICAL]: { currentPrice: "1", percentagePriceChange24h: "0" },
+};
+
+const deferred = <T,>() => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+};
+
+const makeStore = ({
+  remoteConfig = TEST_REMOTE_CONFIG,
+  cache = {},
+}: { remoteConfig?: object; cache?: object } = {}) =>
+  makeDummyStore({
+    remoteConfig,
+    cache: { ...cacheReducer(undefined, { type: "init" }), ...cache },
+  });
+
+type Store = ReturnType<typeof makeStore>;
+
+const cachedBalancesFor = (
+  network: NetworkDetails,
+  publicKey: string,
+  balances: AccountBalancesInterface,
+) => ({
+  balanceData: {
+    [network.network]: { [publicKey]: { ...balances, updatedAt: Date.now() } },
+  },
+});
+
+interface Params {
+  publicKey: string | null;
+  networkDetails: NetworkDetails | null;
+  useCache: boolean;
+  isOnline: boolean;
+}
+
+const renderSection = (store: Store, overrides: Partial<Params> = {}) => {
+  const renders: HomeBalances[] = [];
+  const hook = renderHook(
+    (props: Params) => {
+      const section = useHomeBalances(props);
+      renders.push(section);
+      return section;
+    },
+    {
+      initialProps: {
+        publicKey: TEST_PUBLIC_KEY,
+        networkDetails: MAINNET_NETWORK_DETAILS,
+        useCache: false,
+        isOnline: true,
+        ...overrides,
+      },
+      wrapper: ({ children }: { children: React.ReactNode }) => (
+        <Provider store={store}>{children}</Provider>
+      ),
+    },
+  );
+  return { ...hook, renders };
+};
+
+/** Lets the reads in flight settle, moving the clock by `ms`. */
+const advance = async (ms = 0) => {
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(ms);
+  });
+};
+
+const usdcOf = (section: HomeBalances) =>
+  section.balances?.balances.find(
+    (balance) =>
+      "token" in balance &&
+      balance.token.code === "USDC" &&
+      "issuer" in balance.token,
+  ) as any;
+
+const xlmTotalOf = (section: HomeBalances) =>
+  (
+    section.balances?.balances.find(
+      (balance) => "token" in balance && balance.token.code === "XLM",
+    ) as any
+  )?.total.toString();
+
+let balancesSpy: jest.SpyInstance;
+let pricesSpy: jest.SpyInstance;
+let historySpy: jest.SpyInstance;
+
+/** The `shouldSkipScan` argument of every balances read, in order. */
+const skipScanArgs = () => balancesSpy.mock.calls.map((call) => call[3]);
+const skipScanReadsFor = (publicKey: string) =>
+  balancesSpy.mock.calls.filter(
+    (call) => call[0] === publicKey && call[3] === true,
+  ).length;
+
+describe("useHomeBalances", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    balancesSpy = jest
+      .spyOn(ApiInternal, "getAccountBalances")
+      .mockImplementation((_publicKey, _network, _isMainnet, shouldSkipScan) =>
+        Promise.resolve(shouldSkipScan ? UNSCANNED : SCANNED),
+      );
+    pricesSpy = jest
+      .spyOn(ApiInternal, "getTokenPrices")
+      .mockResolvedValue(PRICES);
+    historySpy = jest
+      .spyOn(ApiInternal, "getAccountHistory")
+      .mockResolvedValue([]);
+    jest
+      .spyOn(ApiInternal, "getHiddenAssets")
+      .mockResolvedValue({ hiddenAssets: {}, error: "" });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it("lands balances and prices in one update", async () => {
+    const prices = deferred<ApiTokenPrices>();
+    pricesSpy.mockReturnValueOnce(prices.promise);
+    const { result, renders } = renderSection(makeStore());
+
+    await advance();
+    expect(result.current.balances).toBeNull();
+
+    await act(async () => {
+      prices.resolve(PRICES);
+    });
+    await advance();
+
+    expect(result.current.status).toBe("loaded");
+    expect(result.current.tokenPrices).toEqual(PRICES);
+    expect(
+      renders.filter(
+        (render) => render.balances && render.tokenPrices === undefined,
+      ),
+    ).toEqual([]);
+  });
+
+  it("scans once per balances read", async () => {
+    const { result, rerender } = renderSection(makeStore());
+
+    await advance();
+    expect(skipScanArgs()).toEqual([true, false]);
+
+    await advance(HOME_POLL_INTERVAL_MS);
+    expect(skipScanArgs()).toEqual([true, false, false]);
+
+    await advance(HOME_POLL_INTERVAL_MS);
+    expect(skipScanArgs()).toEqual([true, false, false, true]);
+
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(skipScanArgs()).toEqual([true, false, false, true, false]);
+
+    const params = {
+      publicKey: TEST_PUBLIC_KEY,
+      networkDetails: MAINNET_NETWORK_DETAILS,
+      useCache: false,
+    };
+    rerender({ ...params, isOnline: false });
+    rerender({ ...params, isOnline: true });
+    await advance();
+    expect(skipScanArgs()).toEqual([true, false, false, true, false, false]);
+  });
+
+  it("scans on every other poll round", async () => {
+    renderSection(makeStore());
+    await advance();
+
+    await advance(4 * HOME_POLL_INTERVAL_MS);
+
+    expect(skipScanArgs().slice(2)).toEqual([false, true, false, true]);
+  });
+
+  it("keeps each token's last verdict on an unscanned round", async () => {
+    const { result } = renderSection(makeStore());
+    await advance();
+    await advance(HOME_POLL_INTERVAL_MS);
+    expect(usdcOf(result.current).blockaidData).toEqual(USDC_VERDICT);
+
+    await advance(HOME_POLL_INTERVAL_MS);
+
+    expect(skipScanArgs().at(-1)).toBe(true);
+    expect(usdcOf(result.current).blockaidData).toEqual(USDC_VERDICT);
+    expect(result.current.isScanAppended).toBe(true);
+  });
+
+  it("an unscanned round keeps the cached balances' Blockaid verdicts", async () => {
+    const store = makeStore();
+    renderSection(store);
+    await advance();
+    await advance(2 * HOME_POLL_INTERVAL_MS);
+
+    expect(skipScanArgs().at(-1)).toBe(true);
+    const cached = (store.getState() as any).cache.balanceData[
+      MAINNET_NETWORK_DETAILS.network
+    ][TEST_PUBLIC_KEY];
+    expect(cached.balances[TEST_USDC_CANONICAL].blockaidData).toEqual(
+      USDC_VERDICT,
+    );
+  });
+
+  it("scans on reconnect and on refresh", async () => {
+    const { result, rerender } = renderSection(makeStore());
+    await advance();
+    // The 15 s round scans, so the next poll round would skip the scan.
+    await advance(HOME_POLL_INTERVAL_MS);
+
+    const params = {
+      publicKey: TEST_PUBLIC_KEY,
+      networkDetails: MAINNET_NETWORK_DETAILS,
+      useCache: false,
+    };
+    rerender({ ...params, isOnline: false });
+    rerender({ ...params, isOnline: true });
+    await advance();
+    expect(skipScanArgs().at(-1)).toBe(false);
+
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(skipScanArgs().at(-1)).toBe(false);
+    expect(skipScanArgs()).toHaveLength(5);
+  });
+
+  it("keeps the last good prices when a price refresh fails", async () => {
+    const { result } = renderSection(makeStore());
+    await advance();
+    const loadedPrices = result.current.tokenPrices;
+    expect(loadedPrices).toEqual(PRICES);
+
+    pricesSpy.mockRejectedValue(new Error("prices down"));
+    await advance(HOME_POLL_INTERVAL_MS);
+
+    expect(pricesSpy).toHaveBeenCalledTimes(2);
+    expect(result.current.tokenPrices).toBe(loadedPrices);
+  });
+
+  it("keeps the last good balances when a refresh fails, with no error", async () => {
+    const { result } = renderSection(makeStore());
+    await advance();
+    const loadedBalances = result.current.balances;
+
+    balancesSpy.mockRejectedValue(new Error("Horizon down"));
+    await advance(HOME_POLL_INTERVAL_MS);
+    await act(async () => {
+      await result.current.refresh();
+    });
+
+    expect(result.current.status).toBe("loaded");
+    expect(result.current.balances).toBe(loadedBalances);
+    expect(result.current.tokenPrices).toEqual(PRICES);
+  });
+
+  it("reports an error only when nothing loaded, and recovers on the next poll", async () => {
+    balancesSpy.mockRejectedValueOnce(new Error("Horizon down"));
+    const { result } = renderSection(makeStore());
+    await advance();
+
+    expect(result.current.status).toBe("error");
+    expect(result.current.balances).toBeNull();
+
+    await advance(HOME_POLL_INTERVAL_MS);
+
+    expect(result.current.status).toBe("loaded");
+    expect(result.current.balances).not.toBeNull();
+    expect(result.current.tokenPrices).toEqual(PRICES);
+  });
+
+  it("polls every 15 s after a failed first load", async () => {
+    balancesSpy.mockRejectedValue(new Error("Horizon down"));
+    renderSection(makeStore());
+    await advance();
+    expect(balancesSpy).toHaveBeenCalledTimes(1);
+
+    await advance(HOME_POLL_INTERVAL_MS - 1);
+    expect(balancesSpy).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(balancesSpy).toHaveBeenCalledTimes(2);
+    await advance(HOME_POLL_INTERVAL_MS);
+    expect(balancesSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it("times out a balances read after 15 s", async () => {
+    balancesSpy.mockReturnValue(new Promise(() => {}));
+    const { result } = renderSection(makeStore());
+
+    await advance(14_999);
+    expect(result.current.status).toBe("loading");
+
+    await advance(1);
+    expect(result.current.status).toBe("error");
+  });
+
+  it("times out a price read after 15 s as a failed price request", async () => {
+    pricesSpy.mockReturnValue(new Promise(() => {}));
+    const { result } = renderSection(makeStore());
+
+    await advance(14_999);
+    expect(result.current.balances).toBeNull();
+
+    await advance(1);
+    expect(result.current.status).toBe("loaded");
+    expect(result.current.balances).not.toBeNull();
+    expect(result.current.tokenPrices).toBeNull();
+  });
+
+  it("starts the timeout once the flags have settled", async () => {
+    const store = makeStore({
+      remoteConfig: { ...TEST_REMOTE_CONFIG, isInitialized: false },
+    });
+    balancesSpy.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(() => resolve(UNSCANNED), 12_000);
+        }),
+    );
+    const { result } = renderSection(store);
+
+    await advance(10_000);
+    expect(balancesSpy).not.toHaveBeenCalled();
+    await act(async () => {
+      store.dispatch({
+        type: fetchFeatureFlags.fulfilled.type,
+        payload: TEST_REMOTE_CONFIG,
+      });
+    });
+
+    await advance(12_000);
+
+    expect(result.current.status).toBe("loaded");
+    expect(result.current.balances).not.toBeNull();
+  });
+
+  it("re-reads History when a poll's balances differ, not when they match, nor on the load's scanned read", async () => {
+    balancesSpy
+      .mockResolvedValueOnce(withXlmTotal(UNSCANNED, "50"))
+      .mockResolvedValueOnce(withXlmTotal(SCANNED, "60"))
+      .mockResolvedValueOnce(withXlmTotal(SCANNED, "60"))
+      .mockResolvedValueOnce(withXlmTotal(UNSCANNED, "70"));
+    const { result } = renderSection(makeStore());
+
+    await advance();
+    expect(xlmTotalOf(result.current)).toBe("60");
+    expect(historySpy).toHaveBeenCalledTimes(0);
+
+    await advance(HOME_POLL_INTERVAL_MS);
+    expect(historySpy).toHaveBeenCalledTimes(0);
+
+    await advance(HOME_POLL_INTERVAL_MS);
+    expect(xlmTotalOf(result.current)).toBe("70");
+    expect(historySpy).toHaveBeenCalledTimes(1);
+    expect(historySpy).toHaveBeenCalledWith(
+      TEST_PUBLIC_KEY,
+      MAINNET_NETWORK_DETAILS,
+      { throwOnFailure: true },
+    );
+  });
+
+  it("drops a result for another account", async () => {
+    const accountA = deferred<AccountBalancesInterface>();
+    const accountB = deferred<AccountBalancesInterface>();
+    balancesSpy.mockImplementation((publicKey) =>
+      publicKey === TEST_PUBLIC_KEY ? accountA.promise : accountB.promise,
+    );
+    const { result, rerender } = renderSection(makeStore(), {
+      networkDetails: TESTNET_NETWORK_DETAILS,
+    });
+    await advance();
+
+    rerender({
+      publicKey: OTHER_PUBLIC_KEY,
+      networkDetails: TESTNET_NETWORK_DETAILS,
+      useCache: false,
+      isOnline: true,
+    });
+    await advance();
+
+    // A's read lands while B's still runs.
+    await act(async () => {
+      accountA.resolve(withXlmTotal(SCANNED, "1"));
+    });
+    await advance();
+    expect(result.current.status).toBe("loading");
+    expect(result.current.balances).toBeNull();
+
+    await act(async () => {
+      accountB.resolve(withXlmTotal(SCANNED, "999"));
+    });
+    await advance();
+    expect(result.current.status).toBe("loaded");
+    expect(xlmTotalOf(result.current)).toBe("999");
+  });
+
+  it("keeps a refresh's balances when an older poll round lands after them", async () => {
+    const { result } = renderSection(makeStore(), {
+      networkDetails: TESTNET_NETWORK_DETAILS,
+    });
+    await advance();
+    const olderRound = deferred<AccountBalancesInterface>();
+    balancesSpy
+      .mockReturnValueOnce(olderRound.promise)
+      .mockResolvedValueOnce(withXlmTotal(SCANNED, "80"));
+
+    await advance(HOME_POLL_INTERVAL_MS);
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(xlmTotalOf(result.current)).toBe("80");
+
+    await act(async () => {
+      olderRound.resolve(withXlmTotal(SCANNED, "70"));
+    });
+    await advance();
+
+    expect(xlmTotalOf(result.current)).toBe("80");
+  });
+
+  it("uses the balances cache on open and skips it after an account switch", async () => {
+    const store = makeStore({
+      cache: {
+        balanceData: {
+          [TESTNET_NETWORK_DETAILS.network]: {
+            [TEST_PUBLIC_KEY]: { ...UNSCANNED, updatedAt: Date.now() },
+            [OTHER_PUBLIC_KEY]: { ...UNSCANNED, updatedAt: Date.now() },
+          },
+        },
+      },
+    });
+    const { rerender } = renderSection(store, {
+      networkDetails: TESTNET_NETWORK_DETAILS,
+      useCache: true,
+    });
+    await advance();
+    expect(skipScanReadsFor(TEST_PUBLIC_KEY)).toBe(0);
+
+    rerender({
+      publicKey: OTHER_PUBLIC_KEY,
+      networkDetails: TESTNET_NETWORK_DETAILS,
+      useCache: false,
+      isOnline: true,
+    });
+    await advance();
+
+    expect(skipScanReadsFor(OTHER_PUBLIC_KEY)).toBe(1);
+  });
+
+  it("shows the cached balances and prices first, then refreshes them in the background", async () => {
+    const store = makeStore({
+      cache: {
+        ...cachedBalancesFor(
+          MAINNET_NETWORK_DETAILS,
+          TEST_PUBLIC_KEY,
+          withXlmTotal(SCANNED, "40"),
+        ),
+        tokenPrices: {
+          [MAINNET_NETWORK_DETAILS.networkPassphrase]: {
+            [TEST_PUBLIC_KEY]: { ...PRICES, updatedAt: Date.now() },
+          },
+        },
+      },
+    });
+    pricesSpy.mockResolvedValue(NEWER_PRICES);
+    const refreshed = deferred<AccountBalancesInterface>();
+    balancesSpy.mockReturnValue(refreshed.promise);
+    const { result, renders } = renderSection(store, { useCache: true });
+
+    await advance();
+    expect(result.current.status).toBe("loaded");
+    expect(xlmTotalOf(result.current)).toBe("40");
+    expect(result.current.tokenPrices).toEqual(PRICES);
+    expect(skipScanArgs()).toEqual([false]);
+
+    await act(async () => {
+      refreshed.resolve(SCANNED);
+    });
+    await advance();
+
+    expect(xlmTotalOf(result.current)).toBe("50");
+    expect(result.current.tokenPrices).toEqual(NEWER_PRICES);
+    expect(renders.some((render) => render.status === "error")).toBe(false);
+    // Home reads History on the load's first balances itself.
+    expect(historySpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("getBalancesSignature", () => {
+  const native = (total: string) =>
+    ({
+      token: { type: "native", code: "XLM" },
+      total: new BigNumber(total),
+    }) as unknown as AssetType;
+  const usdc = (total: string) =>
+    ({
+      token: {
+        code: "USDC",
+        issuer: { key: TEST_USDC_CANONICAL.split(":")[1] },
+      },
+      total: new BigNumber(total),
+    }) as unknown as AssetType;
+
+  it("is the same for the same tokens and totals in any order", () => {
+    expect(getBalancesSignature([native("1"), usdc("2")])).toBe(
+      getBalancesSignature([usdc("2"), native("1")]),
+    );
+  });
+
+  it("changes when a total changes", () => {
+    expect(getBalancesSignature([native("1"), usdc("2")])).not.toBe(
+      getBalancesSignature([native("1"), usdc("3")]),
+    );
+  });
+});

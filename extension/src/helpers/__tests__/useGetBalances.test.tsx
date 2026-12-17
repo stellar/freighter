@@ -12,7 +12,10 @@ import {
   fetchFeatureFlags,
   reducer as remoteConfigReducer,
 } from "popup/ducks/remoteConfig";
-import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
+import {
+  MAINNET_NETWORK_DETAILS,
+  TESTNET_NETWORK_DETAILS,
+} from "@shared/constants/stellar";
 import { getIconUrlFromIssuer } from "@shared/api/helpers/getIconUrlFromIssuer";
 import { getCombinedAssetListData } from "@shared/api/helpers/token-list";
 
@@ -340,5 +343,106 @@ describe("useGetBalances (flag routing)", () => {
         localOnlyTokenIds,
       );
     });
+  });
+});
+
+describe("useGetBalances (an unscanned read)", () => {
+  const publicKey = TEST_PUBLIC_KEY;
+  const usdcKey =
+    "USDC:GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
+  const SPAM = {
+    address: "USDC-GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM",
+    result_type: "Spam",
+    features: [{ feature_id: "METADATA", description: "spam" }],
+  };
+  const usdc = (blockaidData: object) => ({
+    token: {
+      code: "USDC",
+      issuer: {
+        key: "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM",
+      },
+    },
+    total: "100",
+    blockaidData,
+  });
+  const NO_VERDICT = { address: "", result_type: undefined };
+
+  const makeStore = () =>
+    makeDummyStore({
+      cache: {
+        balanceData: {
+          [MAINNET_NETWORK_DETAILS.network]: {
+            [publicKey]: {
+              isFunded: true,
+              subentryCount: 1,
+              balances: { [usdcKey]: usdc(SPAM) },
+              // Expired: the verdicts still carry over.
+              updatedAt: 0,
+            },
+          },
+        },
+        icons: {},
+        tokenLists: [],
+      },
+      settings: { assetsLists: [] },
+      remoteConfig: {
+        isInitialized: true,
+        use_balances_v2: false,
+        earn_deposit: false,
+        positions_enabled: false,
+        maintenance_banner: { enabled: false, payload: undefined },
+        maintenance_screen: { enabled: false, payload: undefined },
+      },
+    });
+
+  const read = async (
+    store: ReturnType<typeof makeDummyStore>,
+    shouldSkipScan: boolean,
+  ) => {
+    const { result } = renderHook(
+      () => useGetBalances({ showHidden: false, includeIcons: false }),
+      {
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <Provider store={store}>{children}</Provider>
+        ),
+      },
+    );
+    let payload: any;
+    await act(async () => {
+      payload = await result.current.fetchData(
+        publicKey,
+        true,
+        MAINNET_NETWORK_DETAILS,
+        false,
+        shouldSkipScan,
+      );
+    });
+    const cached = (store.getState() as any).cache.balanceData[
+      MAINNET_NETWORK_DETAILS.network
+    ][publicKey];
+    return { payload, cached };
+  };
+
+  beforeEach(() => {
+    (getAccountBalances as jest.Mock).mockReset();
+    (getAccountBalances as jest.Mock).mockResolvedValue({
+      isFunded: true,
+      subentryCount: 1,
+      balances: { [usdcKey]: usdc(NO_VERDICT) },
+    });
+  });
+
+  it("an unscanned round keeps the cached balances' Blockaid verdicts", async () => {
+    const { payload, cached } = await read(makeStore(), true);
+
+    expect(cached.balances[usdcKey].blockaidData).toEqual(SPAM);
+    expect(payload.balances[usdcKey].blockaidData).toEqual(SPAM);
+  });
+
+  it("takes a scanned read's verdicts as they come", async () => {
+    const { payload, cached } = await read(makeStore(), false);
+
+    expect(cached.balances[usdcKey].blockaidData).toEqual(NO_VERDICT);
+    expect(payload.balances[usdcKey].blockaidData).toEqual(NO_VERDICT);
   });
 });
