@@ -42,7 +42,7 @@ const POSITIONS_LOADED: HomeTotalPositionsPart = {
   isUpdating: false,
 };
 const NOT_OFFERED: HomeTotalPositionsPart = {
-  status: "notOffered",
+  status: HomePartStatus.NOT_OFFERED,
   positions: [],
   isUpdating: false,
 };
@@ -149,7 +149,7 @@ describe("useHomeTotal", () => {
         isFlagsReady: false,
         isEarnNetwork: false,
       }).status,
-    ).toBe("notOffered");
+    ).toBe(HomePartStatus.NOT_OFFERED);
 
     const { result } = renderTotal({
       tokens: TOKENS_LOADED,

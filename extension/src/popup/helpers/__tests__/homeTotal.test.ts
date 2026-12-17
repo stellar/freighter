@@ -104,7 +104,7 @@ describe("getHomeTotal: spec §5.4", () => {
     positions: [],
   };
   const notOffered: HomeTotalPositionsPart = {
-    status: "notOffered",
+    status: HomePartStatus.NOT_OFFERED,
     positions: [],
     isUpdating: false,
   };

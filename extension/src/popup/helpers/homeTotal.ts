@@ -32,6 +32,7 @@ export enum HomePartStatus {
   LOADING = "loading",
   LOADED = "loaded",
   FAILED = "failed",
+  NOT_OFFERED = "notOffered",
 }
 
 export interface HomeTotalTokensPart {
@@ -45,7 +46,7 @@ export interface HomeTotalTokensPart {
 
 export interface HomeTotalPositionsPart {
   /** Flags still loading map to "loading" in the caller. */
-  status: HomePartStatus | "notOffered";
+  status: HomePartStatus;
   positions: PoolPosition[];
   /** A deposit or withdraw is awaited for this account. */
   isUpdating: boolean;
@@ -96,12 +97,12 @@ export const getHomeTotal = ({
   hasPriceFeed: boolean;
   isWaitOver: boolean;
 }): HomeTotal => {
-  const tokensLoading = tokens.status === HomePartStatus.LOADING;
-  const tokensLoaded = tokens.status === HomePartStatus.LOADED;
+  const isTokensLoading = tokens.status === HomePartStatus.LOADING;
+  const isTokensLoaded = tokens.status === HomePartStatus.LOADED;
 
   // A network that prices no tokens has nothing to add up: the total is zero.
   if (!hasPriceFeed) {
-    if (tokensLoading) {
+    if (isTokensLoading) {
       return { look: HomeTotalLook.LOADING, totalUsd: null, reasons: [] };
     }
     if (tokens.status === HomePartStatus.FAILED) {
@@ -119,7 +120,7 @@ export const getHomeTotal = ({
   }
 
   // An unfunded account holds nothing, whatever the positions say.
-  if (tokensLoaded && tokens.isFunded === false) {
+  if (isTokensLoaded && tokens.isFunded === false) {
     return {
       look: HomeTotalLook.COMPLETE,
       totalUsd: new BigNumber(0),
@@ -127,36 +128,36 @@ export const getHomeTotal = ({
     };
   }
 
-  const positionsCounted = positions.status !== "notOffered";
-  const positionsLoading =
-    positionsCounted && positions.status === HomePartStatus.LOADING;
-  const positionsLoaded =
-    positionsCounted && positions.status === HomePartStatus.LOADED;
+  const isPositionsCounted = positions.status !== HomePartStatus.NOT_OFFERED;
+  const isPositionsLoading =
+    isPositionsCounted && positions.status === HomePartStatus.LOADING;
+  const isPositionsLoaded =
+    isPositionsCounted && positions.status === HomePartStatus.LOADED;
   const positionsUsd = getPositionsUsd(positions.positions);
 
   const tokensPrices =
-    tokensLoaded && tokens.tokenPrices
+    isTokensLoaded && tokens.tokenPrices
       ? getTotalUsd(tokens.tokenPrices, tokens.balances)
       : null;
-  const tokensPriced = !!tokensPrices?.hasPrices;
+  const hasTokensPriced = !!tokensPrices?.hasPrices;
 
   const active = new Set<HomeTotalReason>();
-  if (positionsLoading) {
+  if (isPositionsLoading) {
     active.add("positions_loading");
   }
-  if (positionsLoaded && positions.isUpdating) {
+  if (isPositionsLoaded && positions.isUpdating) {
     active.add("positions_updating");
   }
-  if (tokensLoading) {
+  if (isTokensLoading) {
     active.add("tokens_loading");
   }
-  if (positionsCounted && positions.status === HomePartStatus.FAILED) {
+  if (isPositionsCounted && positions.status === HomePartStatus.FAILED) {
     active.add("positions_failed");
   }
-  if (positionsLoaded && !positionsUsd.isFullyPriced) {
+  if (isPositionsLoaded && !positionsUsd.isFullyPriced) {
     active.add("positions_unpriced");
   }
-  if (tokensLoaded && !tokensPriced) {
+  if (isTokensLoaded && !hasTokensPriced) {
     active.add("prices_failed");
   }
   if (tokens.status === HomePartStatus.FAILED) {
@@ -164,23 +165,24 @@ export const getHomeTotal = ({
   }
   const reasons = HOME_TOTAL_REASONS.filter((reason) => active.has(reason));
 
-  const onePartLoading =
-    (tokensLoading && positionsLoading) || (tokensLoading && !positionsCounted);
-  const exactlyOneLoading = tokensLoading !== positionsLoading;
-  if (onePartLoading || (exactlyOneLoading && !isWaitOver)) {
+  const isOnePartLoading =
+    (isTokensLoading && isPositionsLoading) ||
+    (isTokensLoading && !isPositionsCounted);
+  const isExactlyOneLoading = isTokensLoading !== isPositionsLoading;
+  if (isOnePartLoading || (isExactlyOneLoading && !isWaitOver)) {
     return { look: HomeTotalLook.LOADING, totalUsd: null, reasons: [] };
   }
 
   // Only parts that contributed a priced amount make a figure.
-  const tokensContribute = tokensPriced;
-  const positionsContribute = positionsLoaded && positionsUsd.hasPricedPool;
+  const shouldCountTokens = hasTokensPriced;
+  const shouldCountPositions = isPositionsLoaded && positionsUsd.hasPricedPool;
   let totalUsd: BigNumber | null = null;
-  if (tokensContribute || positionsContribute) {
+  if (shouldCountTokens || shouldCountPositions) {
     totalUsd = new BigNumber(0);
-    if (tokensContribute && tokensPrices) {
+    if (shouldCountTokens && tokensPrices) {
       totalUsd = totalUsd.plus(tokensPrices.totalUsd);
     }
-    if (positionsContribute) {
+    if (shouldCountPositions) {
       totalUsd = totalUsd.plus(positionsUsd.totalUsd);
     }
   }

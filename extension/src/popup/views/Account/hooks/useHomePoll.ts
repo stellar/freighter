@@ -90,9 +90,9 @@ export const useHomePoll = ({
 
   const wasOnlineRef = useRef(isOnline);
   useEffect(() => {
-    const cameBack = isOnline && !wasOnlineRef.current;
+    const hasCameBack = isOnline && !wasOnlineRef.current;
     wasOnlineRef.current = isOnline;
-    if (cameBack && isEnabled) {
+    if (hasCameBack && isEnabled) {
       run(HomePollTrigger.RECONNECT);
     }
   }, [isOnline, isEnabled, run]);

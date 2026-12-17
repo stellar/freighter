@@ -49,7 +49,11 @@ export const toPositionsPart = ({
     return { status: HomePartStatus.LOADING, positions: [], isUpdating: false };
   }
   if (!isOffered) {
-    return { status: "notOffered", positions: [], isUpdating: false };
+    return {
+      status: HomePartStatus.NOT_OFFERED,
+      positions: [],
+      isUpdating: false,
+    };
   }
   return {
     status: toPartStatus(section.status),

@@ -177,7 +177,7 @@ function useGetWalletsData() {
 
     if (!(await isOffered)) {
       return partsWith({
-        status: "notOffered",
+        status: HomePartStatus.NOT_OFFERED,
         positions: [],
         isUpdating: false,
       });
