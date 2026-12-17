@@ -95,6 +95,26 @@ const total = (
 const bn = (value: string) => new BigNumber(value);
 
 describe("getHomeTotal: spec §5.4", () => {
+  const unpricedPool = pool({ suppliedUsd: null, netUsd: null });
+  const noPositions: HomeTotalPositionsPart = {
+    ...loadedPositions,
+    positions: [],
+  };
+  const notOffered: HomeTotalPositionsPart = {
+    status: "notOffered",
+    positions: [],
+    isUpdating: false,
+  };
+  const unpricedTokens: HomeTotalTokensPart = {
+    ...loadedTokens,
+    tokenPrices: null,
+  };
+  const goodTotal = {
+    look: "complete",
+    totalUsd: bn("1437.32"),
+    reasons: [],
+  };
+
   it("Nothing in yet", () => {
     expect(
       total({ tokens: tokensLoading, positions: positionsLoading }),
@@ -107,11 +127,6 @@ describe("getHomeTotal: spec §5.4", () => {
       totalUsd: null,
       reasons: [],
     });
-    expect(total({ tokens: tokensLoading, isWaitOver: false })).toEqual({
-      look: "loading",
-      totalUsd: null,
-      reasons: [],
-    });
   });
 
   it("One in, other loading, past the wait", () => {
@@ -120,6 +135,9 @@ describe("getHomeTotal: spec §5.4", () => {
       totalUsd: bn("795.1"),
       reasons: ["positions_loading"],
     });
+  });
+
+  it("… mirror: positions in, tokens loading, past the wait", () => {
     expect(total({ tokens: tokensLoading })).toEqual({
       look: "partialLoading",
       totalUsd: bn("642.22"),
@@ -129,9 +147,13 @@ describe("getHomeTotal: spec §5.4", () => {
 
   it("Everything in and priced", () => {
     const result = total();
-    expect(result.look).toBe("complete");
-    expect(result.reasons).toEqual([]);
+    expect(result).toEqual(goodTotal);
     expect(formatHomeTotal(result)).toBe("$1,437.32");
+  });
+
+  it("Refreshing (poll, pull to refresh, return to Home)", () => {
+    // Parts stay loaded while a refresh runs.
+    expect(total()).toEqual(goodTotal);
   });
 
   it("Positions failed, nothing ever loaded", () => {
@@ -140,11 +162,11 @@ describe("getHomeTotal: spec §5.4", () => {
       totalUsd: bn("795.1"),
       reasons: ["positions_failed"],
     });
+  });
+
+  it("… tokens not countable", () => {
     expect(
-      total({
-        positions: positionsFailed,
-        tokens: { ...loadedTokens, tokenPrices: null },
-      }),
+      total({ positions: positionsFailed, tokens: unpricedTokens }),
     ).toEqual({
       look: "unknown",
       totalUsd: null,
@@ -152,19 +174,27 @@ describe("getHomeTotal: spec §5.4", () => {
     });
   });
 
+  it("Positions refresh failed after a good load", () => {
+    // The store keeps the positions loaded.
+    expect(total()).toEqual(goodTotal);
+  });
+
   it("Some or all positions unpriced", () => {
     expect(
       total({
         positions: {
           ...loadedPositions,
-          positions: [pool({ suppliedUsd: null, netUsd: null })],
+          positions: [pool(), { ...unpricedPool, id: "POOL2" }],
         },
       }),
     ).toEqual({
       look: "partial",
-      totalUsd: bn("795.1"),
+      totalUsd: bn("1437.32"),
       reasons: ["positions_unpriced"],
     });
+  });
+
+  it("… a supply row unpriced, pool priced", () => {
     expect(
       total({
         positions: {
@@ -181,18 +211,40 @@ describe("getHomeTotal: spec §5.4", () => {
     });
   });
 
+  it("… all pools unpriced", () => {
+    expect(
+      total({
+        positions: {
+          ...loadedPositions,
+          positions: [unpricedPool, { ...unpricedPool, id: "POOL2" }],
+        },
+      }),
+    ).toEqual({
+      look: "partial",
+      totalUsd: bn("795.1"),
+      reasons: ["positions_unpriced"],
+    });
+  });
+
   it("Token prices failed entirely", () => {
-    expect(total({ tokens: { ...loadedTokens, tokenPrices: null } })).toEqual({
+    expect(total({ tokens: unpricedTokens })).toEqual({
       look: "partial",
       totalUsd: bn("642.22"),
       reasons: ["prices_failed"],
     });
+  });
+
+  it("… no priced positions", () => {
     expect(
       total({
-        tokens: { ...loadedTokens, tokenPrices: null },
-        positions: { ...loadedPositions, positions: [] },
+        tokens: unpricedTokens,
+        positions: { ...loadedPositions, positions: [unpricedPool] },
       }),
-    ).toEqual({ look: "unknown", totalUsd: null, reasons: ["prices_failed"] });
+    ).toEqual({
+      look: "unknown",
+      totalUsd: null,
+      reasons: ["positions_unpriced", "prices_failed"],
+    });
   });
 
   it("Tokens failed, nothing ever loaded", () => {
@@ -201,25 +253,19 @@ describe("getHomeTotal: spec §5.4", () => {
       totalUsd: bn("642.22"),
       reasons: ["tokens_failed"],
     });
-    expect(
-      total({
-        tokens: tokensFailed,
-        positions: {
-          ...loadedPositions,
-          positions: [pool({ suppliedUsd: null, netUsd: null })],
-        },
-      }),
-    ).toEqual({
+  });
+
+  it("… no positions", () => {
+    expect(total({ tokens: tokensFailed, positions: noPositions })).toEqual({
       look: "unknown",
       totalUsd: null,
-      reasons: ["positions_unpriced", "tokens_failed"],
+      reasons: ["tokens_failed"],
     });
-    expect(
-      total({
-        tokens: tokensFailed,
-        positions: { ...loadedPositions, positions: [] },
-      }),
-    ).toEqual({ look: "unknown", totalUsd: null, reasons: ["tokens_failed"] });
+  });
+
+  it("Token or price refresh failed after a good load", () => {
+    // The last good tokens are kept.
+    expect(total()).toEqual(goodTotal);
   });
 
   it("Tokens and positions both failed", () => {
@@ -230,6 +276,17 @@ describe("getHomeTotal: spec §5.4", () => {
         reasons: ["positions_failed", "tokens_failed"],
       },
     );
+  });
+
+  it("… prices instead of tokens", () => {
+    // Positions failed and prices failed: both unknown reasons, no figure.
+    expect(
+      total({ tokens: unpricedTokens, positions: positionsFailed }),
+    ).toEqual({
+      look: "unknown",
+      totalUsd: null,
+      reasons: ["positions_failed", "prices_failed"],
+    });
   });
 
   it("Positions updating after deposit/withdraw", () => {
@@ -248,7 +305,22 @@ describe("getHomeTotal: spec §5.4", () => {
   it("A token with no price at all", () => {
     expect(
       total({ tokens: { ...loadedTokens, balances: [XLM, UNPRICED] } }),
-    ).toEqual({ look: "complete", totalUsd: bn("1437.32"), reasons: [] });
+    ).toEqual(goodTotal);
+  });
+
+  it("Horizon or Soroban outage", () => {
+    // Balances still carry the last good copy; an error flag alongside it
+    // does not change the part's status.
+    const withError = {
+      ...loadedTokens,
+      error: { horizon: true, soroban: false },
+    } as HomeTotalTokensPart;
+    expect(total({ tokens: withError })).toEqual(goodTotal);
+  });
+
+  it("Offline", () => {
+    // No reason: the notice explains it.
+    expect(total()).toEqual(goodTotal);
   });
 
   it("Positions turned on mid-session", () => {
@@ -260,39 +332,33 @@ describe("getHomeTotal: spec §5.4", () => {
   });
 
   it("Positions turned off mid-session", () => {
-    expect(
-      total({
-        positions: { ...loadedPositions, status: "notOffered" },
-        isWaitOver: false,
-      }),
-    ).toEqual({ look: "complete", totalUsd: bn("795.1"), reasons: [] });
-  });
-
-  it("Positions not offered", () => {
-    expect(
-      total({
-        positions: { status: "notOffered", positions: [], isUpdating: false },
-        isWaitOver: false,
-      }),
-    ).toEqual({ look: "complete", totalUsd: bn("795.1"), reasons: [] });
-    expect(
-      total({
-        tokens: tokensLoading,
-        positions: { status: "notOffered", positions: [], isUpdating: false },
-      }),
-    ).toEqual({ look: "loading", totalUsd: null, reasons: [] });
+    expect(total({ positions: notOffered })).toEqual({
+      look: "complete",
+      totalUsd: bn("795.1"),
+      reasons: [],
+    });
   });
 
   it("Testnet / Futurenet / custom, no price feed", () => {
-    const result = total({ hasPriceFeed: false });
-    expect(result.look).toBe("complete");
-    expect(result.reasons).toEqual([]);
-    expect(formatHomeTotal(result)).toBe("$0.00");
+    [loadedPositions, positionsLoading, positionsFailed].forEach(
+      (positions) => {
+        const result = total({ hasPriceFeed: false, positions });
+        expect(result.look).toBe("complete");
+        expect(result.reasons).toEqual([]);
+        expect(formatHomeTotal(result)).toBe("$0.00");
+      },
+    );
+  });
+
+  it("… tokens failed there", () => {
     expect(total({ hasPriceFeed: false, tokens: tokensFailed })).toEqual({
       look: "unknown",
       totalUsd: null,
       reasons: ["tokens_failed"],
     });
+  });
+
+  it("… tokens loading there", () => {
     expect(total({ hasPriceFeed: false, tokens: tokensLoading })).toEqual({
       look: "loading",
       totalUsd: null,
@@ -300,52 +366,33 @@ describe("getHomeTotal: spec §5.4", () => {
     });
   });
 
+  it("Positions not offered", () => {
+    expect(total({ positions: notOffered, isWaitOver: false })).toEqual({
+      look: "complete",
+      totalUsd: bn("795.1"),
+      reasons: [],
+    });
+    expect(total({ tokens: tokensLoading, positions: notOffered })).toEqual({
+      look: "loading",
+      totalUsd: null,
+      reasons: [],
+    });
+  });
+
   it("Account not funded", () => {
-    const result = total({ tokens: { ...loadedTokens, isFunded: false } });
+    const result = total({
+      tokens: { ...loadedTokens, isFunded: false },
+      positions: positionsLoading,
+    });
     expect(result.look).toBe("complete");
     expect(result.reasons).toEqual([]);
     expect(formatHomeTotal(result)).toBe("$0.00");
   });
 
-  it("Refreshing", () => {
-    expect(total().look).toBe("complete");
-    expect(total().reasons).toEqual([]);
-  });
-
-  it("Positions refresh failed after a good load", () => {
-    expect(total()).toEqual({
+  it("An account with no positions", () => {
+    expect(total({ positions: noPositions })).toEqual({
       look: "complete",
-      totalUsd: bn("1437.32"),
-      reasons: [],
-    });
-  });
-
-  it("Token or price refresh failed after a good load", () => {
-    expect(total()).toEqual({
-      look: "complete",
-      totalUsd: bn("1437.32"),
-      reasons: [],
-    });
-  });
-
-  it("Horizon or Soroban outage", () => {
-    // Balances still carry the last good copy; an error flag alongside it
-    // does not change the part's status.
-    const withError = {
-      ...loadedTokens,
-      error: { horizon: true, soroban: false },
-    } as HomeTotalTokensPart;
-    expect(total({ tokens: withError })).toEqual({
-      look: "complete",
-      totalUsd: bn("1437.32"),
-      reasons: [],
-    });
-  });
-
-  it("Offline", () => {
-    expect(total()).toEqual({
-      look: "complete",
-      totalUsd: bn("1437.32"),
+      totalUsd: bn("795.1"),
       reasons: [],
     });
   });
