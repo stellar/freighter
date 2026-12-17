@@ -1,3 +1,7 @@
+> **Deprecated:** `@stellar/freighter-api` is deprecated. Use
+> [`@stellar/varial-sdk`](https://www.npmjs.com/package/@stellar/varial-sdk) for new
+> features. Bug fixes continue for now.
+
 # Freighter API
 
 This packages builds a wrapper around the messaging system used to interact with

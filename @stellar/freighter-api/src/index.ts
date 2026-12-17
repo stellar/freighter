@@ -13,6 +13,12 @@ import { WatchWalletChanges } from "./watchWalletChanges";
 
 export const isBrowser = typeof window !== "undefined";
 
+const DEPRECATION_MESSAGE =
+  "@stellar/freighter-api is deprecated. Use @stellar/varial-sdk for new features. Bug fixes continue for now.";
+
+// eslint-disable-next-line no-console
+console.warn(DEPRECATION_MESSAGE);
+
 export {
   getAddress,
   addToken,
