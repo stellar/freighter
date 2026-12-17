@@ -3,11 +3,19 @@ import { DEFAULT_ASSETS_LISTS } from "@shared/constants/soroban/asset-list";
 import { addDefaultAssetsLists } from "../dataStorage";
 
 const STELLAR_ASSET_LIST = "https://assets.stellar.org/assetlist.json";
+const STELLAR_EXPERT_LIST =
+  "https://api.stellar.expert/explorer/public/asset-list/top50";
+const SOROSWAP_LIST =
+  "https://raw.githubusercontent.com/soroswap/token-list/main/tokenList.json";
+const LOBSTR_LIST = "https://lobstr.co/api/v1/sep/assets/curated.json";
 const CUSTOM_LIST = "https://example.com/assetlist.json";
 
-const OLD_PUBLIC_DEFAULTS = DEFAULT_ASSETS_LISTS.PUBLIC.filter(
-  ({ url }) => url !== STELLAR_ASSET_LIST,
-);
+// The default Mainnet lists, in their order before this migration.
+const OLD_PUBLIC_DEFAULTS = [
+  STELLAR_EXPERT_LIST,
+  SOROSWAP_LIST,
+  LOBSTR_LIST,
+].map((url) => ({ url, isEnabled: true }));
 
 const makeLocalStore = (items: Record<string, unknown>) => {
   const data = { ...items };
@@ -24,14 +32,14 @@ const makeLocalStore = (items: Record<string, unknown>) => {
 };
 
 describe("addDefaultAssetsLists", () => {
-  it("adds the Stellar asset list after the old defaults and before custom lists", async () => {
+  it("puts the defaults first in the new order, before custom lists", async () => {
     const localStore = makeLocalStore({
       [STORAGE_VERSION]: "5.53.0",
       [ASSETS_LISTS_ID]: {
         PUBLIC: [
-          ...OLD_PUBLIC_DEFAULTS.map((list, i) => ({
+          ...OLD_PUBLIC_DEFAULTS.map((list) => ({
             ...list,
-            isEnabled: i !== 1,
+            isEnabled: list.url !== SOROSWAP_LIST,
           })),
           { url: CUSTOM_LIST, isEnabled: true },
         ],
@@ -45,11 +53,16 @@ describe("addDefaultAssetsLists", () => {
       ASSETS_LISTS_ID
     ] as typeof DEFAULT_ASSETS_LISTS;
     expect(stored.PUBLIC.map(({ url }) => url)).toEqual([
-      ...DEFAULT_ASSETS_LISTS.PUBLIC.map(({ url }) => url),
+      STELLAR_ASSET_LIST,
+      SOROSWAP_LIST,
+      STELLAR_EXPERT_LIST,
+      LOBSTR_LIST,
       CUSTOM_LIST,
     ]);
     // the user's isEnabled choice is kept
-    expect(stored.PUBLIC[1].isEnabled).toBe(false);
+    expect(
+      stored.PUBLIC.find(({ url }) => url === SOROSWAP_LIST)?.isEnabled,
+    ).toBe(false);
     expect(
       stored.PUBLIC.find(({ url }) => url === STELLAR_ASSET_LIST)?.isEnabled,
     ).toBe(true);

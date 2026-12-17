@@ -12,9 +12,11 @@ export interface AssetsListItem {
 }
 
 export const DEFAULT_ASSETS_LISTS: AssetsLists = {
+  // The order sets the priority of a list. When more than one list has an
+  // asset, the asset data (icon, name, domain) comes from the first list.
   [NETWORKS.PUBLIC]: [
     {
-      url: "https://api.stellar.expert/explorer/public/asset-list/top50",
+      url: "https://assets.stellar.org/assetlist.json",
       isEnabled: true,
     },
     {
@@ -22,11 +24,11 @@ export const DEFAULT_ASSETS_LISTS: AssetsLists = {
       isEnabled: true,
     },
     {
-      url: "https://lobstr.co/api/v1/sep/assets/curated.json",
+      url: "https://api.stellar.expert/explorer/public/asset-list/top50",
       isEnabled: true,
     },
     {
-      url: "https://assets.stellar.org/assetlist.json",
+      url: "https://lobstr.co/api/v1/sep/assets/curated.json",
       isEnabled: true,
     },
   ],
