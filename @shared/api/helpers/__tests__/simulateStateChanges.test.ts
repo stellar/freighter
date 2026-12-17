@@ -122,6 +122,32 @@ describe("simulateStateChanges", () => {
     });
   });
 
+  it("keeps the calls not previewed", async () => {
+    const call = {
+      auth_entry_index: 0,
+      contract_id: TOKEN,
+      function: "transfer",
+      path: [0],
+      effect: {
+        type: "TRANSFER",
+        token_id: TOKEN,
+        from: ACCOUNT,
+        to: ACCOUNT,
+        amount: "10",
+      },
+    };
+    mockFetch.mockResolvedValue(
+      ok200(responseBody({ calls_not_previewed: [call] })),
+    );
+
+    const result = await simulateTransaction();
+
+    expect(result).toMatchObject({
+      status: SimulateStateChangesStatus.OK,
+      response: { calls_not_previewed: [call] },
+    });
+  });
+
   it("is unavailable when the response has no latest ledger", async () => {
     mockFetch.mockResolvedValue(
       ok200(responseBody({ latest_ledger: undefined })),
@@ -198,6 +224,24 @@ describe("simulateStateChanges", () => {
     [
       "a call without a path",
       responseBody({ calls_not_previewed: [{ function: "transfer" }] }),
+    ],
+    [
+      "a call with a contract id that is not text",
+      responseBody({ calls_not_previewed: [{ path: [], contract_id: 1 }] }),
+    ],
+    [
+      "a call effect without a type",
+      responseBody({
+        calls_not_previewed: [{ path: [0], effect: { amount: "1" } }],
+      }),
+    ],
+    [
+      "a call effect with an amount that is not text",
+      responseBody({
+        calls_not_previewed: [
+          { path: [0], effect: { type: "TRANSFER", amount: 1 } },
+        ],
+      }),
     ],
   ])("is unavailable on a response with %s", async (_name, body) => {
     mockFetch.mockResolvedValue(ok200(body));
