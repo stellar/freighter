@@ -6,7 +6,7 @@ import {
   RequestState,
   AccountBalances,
 } from "../hooks/useGetBalances";
-import { getAccountBalances } from "@shared/api/internal";
+import { getAccountBalances, getHiddenAssets } from "@shared/api/internal";
 import { makeDummyStore, TEST_PUBLIC_KEY } from "popup/__testHelpers__";
 import {
   fetchFeatureFlags,
@@ -18,6 +18,7 @@ import {
 } from "@shared/constants/stellar";
 import { getIconUrlFromIssuer } from "@shared/api/helpers/getIconUrlFromIssuer";
 import { getCombinedAssetListData } from "@shared/api/helpers/token-list";
+import { sortBalances } from "popup/helpers/account";
 
 jest.mock("@shared/api/internal", () => ({
   ...jest.requireActual("@shared/api/internal"),
@@ -32,7 +33,7 @@ jest.mock("@shared/api/helpers/token-list", () => ({
   getCombinedAssetListData: jest.fn().mockResolvedValue([]),
 }));
 jest.mock("popup/helpers/account", () => ({
-  sortBalances: (b: any) => b,
+  sortBalances: jest.fn((b: any) => b),
   filterHiddenBalances: (_b: any) => _b,
 }));
 
@@ -355,14 +356,14 @@ describe("useGetBalances (an unscanned read)", () => {
     result_type: "Spam",
     features: [{ feature_id: "METADATA", description: "spam" }],
   };
-  const usdc = (blockaidData: object) => ({
+  const usdc = (blockaidData: object, total = "100") => ({
     token: {
       code: "USDC",
       issuer: {
         key: "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM",
       },
     },
-    total: "100",
+    total,
     blockaidData,
   });
   const NO_VERDICT = { address: "", result_type: undefined };
@@ -430,20 +431,28 @@ describe("useGetBalances (an unscanned read)", () => {
       subentryCount: 1,
       balances: { [usdcKey]: usdc(NO_VERDICT) },
     });
+    // The payload's balances are a list, as the real helper makes them.
+    (sortBalances as jest.Mock).mockImplementation((b: any) =>
+      Object.values(b ?? {}),
+    );
+  });
+
+  afterEach(() => {
+    (sortBalances as jest.Mock).mockImplementation((b: any) => b);
   });
 
   it("an unscanned round keeps the cached balances' Blockaid verdicts", async () => {
     const { payload, cached } = await read(makeStore(), true);
 
     expect(cached.balances[usdcKey].blockaidData).toEqual(SPAM);
-    expect(payload.balances[usdcKey].blockaidData).toEqual(SPAM);
+    expect(payload.balances[0].blockaidData).toEqual(SPAM);
   });
 
   it("takes a scanned read's verdicts as they come", async () => {
     const { payload, cached } = await read(makeStore(), false);
 
     expect(cached.balances[usdcKey].blockaidData).toEqual(NO_VERDICT);
-    expect(payload.balances[usdcKey].blockaidData).toEqual(NO_VERDICT);
+    expect(payload.balances[0].blockaidData).toEqual(NO_VERDICT);
   });
 
   it("leaves a newer scan's verdicts when an older scan lands after it", async () => {
@@ -491,6 +500,106 @@ describe("useGetBalances (an unscanned read)", () => {
       MAINNET_NETWORK_DETAILS.network
     ][publicKey];
     expect(cached.balances[usdcKey].blockaidData).toEqual(NO_VERDICT);
+  });
+
+  it("keeps a scan's verdicts that landed while an unscanned read was formatted", async () => {
+    const store = makeDummyStore({
+      cache: {
+        balanceData: {
+          [MAINNET_NETWORK_DETAILS.network]: {
+            [publicKey]: {
+              isFunded: true,
+              subentryCount: 1,
+              balances: { [usdcKey]: usdc(NO_VERDICT) },
+              updatedAt: 0,
+            },
+          },
+        },
+        icons: {},
+        tokenLists: [],
+      },
+      settings: { assetsLists: [] },
+      remoteConfig: {
+        isInitialized: true,
+        use_balances_v2: false,
+        earn_deposit: false,
+        positions_enabled: false,
+        maintenance_banner: { enabled: false, payload: undefined },
+        maintenance_screen: { enabled: false, payload: undefined },
+      },
+    });
+    let resolveScan!: (value: unknown) => void;
+    (getAccountBalances as jest.Mock)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveScan = resolve;
+        }),
+      )
+      .mockResolvedValueOnce({
+        isFunded: true,
+        subentryCount: 1,
+        balances: { [usdcKey]: usdc(NO_VERDICT, "250") },
+      });
+    // The unscanned read waits here, after it copied the cached verdicts.
+    let resolveHidden!: (value: unknown) => void;
+    (getHiddenAssets as jest.Mock).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveHidden = resolve;
+      }),
+    );
+    const { result } = renderHook(
+      () => useGetBalances({ showHidden: false, includeIcons: false }),
+      {
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <Provider store={store}>{children}</Provider>
+        ),
+      },
+    );
+    const cached = () =>
+      (store.getState() as any).cache.balanceData[
+        MAINNET_NETWORK_DETAILS.network
+      ][publicKey];
+
+    let scan: Promise<unknown>;
+    let unscanned: Promise<unknown>;
+    await act(async () => {
+      scan = result.current.fetchData(
+        publicKey,
+        true,
+        MAINNET_NETWORK_DETAILS,
+        false,
+        false,
+      );
+      unscanned = result.current.fetchData(
+        publicKey,
+        true,
+        MAINNET_NETWORK_DETAILS,
+        false,
+        true,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      resolveScan({
+        isFunded: true,
+        subentryCount: 1,
+        balances: { [usdcKey]: usdc(SPAM) },
+      });
+      await scan;
+    });
+    expect(cached().balances[usdcKey].blockaidData).toEqual(SPAM);
+
+    let payload: any;
+    await act(async () => {
+      resolveHidden({ hiddenAssets: [] });
+      payload = await unscanned;
+    });
+
+    expect(cached().balances[usdcKey].total).toBe("250");
+    expect(cached().balances[usdcKey].blockaidData).toEqual(SPAM);
+    expect(payload.balances[0].total).toBe("250");
+    expect(payload.balances[0].blockaidData).toEqual(SPAM);
+    expect(payload.unfilteredBalances[0].blockaidData).toEqual(SPAM);
   });
 });
 

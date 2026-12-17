@@ -218,6 +218,32 @@ function useGetBalances(options: {
         reduxDispatch(saveIconsForBalances({ icons }));
       }
 
+      let cacheBalances = accountBalances;
+      if (shouldSkipScan && accountBalances.balances) {
+        // A scanned read that landed while this one was formatted holds
+        // newer verdicts than the ones copied above: the cache and the
+        // caller take those.
+        const latest = keepBlockaidVerdicts(
+          accountBalances.balances,
+          balancesSelector(store.getState())[networkDetails.network]?.[
+            publicKey
+          ]?.balances,
+        ) as BalanceMap;
+        // The formatted lists hold the map's own balance objects.
+        const refreshed = new Map(
+          Object.entries(accountBalances.balances).map(([key, balance]) => [
+            balance as AssetType,
+            latest[key] as AssetType,
+          ]),
+        );
+        const refresh = (list: AssetType[]) =>
+          list.map((balance) => refreshed.get(balance) ?? balance);
+        payload.balances = refresh(payload.balances);
+        payload.unfilteredBalances =
+          payload.unfilteredBalances && refresh(payload.unfilteredBalances);
+        cacheBalances = { ...accountBalances, balances: latest };
+      }
+
       const cacheKey = `${networkDetails.network}:${publicKey}`;
       const isFreshRead = !(useCache && !!cachedBalanceData);
       if (isFreshRead && readNumber > (newestCachedRead.get(cacheKey) ?? 0)) {
@@ -229,7 +255,7 @@ function useGetBalances(options: {
         reduxDispatch(
           saveBalancesForAccount({
             publicKey,
-            balances: accountBalances,
+            balances: cacheBalances,
             networkDetails,
           }),
         );
