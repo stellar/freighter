@@ -697,6 +697,65 @@ describe("useHomeBalances", () => {
     });
   });
 
+  it("lands an unscanned round with the cache's verdicts when a scan reached the cache while it waited", async () => {
+    // The load's and the first round's scans find nothing; the next one (S)
+    // is held, then flags USDC.
+    const scan = deferred<AccountBalancesInterface>();
+    let scans = 0;
+    balancesSpy.mockImplementation(
+      (_publicKey, _network, _isMainnet, shouldSkipScan) => {
+        if (shouldSkipScan) {
+          return Promise.resolve(UNSCANNED);
+        }
+        scans += 1;
+        return scans <= 2 ? Promise.resolve(UNSCANNED) : scan.promise;
+      },
+    );
+    const store = makeStore();
+    const { result } = renderSection(store);
+    await advance();
+    await advance(HOME_POLL_INTERVAL_MS);
+    // 17 s: a refresh starts S.
+    await advance(2_000);
+    await act(async () => {
+      result.current.refresh();
+    });
+    expect(skipScanArgs().at(-1)).toBe(false);
+
+    // 30 s: the unscanned round's balances arrive at once; its prices wait.
+    const roundPrices = deferred<ApiTokenPrices>();
+    pricesSpy.mockReturnValueOnce(roundPrices.promise);
+    await advance(13_000);
+    expect(skipScanArgs().at(-1)).toBe(true);
+
+    // S runs past its timeout, then lands, in the cache and on Home.
+    await advance(3_000);
+    await act(async () => {
+      scan.resolve(SCANNED);
+    });
+    await advance();
+    expect(usdcOf(result.current).blockaidData).toEqual(USDC_VERDICT);
+
+    // The round lands as the newer read.
+    await act(async () => {
+      roundPrices.resolve(PRICES);
+    });
+    await advance();
+
+    expect(usdcOf(result.current).blockaidData).toEqual(USDC_VERDICT);
+    expect(
+      (result.current.balances?.unfilteredBalances ?? []).find(
+        (balance) => getBalanceCanonicalKey(balance) === TEST_USDC_CANONICAL,
+      ),
+    ).toMatchObject({ blockaidData: USDC_VERDICT });
+    const cached = (store.getState() as any).cache.balanceData[
+      MAINNET_NETWORK_DETAILS.network
+    ][TEST_PUBLIC_KEY];
+    expect(cached.balances[TEST_USDC_CANONICAL].blockaidData).toEqual(
+      USDC_VERDICT,
+    );
+  });
+
   it("scans on reconnect and on refresh", async () => {
     const { result, rerender } = renderSection(makeStore());
     await advance();

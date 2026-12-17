@@ -154,14 +154,15 @@ const toBalanceMap = (list: AssetType[]) =>
   ) as BalanceMap;
 
 /**
- * `current` with each token's Blockaid verdict from `scanned`, a scanned read
- * that newer unscanned reads overtook. The amounts and tokens stay.
+ * `current` with each token's Blockaid verdict from `scanned`: a scanned read
+ * that newer unscanned reads overtook, or the cached balances. The amounts
+ * and tokens stay.
  */
 const withScanVerdicts = (
   current: AccountBalances,
-  scanned: AccountBalances,
+  scanned: AssetType[],
 ): AccountBalances => {
-  const verdicts = toBalanceMap(scanned.unfilteredBalances ?? scanned.balances);
+  const verdicts = toBalanceMap(scanned);
   const keep = (list: AssetType[]) =>
     Object.values(
       keepBlockaidVerdicts(toBalanceMap(list), verdicts) ?? {},
@@ -305,7 +306,10 @@ export const useHomeBalances = ({
             key: startKey,
             value: {
               ...shown.value,
-              balances: withScanVerdicts(shown.value.balances, scanned),
+              balances: withScanVerdicts(
+                shown.value.balances,
+                scanned.unfilteredBalances ?? scanned.balances,
+              ),
               isScanAppended: true,
             },
           };
@@ -471,12 +475,19 @@ export const useHomeBalances = ({
         isScannedRead: boolean,
       ) => {
         const tokenPrices = await readPrices(account, balances, false);
+        // A scan that reached the cache while an unscanned read waited for
+        // its prices holds newer verdicts than the ones the read copied.
+        const cached = getCacheEntry(store.getState(), account)?.balances;
+        const shown =
+          isScannedRead || !cached
+            ? balances
+            : withScanVerdicts(balances, sortBalances(cached));
         const hasLanded = land(
           account.key,
           readNumber,
           (current) => ({
             status: HomeSectionStatus.LOADED,
-            balances,
+            balances: shown,
             tokenPrices: keepGoodPrices(tokenPrices, current.tokenPrices),
             isScanAppended: isScannedRead || current.isScanAppended,
           }),
