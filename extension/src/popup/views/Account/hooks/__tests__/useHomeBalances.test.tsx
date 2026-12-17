@@ -18,7 +18,10 @@ import {
   saveBalancesForAccount,
 } from "popup/ducks/cache";
 import { fetchFeatureFlags } from "popup/ducks/remoteConfig";
-import { HOME_POLL_INTERVAL_MS } from "popup/constants/home";
+import {
+  HOME_POLL_INTERVAL_MS,
+  HOME_REQUEST_TIMEOUT_MS,
+} from "popup/constants/home";
 import {
   makeDummyStore,
   mockBalances,
@@ -451,6 +454,124 @@ describe("useHomeBalances", () => {
     expect(result.current.status).toBe("loaded");
     expect(result.current.balances).not.toBeNull();
     expect(result.current.tokenPrices).toBeNull();
+  });
+
+  describe("a scanned read that outlasts the 15 s timeout", () => {
+    /** The load's unscanned read answers; its scanned one is held back. */
+    const holdScannedRead = () => {
+      const late = deferred<AccountBalancesInterface>();
+      balancesSpy.mockImplementation(
+        (_publicKey, _network, _isMainnet, shouldSkipScan) =>
+          shouldSkipScan ? Promise.resolve(UNSCANNED) : late.promise,
+      );
+      return late;
+    };
+    const params = (overrides: Partial<Params> = {}): Params => ({
+      publicKey: TEST_PUBLIC_KEY,
+      networkDetails: MAINNET_NETWORK_DETAILS,
+      useCache: false,
+      isOnline: false,
+      ...overrides,
+    });
+
+    it("still lands its verdicts when the account is unchanged", async () => {
+      const late = holdScannedRead();
+      const { result } = renderSection(makeStore(), { isOnline: false });
+      await advance(HOME_REQUEST_TIMEOUT_MS);
+      expect(result.current.status).toBe("loaded");
+      expect(result.current.isScanAppended).toBe(false);
+      expect(usdcOf(result.current).blockaidData).not.toEqual(USDC_VERDICT);
+
+      await act(async () => {
+        late.resolve(SCANNED);
+      });
+      await advance();
+
+      expect(result.current.isScanAppended).toBe(true);
+      expect(usdcOf(result.current).blockaidData).toEqual(USDC_VERDICT);
+    });
+
+    it("is dropped after an account switch", async () => {
+      const late = holdScannedRead();
+      const { result, rerender } = renderSection(makeStore(), {
+        isOnline: false,
+      });
+      await advance(HOME_REQUEST_TIMEOUT_MS);
+
+      balancesSpy.mockImplementation(() =>
+        Promise.resolve(withXlmTotal(UNSCANNED, "999")),
+      );
+      rerender(params({ publicKey: OTHER_PUBLIC_KEY }));
+      await advance();
+      expect(xlmTotalOf(result.current)).toBe("999");
+
+      await act(async () => {
+        late.resolve(SCANNED);
+      });
+      await advance();
+
+      expect(xlmTotalOf(result.current)).toBe("999");
+      expect(usdcOf(result.current).blockaidData).not.toEqual(USDC_VERDICT);
+    });
+
+    it("is dropped when a newer read has landed since", async () => {
+      const late = holdScannedRead();
+      const { result, rerender } = renderSection(makeStore(), {
+        isOnline: false,
+      });
+      await advance(HOME_REQUEST_TIMEOUT_MS);
+
+      balancesSpy.mockImplementation(() =>
+        Promise.resolve(withXlmTotal(SCANNED, "80")),
+      );
+      await act(async () => {
+        await result.current.refresh();
+      });
+      expect(xlmTotalOf(result.current)).toBe("80");
+
+      await act(async () => {
+        late.resolve(withXlmTotal(SCANNED, "70"));
+      });
+      await advance();
+
+      expect(xlmTotalOf(result.current)).toBe("80");
+      rerender(params());
+    });
+
+    it("frees the poll guard, so the next round runs", async () => {
+      holdScannedRead();
+      const { rerender } = renderSection(makeStore(), { isOnline: false });
+      await advance(HOME_REQUEST_TIMEOUT_MS);
+      const readsBefore = balancesSpy.mock.calls.length;
+
+      rerender(params({ isOnline: true }));
+      await advance();
+
+      expect(balancesSpy.mock.calls.length).toBeGreaterThan(readsBefore);
+    });
+
+    it("lands a refresh round's late scanned read too", async () => {
+      const { result } = renderSection(makeStore(), { isOnline: false });
+      await advance();
+      const late = holdScannedRead();
+
+      let isDone = false;
+      act(() => {
+        result.current.refresh().then(() => {
+          isDone = true;
+        });
+      });
+      await advance(HOME_REQUEST_TIMEOUT_MS);
+      expect(isDone).toBe(true);
+
+      await act(async () => {
+        late.resolve(withXlmTotal(SCANNED, "77"));
+      });
+      await advance();
+
+      expect(xlmTotalOf(result.current)).toBe("77");
+      expect(usdcOf(result.current).blockaidData).toEqual(USDC_VERDICT);
+    });
   });
 
   it("starts the timeout once the flags have settled", async () => {

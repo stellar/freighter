@@ -15,7 +15,7 @@ import { balancesSelector, tokenPricesSelector } from "popup/ducks/cache";
 import { waitForRemoteConfig } from "popup/ducks/remoteConfig";
 import { getBalanceCanonicalKey } from "popup/helpers/balance";
 import { sortBalances } from "popup/helpers/account";
-import { withTimeout } from "popup/helpers/withTimeout";
+import { TimeoutError, withTimeout } from "popup/helpers/withTimeout";
 import {
   accountKey,
   HomeSectionStatus,
@@ -145,6 +145,8 @@ const keepGoodPrices = (
   last: HomeBalances["tokenPrices"],
 ) => (fresh === null && last ? last : fresh);
 
+const noop = () => {};
+
 interface Account {
   key: string;
   publicKey: string;
@@ -168,7 +170,9 @@ interface Account {
  * scanned again at once. A reconnect and `refresh` always scan. A round
  * that fails keeps the last good balances and prices, and one whose balances
  * changed re-reads History. Every read times out after 15 s, and a result is
- * dropped unless the account on screen is still the one it was read for.
+ * dropped unless the account on screen is still the one it was read for. A
+ * scanned read that finishes after its timeout still lands, by the same
+ * rules, when the account is the one on screen and no newer read has landed.
  */
 export const useHomeBalances = ({
   publicKey,
@@ -271,19 +275,44 @@ export const useHomeBalances = ({
   const readBalances = useCallback(
     async (
       account: Account,
-      { useCache: canUseCache = false, shouldSkipScan = false },
+      {
+        useCache: canUseCache = false,
+        shouldSkipScan = false,
+        onLate,
+      }: {
+        useCache?: boolean;
+        shouldSkipScan?: boolean;
+        /**
+         * Called with a result that arrives after the timeout ended the
+         * wait, so a read the caller still wants isn't lost to it.
+         */
+        onLate?: (balances: AccountBalances) => void;
+      },
     ) => {
-      const result = await withTimeout(
-        fetchBalancesRef.current(
-          account.publicKey,
-          isMainnet(account.networkDetails),
-          account.networkDetails,
-          canUseCache,
-          shouldSkipScan,
-        ),
-        HOME_REQUEST_TIMEOUT_MS,
-        "Home balances",
+      const read = fetchBalancesRef.current(
+        account.publicKey,
+        isMainnet(account.networkDetails),
+        account.networkDetails,
+        canUseCache,
+        shouldSkipScan,
       );
+      let result: Awaited<typeof read>;
+      try {
+        result = await withTimeout(
+          read,
+          HOME_REQUEST_TIMEOUT_MS,
+          "Home balances",
+        );
+      } catch (error) {
+        if (onLate && error instanceof TimeoutError) {
+          read.then((late) => {
+            if (!isError<AccountBalances>(late)) {
+              onLate(late);
+            }
+          }, noop);
+        }
+        throw error;
+      }
       if (isError<AccountBalances>(result)) {
         throw result;
       }
@@ -344,12 +373,38 @@ export const useHomeBalances = ({
       const readNumber = readCountRef.current;
       let isScanned = shouldScan;
       let isHistoryRefreshed = false;
+      /**
+       * Reads the prices for `balances`, then lands both. Resolves to whether
+       * they landed and the balances differ from the last ones landed.
+       */
+      const landRound = async (
+        balances: AccountBalances,
+        isScannedRead: boolean,
+      ) => {
+        const tokenPrices = await readPrices(account, balances, false);
+        const hasLanded = land(account.key, readNumber, (current) => ({
+          status: HomeSectionStatus.LOADED,
+          balances,
+          tokenPrices: keepGoodPrices(tokenPrices, current.tokenPrices),
+          isScanAppended: isScannedRead || current.isScanAppended,
+        }));
+        return hasLanded && hasBalancesChanged(account.key, balances);
+      };
+      /** A scanned read that outlasts the timeout lands like any other. */
+      const landLate = (balances: AccountBalances) => {
+        landRound(balances, true).then((hasChanged) => {
+          if (hasChanged && !isLoadFollowUp) {
+            refreshHistory(account.publicKey, account.networkDetails);
+          }
+        }, noop);
+      };
       try {
         const verdictKeys = shouldScan
           ? null
           : getCachedTokenKeys(store.getState(), account);
         let balances = await readBalances(account, {
           shouldSkipScan: !shouldScan,
+          onLate: shouldScan ? landLate : undefined,
         });
         // A token new since the last scan has no verdict to carry over, and
         // the default it came with reads as benign, in the cache too.
@@ -360,17 +415,9 @@ export const useHomeBalances = ({
           )
         ) {
           isScanned = true;
-          balances = await readBalances(account, {});
+          balances = await readBalances(account, { onLate: landLate });
         }
-        const tokenPrices = await readPrices(account, balances, false);
-        const hasLanded = land(account.key, readNumber, (current) => ({
-          status: HomeSectionStatus.LOADED,
-          balances,
-          tokenPrices: keepGoodPrices(tokenPrices, current.tokenPrices),
-          isScanAppended: isScanned || current.isScanAppended,
-        }));
-        const hasChanged =
-          hasLanded && hasBalancesChanged(account.key, balances);
+        const hasChanged = await landRound(balances, isScanned);
         if (
           (hasChanged && !isLoadFollowUp) ||
           (shouldRefreshHistory && !isHistoryRefreshed)
@@ -444,8 +491,7 @@ export const useHomeBalances = ({
       // Blockaid scan, which takes seconds for an account holding tokens.
       readCountRef.current += 1;
       const scanNumber = readCountRef.current;
-      try {
-        const scanned = await readBalances(account, {});
+      const landScanned = (scanned: AccountBalances) => {
         if (
           land(account.key, scanNumber, (current) => ({
             ...current,
@@ -455,6 +501,9 @@ export const useHomeBalances = ({
         ) {
           hasBalancesChanged(account.key, scanned);
         }
+      };
+      try {
+        landScanned(await readBalances(account, { onLate: landScanned }));
       } catch (error) {
         captureException(`Error fetching scanned balances on Home - ${error}`);
       }
