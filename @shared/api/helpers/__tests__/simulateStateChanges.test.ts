@@ -241,6 +241,24 @@ describe("simulateStateChanges", () => {
     expect(captureException).not.toHaveBeenCalled();
   });
 
+  it("does not report an error that arrives after the abort", async () => {
+    const controller = new AbortController();
+    mockFetch.mockImplementation(async () => {
+      controller.abort();
+      throw new Error("The message port closed");
+    });
+
+    const result = await simulateStateChanges({
+      transactionXdr: "AAAA",
+      accountAddress: ACCOUNT,
+      networkDetails: MAINNET_NETWORK_DETAILS,
+      signal: controller.signal,
+    });
+
+    expect(result).toEqual({ status: SimulateStateChangesStatus.UNAVAILABLE });
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
   it("does not report a timeout", async () => {
     mockFetch.mockResolvedValue(
       apiError(500, {

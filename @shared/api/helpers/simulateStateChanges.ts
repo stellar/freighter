@@ -91,6 +91,8 @@ export const simulateStateChanges = async (
 
     return SIMULATION_UNAVAILABLE;
   } catch (e) {
+    if (signal?.aborted) return SIMULATION_UNAVAILABLE;
+
     const message = e instanceof Error ? e.message : String(e);
     if (!message.includes(TIMED_OUT)) {
       captureException(
