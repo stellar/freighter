@@ -66,6 +66,11 @@
     align-items: center;
     gap: pxToRem(8px);
     color: var(--sds-clr-gray-12);
+
+    // SDS gives every `li` a "-" marker; the design has none.
+    &::before {
+      content: none !important;
+    }
   }
 
   &__reason-icon {
