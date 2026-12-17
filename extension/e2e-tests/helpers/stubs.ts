@@ -1267,12 +1267,19 @@ const toV2WireBalance = (key: string, entry: any) => {
  * as unfunded (`is_funded: false`, empty balances) — the backend always
  * includes every requested address in the fan-out result, and the client
  * rejects responses that omit one as malformed.
+ *
+ * `options.delayMs` holds the response back, as a number or per requested
+ * address and network. A request that carries several addresses waits for the
+ * longest delay among them.
  */
 export const stubAccountBalancesV2 = async (
   page: Page | BrowserContext,
   fixture:
     | V1BalancesFixture
     | ((address: string, network: string) => V1BalancesFixture | null),
+  options: {
+    delayMs?: number | ((address: string, network: string) => number);
+  } = {},
 ) => {
   const ctx = "context" in page ? page.context() : page;
   const resolveAccount =
@@ -1308,6 +1315,17 @@ export const stubAccountBalancesV2 = async (
         ),
       };
     });
+
+    const { delayMs = 0 } = options;
+    const wait = Math.max(
+      0,
+      ...addresses.map((address) =>
+        typeof delayMs === "function" ? delayMs(address, network) : delayMs,
+      ),
+    );
+    if (wait > 0) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
 
     await route.fulfill({ json: { data } });
   });
