@@ -203,10 +203,15 @@ interface Account {
  * rounds between keep each token's last verdict (`useGetBalances` carries it
  * over, in the cache too). A scanned round that fails keeps the next one
  * scanned, and an unscanned read that brings a token with no verdict yet is
- * scanned again at once. A reconnect and `refresh` always scan. None of them
- * starts a scan while another started less than 30 s ago is still running, a
- * timed-out one included; one running longer (a hung request) doesn't hold
- * the scanned rounds back. A round that fails keeps the last good balances
+ * scanned again at once. A scanned round whose read times out (a hung scan)
+ * reads the balances again unscanned, in the same round, and lands them with
+ * the last verdicts, so a hanging scan doesn't stop the balances updating;
+ * the round still counts as a failed scan. (The load's first read already
+ * skips the scan, so a hanging scan never keeps the first balances off
+ * screen.) A reconnect and `refresh` always scan. None of them starts a scan
+ * while another started less than 30 s ago is still running, a timed-out one
+ * included; one running longer (a hung request) doesn't hold the scanned
+ * rounds back. A round that fails keeps the last good balances
  * and prices, and one whose balances changed re-reads History. Every read
  * times out after 15 s, and a result is dropped unless the account on screen
  * is still the one it was read for. A scanned read that finishes after its
@@ -473,6 +478,7 @@ export const useHomeBalances = ({
       const landRound = async (
         balances: AccountBalances,
         isScannedRead: boolean,
+        landNumber = readNumber,
       ) => {
         const tokenPrices = await readPrices(account, balances, false);
         // A scan that reached the cache while an unscanned read waited for
@@ -484,7 +490,7 @@ export const useHomeBalances = ({
             : withScanVerdicts(balances, sortBalances(cached));
         const hasLanded = land(
           account.key,
-          readNumber,
+          landNumber,
           (current) => ({
             status: HomeSectionStatus.LOADED,
             balances: shown,
@@ -507,10 +513,27 @@ export const useHomeBalances = ({
         const verdictKeys = shouldScan
           ? null
           : getCachedTokenKeys(store.getState(), account);
-        let balances = await readBalances(account, {
-          shouldSkipScan: !shouldScan,
-          onLate: shouldScan ? landLate : undefined,
-        });
+        let balances: AccountBalances;
+        let landNumber = readNumber;
+        try {
+          balances = await readBalances(account, {
+            shouldSkipScan: !shouldScan,
+            onLate: shouldScan ? landLate : undefined,
+          });
+        } catch (error) {
+          if (!shouldScan || !(error instanceof TimeoutError)) {
+            throw error;
+          }
+          // A hung scan doesn't hold the balances back: the round reads them
+          // again unscanned, with the last verdicts, and still counts as a
+          // failed scan. The hung scan stays in flight and lands its verdicts
+          // late; this read starts after it, so its balances are the newer.
+          captureException(`Error refreshing balances on Home - ${error}`);
+          isScanned = false;
+          readCountRef.current += 1;
+          landNumber = readCountRef.current;
+          balances = await readBalances(account, { shouldSkipScan: true });
+        }
         // A token new since the last scan has no verdict to carry over, and
         // the default it came with reads as benign, in the cache too.
         if (
@@ -523,7 +546,7 @@ export const useHomeBalances = ({
           isScanned = true;
           balances = await readBalances(account, { onLate: landLate });
         }
-        const hasChanged = await landRound(balances, isScanned);
+        const hasChanged = await landRound(balances, isScanned, landNumber);
         if (
           (hasChanged && !isLoadFollowUp) ||
           (shouldRefreshHistory && !isHistoryRefreshed)

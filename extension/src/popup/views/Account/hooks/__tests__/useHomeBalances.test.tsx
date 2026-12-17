@@ -79,6 +79,20 @@ const withXlmTotal = (balances: AccountBalancesInterface, total: string) =>
       : balance,
   );
 
+/** A verdict no other read brings. */
+const MALICIOUS_VERDICT = { ...USDC_VERDICT, result_type: "Malicious" };
+
+/** The same tokens, with USDC's verdict set to `blockaidData`. */
+const withUsdcVerdict = (
+  balances: AccountBalancesInterface,
+  blockaidData: object,
+) =>
+  mapBalances(balances, (balance) =>
+    balance.token.code === "USDC" && "issuer" in balance.token
+      ? { ...balance, blockaidData }
+      : balance,
+  );
+
 const PRICES: ApiTokenPrices = {
   native: { currentPrice: "0.5", percentagePriceChange24h: "1" },
   [TEST_CANONICAL]: { currentPrice: "2", percentagePriceChange24h: "0" },
@@ -537,6 +551,133 @@ describe("useHomeBalances", () => {
     });
   });
 
+  describe("a scanned round whose scan hangs", () => {
+    /**
+     * The load's reads answer; every later scan waits, and an unscanned read
+     * returns `reads.unscanned`.
+     */
+    const hangPollScans = () => {
+      const reads = { unscanned: UNSCANNED };
+      const held: ReturnType<typeof deferred<AccountBalancesInterface>>[] = [];
+      let scans = 0;
+      balancesSpy.mockImplementation(
+        (_publicKey, _network, _isMainnet, shouldSkipScan) => {
+          if (shouldSkipScan) {
+            return Promise.resolve(reads.unscanned);
+          }
+          scans += 1;
+          if (scans === 1) {
+            return Promise.resolve(SCANNED);
+          }
+          const hold = deferred<AccountBalancesInterface>();
+          held.push(hold);
+          return hold.promise;
+        },
+      );
+      return { reads, held };
+    };
+
+    it("lands fresh unscanned balances with the last verdicts in the same round", async () => {
+      const { reads } = hangPollScans();
+      const { result } = renderSection(makeStore());
+      await advance();
+      expect(usdcOf(result.current).blockaidData).toEqual(USDC_VERDICT);
+
+      reads.unscanned = withXlmTotal(UNSCANNED, "123");
+      // The round at 15 s scans; its read times out at 30 s.
+      await advance(HOME_POLL_INTERVAL_MS + HOME_REQUEST_TIMEOUT_MS);
+
+      expect(skipScanArgs()).toEqual([true, false, false, true]);
+      expect(result.current.status).toBe("loaded");
+      expect(xlmTotalOf(result.current)).toBe("123");
+      expect(usdcOf(result.current).blockaidData).toEqual(USDC_VERDICT);
+      // Its balances changed, so History is read again.
+      expect(historySpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("starts the next scan only once the hung one is 30 s old", async () => {
+      const { held } = hangPollScans();
+      renderSection(makeStore());
+      await advance();
+      await advance(HOME_POLL_INTERVAL_MS + HOME_REQUEST_TIMEOUT_MS);
+      expect(skipScanArgs()).toEqual([true, false, false, true]);
+
+      // 45 s: the scan from 15 s is 30 s old, and the round still counts as
+      // a failed scan, so this one scans.
+      await advance(HOME_POLL_INTERVAL_MS - 1);
+      expect(held).toHaveLength(1);
+      await advance(1);
+
+      expect(skipScanArgs()).toEqual([true, false, false, true, false]);
+      expect(held).toHaveLength(2);
+    });
+
+    it("merges the hung scan's verdicts onto the fresher balances when it lands late", async () => {
+      const { reads, held } = hangPollScans();
+      const store = makeStore();
+      const { result } = renderSection(store);
+      await advance();
+      reads.unscanned = withXlmTotal(UNSCANNED, "123");
+      await advance(HOME_POLL_INTERVAL_MS + HOME_REQUEST_TIMEOUT_MS);
+      expect(xlmTotalOf(result.current)).toBe("123");
+
+      await act(async () => {
+        held[0].resolve(
+          withUsdcVerdict(withXlmTotal(SCANNED, "100"), MALICIOUS_VERDICT),
+        );
+      });
+      await advance();
+
+      expect(xlmTotalOf(result.current)).toBe("123");
+      expect(usdcOf(result.current).blockaidData).toEqual(MALICIOUS_VERDICT);
+      expect(result.current.isScanAppended).toBe(true);
+      const cached = (store.getState() as any).cache.balanceData[
+        MAINNET_NETWORK_DETAILS.network
+      ][TEST_PUBLIC_KEY];
+      expect(cached.balances.native.total.toString()).toBe("123");
+      expect(cached.balances[TEST_USDC_CANONICAL].blockaidData).toEqual(
+        MALICIOUS_VERDICT,
+      );
+    });
+
+    it("doesn't fall back when the scanned read fails for another reason", async () => {
+      const { result } = renderSection(makeStore());
+      await advance();
+      balancesSpy.mockImplementation(
+        (_publicKey, _network, _isMainnet, shouldSkipScan) =>
+          shouldSkipScan
+            ? Promise.resolve(withXlmTotal(UNSCANNED, "123"))
+            : Promise.reject(new Error("Horizon down")),
+      );
+
+      await advance(HOME_POLL_INTERVAL_MS);
+
+      expect(skipScanArgs()).toEqual([true, false, false]);
+      expect(xlmTotalOf(result.current)).not.toBe("123");
+    });
+
+    it("shows balances, not the error, when nothing loaded yet", async () => {
+      // The load's read fails; the next round scans, and its scan hangs.
+      balancesSpy.mockImplementation(
+        (_publicKey, _network, _isMainnet, shouldSkipScan) =>
+          shouldSkipScan ? Promise.resolve(UNSCANNED) : new Promise(() => {}),
+      );
+      balancesSpy.mockRejectedValueOnce(new Error("Horizon down"));
+      const { result } = renderSection(makeStore());
+      await advance();
+      expect(result.current.status).toBe("error");
+
+      await advance(HOME_POLL_INTERVAL_MS + HOME_REQUEST_TIMEOUT_MS);
+
+      expect(skipScanArgs()).toEqual([true, false, true]);
+      expect(result.current.status).toBe("loaded");
+      expect(result.current.balances).not.toBeNull();
+      expect(usdcOf(result.current).blockaidData).toEqual(
+        defaultBlockaidScanAssetResult,
+      );
+    });
+  });
+
   describe("a scan that newer unscanned rounds overtook", () => {
     /**
      * The load's and the first poll round's scans find nothing; the next
@@ -565,7 +706,8 @@ describe("useHomeBalances", () => {
 
     /**
      * A refresh at 20 s starts S, which times out, and the unscanned rounds
-     * U1 (30 s) and U2 (45 s) land after it, while S is under 30 s old.
+     * U1 (30 s) and U2 (45 s) land after it, while S is under 30 s old, as
+     * does the refresh's own unscanned read when S times out (35 s).
      */
     const overtake = async (
       reads: { unscannedTotal: string },
@@ -583,7 +725,7 @@ describe("useHomeBalances", () => {
       await advance(10_000);
       reads.unscannedTotal = "90";
       await advance(HOME_POLL_INTERVAL_MS);
-      expect(skipScanArgs().slice(4)).toEqual([true, true]);
+      expect(skipScanArgs().slice(4)).toEqual([true, true, true]);
     };
 
     const cachedEntry = (store: Store, publicKey = TEST_PUBLIC_KEY) =>
@@ -981,7 +1123,9 @@ describe("useHomeBalances", () => {
       expect(balancesSpy.mock.calls.length).toBeGreaterThan(readsBefore);
     });
 
-    it("lands a refresh round's late scanned read too", async () => {
+    // The refresh lands an unscanned read when its scan times out, which
+    // started later: the late scan brings its verdicts onto those balances.
+    it("lands a refresh round's late scanned verdicts too", async () => {
       const { result } = renderSection(makeStore(), { isOnline: false });
       await advance();
       const late = holdScannedRead();
@@ -996,12 +1140,14 @@ describe("useHomeBalances", () => {
       expect(isDone).toBe(true);
 
       await act(async () => {
-        late.resolve(withXlmTotal(SCANNED, "77"));
+        late.resolve(
+          withUsdcVerdict(withXlmTotal(SCANNED, "77"), MALICIOUS_VERDICT),
+        );
       });
       await advance();
 
-      expect(xlmTotalOf(result.current)).toBe("77");
-      expect(usdcOf(result.current).blockaidData).toEqual(USDC_VERDICT);
+      expect(xlmTotalOf(result.current)).not.toBe("77");
+      expect(usdcOf(result.current).blockaidData).toEqual(MALICIOUS_VERDICT);
     });
   });
 
