@@ -13,7 +13,10 @@ import { AssetType } from "@shared/api/types/account-balance";
 import { AccountBalancesInterface } from "@shared/api/types/backend-api";
 import { defaultBlockaidScanAssetResult } from "@shared/helpers/stellar";
 import * as ApiInternal from "@shared/api/internal";
-import { reducer as cacheReducer } from "popup/ducks/cache";
+import {
+  reducer as cacheReducer,
+  saveBalancesForAccount,
+} from "popup/ducks/cache";
 import { fetchFeatureFlags } from "popup/ducks/remoteConfig";
 import { HOME_POLL_INTERVAL_MS } from "popup/constants/home";
 import {
@@ -626,6 +629,56 @@ describe("useHomeBalances", () => {
     expect(renders.some((render) => render.status === "error")).toBe(false);
     // Home reads History on the load's first balances itself.
     expect(historySpy).not.toHaveBeenCalled();
+  });
+
+  // Back on Home from another screen: what it showed is still what the cache
+  // holds, so it shows that from its first render, with no loading state,
+  // while the cached read formats it again.
+  it("starts from what it last showed when Home opens again on the same cache", async () => {
+    const store = makeStore();
+    const firstVisit = renderSection(store, { useCache: true });
+    await advance();
+    expect(firstVisit.result.current.status).toBe("loaded");
+    const shown = firstVisit.result.current;
+    firstVisit.unmount();
+
+    // The cached read's hidden-tokens lookup hasn't answered yet.
+    jest
+      .spyOn(ApiInternal, "getHiddenAssets")
+      .mockReturnValue(new Promise(() => {}));
+    const { renders } = renderSection(store, { useCache: true });
+    await advance();
+
+    expect(renders.length).toBeGreaterThan(0);
+    renders.forEach((render) => {
+      expect(render.status).toBe("loaded");
+      expect(render.balances).toBe(shown.balances);
+      expect(render.tokenPrices).toEqual(PRICES);
+    });
+  });
+
+  it("doesn't start from what it last showed after the cache changed", async () => {
+    const store = makeStore();
+    const firstVisit = renderSection(store, { useCache: true });
+    await advance();
+    firstVisit.unmount();
+    act(() => {
+      store.dispatch(
+        saveBalancesForAccount({
+          publicKey: TEST_PUBLIC_KEY,
+          networkDetails: MAINNET_NETWORK_DETAILS,
+          balances: withXlmTotal(SCANNED, "60"),
+        }),
+      );
+    });
+
+    jest
+      .spyOn(ApiInternal, "getHiddenAssets")
+      .mockReturnValue(new Promise(() => {}));
+    const { result } = renderSection(store, { useCache: true });
+    await advance();
+
+    expect(result.current.status).toBe("loading");
   });
 });
 

@@ -30,9 +30,11 @@ export const useHomePoll = ({
   readRef.current = read;
   const isOnlineRef = useRef(isOnline);
   isOnlineRef.current = isOnline;
-  // Reads in flight, by key, so a late settle of an old key's read can't
-  // clear the new key's guard.
-  const inFlightRef = useRef(new Set<string>());
+  // Reads in flight, counted by key: a key stays busy until each of its
+  // reads has settled (after A→B→A, A's first load can still be running
+  // when its second one settles), and a late settle of an old key's read
+  // can't clear the new key's guard.
+  const inFlightRef = useRef(new Map<string, number>());
   const keyRef = useRef(pollKey);
   keyRef.current = pollKey;
 
@@ -41,8 +43,16 @@ export const useHomePoll = ({
     if (key === null) {
       return;
     }
-    inFlightRef.current.add(key);
-    const release = () => inFlightRef.current.delete(key);
+    const inFlight = inFlightRef.current;
+    inFlight.set(key, (inFlight.get(key) ?? 0) + 1);
+    const release = () => {
+      const left = (inFlight.get(key) ?? 1) - 1;
+      if (left > 0) {
+        inFlight.set(key, left);
+      } else {
+        inFlight.delete(key);
+      }
+    };
     load.then(release, release);
   }, []);
 

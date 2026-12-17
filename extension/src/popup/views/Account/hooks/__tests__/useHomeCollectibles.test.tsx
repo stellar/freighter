@@ -225,6 +225,39 @@ describe("useHomeCollectibles", () => {
     expect(result.current).toEqual({ status: "loaded", collections: [] });
   });
 
+  // A→B→A: the first visit's read for A fails after the second visit's read
+  // for A has loaded.
+  it("drops an older read for the same account that lands after a newer one", async () => {
+    const firstVisit = deferred<any>();
+    mockFetchCollectibles
+      .mockReturnValueOnce(firstVisit.promise)
+      .mockResolvedValueOnce({ collections: [] })
+      .mockResolvedValueOnce({ collections: COLLECTIONS });
+    const onA: Props = {
+      publicKey: TEST_PUBLIC_KEY,
+      networkDetails: MAINNET_NETWORK_DETAILS,
+      isOnline: true,
+    };
+    const { result, rerender } = renderCollectibles(onA);
+    rerender({ ...onA, publicKey: OTHER_PUBLIC_KEY });
+    await tick(0);
+    rerender(onA);
+    await tick(0);
+    expect(result.current).toEqual({
+      status: "loaded",
+      collections: COLLECTIONS,
+    });
+
+    await act(async () => {
+      firstVisit.resolve(FAILED);
+    });
+
+    expect(result.current).toEqual({
+      status: "loaded",
+      collections: COLLECTIONS,
+    });
+  });
+
   it("shows nothing without an account", () => {
     const { result } = renderCollectibles({
       publicKey: null,

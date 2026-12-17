@@ -133,7 +133,9 @@ export const useHomePositions = ({
   // position screen opens (`refreshPositionData`). A slow reader could put
   // back older positions than a faster one already showed. So every
   // positions read is numbered when it starts, and every write carries the
-  // positions of the read that started last.
+  // positions of the read that started last. Only a read for the account on
+  // screen counts: a late read for another one would otherwise reset the
+  // newest, and let an older read for this account land over a newer one.
   const positionsReadCountRef = useRef(0);
   const newestPositionsRef = useRef<{
     account: string;
@@ -151,9 +153,10 @@ export const useHomePositions = ({
     });
     const newest = newestPositionsRef.current;
     if (
-      !newest ||
-      newest.account !== account.key ||
-      readNumber > newest.readNumber
+      accountRef.current?.key === account.key &&
+      (!newest ||
+        newest.account !== account.key ||
+        readNumber > newest.readNumber)
     ) {
       newestPositionsRef.current = {
         account: account.key,
@@ -166,7 +169,7 @@ export const useHomePositions = ({
 
   const land = useCallback(
     (startKey: string, change: (current: SectionValue) => SectionValue) => {
-      if (accountRef.current?.key !== startKey) {
+      if (accountRef.current?.key !== startKey || !isOfferedRef.current) {
         return false;
       }
       const current =
@@ -235,6 +238,13 @@ export const useHomePositions = ({
   useEffect(() => {
     const account = accountRef.current;
     if (!account || !isOffered) {
+      // Offered again later, the section starts over from its first state
+      // rather than showing what it held before.
+      if (sectionRef.current.key !== null) {
+        const cleared = { key: null, value: NOTHING_LANDED };
+        sectionRef.current = cleared;
+        setSection(cleared);
+      }
       return;
     }
     const first = {

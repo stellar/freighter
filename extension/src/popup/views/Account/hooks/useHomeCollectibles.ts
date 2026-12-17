@@ -65,7 +65,8 @@ const getFirstState = (
  * fails leaves the section in "error" (nothing has loaded yet); it is retried
  * every 15 s while it stays there, and left alone once loaded. A custom
  * network is loaded with none, with no request. A result is dropped unless
- * the account on screen is still the one it was read for.
+ * the account on screen is still the one it was read for, and so is one
+ * older than a result already landed.
  */
 export const useHomeCollectibles = ({
   publicKey,
@@ -99,14 +100,26 @@ export const useHomeCollectibles = ({
     value: HomeCollectibles;
   }>({ key: null, value: NOTHING_LANDED });
 
+  // Reads are numbered as they start, and one that started before a read
+  // that already landed is dropped: after A→B→A, the first visit's read for
+  // A can fail after the second visit's has loaded.
+  const readCountRef = useRef(0);
+  const newestLandedRef = useRef(0);
+
   const read = useCallback(async (account: Account) => {
+    readCountRef.current += 1;
+    const readNumber = readCountRef.current;
     const { error, ...collectibles } = await fetchCollectiblesRef.current({
       publicKey: account.publicKey,
       networkDetails: account.networkDetails,
     });
-    if (accountRef.current?.key !== account.key) {
+    if (
+      accountRef.current?.key !== account.key ||
+      readNumber < newestLandedRef.current
+    ) {
       return;
     }
+    newestLandedRef.current = readNumber;
     setSection({
       key: account.key,
       value: error

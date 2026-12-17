@@ -45,6 +45,15 @@ const NOTHING_LANDED: HomeBalances = {
   isScanAppended: false,
 };
 
+const LOADING: HomeBalances = { ...NOTHING_LANDED, status: "loading" };
+
+/**
+ * What the section last showed for an account, by the balances cache entry
+ * that was current when it landed. Each read that reaches the network writes
+ * a new entry, so an entry still there means nothing newer was read since.
+ */
+const shownByCacheEntry = new WeakMap<object, HomeBalances>();
+
 /**
  * Tells two reads' balances apart: each token with its total, in any order.
  */
@@ -64,6 +73,27 @@ const getCachedTokenKeys = (state: AppState, account: Account) =>
     ).map((balance) => getBalanceCanonicalKey(balance as unknown as AssetType)),
   );
 
+const getCacheEntry = (state: AppState, account: Account) =>
+  balancesSelector(state)[account.networkDetails.network]?.[account.publicKey];
+
+/**
+ * The state a load starts from: what the section last showed for the
+ * account, when the cache entry it came from is still the current one and
+ * still fresh and the caller allows the cache, shown as loaded; else
+ * loading. A return to Home thus shows its figures from the first render,
+ * with no loading state, while the cached read formats them again.
+ */
+const getFirstState = (
+  state: AppState,
+  account: Account,
+  canUseCache: boolean,
+): HomeBalances => {
+  const entry = canUseCache ? getCacheEntry(state, account) : undefined;
+  return (
+    (entry && isCacheValid(entry) && shownByCacheEntry.get(entry)) || LOADING
+  );
+};
+
 /** A failed price read keeps the last good prices. */
 const keepGoodPrices = (
   fresh: HomeBalances["tokenPrices"],
@@ -82,7 +112,8 @@ interface Account {
  * The load reads the balances with the Blockaid scan skipped, and their
  * prices, and lands both in one update; on mainnet a scanned read follows.
  * A load served from the cache is followed by a refresh round instead, so a
- * return to Home shows the cached figures at once and then current ones.
+ * return to Home shows the cached figures at once and then current ones; it
+ * starts from what the section last showed, when nothing was read since.
  *
  * Every 15 s a refresh round re-reads both, in one update. Poll rounds scan
  * on every other round, so the scan runs once per 30 s, as before; the
@@ -168,9 +199,15 @@ export const useHomeBalances = ({
       const next = { key: startKey, value: change(current) };
       sectionRef.current = next;
       setSection(next);
+      const entry = accountRef.current
+        ? getCacheEntry(store.getState(), accountRef.current)
+        : undefined;
+      if (entry && next.value.status === "loaded") {
+        shownByCacheEntry.set(entry, next.value);
+      }
       return true;
     },
-    [],
+    [store],
   );
 
   /** Whether `balances` differ from the last ones landed for the account. */
@@ -403,14 +440,14 @@ export const useHomeBalances = ({
       return;
     }
     shouldNextPollScanRef.current = true;
-    const loading = {
+    const first = {
       key: account.key,
-      value: { ...NOTHING_LANDED, status: "loading" as const },
+      value: getFirstState(store.getState(), account, useCacheRef.current),
     };
-    sectionRef.current = loading;
-    setSection(loading);
+    sectionRef.current = first;
+    setSection(first);
     track(load(account, useCacheRef.current));
-  }, [key, load, track]);
+  }, [key, store, load, track]);
 
   const refresh = useCallback(async () => {
     const account = accountRef.current;
@@ -419,8 +456,13 @@ export const useHomeBalances = ({
     }
   }, [refreshRound]);
 
-  return {
-    ...(section.key === key ? section.value : NOTHING_LANDED),
-    refresh,
-  };
+  // Until the load's effect has run, its first state is already what shows.
+  let shown = NOTHING_LANDED;
+  if (section.key === key) {
+    shown = section.value;
+  } else if (accountRef.current) {
+    shown = getFirstState(store.getState(), accountRef.current, useCache);
+  }
+
+  return { ...shown, refresh };
 };

@@ -451,6 +451,60 @@ describe("useHomePositions", () => {
       expect(totalTokens(result.current)).toBe("9990000000");
     });
 
+    // A read for an account no longer on screen must not reset which read is
+    // newest for the account that is.
+    it("keeps the newer read when a read for another account lands between them", async () => {
+      const accountBLoad = deferred<AccountPositions>();
+      const accountALoad = deferred<AccountPositions>();
+      mockFetchPositions
+        .mockReturnValueOnce(accountBLoad.promise)
+        .mockReturnValueOnce(accountALoad.promise)
+        .mockResolvedValueOnce(holding("1500000000"));
+      const { result, rerender } = renderSection(makeStore(), {
+        publicKey: OTHER_PUBLIC_KEY,
+      });
+      await advance();
+      rerender(PARAMS);
+      await advance();
+      await act(async () => {
+        await result.current.refreshPositionData();
+      });
+      expect(totalTokens(result.current)).toBe("1500000000");
+
+      await act(async () => {
+        accountBLoad.resolve(holding("9990000000"));
+      });
+      await act(async () => {
+        accountALoad.resolve(holding("1000000000"));
+      });
+      await advance();
+
+      expect(totalTokens(result.current)).toBe("1500000000");
+    });
+
+    it("starts again from its first state when positions are offered again", async () => {
+      mockFetchPositions
+        .mockResolvedValueOnce(holding("1000000000"))
+        .mockReturnValueOnce(new Promise(() => {}));
+      const { result, rerender, renders } = renderSection(makeStore());
+      await advance();
+      expect(totalTokens(result.current)).toBe("1000000000");
+
+      rerender({ ...PARAMS, isOffered: false });
+      await advance();
+      const firstRender = renders.length;
+      rerender(PARAMS);
+      await advance();
+
+      expect(renders.slice(firstRender)).toEqual(
+        expect.not.arrayContaining([
+          expect.objectContaining({ status: "loaded" }),
+        ]),
+      );
+      expect(result.current.status).toBe("loading");
+      expect(result.current.positions).toBeNull();
+    });
+
     it("doesn't read while positions aren't offered, and loads when they turn on", async () => {
       mockFetchPositions.mockResolvedValue(holding("1000000000"));
       const store = storeAwaiting(AWAITED);
@@ -543,6 +597,19 @@ describe("useHomePositions", () => {
       expect(outcome).toBeUndefined();
       expect(totalTokens(result.current)).toBe("1000000000");
       expect(result.current.status).toBe("loaded");
+    });
+
+    it("reads only History while positions aren't offered", async () => {
+      const { result } = renderSection(makeStore(), { isOffered: false });
+      await advance();
+
+      await act(async () => {
+        await result.current.refreshPositionData();
+      });
+
+      expect(mockFetchPositions).not.toHaveBeenCalled();
+      expectHistoryReadOnce();
+      expect(result.current.status).toBe("idle");
     });
 
     // Both write positions, and the load's read started first: it must not

@@ -86,6 +86,15 @@ const keepBlockaidVerdicts = (
   ) as BalanceMap;
 };
 
+/**
+ * Reads are numbered as they start, across every caller, and the cache keeps
+ * the balances of the newest read to land per account: a slow read (a Home
+ * poll round that started before a send) can't put older balances back over
+ * a newer read's in the cache Send, Swap and Earn open from.
+ */
+let balancesReadCount = 0;
+const newestCachedRead = new Map<string, number>();
+
 export interface AccountBalances {
   balances: AssetType[];
   // `balances` with no visibility filtering. Hidden assets are a display
@@ -126,6 +135,8 @@ function useGetBalances(options: {
     shouldSkipScan = false,
   ): Promise<AccountBalances | Error> => {
     dispatch({ type: "FETCH_DATA_START" });
+    balancesReadCount += 1;
+    const readNumber = balancesReadCount;
     try {
       const cachedBalanceData =
         cachedBalances[networkDetails.network]?.[publicKey];
@@ -204,8 +215,13 @@ function useGetBalances(options: {
         reduxDispatch(saveIconsForBalances({ icons }));
       }
 
-      if (!(useCache && !!cachedBalanceData)) {
+      const cacheKey = `${networkDetails.network}:${publicKey}`;
+      if (
+        !(useCache && !!cachedBalanceData) &&
+        readNumber > (newestCachedRead.get(cacheKey) ?? 0)
+      ) {
         // we have fetched new balance data from the API, update the cache
+        newestCachedRead.set(cacheKey, readNumber);
         reduxDispatch(
           saveBalancesForAccount({
             publicKey,

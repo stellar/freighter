@@ -105,6 +105,38 @@ describe("useHomePoll", () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  // A→B→A: the first visit's load for A is still running when the second
+  // visit's load for A starts and settles. The key stays busy until the
+  // first one settles too.
+  it("holds a key's guard until each of its tracked reads has settled", async () => {
+    const { read, hook, initial } = setup();
+    const first = deferred();
+    const second = deferred();
+    act(() => {
+      hook.result.current.track(first.promise);
+    });
+    hook.rerender({ ...initial, pollKey: "key-b" });
+    hook.rerender(initial);
+    act(() => {
+      hook.result.current.track(second.promise);
+    });
+    await act(async () => {
+      second.resolve();
+    });
+    act(() => {
+      jest.advanceTimersByTime(INTERVAL);
+    });
+    expect(read).not.toHaveBeenCalled();
+
+    await act(async () => {
+      first.resolve();
+    });
+    act(() => {
+      jest.advanceTimersByTime(INTERVAL);
+    });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it("skips rounds while offline", () => {
     const { read } = setup({ isOnline: false });
     act(() => {

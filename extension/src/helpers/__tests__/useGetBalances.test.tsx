@@ -446,3 +446,65 @@ describe("useGetBalances (an unscanned read)", () => {
     expect(payload.balances[usdcKey].blockaidData).toEqual(NO_VERDICT);
   });
 });
+
+describe("useGetBalances (overlapping reads)", () => {
+  const publicKey = TEST_PUBLIC_KEY;
+  const withXlm = (balance: string) => ({
+    isFunded: true,
+    subentryCount: 0,
+    balances: { native: { token: { code: "XLM", type: "native" }, balance } },
+  });
+
+  // An older read (a poll round that started before a send) must not put
+  // its balances back over a newer read's in the cache Send and Swap open
+  // from.
+  it("leaves the cache to the newer read when an older one lands after it", async () => {
+    const store = makeDummyStore({
+      cache: { balanceData: {}, icons: {}, tokenLists: [] },
+      settings: { assetsLists: [] },
+      remoteConfig: {
+        ...remoteConfigReducer(undefined, { type: "@@init" }),
+        isInitialized: true,
+      },
+    });
+    let resolveOlder!: (value: unknown) => void;
+    (getAccountBalances as jest.Mock)
+      .mockReset()
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveOlder = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(withXlm("40"));
+    const { result } = renderHook(
+      () => useGetBalances({ showHidden: false, includeIcons: false }),
+      {
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <Provider store={store}>{children}</Provider>
+        ),
+      },
+    );
+    const cachedXlm = () =>
+      (store.getState() as any).cache.balanceData[
+        TESTNET_NETWORK_DETAILS.network
+      ][publicKey].balances.native.balance;
+
+    let older: Promise<unknown>;
+    await act(async () => {
+      older = result.current.fetchData(
+        publicKey,
+        false,
+        TESTNET_NETWORK_DETAILS,
+      );
+      await result.current.fetchData(publicKey, false, TESTNET_NETWORK_DETAILS);
+    });
+    expect(cachedXlm()).toBe("40");
+
+    await act(async () => {
+      resolveOlder(withXlm("90"));
+      await older;
+    });
+
+    expect(cachedXlm()).toBe("40");
+  });
+});
