@@ -71,7 +71,7 @@ const formatBalances = async ({
  * scanned read replaces it; Home's balances section rescans at once when an
  * unscanned read brings one.
  */
-const keepBlockaidVerdicts = (
+export const keepBlockaidVerdicts = (
   balances: Balances,
   previous: Balances | undefined,
 ): Balances => {
@@ -90,10 +90,13 @@ const keepBlockaidVerdicts = (
  * Reads are numbered as they start, across every caller, and the cache keeps
  * the balances of the newest read to land per account: a slow read (a Home
  * poll round that started before a send) can't put older balances back over
- * a newer read's in the cache Send, Swap and Earn open from.
+ * a newer read's in the cache Send, Swap and Earn open from. A scanned read
+ * that newer unscanned reads overtook still brings its verdicts, unless a
+ * newer scan has landed since.
  */
 let balancesReadCount = 0;
 const newestCachedRead = new Map<string, number>();
+const newestCachedScan = new Map<string, number>();
 
 export interface AccountBalances {
   balances: AssetType[];
@@ -216,12 +219,13 @@ function useGetBalances(options: {
       }
 
       const cacheKey = `${networkDetails.network}:${publicKey}`;
-      if (
-        !(useCache && !!cachedBalanceData) &&
-        readNumber > (newestCachedRead.get(cacheKey) ?? 0)
-      ) {
+      const isFreshRead = !(useCache && !!cachedBalanceData);
+      if (isFreshRead && readNumber > (newestCachedRead.get(cacheKey) ?? 0)) {
         // we have fetched new balance data from the API, update the cache
         newestCachedRead.set(cacheKey, readNumber);
+        if (!shouldSkipScan) {
+          newestCachedScan.set(cacheKey, readNumber);
+        }
         reduxDispatch(
           saveBalancesForAccount({
             publicKey,
@@ -229,6 +233,32 @@ function useGetBalances(options: {
             networkDetails,
           }),
         );
+      } else if (
+        isFreshRead &&
+        !shouldSkipScan &&
+        readNumber > (newestCachedScan.get(cacheKey) ?? 0)
+      ) {
+        // Newer unscanned reads landed first: the scan's verdicts go onto
+        // their balances, which stay.
+        const newer = balancesSelector(store.getState())[
+          networkDetails.network
+        ]?.[publicKey];
+        if (newer) {
+          newestCachedScan.set(cacheKey, readNumber);
+          reduxDispatch(
+            saveBalancesForAccount({
+              publicKey,
+              balances: {
+                ...newer,
+                balances: keepBlockaidVerdicts(
+                  newer.balances,
+                  accountBalances.balances,
+                ),
+              },
+              networkDetails,
+            }),
+          );
+        }
       }
 
       dispatch({ type: "FETCH_DATA_SUCCESS", payload });

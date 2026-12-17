@@ -4,10 +4,15 @@ import { captureException } from "@sentry/browser";
 
 import { ApiTokenPrices } from "@shared/api/types";
 import { AssetType } from "@shared/api/types/account-balance";
+import { BalanceMap } from "@shared/api/types/backend-api";
 import { NetworkDetails } from "@shared/constants/stellar";
 import { isCacheValid, isError } from "helpers/request";
 import { isMainnet } from "helpers/stellar";
-import { AccountBalances, useGetBalances } from "helpers/hooks/useGetBalances";
+import {
+  AccountBalances,
+  keepBlockaidVerdicts,
+  useGetBalances,
+} from "helpers/hooks/useGetBalances";
 import { useGetTokenPrices } from "helpers/hooks/useGetTokenPrices";
 import { AppState } from "popup/App";
 import { HOME_REQUEST_TIMEOUT_MS } from "popup/constants/home";
@@ -139,6 +144,33 @@ const getFirstState = (
   };
 };
 
+/** `list` keyed by canonical key, as the balances map is. */
+const toBalanceMap = (list: AssetType[]) =>
+  Object.fromEntries(
+    list.map((balance) => [getBalanceCanonicalKey(balance), balance]),
+  ) as BalanceMap;
+
+/**
+ * `current` with each token's Blockaid verdict from `scanned`, a scanned read
+ * that newer unscanned reads overtook. The amounts and tokens stay.
+ */
+const withScanVerdicts = (
+  current: AccountBalances,
+  scanned: AccountBalances,
+): AccountBalances => {
+  const verdicts = toBalanceMap(scanned.unfilteredBalances ?? scanned.balances);
+  const keep = (list: AssetType[]) =>
+    Object.values(
+      keepBlockaidVerdicts(toBalanceMap(list), verdicts) ?? {},
+    ) as AssetType[];
+  return {
+    ...current,
+    balances: keep(current.balances),
+    unfilteredBalances:
+      current.unfilteredBalances && keep(current.unfilteredBalances),
+  };
+};
+
 /** A failed price read keeps the last good prices. */
 const keepGoodPrices = (
   fresh: HomeBalances["tokenPrices"],
@@ -173,7 +205,8 @@ interface Account {
  * changed re-reads History. Every read times out after 15 s, and a result is
  * dropped unless the account on screen is still the one it was read for. A
  * scanned read that finishes after its timeout still lands, by the same
- * rules, when the account is the one on screen and no newer read has landed.
+ * rules, when the account is the one on screen and no newer read has landed;
+ * when only newer unscanned reads have, its verdicts go onto their balances.
  */
 export const useHomeBalances = ({
   publicKey,
@@ -226,6 +259,7 @@ export const useHomeBalances = ({
   // balances than a `refresh` that finished first.
   const readCountRef = useRef(0);
   const newestLandedRef = useRef(0);
+  const newestScanLandedRef = useRef(0);
   const signatureRef = useRef<{ key: string; signature: string } | null>(null);
   const shouldNextPollScanRef = useRef(true);
   // Scanned reads still running, a timed-out one included: it may land late.
@@ -236,14 +270,40 @@ export const useHomeBalances = ({
       startKey: string,
       readNumber: number,
       change: (current: HomeBalances) => HomeBalances,
+      /** The read's balances, when it was scanned. */
+      scanned?: AccountBalances,
     ) => {
-      if (
-        accountRef.current?.key !== startKey ||
-        readNumber < newestLandedRef.current
-      ) {
+      if (accountRef.current?.key !== startKey) {
+        return false;
+      }
+      if (readNumber < newestLandedRef.current) {
+        // Newer unscanned reads landed first: the scan's verdicts go onto
+        // their balances, which stay.
+        const shown = sectionRef.current;
+        if (
+          scanned &&
+          readNumber > newestScanLandedRef.current &&
+          shown.key === startKey &&
+          shown.value.balances
+        ) {
+          newestScanLandedRef.current = readNumber;
+          const next = {
+            key: startKey,
+            value: {
+              ...shown.value,
+              balances: withScanVerdicts(shown.value.balances, scanned),
+              isScanAppended: true,
+            },
+          };
+          sectionRef.current = next;
+          setSection(next);
+        }
         return false;
       }
       newestLandedRef.current = readNumber;
+      if (scanned) {
+        newestScanLandedRef.current = readNumber;
+      }
       const current =
         sectionRef.current.key === startKey
           ? sectionRef.current.value
@@ -395,12 +455,17 @@ export const useHomeBalances = ({
         isScannedRead: boolean,
       ) => {
         const tokenPrices = await readPrices(account, balances, false);
-        const hasLanded = land(account.key, readNumber, (current) => ({
-          status: HomeSectionStatus.LOADED,
-          balances,
-          tokenPrices: keepGoodPrices(tokenPrices, current.tokenPrices),
-          isScanAppended: isScannedRead || current.isScanAppended,
-        }));
+        const hasLanded = land(
+          account.key,
+          readNumber,
+          (current) => ({
+            status: HomeSectionStatus.LOADED,
+            balances,
+            tokenPrices: keepGoodPrices(tokenPrices, current.tokenPrices),
+            isScanAppended: isScannedRead || current.isScanAppended,
+          }),
+          isScannedRead ? balances : undefined,
+        );
         return hasLanded && hasBalancesChanged(account.key, balances);
       };
       /** A scanned read that outlasts the timeout lands like any other. */
@@ -507,11 +572,16 @@ export const useHomeBalances = ({
       const scanNumber = readCountRef.current;
       const landScanned = (scanned: AccountBalances) => {
         if (
-          land(account.key, scanNumber, (current) => ({
-            ...current,
-            balances: scanned,
-            isScanAppended: true,
-          }))
+          land(
+            account.key,
+            scanNumber,
+            (current) => ({
+              ...current,
+              balances: scanned,
+              isScanAppended: true,
+            }),
+            scanned,
+          )
         ) {
           hasBalancesChanged(account.key, scanned);
         }

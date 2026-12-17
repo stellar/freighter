@@ -445,6 +445,53 @@ describe("useGetBalances (an unscanned read)", () => {
     expect(cached.balances[usdcKey].blockaidData).toEqual(NO_VERDICT);
     expect(payload.balances[usdcKey].blockaidData).toEqual(NO_VERDICT);
   });
+
+  it("leaves a newer scan's verdicts when an older scan lands after it", async () => {
+    const store = makeStore();
+    let resolveOlder!: (value: unknown) => void;
+    (getAccountBalances as jest.Mock)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveOlder = resolve;
+        }),
+      )
+      .mockResolvedValueOnce({
+        isFunded: true,
+        subentryCount: 1,
+        balances: { [usdcKey]: usdc(NO_VERDICT) },
+      });
+    const { result } = renderHook(
+      () => useGetBalances({ showHidden: false, includeIcons: false }),
+      {
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <Provider store={store}>{children}</Provider>
+        ),
+      },
+    );
+
+    let older: Promise<unknown>;
+    await act(async () => {
+      older = result.current.fetchData(
+        publicKey,
+        true,
+        MAINNET_NETWORK_DETAILS,
+      );
+      await result.current.fetchData(publicKey, true, MAINNET_NETWORK_DETAILS);
+    });
+    await act(async () => {
+      resolveOlder({
+        isFunded: true,
+        subentryCount: 1,
+        balances: { [usdcKey]: usdc(SPAM) },
+      });
+      await older;
+    });
+
+    const cached = (store.getState() as any).cache.balanceData[
+      MAINNET_NETWORK_DETAILS.network
+    ][publicKey];
+    expect(cached.balances[usdcKey].blockaidData).toEqual(NO_VERDICT);
+  });
 });
 
 describe("useGetBalances (overlapping reads)", () => {

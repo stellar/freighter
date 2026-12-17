@@ -19,6 +19,7 @@ import {
   saveTokenPrices,
 } from "popup/ducks/cache";
 import { fetchFeatureFlags } from "popup/ducks/remoteConfig";
+import { getBalanceCanonicalKey } from "popup/helpers/balance";
 import {
   HOME_POLL_INTERVAL_MS,
   HOME_REQUEST_TIMEOUT_MS,
@@ -403,6 +404,156 @@ describe("useHomeBalances", () => {
       await advance(HOME_POLL_INTERVAL_MS);
 
       expect(scannedReads()).toBe(3);
+    });
+  });
+
+  describe("a scan that newer unscanned rounds overtook", () => {
+    /**
+     * The load's scan finds nothing; the first poll round's scan (S) is held
+     * while unscanned rounds read `unscannedTotal` XLM.
+     */
+    const holdOvertakenScan = () => {
+      const scan = deferred<AccountBalancesInterface>();
+      const reads = { unscannedTotal: "50" };
+      let scans = 0;
+      balancesSpy.mockImplementation(
+        (publicKey, _network, _isMainnet, shouldSkipScan) => {
+          if (publicKey !== TEST_PUBLIC_KEY) {
+            return Promise.resolve(withXlmTotal(UNSCANNED, "999"));
+          }
+          if (shouldSkipScan) {
+            return Promise.resolve(
+              withXlmTotal(UNSCANNED, reads.unscannedTotal),
+            );
+          }
+          scans += 1;
+          return scans === 1 ? Promise.resolve(UNSCANNED) : scan.promise;
+        },
+      );
+      return { scan, reads };
+    };
+
+    /** S starts, times out, and unscanned rounds U1 and U2 land after it. */
+    const overtake = async (reads: { unscannedTotal: string }) => {
+      await advance();
+      await advance(HOME_POLL_INTERVAL_MS);
+      expect(skipScanArgs().at(-1)).toBe(false);
+      reads.unscannedTotal = "80";
+      await advance(2 * HOME_POLL_INTERVAL_MS);
+      reads.unscannedTotal = "90";
+      await advance(HOME_POLL_INTERVAL_MS);
+      expect(skipScanArgs().slice(3).length).toBeGreaterThanOrEqual(2);
+      expect(skipScanArgs().slice(3)).not.toContain(false);
+    };
+
+    const cachedEntry = (store: Store, publicKey = TEST_PUBLIC_KEY) =>
+      (store.getState() as any).cache.balanceData[
+        MAINNET_NETWORK_DETAILS.network
+      ]?.[publicKey];
+
+    it("applies its verdicts to the newer balances on Home", async () => {
+      const { scan, reads } = holdOvertakenScan();
+      const { result } = renderSection(makeStore());
+      await overtake(reads);
+      expect(xlmTotalOf(result.current)).toBe("90");
+      expect(usdcOf(result.current).blockaidData).not.toEqual(USDC_VERDICT);
+
+      await act(async () => {
+        scan.resolve(withXlmTotal(SCANNED, "70"));
+      });
+      await advance();
+
+      expect(xlmTotalOf(result.current)).toBe("90");
+      expect(usdcOf(result.current).blockaidData).toEqual(USDC_VERDICT);
+      expect(
+        (result.current.balances?.unfilteredBalances ?? []).find(
+          (balance) => getBalanceCanonicalKey(balance) === TEST_USDC_CANONICAL,
+        ),
+      ).toMatchObject({ blockaidData: USDC_VERDICT });
+      expect(result.current.isScanAppended).toBe(true);
+    });
+
+    it("applies its verdicts to the newer balances in the cache", async () => {
+      const { scan, reads } = holdOvertakenScan();
+      const store = makeStore();
+      renderSection(store);
+      await overtake(reads);
+
+      await act(async () => {
+        scan.resolve(withXlmTotal(SCANNED, "70"));
+      });
+      await advance();
+
+      const cached = cachedEntry(store);
+      expect(cached.balances.native.total.toString()).toBe("90");
+      expect(cached.balances[TEST_USDC_CANONICAL].blockaidData).toEqual(
+        USDC_VERDICT,
+      );
+    });
+
+    it("changes nothing after an account switch", async () => {
+      const { scan, reads } = holdOvertakenScan();
+      const store = makeStore();
+      const { result, rerender } = renderSection(store);
+      await overtake(reads);
+
+      rerender({
+        publicKey: OTHER_PUBLIC_KEY,
+        networkDetails: MAINNET_NETWORK_DETAILS,
+        useCache: false,
+        isOnline: true,
+      });
+      await advance();
+      expect(xlmTotalOf(result.current)).toBe("999");
+      const otherEntry = cachedEntry(store, OTHER_PUBLIC_KEY);
+
+      await act(async () => {
+        scan.resolve(withXlmTotal(SCANNED, "70"));
+      });
+      await advance();
+
+      expect(xlmTotalOf(result.current)).toBe("999");
+      expect(usdcOf(result.current).blockaidData).not.toEqual(USDC_VERDICT);
+      expect(cachedEntry(store, OTHER_PUBLIC_KEY)).toBe(otherEntry);
+    });
+
+    it("leaves a newer scan's verdicts on Home", async () => {
+      // A's first load scan (S) is held; the next one, after A → B → A,
+      // finds nothing and lands first.
+      const scan = deferred<AccountBalancesInterface>();
+      let scansOfA = 0;
+      balancesSpy.mockImplementation(
+        (publicKey, _network, _isMainnet, shouldSkipScan) => {
+          if (publicKey !== TEST_PUBLIC_KEY || shouldSkipScan) {
+            return Promise.resolve(UNSCANNED);
+          }
+          scansOfA += 1;
+          return scansOfA === 1 ? scan.promise : Promise.resolve(UNSCANNED);
+        },
+      );
+      const accountParams = (publicKey: string) => ({
+        publicKey,
+        networkDetails: MAINNET_NETWORK_DETAILS,
+        useCache: false,
+        isOnline: false,
+      });
+      const { result, rerender } = renderSection(makeStore(), {
+        isOnline: false,
+      });
+      await advance();
+      rerender(accountParams(OTHER_PUBLIC_KEY));
+      await advance();
+      rerender(accountParams(TEST_PUBLIC_KEY));
+      await advance();
+      expect(scansOfA).toBe(2);
+      expect(result.current.isScanAppended).toBe(true);
+
+      await act(async () => {
+        scan.resolve(SCANNED);
+      });
+      await advance();
+
+      expect(usdcOf(result.current).blockaidData).not.toEqual(USDC_VERDICT);
     });
   });
 
