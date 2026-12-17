@@ -376,41 +376,171 @@ describe("useHomeBalances", () => {
       return held;
     };
 
-    it("starts no second scan while the first is still running", async () => {
+    it("starts no second scan while the first is younger than 30 s", async () => {
       const held = holdPollScans();
-      renderSection(makeStore());
+      const { result } = renderSection(makeStore());
       await advance();
       expect(scannedReads()).toBe(1);
 
+      // The round at 15 s scans and times out at 30 s.
       await advance(HOME_POLL_INTERVAL_MS + HOME_REQUEST_TIMEOUT_MS);
       expect(scannedReads()).toBe(2);
-      await advance(4 * HOME_POLL_INTERVAL_MS);
+      await advance(5_000);
+      await act(async () => {
+        await result.current.refresh();
+      });
 
+      expect(skipScanArgs().at(-1)).toBe(true);
       expect(held).toHaveLength(1);
       expect(scannedReads()).toBe(2);
     });
 
-    it("scans again once the late scan has landed", async () => {
+    it("starts a new scan once the running one is 30 s old, on every other round", async () => {
       const held = holdPollScans();
       renderSection(makeStore());
       await advance();
       await advance(HOME_POLL_INTERVAL_MS + HOME_REQUEST_TIMEOUT_MS);
+      expect(scannedReads()).toBe(2);
+
+      // 45 s: the scan from 15 s is 30 s old.
+      await advance(HOME_POLL_INTERVAL_MS);
+      expect(scannedReads()).toBe(3);
+      // 60 s: that round is still waiting; 75 s: the next scanned round.
       await advance(2 * HOME_POLL_INTERVAL_MS);
+
+      expect(held).toHaveLength(3);
+      expect(scannedReads()).toBe(4);
+    });
+
+    it("starts a new scan when the load's scan hangs", async () => {
+      balancesSpy.mockImplementation(
+        (_publicKey, _network, _isMainnet, shouldSkipScan) =>
+          shouldSkipScan ? Promise.resolve(UNSCANNED) : new Promise(() => {}),
+      );
+      renderSection(makeStore());
+      await advance();
+      expect(scannedReads()).toBe(1);
+
+      await advance(2 * HOME_POLL_INTERVAL_MS);
+
+      expect(scannedReads()).toBe(2);
+    });
+
+    it("rescans a new token at once while an old scan still runs", async () => {
+      const NEW_TOKEN_KEY = `NEW:${TEST_USDC_CANONICAL.split(":")[1]}`;
+      const withNewToken = (balances: AccountBalancesInterface) => ({
+        ...balances,
+        balances: {
+          ...balances.balances,
+          [NEW_TOKEN_KEY]: {
+            ...(balances.balances as any)[TEST_USDC_CANONICAL],
+            token: {
+              code: "NEW",
+              issuer: { key: TEST_USDC_CANONICAL.split(":")[1] },
+            },
+          },
+        } as AccountBalancesInterface["balances"],
+      });
+      // The load's scan hangs; every later scan answers.
+      const reads = { hasNewToken: false };
+      let scans = 0;
+      balancesSpy.mockImplementation(
+        (_publicKey, _network, _isMainnet, shouldSkipScan) => {
+          if (shouldSkipScan) {
+            return Promise.resolve(
+              reads.hasNewToken ? withNewToken(UNSCANNED) : UNSCANNED,
+            );
+          }
+          scans += 1;
+          if (scans === 1) {
+            return new Promise(() => {});
+          }
+          return Promise.resolve(
+            reads.hasNewToken ? withNewToken(SCANNED) : SCANNED,
+          );
+        },
+      );
+      const store = makeStore();
+      const { result } = renderSection(store);
+      await advance();
+      await advance(2 * HOME_POLL_INTERVAL_MS);
+      expect(skipScanArgs()).toEqual([true, false, false]);
+
+      reads.hasNewToken = true;
+      await advance(HOME_POLL_INTERVAL_MS);
+
+      expect(skipScanArgs().slice(3)).toEqual([true, false]);
+      const newToken = result.current.balances?.balances.find(
+        (balance) => "token" in balance && balance.token.code === "NEW",
+      ) as any;
+      expect(newToken.blockaidData).toEqual(USDC_VERDICT);
+      const cached = (store.getState() as any).cache.balanceData[
+        MAINNET_NETWORK_DETAILS.network
+      ][TEST_PUBLIC_KEY];
+      expect(cached.balances[NEW_TOKEN_KEY].blockaidData).toEqual(USDC_VERDICT);
+    });
+
+    it("frees the slot when the scan settles, however late", async () => {
+      const held = holdPollScans();
+      const { result } = renderSection(makeStore());
+      await advance();
+      await advance(HOME_POLL_INTERVAL_MS + HOME_REQUEST_TIMEOUT_MS);
       expect(scannedReads()).toBe(2);
 
       await act(async () => {
         held[0].resolve(SCANNED);
       });
-      await advance(HOME_POLL_INTERVAL_MS);
+      await advance(5_000);
+      // Its scan is held too: the refresh isn't awaited.
+      await act(async () => {
+        result.current.refresh();
+      });
 
       expect(scannedReads()).toBe(3);
+    });
+
+    it("leaves a newer scan's verdicts when the old one settles after it", async () => {
+      const held = holdPollScans();
+      const store = makeStore();
+      const { result } = renderSection(store);
+      await advance();
+      // The scans from 15 s and 45 s both run past their timeouts.
+      await advance(HOME_POLL_INTERVAL_MS + HOME_REQUEST_TIMEOUT_MS);
+      await advance(2 * HOME_POLL_INTERVAL_MS);
+      expect(held).toHaveLength(2);
+
+      await act(async () => {
+        held[1].resolve(SCANNED);
+      });
+      await advance();
+      expect(usdcOf(result.current).blockaidData).toEqual(USDC_VERDICT);
+
+      // The older scan finds nothing, and settles last.
+      await act(async () => {
+        held[0].resolve(UNSCANNED);
+      });
+      await advance();
+
+      expect(usdcOf(result.current).blockaidData).toEqual(USDC_VERDICT);
+      const cached = (store.getState() as any).cache.balanceData[
+        MAINNET_NETWORK_DETAILS.network
+      ][TEST_PUBLIC_KEY];
+      expect(cached.balances[TEST_USDC_CANONICAL].blockaidData).toEqual(
+        USDC_VERDICT,
+      );
+
+      // Neither left the slot taken.
+      await act(async () => {
+        result.current.refresh();
+      });
+      expect(skipScanArgs().at(-1)).toBe(false);
     });
   });
 
   describe("a scan that newer unscanned rounds overtook", () => {
     /**
-     * The load's scan finds nothing; the first poll round's scan (S) is held
-     * while unscanned rounds read `unscannedTotal` XLM.
+     * The load's and the first poll round's scans find nothing; the next
+     * scan (S) is held while unscanned rounds read `unscannedTotal` XLM.
      */
     const holdOvertakenScan = () => {
       const scan = deferred<AccountBalancesInterface>();
@@ -427,23 +557,33 @@ describe("useHomeBalances", () => {
             );
           }
           scans += 1;
-          return scans === 1 ? Promise.resolve(UNSCANNED) : scan.promise;
+          return scans <= 2 ? Promise.resolve(UNSCANNED) : scan.promise;
         },
       );
       return { scan, reads };
     };
 
-    /** S starts, times out, and unscanned rounds U1 and U2 land after it. */
-    const overtake = async (reads: { unscannedTotal: string }) => {
+    /**
+     * A refresh at 20 s starts S, which times out, and the unscanned rounds
+     * U1 (30 s) and U2 (45 s) land after it, while S is under 30 s old.
+     */
+    const overtake = async (
+      reads: { unscannedTotal: string },
+      refresh: () => Promise<void>,
+    ) => {
       await advance();
       await advance(HOME_POLL_INTERVAL_MS);
       expect(skipScanArgs().at(-1)).toBe(false);
+      await advance(5_000);
+      await act(async () => {
+        refresh();
+      });
+      expect(skipScanArgs().at(-1)).toBe(false);
       reads.unscannedTotal = "80";
-      await advance(2 * HOME_POLL_INTERVAL_MS);
+      await advance(10_000);
       reads.unscannedTotal = "90";
       await advance(HOME_POLL_INTERVAL_MS);
-      expect(skipScanArgs().slice(3).length).toBeGreaterThanOrEqual(2);
-      expect(skipScanArgs().slice(3)).not.toContain(false);
+      expect(skipScanArgs().slice(4)).toEqual([true, true]);
     };
 
     const cachedEntry = (store: Store, publicKey = TEST_PUBLIC_KEY) =>
@@ -454,7 +594,7 @@ describe("useHomeBalances", () => {
     it("applies its verdicts to the newer balances on Home", async () => {
       const { scan, reads } = holdOvertakenScan();
       const { result } = renderSection(makeStore());
-      await overtake(reads);
+      await overtake(reads, result.current.refresh);
       expect(xlmTotalOf(result.current)).toBe("90");
       expect(usdcOf(result.current).blockaidData).not.toEqual(USDC_VERDICT);
 
@@ -476,8 +616,8 @@ describe("useHomeBalances", () => {
     it("applies its verdicts to the newer balances in the cache", async () => {
       const { scan, reads } = holdOvertakenScan();
       const store = makeStore();
-      renderSection(store);
-      await overtake(reads);
+      const { result } = renderSection(store);
+      await overtake(reads, result.current.refresh);
 
       await act(async () => {
         scan.resolve(withXlmTotal(SCANNED, "70"));
@@ -495,7 +635,7 @@ describe("useHomeBalances", () => {
       const { scan, reads } = holdOvertakenScan();
       const store = makeStore();
       const { result, rerender } = renderSection(store);
-      await overtake(reads);
+      await overtake(reads, result.current.refresh);
 
       rerender({
         publicKey: OTHER_PUBLIC_KEY,

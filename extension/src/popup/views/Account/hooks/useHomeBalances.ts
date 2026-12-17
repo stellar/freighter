@@ -15,7 +15,10 @@ import {
 } from "helpers/hooks/useGetBalances";
 import { useGetTokenPrices } from "helpers/hooks/useGetTokenPrices";
 import { AppState } from "popup/App";
-import { HOME_REQUEST_TIMEOUT_MS } from "popup/constants/home";
+import {
+  HOME_REQUEST_TIMEOUT_MS,
+  HOME_SCAN_SINGLE_FLIGHT_MS,
+} from "popup/constants/home";
 import { balancesSelector, tokenPricesSelector } from "popup/ducks/cache";
 import { waitForRemoteConfig } from "popup/ducks/remoteConfig";
 import { getBalanceCanonicalKey } from "popup/helpers/balance";
@@ -200,13 +203,15 @@ interface Account {
  * over, in the cache too). A scanned round that fails keeps the next one
  * scanned, and an unscanned read that brings a token with no verdict yet is
  * scanned again at once. A reconnect and `refresh` always scan. None of them
- * starts a scan while another is still running, a timed-out one included. A round
- * that fails keeps the last good balances and prices, and one whose balances
- * changed re-reads History. Every read times out after 15 s, and a result is
- * dropped unless the account on screen is still the one it was read for. A
- * scanned read that finishes after its timeout still lands, by the same
- * rules, when the account is the one on screen and no newer read has landed;
- * when only newer unscanned reads have, its verdicts go onto their balances.
+ * starts a scan while another started less than 30 s ago is still running, a
+ * timed-out one included; one running longer (a hung request) doesn't hold
+ * the scanned rounds back. A round that fails keeps the last good balances
+ * and prices, and one whose balances changed re-reads History. Every read
+ * times out after 15 s, and a result is dropped unless the account on screen
+ * is still the one it was read for. A scanned read that finishes after its
+ * timeout still lands, by the same rules, when the account is the one on
+ * screen and no newer read has landed; when only newer unscanned reads have,
+ * its verdicts go onto their balances.
  */
 export const useHomeBalances = ({
   publicKey,
@@ -262,8 +267,17 @@ export const useHomeBalances = ({
   const newestScanLandedRef = useRef(0);
   const signatureRef = useRef<{ key: string; signature: string } | null>(null);
   const shouldNextPollScanRef = useRef(true);
-  // Scanned reads still running, a timed-out one included: it may land late.
-  const scansInFlightRef = useRef(0);
+  // Scanned reads still running, a timed-out one included (it may land
+  // late), with when each started.
+  const scansInFlightRef = useRef(new Map<Promise<unknown>, number>());
+  /** Whether a scan started less than 30 s ago is still running. */
+  const isScanRunning = useCallback(
+    () =>
+      Array.from(scansInFlightRef.current.values()).some(
+        (startedAt) => Date.now() - startedAt < HOME_SCAN_SINGLE_FLIGHT_MS,
+      ),
+    [],
+  );
 
   const land = useCallback(
     (
@@ -360,10 +374,11 @@ export const useHomeBalances = ({
         shouldSkipScan,
       );
       if (!shouldSkipScan) {
-        scansInFlightRef.current += 1;
+        const scansInFlight = scansInFlightRef.current;
+        scansInFlight.set(read, Date.now());
         read
           .finally(() => {
-            scansInFlightRef.current -= 1;
+            scansInFlight.delete(read);
           })
           .catch(noop);
       }
@@ -440,8 +455,9 @@ export const useHomeBalances = ({
         shouldRefreshHistory?: boolean;
       },
     ) => {
-      // A scan still running isn't stacked on: the round reads unscanned.
-      const shouldScan = wantsScan && scansInFlightRef.current === 0;
+      // A recent scan still running isn't stacked on: the round reads
+      // unscanned.
+      const shouldScan = wantsScan && !isScanRunning();
       readCountRef.current += 1;
       const readNumber = readCountRef.current;
       let isScanned = shouldScan;
@@ -488,7 +504,7 @@ export const useHomeBalances = ({
         // the default it came with reads as benign, in the cache too.
         if (
           verdictKeys &&
-          scansInFlightRef.current === 0 &&
+          !isScanRunning() &&
           (balances.unfilteredBalances ?? balances.balances).some(
             (balance) => !verdictKeys.has(getBalanceCanonicalKey(balance)),
           )
@@ -515,7 +531,15 @@ export const useHomeBalances = ({
         return false;
       }
     },
-    [store, readBalances, readPrices, land, hasBalancesChanged, refreshHistory],
+    [
+      store,
+      isScanRunning,
+      readBalances,
+      readPrices,
+      land,
+      hasBalancesChanged,
+      refreshHistory,
+    ],
   );
 
   const load = useCallback(
