@@ -1,6 +1,8 @@
 import { useReducer } from "react";
+import { useStore } from "react-redux";
 import { captureException } from "@sentry/browser";
 import { Account, AssetVisibility } from "@shared/api/types";
+import { getBlendPositionsBatch } from "@shared/api/helpers/blend";
 import { getHiddenAssets } from "@shared/api/internal";
 import { initialState, isError, reducer } from "helpers/request";
 import {
@@ -9,11 +11,15 @@ import {
   useGetAppData,
 } from "helpers/hooks/useGetAppData";
 import { isMainnet } from "helpers/stellar";
+import { getTotalUsdLabel, omitHiddenBalances } from "popup/helpers/balance";
 import {
-  getTotalUsd,
-  getTotalUsdLabel,
-  omitHiddenBalances,
-} from "popup/helpers/balance";
+  HomeTotalPositionsPart,
+  HomeTotalTokensPart,
+  getAccountRowLabel,
+  getHomeTotal,
+} from "popup/helpers/homeTotal";
+import { waitForPositionsAvailable } from "popup/components/earn/helpers/positionsAvailability";
+import { AppState } from "popup/App";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import { AccountBalances, useGetBalances } from "helpers/hooks/useGetBalances";
 import { NetworkDetails } from "@shared/constants/stellar";
@@ -23,9 +29,8 @@ export interface ResolvedData {
   type: AppDataType.RESOLVED;
   publicKey: string;
   allAccounts: Account[];
-  accountValue?: {
-    [key: string]: string;
-  };
+  /** Absent until the account's batch settles; null is a row still counting. */
+  accountValue?: Record<string, string | null>;
   applicationState: APPLICATION_STATE;
   isFetchingTokenPrices: boolean;
 }
@@ -69,6 +74,7 @@ function useGetWalletsData() {
     reducer<GetWalletsData, unknown>,
     initialState,
   );
+  const store = useStore<AppState>();
   const { fetchData: fetchAppData } = useGetAppData();
   const { fetchData: fetchBalances } = useGetBalances({
     showHidden: true,
@@ -76,93 +82,167 @@ function useGetWalletsData() {
   });
   const { fetchData: fetchTokenPrices } = useGetTokenPrices();
 
-  const batchedFetchBalances = async ({
+  /**
+   * One account's tokens, as the total's tokens part. The balances read skips
+   * the Blockaid scan: nothing here shows a verdict.
+   */
+  const readTokens = async ({
+    account,
+    networkDetails,
+    isMainnetNetwork,
+    useCache,
+    activePublicKey,
+  }: {
+    account: Account;
+    networkDetails: NetworkDetails;
+    isMainnetNetwork: boolean;
+    useCache: boolean;
+    activePublicKey: string;
+  }): Promise<HomeTotalTokensPart> => {
+    const failed: HomeTotalTokensPart = {
+      status: "failed",
+      balances: [],
+      isFunded: null,
+      tokenPrices: null,
+    };
+    try {
+      // Hidden assets are per account
+      const hiddenAssets = await loadHiddenAssets({
+        activePublicKey,
+        publicKey: account.publicKey,
+        network: networkDetails.network,
+      });
+      const balances = await fetchBalances(
+        account.publicKey,
+        isMainnetNetwork,
+        networkDetails,
+        useCache,
+        true,
+      );
+      if (isError<AccountBalances>(balances)) {
+        captureException(
+          `Error loading account balances in wallets data - ${balances.message}`,
+        );
+        return failed;
+      }
+
+      // Hidden assets don't count, matching the Home total. Hiding is how
+      // people deal with spam tokens, whose made-up prices would otherwise
+      // inflate this total.
+      const visibleBalances = omitHiddenBalances(
+        balances.balances,
+        hiddenAssets,
+      );
+      const prices = await fetchTokenPrices({
+        publicKey: account.publicKey,
+        balances: visibleBalances,
+        networkDetails,
+        useCache: true,
+      });
+      return {
+        status: "loaded",
+        balances: visibleBalances,
+        isFunded: !!balances.isFunded,
+        tokenPrices: prices.tokenPrices,
+      };
+    } catch (error) {
+      captureException(
+        `error loading account balances and token prices in wallets data - ${error}`,
+      );
+      return failed;
+    }
+  };
+
+  /**
+   * A batch's positions, one request for all its accounts, as each account's
+   * positions part. A failed request fails this batch's parts only.
+   */
+  const readPositions = async ({
+    accounts,
+    networkDetails,
+    isOffered,
+  }: {
+    accounts: Account[];
+    networkDetails: NetworkDetails;
+    isOffered: Promise<boolean>;
+  }): Promise<Record<string, HomeTotalPositionsPart>> => {
+    const partsWith = (part: HomeTotalPositionsPart) =>
+      Object.fromEntries(accounts.map(({ publicKey }) => [publicKey, part]));
+
+    if (!(await isOffered)) {
+      return partsWith({
+        status: "notOffered",
+        positions: [],
+        isUpdating: false,
+      });
+    }
+    try {
+      const byAddress = await getBlendPositionsBatch({
+        publicKeys: accounts.map(({ publicKey }) => publicKey),
+        networkDetails,
+      });
+      return Object.fromEntries(
+        accounts.map(({ publicKey }) => [
+          publicKey,
+          {
+            status: "loaded",
+            positions: byAddress[publicKey].positions,
+            isUpdating: false,
+          },
+        ]),
+      );
+    } catch (error) {
+      captureException(`Error loading positions in wallets data - ${error}`);
+      return partsWith({ status: "failed", positions: [], isUpdating: false });
+    }
+  };
+
+  /**
+   * Reads one batch's tokens and positions side by side and returns its rows'
+   * labels, once both have settled: a row shows nothing until then, and then
+   * all of them together.
+   */
+  const readBatch = async ({
     accounts,
     networkDetails,
     isMainnetNetwork,
     useCache,
-    payload,
+    activePublicKey,
+    isOffered,
   }: {
     accounts: Account[];
     networkDetails: NetworkDetails;
     isMainnetNetwork: boolean;
     useCache: boolean;
-    payload: ResolvedData;
+    activePublicKey: string;
+    isOffered: Promise<boolean>;
   }) => {
-    const prices = await Promise.all(
-      accounts.map(async (account) => {
-        try {
-          // Hidden assets are per account
-          const hiddenAssets = await loadHiddenAssets({
-            activePublicKey: payload.publicKey,
-            publicKey: account.publicKey,
-            network: networkDetails.network,
-          });
-          const balances = await fetchBalances(
-            account.publicKey,
+    const [tokenParts, positionParts] = await Promise.all([
+      Promise.all(
+        accounts.map((account) =>
+          readTokens({
+            account,
+            networkDetails,
             isMainnetNetwork,
-            networkDetails,
             useCache,
-            true,
-          );
-          if (isError<AccountBalances>(balances)) {
-            captureException(
-              `Error loading account balances in wallets data - ${balances.message}`,
-            );
-            return {
-              [account.publicKey]: getTotalUsdLabel({
-                hasError: true,
-                hasPriceFeed: isMainnetNetwork,
-                isFunded: false,
-              }),
-            };
-          }
-
-          // Hidden assets don't count, matching the Home total. Hiding is
-          // how people deal with spam tokens, whose made-up prices would
-          // otherwise inflate this total.
-          const visibleBalances = omitHiddenBalances(
-            balances.balances,
-            hiddenAssets,
-          );
-          const prices = await fetchTokenPrices({
-            publicKey: account.publicKey,
-            balances: visibleBalances,
-            networkDetails,
-            useCache: true,
-          });
-          const { totalUsd, hasPrices } = getTotalUsd(
-            prices.tokenPrices || {},
-            visibleBalances,
-          );
-          return {
-            [account.publicKey]: getTotalUsdLabel({
-              hasError: false,
-              hasPriceFeed: isMainnetNetwork,
-              isFunded: !!balances.isFunded,
-              hasPrices,
-              totalUsd,
-            }),
-          };
-        } catch (error) {
-          captureException(
-            `error loading account balances and token prices in wallets data - ${error}`,
-          );
-          return {
-            [account.publicKey]: getTotalUsdLabel({
-              hasError: true,
-              hasPriceFeed: isMainnetNetwork,
-              isFunded: false,
-            }),
-          };
-        }
-      }),
-    );
-    const pricesMap: { [key: string]: string } = prices.reduce((acc, curr) => {
-      return { ...acc, ...curr };
-    }, {});
-    payload.accountValue = { ...payload.accountValue, ...pricesMap };
-    dispatch({ type: "FETCH_DATA_SUCCESS", payload });
+            activePublicKey,
+          }),
+        ),
+      ),
+      readPositions({ accounts, networkDetails, isOffered }),
+    ]);
+    const labels: Record<string, string | null> = {};
+    accounts.forEach(({ publicKey }, index) => {
+      labels[publicKey] = getAccountRowLabel(
+        getHomeTotal({
+          tokens: tokenParts[index],
+          positions: positionParts[publicKey],
+          hasPriceFeed: isMainnetNetwork,
+          isWaitOver: true,
+        }),
+      );
+    });
+    return labels;
   };
 
   const fetchData = async (useCache = false) => {
@@ -205,16 +285,26 @@ function useGetWalletsData() {
       }
 
       if (isMainnetNetwork) {
+        // The rows shimmer from here, until their batch lands.
+        let current: ResolvedData = { ...payload, accountValue: {} };
+        dispatch({ type: "FETCH_DATA_SUCCESS", payload: current });
+        const isOffered = waitForPositionsAvailable(store, networkDetails);
         for (let i = 0; i < allAccounts.length; i += BATCH_SIZE) {
-          const batch = allAccounts.slice(i, i + BATCH_SIZE);
-          await batchedFetchBalances({
-            accounts: batch,
+          const labels = await readBatch({
+            accounts: allAccounts.slice(i, i + BATCH_SIZE),
             networkDetails,
             isMainnetNetwork,
             useCache,
-            payload,
+            activePublicKey: publicKey,
+            isOffered,
           });
+          current = {
+            ...current,
+            accountValue: { ...current.accountValue, ...labels },
+          };
+          dispatch({ type: "FETCH_DATA_SUCCESS", payload: current });
         }
+        payload.accountValue = current.accountValue;
       }
 
       payload.isFetchingTokenPrices = false;
@@ -233,7 +323,6 @@ function useGetWalletsData() {
   return {
     state,
     fetchData,
-    batchedFetchBalances,
   };
 }
 

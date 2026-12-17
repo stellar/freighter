@@ -35,6 +35,7 @@ import {
   clearCollectiblesForAccount,
 } from "popup/ducks/cache";
 import { navigateTo, openTab } from "popup/helpers/navigate";
+import { HomeTotal, getAccountRowLabel } from "popup/helpers/homeTotal";
 import { IdenticonImg } from "popup/components/identicons/IdenticonImg";
 import { WalletRow } from "popup/components/account/WalletRow";
 import { RenameWallet } from "popup/components/account/RenameWallet";
@@ -50,6 +51,11 @@ interface AccountSheetProps {
   isOpen: boolean;
   onClose: () => void;
   onAccountChanged: (updated: { publicKey: string }) => Promise<void>;
+  /**
+   * Home's total for the active account. The active row shows it, so the row
+   * and Home never disagree; the other rows show what the list read.
+   */
+  activeTotal?: HomeTotal;
 }
 
 /**
@@ -66,6 +72,7 @@ export const AccountSheet = ({
   isOpen,
   onClose,
   onAccountChanged,
+  activeTotal,
 }: AccountSheetProps) => {
   const { t } = useTranslation();
   const dispatch = useDispatch<AppDispatch>();
@@ -329,9 +336,12 @@ export const AccountSheet = ({
               allAccounts.map(
                 ({ publicKey, name, imported, hardwareWalletType }) => {
                   const isSelected = activePublicKey === publicKey;
-                  const totalValueUsd = accountValue
-                    ? accountValue[publicKey]
-                    : "";
+                  // Home's total belongs to the account that is active, not
+                  // to the one a running switch is moving to.
+                  const totalValueUsd =
+                    isSelected && activeTotal && !switchingKey
+                      ? getAccountRowLabel(activeTotal)
+                      : accountValue?.[publicKey];
 
                   return (
                     <WalletRow

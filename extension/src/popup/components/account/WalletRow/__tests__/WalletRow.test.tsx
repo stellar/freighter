@@ -22,11 +22,11 @@ const renderRow = (props: Partial<React.ComponentProps<typeof WalletRow>>) =>
   );
 
 describe("WalletRow balance cell", () => {
-  it("shows a spinner while this account's total is still pending", () => {
+  it("shimmers while its total loads", () => {
     renderRow({ accountValue: undefined, isFetchingTokenPrices: true });
 
     expect(
-      screen.getByTestId("wallet-row-balance-spinner"),
+      screen.getByTestId("wallet-row-balance-shimmer"),
     ).toBeInTheDocument();
     expect(screen.getByTestId("wallet-row-balance")).not.toHaveTextContent("$");
   });
@@ -40,7 +40,7 @@ describe("WalletRow balance cell", () => {
       "$1,149.23",
     );
     expect(
-      screen.queryByTestId("wallet-row-balance-spinner"),
+      screen.queryByTestId("wallet-row-balance-shimmer"),
     ).not.toBeInTheDocument();
   });
 
@@ -53,16 +53,16 @@ describe("WalletRow balance cell", () => {
 
       expect(screen.getByTestId("wallet-row-balance")).toHaveTextContent(label);
       expect(
-        screen.queryByTestId("wallet-row-balance-spinner"),
+        screen.queryByTestId("wallet-row-balance-shimmer"),
       ).not.toBeInTheDocument();
     },
   );
 
-  it("keeps spinning until this account's own batch resolves", () => {
-    renderRow({ accountValue: undefined, isFetchingTokenPrices: true });
+  it("shimmers for a total that is still being counted, even when no fetch is running", () => {
+    renderRow({ accountValue: null, isFetchingTokenPrices: false });
 
     expect(
-      screen.getByTestId("wallet-row-balance-spinner"),
+      screen.getByTestId("wallet-row-balance-shimmer"),
     ).toBeInTheDocument();
   });
 

@@ -188,3 +188,18 @@ export const formatHomeTotal = (total: HomeTotal): string =>
   total.totalUsd === null
     ? `$${NO_FIAT_VALUE}`
     : formatFiatAmount(total.totalUsd.toString());
+
+/**
+ * What an account-list row shows for its total, plain (no marker). Null means
+ * the row is still loading and shimmers: the total is loading, or only partly
+ * counted with no figure yet. A total with no figure to show is "--".
+ */
+export const getAccountRowLabel = (total: HomeTotal): string | null => {
+  if (total.look === "loading") {
+    return null;
+  }
+  if (total.totalUsd === null) {
+    return total.look === "partialLoading" ? null : NO_FIAT_VALUE;
+  }
+  return formatFiatAmount(total.totalUsd.toString());
+};

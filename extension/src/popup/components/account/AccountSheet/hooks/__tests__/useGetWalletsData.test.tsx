@@ -18,6 +18,8 @@ const SETTLED_REMOTE_CONFIG = {
 };
 import { RequestState } from "constants/request";
 import * as ApiInternal from "@shared/api/internal";
+import * as Blend from "@shared/api/helpers/blend";
+import { TEST_REMOTE_CONFIG } from "popup/__testHelpers__";
 import { AssetVisibility } from "@shared/api/types";
 import {
   MAINNET_NETWORK_DETAILS,
@@ -25,6 +27,11 @@ import {
 } from "@shared/constants/stellar";
 import { AppDataType } from "helpers/hooks/useGetAppData";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
+
+jest.mock("@shared/api/helpers/blend", () => ({
+  ...jest.requireActual("@shared/api/helpers/blend"),
+  getBlendPositionsBatch: jest.fn(),
+}));
 
 jest.mock("@shared/api/internal", () => ({
   ...jest.requireActual("@shared/api/internal"),
@@ -333,6 +340,238 @@ describe("useGetWalletsData", () => {
       isFetchingTokenPrices: false,
       type: AppDataType.RESOLVED,
       applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
+    });
+  });
+});
+
+describe("useGetWalletsData with positions", () => {
+  const mockedBatch = Blend.getBlendPositionsBatch as jest.Mock;
+  const cachedBalances = {
+    isFunded: true,
+    subentryCount: 3,
+    error: undefined,
+    balances: mockBalances.balances,
+  };
+  // The balances are worth $250 (see the Mainnet test above).
+  const poolWith = (usd: number) => ({
+    protocol: "blend",
+    id: "POOL",
+    name: "Pool",
+    netUsd: usd,
+    suppliedUsd: usd,
+    borrowedUsd: 0,
+    netApy: null,
+    blend: { supply: [{ usdValue: usd }], borrow: [] },
+  });
+  const emptyPositions = (address: string) => ({
+    address,
+    totalValueUsd: null,
+    netApy: null,
+    positions: [],
+    backstop: [],
+  });
+  const keysOf = (count: number) =>
+    Array.from({ length: count }, (_, index) => `G${index + 1}`);
+
+  const setup = ({
+    count,
+    isPositionsEnabled = true,
+    cached = keysOf(count),
+  }: {
+    count: number;
+    isPositionsEnabled?: boolean;
+    cached?: string[];
+  }) => {
+    const keys = keysOf(count);
+    const store = makeDummyStore({
+      remoteConfig: {
+        ...TEST_REMOTE_CONFIG,
+        positions_enabled: isPositionsEnabled,
+      },
+      auth: {
+        publicKey: "G1",
+        hasPrivateKey: true,
+        allAccounts: keys.map((key) => ({ publicKey: key })),
+        applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
+      },
+      cache: {
+        balanceData: {
+          [MAINNET_NETWORK_DETAILS.network]: Object.fromEntries(
+            cached.map((key) => [
+              key,
+              { ...cachedBalances, updatedAt: Date.now() },
+            ]),
+          ),
+        },
+        icons: {},
+        tokenLists: [],
+        homeDomains: {},
+        tokenPrices: {},
+      },
+      settings: {
+        assetsLists: [],
+        networkDetails: MAINNET_NETWORK_DETAILS,
+      },
+    });
+    const hook = renderHook(() => useGetWalletsData(), {
+      wrapper: ({ children }: { children: React.ReactNode }) => (
+        <Provider store={store}>{children}</Provider>
+      ),
+    });
+    return hook;
+  };
+
+  const accountValueOf = (
+    result: ReturnType<typeof setup>["result"],
+  ): Record<string, string | null> | undefined =>
+    (
+      result.current.state.data as {
+        accountValue?: Record<string, string | null>;
+      } | null
+    )?.accountValue;
+
+  beforeEach(() => {
+    // The suite above resets the module mocks when it ends.
+    (ApiInternal.getTokenPrices as jest.Mock).mockResolvedValue({
+      native: { currentPrice: "1", percentagePriceChange24h: ".5" },
+      "USDC:GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM": {
+        currentPrice: "2",
+        percentagePriceChange24h: ".25",
+      },
+    });
+    (ApiInternal.getHiddenAssets as jest.Mock).mockResolvedValue({
+      hiddenAssets: {},
+    });
+    mockedBatch.mockReset();
+    mockedBatch.mockImplementation(
+      async ({ publicKeys }: { publicKeys: string[] }) =>
+        Object.fromEntries(publicKeys.map((key) => [key, emptyPositions(key)])),
+    );
+  });
+
+  it("makes one positions request per batch of 6", async () => {
+    const { result } = setup({ count: 13 });
+
+    await act(async () => {
+      await result.current.fetchData(true);
+    });
+
+    expect(mockedBatch.mock.calls.map(([params]) => params.publicKeys)).toEqual(
+      [keysOf(13).slice(0, 6), keysOf(13).slice(6, 12), ["G13"]],
+    );
+  });
+
+  it("includes positions in each row", async () => {
+    mockedBatch.mockImplementation(
+      async ({ publicKeys }: { publicKeys: string[] }) =>
+        Object.fromEntries(
+          publicKeys.map((key) => [
+            key,
+            key === "G2"
+              ? { ...emptyPositions(key), positions: [poolWith(100)] }
+              : emptyPositions(key),
+          ]),
+        ),
+    );
+    const { result } = setup({ count: 3 });
+
+    await act(async () => {
+      await result.current.fetchData(true);
+    });
+
+    expect(accountValueOf(result)).toEqual({
+      G1: "$250.00",
+      G2: "$350.00",
+      G3: "$250.00",
+    });
+  });
+
+  it("a failed positions batch leaves its rows at their tokens figure and the other batches whole", async () => {
+    mockedBatch
+      .mockRejectedValueOnce(new Error("positions down"))
+      .mockImplementationOnce(
+        async ({ publicKeys }: { publicKeys: string[] }) =>
+          Object.fromEntries(
+            publicKeys.map((key) => [
+              key,
+              { ...emptyPositions(key), positions: [poolWith(100)] },
+            ]),
+          ),
+      );
+    const { result } = setup({ count: 7 });
+
+    await act(async () => {
+      await result.current.fetchData(true);
+    });
+
+    expect(accountValueOf(result)).toEqual({
+      G1: "$250.00",
+      G2: "$250.00",
+      G3: "$250.00",
+      G4: "$250.00",
+      G5: "$250.00",
+      G6: "$250.00",
+      G7: "$350.00",
+    });
+  });
+
+  it("shimmers a batch's rows until its tokens and positions both settle, then shows them in one update", async () => {
+    let settle!: (value: Record<string, unknown>) => void;
+    const pending = new Promise<Record<string, unknown>>((resolve) => {
+      settle = resolve;
+    });
+    mockedBatch.mockImplementationOnce(() => pending);
+    const { result } = setup({ count: 2 });
+
+    let fetching!: Promise<unknown>;
+    await act(async () => {
+      fetching = result.current.fetchData(true);
+      // Let the tokens settle; the positions are still out.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    // The rows are known, none has a label, and they are still loading.
+    expect(result.current.state.state).toBe<RequestState>(RequestState.SUCCESS);
+    expect(accountValueOf(result)).toEqual({});
+    expect(
+      (result.current.state.data as { isFetchingTokenPrices: boolean })
+        .isFetchingTokenPrices,
+    ).toBe(true);
+
+    await act(async () => {
+      settle({ G1: emptyPositions("G1"), G2: emptyPositions("G2") });
+      await fetching;
+    });
+
+    expect(accountValueOf(result)).toEqual({ G1: "$250.00", G2: "$250.00" });
+  });
+
+  it("shows -- for a row it can't count", async () => {
+    // G2 has no cached balances, and the read fails.
+    (ApiInternal.getAccountBalances as jest.Mock).mockRejectedValueOnce(
+      new Error("balances down"),
+    );
+    const { result } = setup({ count: 2, cached: ["G1"] });
+
+    await act(async () => {
+      await result.current.fetchData(true);
+    });
+
+    expect(accountValueOf(result)).toEqual({ G1: "$250.00", G2: "--" });
+  });
+
+  it("asks for no positions where they aren't offered", async () => {
+    const { result } = setup({ count: 3, isPositionsEnabled: false });
+
+    await act(async () => {
+      await result.current.fetchData(true);
+    });
+
+    expect(mockedBatch).not.toHaveBeenCalled();
+    expect(accountValueOf(result)).toEqual({
+      G1: "$250.00",
+      G2: "$250.00",
+      G3: "$250.00",
     });
   });
 });

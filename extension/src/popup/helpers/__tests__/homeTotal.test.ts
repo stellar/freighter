@@ -8,6 +8,7 @@ import {
   HomeTotalPositionsPart,
   HomeTotalTokensPart,
   formatHomeTotal,
+  getAccountRowLabel,
   getHomeTotal,
   getPositionsUsd,
 } from "popup/helpers/homeTotal";
@@ -512,5 +513,63 @@ describe("formatHomeTotal", () => {
     expect(
       formatHomeTotal({ look: "unknown", totalUsd: null, reasons: [] }),
     ).toBe("$--");
+  });
+});
+
+describe("getAccountRowLabel", () => {
+  it("is null while the total is loading (the row shimmers)", () => {
+    expect(
+      getAccountRowLabel({ look: "loading", totalUsd: null, reasons: [] }),
+    ).toBeNull();
+  });
+
+  it("is null while a partial total has no figure yet", () => {
+    expect(
+      getAccountRowLabel({
+        look: "partialLoading",
+        totalUsd: null,
+        reasons: ["positions_loading"],
+      }),
+    ).toBeNull();
+  });
+
+  it("is -- for an unknown total", () => {
+    expect(
+      getAccountRowLabel({
+        look: "unknown",
+        totalUsd: null,
+        reasons: ["tokens_failed"],
+      }),
+    ).toBe("--");
+  });
+
+  it("is the figure, plain, for a partial total", () => {
+    expect(
+      getAccountRowLabel({
+        look: "partial",
+        totalUsd: new BigNumber("795.1"),
+        reasons: ["positions_failed"],
+      }),
+    ).toBe("$795.10");
+  });
+
+  it("is the figure, plain, for a partial total still loading", () => {
+    expect(
+      getAccountRowLabel({
+        look: "partialLoading",
+        totalUsd: new BigNumber("795.1"),
+        reasons: ["positions_loading"],
+      }),
+    ).toBe("$795.10");
+  });
+
+  it("is the formatted figure for a complete total", () => {
+    expect(
+      getAccountRowLabel({
+        look: "complete",
+        totalUsd: new BigNumber("1437.32"),
+        reasons: [],
+      }),
+    ).toBe("$1,437.32");
   });
 });

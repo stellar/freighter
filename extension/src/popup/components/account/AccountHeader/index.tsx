@@ -170,6 +170,7 @@ export const AccountHeader = ({
         isOpen={isAccountSheetOpen}
         onClose={() => setIsAccountSheetOpen(false)}
         onAccountChanged={onAccountChanged}
+        activeTotal={total}
       />
       <ConnectedAppsSheet
         allowList={allowList}

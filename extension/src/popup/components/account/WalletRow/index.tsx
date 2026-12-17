@@ -2,6 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, Loader } from "@stellar/design-system";
 
+import { Shimmer } from "popup/components/Shimmer";
 import { IdenticonImg } from "popup/components/identicons/IdenticonImg";
 import { truncatedPublicKey } from "helpers/stellar";
 import { WalletType } from "@shared/constants/hardwareWallet";
@@ -11,9 +12,10 @@ import "./styles.scss";
 interface WalletRowProps {
   isFetchingTokenPrices: boolean;
   accountName: string;
-  /** Display-ready USD total from the data hook: an amount, a zero, or the
-   * no-value placeholder. Absent only while it is still being fetched. */
-  accountValue?: string;
+  /** Display-ready USD total: an amount, a zero, or the no-value placeholder.
+   * Null, or absent while the accounts are still being fetched, means it is
+   * still being counted and the row shimmers. */
+  accountValue?: string | null;
   isImported: boolean;
   hardwareWalletType?: WalletType;
   isSelected: boolean;
@@ -48,7 +50,8 @@ export const WalletRow = ({
 
   // Totals arrive in batches, so a resolved row keeps its value while the
   // rows behind it are still loading.
-  const isTotalLoading = !accountValue && isFetchingTokenPrices;
+  const isTotalLoading =
+    accountValue === null || (!accountValue && isFetchingTokenPrices);
   // The data hook decides zero-vs-unavailable via getTotalUsdLabel and hands
   // down the finished label, so there is nothing to interpret here.
   const balanceLabel = accountValue ?? "";
@@ -101,10 +104,11 @@ export const WalletRow = ({
       </div>
       <div className="WalletRow__balance" data-testid="wallet-row-balance">
         {isTotalLoading ? (
-          // SDS `Loader` takes only `size`, so the testid goes on a wrapper.
-          <span data-testid="wallet-row-balance-spinner">
-            <Loader size="1rem" />
-          </span>
+          <Shimmer
+            width="3.5rem"
+            height="1rem"
+            data-testid="wallet-row-balance-shimmer"
+          />
         ) : (
           balanceLabel
         )}

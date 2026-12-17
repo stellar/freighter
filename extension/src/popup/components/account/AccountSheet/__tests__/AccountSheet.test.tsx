@@ -1,4 +1,5 @@
 import React from "react";
+import BigNumber from "bignumber.js";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
@@ -8,6 +9,8 @@ import { AppDataType } from "helpers/hooks/useGetAppData";
 import { getTestStore, mockAccounts, Wrapper } from "popup/__testHelpers__";
 import { balancesSelector, saveBalancesForAccount } from "popup/ducks/cache";
 import { AccountSheet } from "popup/components/account/AccountSheet";
+
+import { HomeTotal } from "popup/helpers/homeTotal";
 
 import * as WalletsDataHooks from "../hooks/useGetWalletsData";
 
@@ -24,7 +27,10 @@ function deferred() {
 
 const ACCOUNT_VALUES = { G1: "$1.00", G2: "$2.00", L1: "$3.00" };
 
-const renderSheet = (onAccountChanged: () => Promise<void>) => {
+const renderSheet = (
+  onAccountChanged: () => Promise<void>,
+  activeTotal?: HomeTotal,
+) => {
   const onClose = jest.fn();
   render(
     <Wrapper
@@ -42,6 +48,7 @@ const renderSheet = (onAccountChanged: () => Promise<void>) => {
         isOpen
         onClose={onClose}
         onAccountChanged={onAccountChanged}
+        activeTotal={activeTotal}
       />
     </Wrapper>,
   );
@@ -176,6 +183,57 @@ describe("AccountSheet's account switch", () => {
     });
     expect(
       rowOf(0).querySelector("[data-testid='wallet-row-selected-check']"),
+    ).not.toBeNull();
+  });
+});
+
+describe("AccountSheet's active row", () => {
+  beforeEach(() => {
+    jest.spyOn(WalletsDataHooks, "useGetWalletsData").mockReturnValue({
+      state: {
+        state: RequestState.SUCCESS,
+        error: null,
+        data: {
+          type: AppDataType.RESOLVED,
+          publicKey: "G1",
+          accountValue: ACCOUNT_VALUES,
+          isFetchingTokenPrices: false,
+        },
+      },
+      fetchData: jest.fn(),
+    } as any);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const balanceOf = (index: number) =>
+    rowOf(index).querySelector("[data-testid='wallet-row-balance']");
+
+  it("the active row shows Home's total", () => {
+    const total: HomeTotal = {
+      look: "partial",
+      totalUsd: new BigNumber("795.1"),
+      reasons: ["positions_failed"],
+    };
+    renderSheet(() => Promise.resolve(), total);
+
+    expect(balanceOf(0)).toHaveTextContent("$795.10");
+    // The other rows keep what the list read.
+    expect(balanceOf(1)).toHaveTextContent("$2.00");
+    expect(balanceOf(2)).toHaveTextContent("$3.00");
+  });
+
+  it("the active row shimmers while Home's total is loading", () => {
+    renderSheet(() => Promise.resolve(), {
+      look: "loading",
+      totalUsd: null,
+      reasons: [],
+    });
+
+    expect(
+      balanceOf(0)!.querySelector("[data-testid='wallet-row-balance-shimmer']"),
     ).not.toBeNull();
   });
 });
