@@ -107,6 +107,7 @@ const earnKeys = [
   "Your positions will update automatically once available.",
   "Unable to load collectibles",
   "Your collectibles will update automatically once available.",
+  "No internet connection. Your balances and prices may be out of date or unavailable.",
   "We couldn’t load earnable tokens. Please try again.",
   "We couldn’t load your balances. Please try again.",
   "Start Earning",

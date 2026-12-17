@@ -332,14 +332,18 @@ export const useHomeBalances = ({
       {
         shouldScan,
         isLoadFollowUp = false,
+        shouldRefreshHistory = false,
       }: {
         shouldScan: boolean;
         isLoadFollowUp?: boolean;
+        /** Reads History whether or not the balances changed. */
+        shouldRefreshHistory?: boolean;
       },
     ) => {
       readCountRef.current += 1;
       const readNumber = readCountRef.current;
       let isScanned = shouldScan;
+      let isHistoryRefreshed = false;
       try {
         const verdictKeys = shouldScan
           ? null
@@ -365,11 +369,13 @@ export const useHomeBalances = ({
           tokenPrices: keepGoodPrices(tokenPrices, current.tokenPrices),
           isScanAppended: isScanned || current.isScanAppended,
         }));
+        const hasChanged =
+          hasLanded && hasBalancesChanged(account.key, balances);
         if (
-          hasLanded &&
-          hasBalancesChanged(account.key, balances) &&
-          !isLoadFollowUp
+          (hasChanged && !isLoadFollowUp) ||
+          (shouldRefreshHistory && !isHistoryRefreshed)
         ) {
+          isHistoryRefreshed = true;
           refreshHistory(account.publicKey, account.networkDetails);
         }
         return isScanned;
@@ -377,6 +383,9 @@ export const useHomeBalances = ({
         // The last good balances and prices stay, and so does an error
         // status when nothing has loaded yet.
         captureException(`Error refreshing balances on Home - ${error}`);
+        if (shouldRefreshHistory && !isHistoryRefreshed) {
+          refreshHistory(account.publicKey, account.networkDetails);
+        }
         return false;
       }
     },
@@ -458,7 +467,10 @@ export const useHomeBalances = ({
         return;
       }
       if (trigger !== "poll") {
-        await refreshRound(account, { shouldScan: true });
+        await refreshRound(account, {
+          shouldScan: true,
+          shouldRefreshHistory: true,
+        });
         return;
       }
       const hasScanned = await refreshRound(account, {

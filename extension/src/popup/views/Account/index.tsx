@@ -520,6 +520,7 @@ export const Account = () => {
           }
         }}
         total={total}
+        isOffline={!isOnline}
         onEarnUnavailable={
           onDepositUnavailable
             ? () => onDepositUnavailable(POOL_FROZEN_INFO_SOURCE.HOME)

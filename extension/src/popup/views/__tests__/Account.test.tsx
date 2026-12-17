@@ -3422,6 +3422,212 @@ describe("Account view", () => {
       expect(screen.getAllByTestId("account-assets-item")).toHaveLength(3);
     });
 
+    describe("without a connection", () => {
+      const OFFLINE_MS = 45_000;
+      let isOnLine = true;
+      // Async, so the reads a reconnect starts settle inside the act.
+      const setConnection = async (isConnected: boolean) => {
+        isOnLine = isConnected;
+        await act(async () => {
+          window.dispatchEvent(new Event(isConnected ? "online" : "offline"));
+        });
+      };
+      /** Lets the reads in flight settle, moving the clock by `ms`. */
+      const advance = async (ms = 0) => {
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(ms);
+        });
+      };
+
+      beforeEach(() => {
+        isOnLine = true;
+        homeSpies.push(
+          jest
+            .spyOn(window.navigator, "onLine", "get")
+            .mockImplementation(() => isOnLine),
+        );
+      });
+
+      it("shows the notice while offline and hides it when back online", async () => {
+        keepSettingsOn(MAINNET_NETWORK_DETAILS);
+        mockForTest(ApiInternal.getAccountBalances, () =>
+          Promise.resolve(mockBalances),
+        );
+        renderHome({ isPositionsOn: false });
+        await waitFor(() => {
+          expect(total()).toHaveAttribute("data-look", "complete");
+        });
+        expect(screen.queryByTestId("home-offline-notice")).toBeNull();
+
+        await setConnection(false);
+        expect(screen.getByTestId("home-offline-notice")).toHaveTextContent(
+          "No internet connection. Your balances and prices may be out of date or unavailable.",
+        );
+
+        await setConnection(true);
+        expect(screen.queryByTestId("home-offline-notice")).toBeNull();
+      });
+
+      it("shows the notice on opening offline", async () => {
+        keepSettingsOn(MAINNET_NETWORK_DETAILS);
+        isOnLine = false;
+        renderHome({ isPositionsOn: false });
+        await screen.findByTestId("account-view");
+
+        expect(screen.getByTestId("home-offline-notice")).toBeInTheDocument();
+      });
+
+      it("keeps the total's last figure and raises no reason while offline", async () => {
+        keepSettingsOn(MAINNET_NETWORK_DETAILS);
+        mockForTest(ApiInternal.getAccountBalances, () =>
+          Promise.resolve(mockBalances),
+        );
+        renderHome({ isPositionsOn: false });
+        await waitFor(() => {
+          expect(total()).toHaveAttribute("data-look", "complete");
+        });
+        const figure = total().textContent;
+
+        await setConnection(false);
+
+        expect(total()).toHaveAttribute("data-look", "complete");
+        expect(total().textContent).toBe(figure);
+        // A reason would make the figure a button that opens the sheet.
+        expect(
+          screen.queryByRole("button", { name: /Balance information/ }),
+        ).toBeNull();
+      });
+
+      it("pauses polls while offline and refreshes every section at once on reconnect", async () => {
+        jest.useFakeTimers();
+        keepSettingsOn(MAINNET_NETWORK_DETAILS);
+        const balancesSpy = jest
+          .fn()
+          .mockImplementation(() => Promise.resolve(mockBalances));
+        mockForTest(ApiInternal.getAccountBalances, balancesSpy);
+        const positionsSpy = jest
+          .spyOn(BlendHelpers, "getBlendPositions")
+          .mockResolvedValue(POOL_POSITIONS as any);
+        const poolsSpy = jest
+          .spyOn(BlendHelpers, "getBlendPools")
+          .mockResolvedValue([] as any);
+        const optionsSpy = jest
+          .spyOn(BlendHelpers, "getBlendEarnOptions")
+          .mockResolvedValue([] as any);
+        homeSpies.push(positionsSpy, poolsSpy, optionsSpy);
+        const fetchCollectibles = jest
+          .fn()
+          .mockResolvedValue({ collections: [], error: new Error("down") });
+        mockForTest(UseGetCollectibles.useGetCollectibles, () => ({
+          state: { collections: [] },
+          fetchData: fetchCollectibles,
+        }));
+        renderHome();
+        await waitFor(() => {
+          expect(total()).toHaveAttribute("data-look", "complete");
+        });
+        await advance();
+
+        await setConnection(false);
+        const counts = () => ({
+          balances: balancesSpy.mock.calls.length,
+          positions: positionsSpy.mock.calls.length,
+          pools: poolsSpy.mock.calls.length,
+          options: optionsSpy.mock.calls.length,
+          collectibles: fetchCollectibles.mock.calls.length,
+          history: getAccountHistorySpy.mock.calls.length,
+        });
+        const before = counts();
+        await advance(OFFLINE_MS);
+        expect(counts()).toEqual(before);
+
+        await setConnection(true);
+        await advance();
+
+        const after = counts();
+        expect(after.balances - before.balances).toBe(1);
+        // The one read scans: shouldSkipScan is the fourth argument.
+        expect(balancesSpy.mock.calls.at(-1)![3]).toBe(false);
+        expect(after.positions - before.positions).toBe(1);
+        expect(after.pools - before.pools).toBe(1);
+        expect(after.options - before.options).toBe(1);
+        // Collectibles are in error, so they retry with the rest.
+        expect(after.collectibles - before.collectibles).toBe(1);
+        // History is read once whether or not the balances changed.
+        expect(after.history - before.history).toBe(1);
+      });
+
+      it("leaves collectibles alone on reconnect when they loaded", async () => {
+        jest.useFakeTimers();
+        keepSettingsOn(MAINNET_NETWORK_DETAILS);
+        mockForTest(ApiInternal.getAccountBalances, () =>
+          Promise.resolve(mockBalances),
+        );
+        const fetchCollectibles = jest
+          .fn()
+          .mockResolvedValue({ collections: mockCollectibles });
+        mockForTest(UseGetCollectibles.useGetCollectibles, () => ({
+          state: { collections: [] },
+          fetchData: fetchCollectibles,
+        }));
+        renderHome({ isPositionsOn: false });
+        await waitFor(() => {
+          expect(total()).toHaveAttribute("data-look", "complete");
+        });
+        await advance();
+        await setConnection(false);
+        const before = fetchCollectibles.mock.calls.length;
+
+        await setConnection(true);
+        await advance(OFFLINE_MS / 3);
+
+        expect(fetchCollectibles.mock.calls.length).toBe(before);
+      });
+
+      it("reads each section once when the account never loaded, ends in the panels, and starts no rounds", async () => {
+        jest.useFakeTimers();
+        keepSettingsOn(MAINNET_NETWORK_DETAILS);
+        isOnLine = false;
+        const balancesSpy = jest
+          .fn()
+          .mockImplementation(() => Promise.reject(new Error("offline")));
+        mockForTest(ApiInternal.getAccountBalances, balancesSpy);
+        const positionsSpy = jest
+          .spyOn(BlendHelpers, "getBlendPositions")
+          .mockRejectedValue(new Error("offline"));
+        homeSpies.push(positionsSpy);
+        const fetchCollectibles = jest
+          .fn()
+          .mockResolvedValue({ collections: [], error: new Error("offline") });
+        mockForTest(UseGetCollectibles.useGetCollectibles, () => ({
+          state: { collections: [] },
+          fetchData: fetchCollectibles,
+        }));
+        renderHome();
+        await screen.findByTestId("account-view");
+        await advance();
+
+        expect(screen.getByTestId("home-tab-error-tokens")).toBeInTheDocument();
+        expect(balancesSpy).toHaveBeenCalledTimes(1);
+        expect(positionsSpy).toHaveBeenCalledTimes(1);
+        expect(fetchCollectibles).toHaveBeenCalledTimes(1);
+        fireEvent.click(screen.getByTestId("account-tab-positions"));
+        expect(
+          await screen.findByTestId("home-tab-error-positions"),
+        ).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId("account-tab-collectibles"));
+        expect(
+          await screen.findByTestId("home-tab-error-collectibles"),
+        ).toBeInTheDocument();
+
+        await advance(OFFLINE_MS);
+
+        expect(balancesSpy).toHaveBeenCalledTimes(1);
+        expect(positionsSpy).toHaveBeenCalledTimes(1);
+        expect(fetchCollectibles).toHaveBeenCalledTimes(1);
+      });
+    });
+
     it("shows Partial, loading while a deposit is awaited", async () => {
       mockHome({
         positions: { positions: POOL_POSITIONS as any, isUpdating: true },

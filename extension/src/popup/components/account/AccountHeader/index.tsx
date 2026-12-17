@@ -21,6 +21,7 @@ import { AccountSheet } from "popup/components/account/AccountSheet";
 import { ConnectedAppsSheet } from "popup/components/account/ConnectedAppsSheet";
 import { AccountTabs } from "popup/components/account/AccountTabs";
 import { HomeTotal } from "popup/components/account/HomeTotal";
+import { HomeOfflineNotice } from "popup/components/account/HomeOfflineNotice";
 import { HomeTotal as HomeTotalData } from "popup/helpers/homeTotal";
 import { MaintenanceBanner } from "popup/components/MaintenanceBanner";
 
@@ -67,6 +68,8 @@ interface AccountHeaderProps {
   publicKey: string;
   /** Home's total: tokens and positions, in one of its looks. */
   total: HomeTotalData;
+  /** Set while the browser has no connection: a notice shows above the total. */
+  isOffline?: boolean;
   /**
    * Set while Earn's pool is frozen: the Earn tile runs it, to say why,
    * instead of opening Earn.
@@ -81,6 +84,7 @@ export const AccountHeader = ({
   onAllowListRemove,
   publicKey,
   total,
+  isOffline = false,
   onEarnUnavailable,
 }: AccountHeaderProps) => {
   const { t } = useTranslation();
@@ -140,6 +144,7 @@ export const AccountHeader = ({
           className="AccountHeader__account-info"
           data-testid="account-header"
         >
+          {isOffline && <HomeOfflineNotice />}
           <HomeTotal total={total} />
           <div className="AccountHeader__actions">
             {actionTiles.map(({ route, icon, label, testId }) => (

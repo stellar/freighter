@@ -543,6 +543,7 @@
   "No device detected.": "Nenhum dispositivo detectado.",
   "No hidden collectibles": "Nenhum colecionável oculto",
   "No hidden tokens": "Nenhum token oculto",
+  "No internet connection. Your balances and prices may be out of date or unavailable.": "Sem conexão com a internet. Seus saldos e preços podem estar desatualizados ou indisponíveis.",
   "No one from Stellar Development Foundation will ever ask for your recovery phrase": "Ninguém da Stellar Development Foundation jamais pedirá sua frase de recuperação",
   "No path found for swap.": "Nenhum caminho encontrado para a troca.",
   "No price data for this period": "Sem dados de preço para este período",
