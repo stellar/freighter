@@ -45,7 +45,7 @@ export const HomeTotal = ({ total, onInfoOpen }: HomeTotalProps) => {
       <button
         type="button"
         className="HomeTotal__button"
-        aria-label={`${figure}, ${t("Balance information")}`}
+        aria-label={t("{{amount}}, Balance information", { amount: figure })}
         onClick={() => {
           setIsSheetOpen(true);
           onInfoOpen?.(total);

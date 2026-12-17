@@ -32,7 +32,8 @@ const renderTotal = (total: HomeTotal, onInfoOpen?: jest.Mock) =>
 
 // The sheet stays mounted while closed (as every InfoBottomSheet does), so its
 // state is the dialog's class, and the total's button is found by its name.
-const TOTAL_BUTTON_NAME = /^\$.*, Balance information$/;
+// The mocked t() does not interpolate, so {{amount}} stays literal here.
+const TOTAL_BUTTON_NAME = "{{amount}}, Balance information";
 const tapTotal = () =>
   fireEvent.click(screen.getByRole("button", { name: TOTAL_BUTTON_NAME }));
 const isSheetOpen = () =>
@@ -83,7 +84,7 @@ describe("HomeTotal", () => {
       makeTotal(HomeTotalLook.PARTIAL, "795.10", ["positions_failed"]),
     );
     expect(
-      screen.getByRole("button", { name: "$795.10, Balance information" }),
+      screen.getByRole("button", { name: TOTAL_BUTTON_NAME }),
     ).toBeInTheDocument();
     expect(screen.getByTestId("home-total-marker")).toBeInTheDocument();
     expect(screen.queryByTestId("home-total-spinner")).toBeNull();

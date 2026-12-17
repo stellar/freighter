@@ -1,6 +1,7 @@
 {
   "{{amount}} {{code}} available": "{{amount}} {{code}} available",
   "{{amount}} {{code}} to {{pool}}": "{{amount}} {{code}} to {{pool}}",
+  "{{amount}}, Balance information": "{{amount}}, Balance information",
   "{{appName}} disconnected": "{{appName}} disconnected",
   "{{code}} hidden": "{{code}} hidden",
   "{{code}} unhidden": "{{code}} unhidden",

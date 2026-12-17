@@ -263,6 +263,14 @@ describe("Welcome i18n parity", () => {
   });
 });
 
+describe("Home total i18n parity", () => {
+  it("translates the total's screen-reader label as one string in pt", () => {
+    const key = "{{amount}}, Balance information";
+    expect(en).toHaveProperty([key], key);
+    expect(pt).toHaveProperty([key], "{{amount}}, Informações do saldo");
+  });
+});
+
 describe("pt spelling", () => {
   it("writes “Bem vindo” without a hyphen", () => {
     expect(
