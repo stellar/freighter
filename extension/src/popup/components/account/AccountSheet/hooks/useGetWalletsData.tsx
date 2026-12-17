@@ -42,6 +42,29 @@ type GetWalletsData = NeedsReRoute | ResolvedData;
 const BATCH_SIZE = 6;
 
 /**
+ * Each row's last settled label (null, a row still counting, isn't kept), by
+ * network and account. Module state, so it outlives the sheet for as long as
+ * the popup is open: each open starts its rows from these and replaces them
+ * as batches land, so only a row with no value yet shimmers, as on mobile.
+ * Keyed by network and passphrase, so a value never shows on another network.
+ */
+const settledRowValues = new Map<string, string>();
+
+const settledRowKey = (
+  { network, networkPassphrase }: NetworkDetails,
+  publicKey: string,
+) => `${network}|${networkPassphrase}|${publicKey}`;
+
+/** The row's last settled label on this network, if it has one yet. */
+export const getSettledRowValue = (
+  networkDetails: NetworkDetails,
+  publicKey: string,
+): string | undefined =>
+  settledRowValues.get(settledRowKey(networkDetails, publicKey));
+
+export const resetSettledRowValuesForTests = () => settledRowValues.clear();
+
+/**
  * Hidden assets for an account. Returns an empty map on error, so the total
  * still loads.
  */
@@ -303,8 +326,16 @@ function useGetWalletsData() {
       }
 
       if (isMainnetNetwork) {
-        // The rows shimmer from here, until their batch lands.
-        let current: ResolvedData = { ...payload, accountValue: {} };
+        // Each row starts from its last settled value; a row with none
+        // shimmers from here until its batch lands.
+        const settled: Record<string, string> = {};
+        allAccounts.forEach((account) => {
+          const value = getSettledRowValue(networkDetails, account.publicKey);
+          if (value !== undefined) {
+            settled[account.publicKey] = value;
+          }
+        });
+        let current: ResolvedData = { ...payload, accountValue: settled };
         dispatchIfLatest({ type: "FETCH_DATA_SUCCESS", payload: current });
         const isOffered = waitForPositionsAvailable(store, networkDetails);
         for (let i = 0; i < allAccounts.length; i += BATCH_SIZE) {
@@ -319,6 +350,14 @@ function useGetWalletsData() {
           if (!isLatest()) {
             break;
           }
+          Object.entries(labels).forEach(([accountPublicKey, label]) => {
+            if (label !== null) {
+              settledRowValues.set(
+                settledRowKey(networkDetails, accountPublicKey),
+                label,
+              );
+            }
+          });
           current = {
             ...current,
             accountValue: { ...current.accountValue, ...labels },

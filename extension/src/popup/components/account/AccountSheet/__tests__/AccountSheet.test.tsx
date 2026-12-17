@@ -328,3 +328,38 @@ describe("AccountSheet's active row", () => {
     });
   });
 });
+
+describe("AccountSheet while its read is starting", () => {
+  beforeEach(() => {
+    jest.spyOn(WalletsDataHooks, "useGetWalletsData").mockReturnValue({
+      state: { state: RequestState.LOADING, error: null, data: null },
+      fetchData: jest.fn(),
+    } as any);
+    // G2 has a value settled on this network, L1 has none yet.
+    jest
+      .spyOn(WalletsDataHooks, "getSettledRowValue")
+      .mockImplementation((networkDetails, publicKey) =>
+        networkDetails.network === TESTNET_NETWORK_DETAILS.network &&
+        publicKey === "G2"
+          ? "$9.00"
+          : undefined,
+      );
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("shows each row's last settled value until the read resolves the accounts", () => {
+    renderSheet(() => Promise.resolve());
+
+    const balanceOf = (index: number) =>
+      rowOf(index).querySelector("[data-testid='wallet-row-balance']");
+    expect(balanceOf(1)).toHaveTextContent("$9.00");
+    expect(balanceOf(2)).toHaveTextContent("");
+    expect(WalletsDataHooks.getSettledRowValue).toHaveBeenCalledWith(
+      TESTNET_NETWORK_DETAILS,
+      "L1",
+    );
+  });
+});

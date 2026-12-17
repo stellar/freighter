@@ -1,7 +1,11 @@
 import React from "react";
 import { Provider } from "react-redux";
 import { renderHook, act } from "@testing-library/react";
-import { useGetWalletsData } from "../useGetWalletsData";
+import {
+  getSettledRowValue,
+  resetSettledRowValuesForTests,
+  useGetWalletsData,
+} from "../useGetWalletsData";
 import {
   makeDummyStore,
   mockBalances,
@@ -57,6 +61,7 @@ jest.mock("@shared/api/internal", () => ({
 describe("useGetWalletsData", () => {
   afterEach(() => {
     jest.clearAllMocks();
+    resetSettledRowValuesForTests();
   });
 
   afterAll(() => {
@@ -378,10 +383,12 @@ describe("useGetWalletsData with positions", () => {
     count,
     isPositionsEnabled = true,
     cached = keysOf(count),
+    networkDetails = MAINNET_NETWORK_DETAILS,
   }: {
     count: number;
     isPositionsEnabled?: boolean;
     cached?: string[];
+    networkDetails?: typeof MAINNET_NETWORK_DETAILS;
   }) => {
     const keys = keysOf(count);
     const store = makeDummyStore({
@@ -397,7 +404,7 @@ describe("useGetWalletsData with positions", () => {
       },
       cache: {
         balanceData: {
-          [MAINNET_NETWORK_DETAILS.network]: Object.fromEntries(
+          [networkDetails.network]: Object.fromEntries(
             cached.map((key) => [
               key,
               { ...cachedBalances, updatedAt: Date.now() },
@@ -411,7 +418,7 @@ describe("useGetWalletsData with positions", () => {
       },
       settings: {
         assetsLists: [],
-        networkDetails: MAINNET_NETWORK_DETAILS,
+        networkDetails,
       },
     });
     const hook = renderHook(() => useGetWalletsData(), {
@@ -432,6 +439,7 @@ describe("useGetWalletsData with positions", () => {
     )?.accountValue;
 
   beforeEach(() => {
+    resetSettledRowValuesForTests();
     // The suite above resets the module mocks when it ends.
     (ApiInternal.getTokenPrices as jest.Mock).mockResolvedValue({
       native: { currentPrice: "1", percentagePriceChange24h: ".5" },
@@ -608,9 +616,109 @@ describe("useGetWalletsData with positions", () => {
       await first;
     });
 
-    // The older run's figures ($350) never land.
+    // The older run's figures ($350) never land, nor are they kept.
     expect(accountValueOf(result)).toEqual({ G1: "$250.00", G2: "$250.00" });
     expect(result.current.state.state).toBe<RequestState>(RequestState.SUCCESS);
+    expect(getSettledRowValue(MAINNET_NETWORK_DETAILS, "G1")).toBe("$250.00");
+  });
+
+  const isFetchingOf = (result: ReturnType<typeof setup>["result"]) =>
+    (result.current.state.data as { isFetchingTokenPrices: boolean })
+      .isFetchingTokenPrices;
+
+  // Opens the sheet once, as an earlier open, and closes it.
+  const openAndSettle = async (options: Parameters<typeof setup>[0]) => {
+    const { result, unmount } = setup(options);
+    await act(async () => {
+      await result.current.fetchData(true);
+    });
+    unmount();
+  };
+
+  it("a reopen starts from the last settled values, without shimmer, and updates them as batches land", async () => {
+    await openAndSettle({ count: 2 });
+
+    const releaseRead = holdFirstPositionsRead();
+    const { result } = setup({ count: 2 });
+    let reading!: Promise<unknown>;
+    await act(async () => {
+      reading = result.current.fetchData(true);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    // Still reading, but every row already has its value.
+    expect(isFetchingOf(result)).toBe(true);
+    expect(accountValueOf(result)).toEqual({ G1: "$250.00", G2: "$250.00" });
+
+    await act(async () => {
+      releaseRead();
+      await reading;
+    });
+
+    // Both now hold a $100 position.
+    expect(accountValueOf(result)).toEqual({ G1: "$350.00", G2: "$350.00" });
+    expect(getSettledRowValue(MAINNET_NETWORK_DETAILS, "G2")).toBe("$350.00");
+  });
+
+  it("a row with no settled value yet shimmers until its batch lands", async () => {
+    await openAndSettle({ count: 1 });
+
+    const releaseRead = holdFirstPositionsRead();
+    const { result } = setup({ count: 2 });
+    let reading!: Promise<unknown>;
+    await act(async () => {
+      reading = result.current.fetchData(true);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    // G2, added since, has no value: its row shimmers.
+    expect(isFetchingOf(result)).toBe(true);
+    expect(accountValueOf(result)).toEqual({ G1: "$250.00" });
+
+    await act(async () => {
+      releaseRead();
+      await reading;
+    });
+    expect(accountValueOf(result)).toEqual({ G1: "$350.00", G2: "$350.00" });
+  });
+
+  it("doesn't start a row from a value read on another network", async () => {
+    await openAndSettle({ count: 2 });
+
+    // Same passphrase (so priced), another network. Positions aren't offered
+    // there, so the read is held at G1's hidden assets instead.
+    const otherNetwork = {
+      ...MAINNET_NETWORK_DETAILS,
+      network: "STANDALONE",
+      networkName: "Custom mainnet",
+    };
+    let releaseRead!: () => void;
+    (ApiInternal.getHiddenAssets as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseRead = () => resolve({ hiddenAssets: {} });
+        }),
+    );
+    const { result } = setup({ count: 2, networkDetails: otherNetwork });
+    let reading!: Promise<unknown>;
+    await act(async () => {
+      reading = result.current.fetchData(true);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(isFetchingOf(result)).toBe(true);
+    expect(accountValueOf(result)).toEqual({});
+    expect(getSettledRowValue(otherNetwork, "G1")).toBeUndefined();
+    expect(getSettledRowValue(TESTNET_NETWORK_DETAILS, "G1")).toBeUndefined();
+
+    await act(async () => {
+      releaseRead();
+      await reading;
+    });
+    // Each network keeps its own.
+    expect(accountValueOf(result)).toEqual({ G1: "$250.00", G2: "$250.00" });
+    expect(getSettledRowValue(otherNetwork, "G1")).toBe("$250.00");
+    expect(getSettledRowValue(MAINNET_NETWORK_DETAILS, "G1")).toBe("$250.00");
   });
 
   it("after a switch, the old account's row never shows Home's total", async () => {

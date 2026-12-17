@@ -41,7 +41,10 @@ import { WalletRow } from "popup/components/account/WalletRow";
 import { RenameWallet } from "popup/components/account/RenameWallet";
 import { AddWallet } from "popup/components/account/AddWallet";
 
-import { useGetWalletsData } from "./hooks/useGetWalletsData";
+import {
+  getSettledRowValue,
+  useGetWalletsData,
+} from "./hooks/useGetWalletsData";
 
 import "./styles.scss";
 
@@ -362,10 +365,14 @@ export const AccountSheet = ({
                   const isSelected = activePublicKey === publicKey;
                   // Home's total belongs to the account that is active, not
                   // to the one a running switch is moving to.
-                  const totalValueUsd =
-                    isSelected && activeTotal && !switchingKey
-                      ? getAccountRowLabel(activeTotal)
-                      : accountValue?.[publicKey];
+                  // Until this open's read resolves the accounts, a row
+                  // shows its last settled value, if it has one.
+                  let totalValueUsd = resolvedData
+                    ? accountValue?.[publicKey]
+                    : getSettledRowValue(networkDetails, publicKey);
+                  if (isSelected && activeTotal && !switchingKey) {
+                    totalValueUsd = getAccountRowLabel(activeTotal);
+                  }
 
                   return (
                     <WalletRow
