@@ -17,12 +17,14 @@ const makeTotal = (
   reasons,
 });
 
+const wrap = (total: HomeTotal, onInfoOpen?: jest.Mock) => (
+  <Wrapper routes={["/"]} state={{}}>
+    <HomeTotalComponent total={total} onInfoOpen={onInfoOpen} />
+  </Wrapper>
+);
+
 const renderTotal = (total: HomeTotal, onInfoOpen?: jest.Mock) =>
-  render(
-    <Wrapper routes={["/"]} state={{}}>
-      <HomeTotalComponent total={total} onInfoOpen={onInfoOpen} />
-    </Wrapper>,
-  );
+  render(wrap(total, onInfoOpen));
 
 // The sheet stays mounted while closed (as every InfoBottomSheet does), so its
 // state is the dialog's class, and the total's button is found by its name.
@@ -31,12 +33,6 @@ const tapTotal = () =>
   fireEvent.click(screen.getByRole("button", { name: TOTAL_BUTTON_NAME }));
 const isSheetOpen = () =>
   document.querySelector(".SlideupModal")?.classList.contains("open");
-
-const wrap = (total: HomeTotal, onInfoOpen?: jest.Mock) => (
-  <Wrapper routes={["/"]} state={{}}>
-    <HomeTotalComponent total={total} onInfoOpen={onInfoOpen} />
-  </Wrapper>
-);
 
 describe("HomeTotal", () => {
   const originalMatchMedia = window.matchMedia;

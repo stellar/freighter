@@ -55,11 +55,12 @@ export const HomeTotal = ({ total, onInfoOpen }: HomeTotalProps) => {
           <span
             className="HomeTotal__indicator"
             data-testid="home-total-spinner"
+            aria-hidden="true"
           >
             <Loader size="1.25rem" />
           </span>
         ) : (
-          <span className="HomeTotal__indicator">
+          <span className="HomeTotal__indicator" aria-hidden="true">
             <Icon.InfoCircle data-testid="home-total-marker" />
           </span>
         )}
@@ -68,20 +69,24 @@ export const HomeTotal = ({ total, onInfoOpen }: HomeTotalProps) => {
   }
 
   return (
-    <div
-      className="HomeTotal"
-      data-testid="account-view-total-balance"
-      data-look={look}
-      aria-busy={look === "loading" || isLoading ? true : undefined}
-    >
-      {content}
-      {/* Mounted in every look so it closes itself when the reasons clear,
-          rather than reopening with the next partial total. */}
+    <>
+      <div
+        className="HomeTotal"
+        data-testid="account-view-total-balance"
+        data-look={look}
+        aria-busy={look === "loading" || isLoading ? true : undefined}
+      >
+        {content}
+      </div>
+      {/* A sibling of the figure, not a child: the figure's nowrap and tight
+          letter-spacing would otherwise reach the sheet's text. Mounted in
+          every look so it closes itself when the reasons clear, rather than
+          reopening with the next partial total. */}
       <BalanceInfoSheet
         isOpen={isSheetOpen}
         reasons={total.reasons}
         onClose={closeSheet}
       />
-    </div>
+    </>
   );
 };
