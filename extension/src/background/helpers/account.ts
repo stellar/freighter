@@ -538,13 +538,24 @@ export const verifySorobanRpcUrls = async ({
   }
 
   const networksList: NetworkDetails[] = await getNetworksList({ localStore });
+  let didChange = false;
 
   for (let i = 0; i < networksList.length; i += 1) {
     const networksListDetails = networksList[i];
 
     if (!networksListDetails.sorobanRpcUrl) {
-      networksListDetails.sorobanRpcUrl = getSorobanRpcUrl(networkDetails);
+      // Use the entry's own network, not the active one. A custom network gets
+      // an empty value, so it never inherits the RPC URL of another network.
+      const sorobanRpcUrl = getSorobanRpcUrl(networksListDetails);
+
+      if (networksListDetails.sorobanRpcUrl !== sorobanRpcUrl) {
+        networksListDetails.sorobanRpcUrl = sorobanRpcUrl;
+        didChange = true;
+      }
     }
   }
-  await localStore.setItem(NETWORKS_LIST_ID, networksList);
+
+  if (didChange) {
+    await localStore.setItem(NETWORKS_LIST_ID, networksList);
+  }
 };
