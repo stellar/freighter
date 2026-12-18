@@ -140,6 +140,7 @@ export const SendTo = ({
   const [debouncedDestination, setDebouncedDestination] = useState(
     federationAddress || destination || "",
   );
+  const [isPasted, setIsPasted] = useState(false);
   const otherAccounts = (allAccounts ?? []).filter(
     ({ publicKey }) => publicKey !== activePublicKey,
   );
@@ -265,6 +266,58 @@ export const SendTo = ({
     .filter((address) => !isSameAccount(address, activePublicKey))
     .slice(0, MAX_VISIBLE_RECENT_ADDRESSES);
 
+  // While the input is only part of an address, suggest the recent addresses
+  // that contain it.
+  const searchTerm = debouncedDestination.trim().toLowerCase();
+  const suggestedAddresses =
+    searchTerm &&
+    !isValidPublicKey(debouncedDestination) &&
+    !isContractDestination(debouncedDestination)
+      ? visibleRecentAddresses.filter((address) =>
+          address.toLowerCase().includes(searchTerm),
+        )
+      : [];
+
+  const selectRecentAddress = async (address: string) => {
+    const addressFromInput = await getAddressFromInput(address);
+    // A recent that resolves to the active account (e.g. a
+    // federation address the synchronous list filter can't
+    // resolve) is a self-send. Don't continue - surface the
+    // error through the normal input flow instead.
+    if (isSameAccount(addressFromInput.validatedAddress, activePublicKey)) {
+      formik.setFieldValue("destination", address);
+      return;
+    }
+    emitMetric(METRIC_NAMES.paymentRecipientRecentSelected);
+    await fetchData(address, {});
+    handleContinue(
+      addressFromInput.validatedAddress,
+      addressFromInput.fedAddress,
+      {
+        federationMemo: addressFromInput.federationMemo,
+        federationMemoType: addressFromInput.federationMemoType,
+      },
+    );
+  };
+
+  const renderRecentAddress = (address: string, testId: string) => (
+    <li key={address}>
+      <button
+        type="button"
+        data-testid={testId}
+        onClick={() => selectRecentAddress(address)}
+        className="SendTo__subheading-identicon"
+      >
+        <div className="SendTo__subheading-identicon__identicon">
+          <IdenticonImg publicKey={address} />
+        </div>
+        <span>
+          {isFederationAddress(address) ? address : truncatedPublicKey(address)}
+        </span>
+      </button>
+    </li>
+  );
+
   if (isInitialLoad) {
     return <Loading />;
   }
@@ -302,7 +355,13 @@ export const SendTo = ({
             id="destination-input"
             name="destination"
             placeholder={t("Enter address")}
-            onChange={formik.handleChange}
+            onChange={(e) => {
+              // A paste fires an input event with inputType "insertFromPaste"
+              setIsPasted(
+                (e.nativeEvent as InputEvent).inputType === "insertFromPaste",
+              );
+              formik.handleChange(e);
+            }}
             value={formik.values.destination}
             leftElement={<Icon.UserCircle />}
             data-testid="send-to-input"
@@ -332,8 +391,8 @@ export const SendTo = ({
                       isFunded: resolvedSendData.destinationBalances?.isFunded,
                     }) && <AccountDoesntExistWarning />}
                     <div className="SendTo__subheading">
-                      <Icon.SearchLg />
-                      {t("Suggestions")}
+                      {isPasted ? <Icon.Clipboard /> : <Icon.Keyboard01 />}
+                      {isPasted ? t("Pasted address") : t("Entered address")}
                     </div>
                     <button
                       type="button"
@@ -361,6 +420,23 @@ export const SendTo = ({
                       </span>
                     </button>
                   </>
+                ) : suggestedAddresses.length > 0 ? (
+                  <>
+                    <div className="SendTo__subheading">
+                      <Icon.SearchLg />
+                      {t("Suggestions")}
+                    </div>
+                    <div className="SendTo__simplebar">
+                      <ul className="SendTo__recent-accts-ul">
+                        {suggestedAddresses.map((address) =>
+                          renderRecentAddress(
+                            address,
+                            "send-to-recent-suggestion-button",
+                          ),
+                        )}
+                      </ul>
+                    </div>
+                  </>
                 ) : isFetching ? null : (
                   <InvalidAddressWarning />
                 )}
@@ -376,52 +452,9 @@ export const SendTo = ({
           )}
           <div className="SendTo__simplebar">
             <ul className="SendTo__recent-accts-ul">
-              {visibleRecentAddresses.map((address) => (
-                <li key={address}>
-                  <button
-                    type="button"
-                    data-testid="recent-address-button"
-                    onClick={async () => {
-                      const addressFromInput =
-                        await getAddressFromInput(address);
-                      // A recent that resolves to the active account (e.g. a
-                      // federation address the synchronous list filter can't
-                      // resolve) is a self-send. Don't continue - surface the
-                      // error through the normal input flow instead.
-                      if (
-                        isSameAccount(
-                          addressFromInput.validatedAddress,
-                          activePublicKey,
-                        )
-                      ) {
-                        formik.setFieldValue("destination", address);
-                        return;
-                      }
-                      emitMetric(METRIC_NAMES.paymentRecipientRecentSelected);
-                      await fetchData(address, {});
-                      handleContinue(
-                        addressFromInput.validatedAddress,
-                        addressFromInput.fedAddress,
-                        {
-                          federationMemo: addressFromInput.federationMemo,
-                          federationMemoType:
-                            addressFromInput.federationMemoType,
-                        },
-                      );
-                    }}
-                    className="SendTo__subheading-identicon"
-                  >
-                    <div className="SendTo__subheading-identicon__identicon">
-                      <IdenticonImg publicKey={address} />
-                    </div>
-                    <span>
-                      {isFederationAddress(address)
-                        ? address
-                        : truncatedPublicKey(address)}
-                    </span>
-                  </button>
-                </li>
-              ))}
+              {visibleRecentAddresses.map((address) =>
+                renderRecentAddress(address, "recent-address-button"),
+              )}
             </ul>
           </div>
           {otherAccounts.length > 0 && (
