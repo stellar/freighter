@@ -865,6 +865,9 @@ export const scanAssetBulk = async (
   addressList: string[],
   networkDetails: NetworkDetails,
   signal?: AbortSignal,
+  // The backend answers a failed scan with a benign result for every asset.
+  // A caller that must not read that as a real verdict sets this.
+  { failOnErrorResponse = false }: { failOnErrorResponse?: boolean } = {},
 ): Promise<BlockAidBulkScanAssetResult | null> => {
   try {
     if (!isBlockaidEnabled(networkDetails)) {
@@ -889,6 +892,7 @@ export const scanAssetBulk = async (
       Sentry.captureException(
         new Error(resJson.error || "Failed to bulk scan assets"),
       );
+      if (failOnErrorResponse) return null;
     }
 
     // Aggregate the batch to a worst-case verdict (block > warn > safe),

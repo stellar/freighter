@@ -16,4 +16,35 @@
     min-width: 0;
     margin: 0;
   }
+
+  // A solid circle in the verdict's color, with a white glyph.
+  &__Badge {
+    position: absolute;
+    right: pxToRem(-2px);
+    bottom: pxToRem(-2px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--sds-clr-white);
+    width: pxToRem(12px);
+    height: pxToRem(12px);
+    border-radius: 50%;
+
+    svg {
+      width: pxToRem(8px);
+      height: pxToRem(8px);
+    }
+
+    &--verified {
+      background-color: var(--sds-clr-green-09);
+    }
+
+    &--suspicious {
+      background-color: var(--sds-clr-amber-09);
+    }
+
+    &--malicious {
+      background-color: var(--sds-clr-red-09);
+    }
+  }
 }

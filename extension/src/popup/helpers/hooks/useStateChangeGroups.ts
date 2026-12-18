@@ -7,7 +7,6 @@ import { getTokenPrices } from "@shared/api/internal";
 import { getCombinedAssetListData } from "@shared/api/helpers/token-list";
 import { ApiTokenPrices, AssetIcons } from "@shared/api/types";
 import {
-  CallNotPreviewed,
   SimulatedToken,
   StateChangesViewState,
 } from "@shared/api/types/state-changes";
@@ -17,9 +16,13 @@ import {
 } from "@shared/constants/stellar";
 import { getCanonicalFromAsset } from "helpers/stellar";
 import { getTokensKey } from "popup/components/stateChanges/helpers/labels";
+import { processCallsNotPreviewed } from "popup/components/stateChanges/helpers/processCallsNotPreviewed";
 import { processRawStateChanges } from "popup/components/stateChanges/helpers/processRawStateChanges";
 import { toAssetIconProps } from "popup/components/stateChanges/StateChangeTokenIcon";
-import { StateChangeGroup } from "popup/components/stateChanges/types";
+import {
+  NotPreviewedCall,
+  StateChangeGroup,
+} from "popup/components/stateChanges/types";
 import { allAccountsSelector } from "popup/ducks/accountServices";
 import { iconsSelector, tokensListsSelector } from "popup/ducks/cache";
 import {
@@ -31,6 +34,7 @@ import { formatFiatAmount } from "popup/helpers/formatters";
 import { resolveUnpersistedIcon } from "popup/helpers/resolveUnpersistedIcon";
 
 import { useSimulatedStateChanges } from "./useSimulatedStateChanges";
+import { useTokenLegitimacy } from "./useTokenLegitimacy";
 
 interface UseStateChangeGroupsParams {
   /** The transaction to simulate. Set this or `authEntryXdr`, not both. */
@@ -52,7 +56,9 @@ export interface StateChangeGroupsView {
   /** Icon URLs for the tokens in the groups. */
   icons: AssetIcons;
   networkPassphrase: string;
-  callsNotPreviewed: CallNotPreviewed[];
+  /** The calls the request allows that the simulation did not use. */
+  callsNotPreviewed: NotPreviewedCall[];
+  hasCallsNotPreviewed: boolean;
   /**
    * True when the changes cannot be shown, so the section's own warning takes
    * the place of the warnings above it and they join it.
@@ -121,6 +127,11 @@ export const useStateChangeGroups = ({
 
     return [...byId.values()];
   }, [changes, tokens]);
+
+  const { legitimacy, isLoading: isLegitimacyLoading } = useTokenLegitimacy(
+    changeTokens,
+    networkDetails,
+  );
 
   // A change in the tokens is a change in this key.
   const tokensKey = getTokensKey(networkPassphrase, changeTokens);
@@ -227,22 +238,43 @@ export const useStateChangeGroups = ({
               )
             : null;
         },
+        getLegitimacy: (token: SimulatedToken) =>
+          legitimacy.get(token.token_id),
       }),
-    [changes, tokens, ownAccounts, t, prices, networkPassphrase],
+    [changes, tokens, ownAccounts, t, prices, networkPassphrase, legitimacy],
   );
+
+  const notPreviewed = useMemo(
+    () =>
+      processCallsNotPreviewed({
+        calls: callsNotPreviewed,
+        tokens,
+        ownAccounts,
+        t,
+      }),
+    [callsNotPreviewed, tokens, ownAccounts, t],
+  );
+
+  // The rows wait for the marks, so a token is never shown before its warning.
+  const isWaitingForMarks =
+    state === StateChangesViewState.CHANGES && isLegitimacyLoading;
+  const viewState = isWaitingForMarks ? StateChangesViewState.LOADING : state;
+  const isViewLoading = isWaitingForMarks || isLoading;
+  const shownCalls = isWaitingForMarks ? [] : notPreviewed;
 
   return {
     isEnabled,
-    state,
-    isLoading,
-    groups,
+    state: viewState,
+    isLoading: isViewLoading,
+    groups: isWaitingForMarks ? [] : groups,
     icons: fetchedIcons,
     networkPassphrase,
-    callsNotPreviewed,
+    callsNotPreviewed: shownCalls,
+    hasCallsNotPreviewed: isEnabled && shownCalls.length > 0,
     hasWarningsInSection:
       isEnabled &&
-      (state === StateChangesViewState.MAY_FAIL ||
-        state === StateChangesViewState.UNAVAILABLE),
-    isConfirmBlocked: !isRemoteConfigReady || (isEnabled && isLoading),
+      (viewState === StateChangesViewState.MAY_FAIL ||
+        viewState === StateChangesViewState.UNAVAILABLE),
+    isConfirmBlocked: !isRemoteConfigReady || (isEnabled && isViewLoading),
   };
 };

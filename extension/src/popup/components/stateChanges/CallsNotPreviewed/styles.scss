@@ -1,0 +1,60 @@
+@use "../../../styles/utils.scss" as *;
+
+.CallsNotPreviewed {
+  display: flex;
+  flex-direction: column;
+  gap: pxToRem(12px);
+  width: 100%;
+  font-size: pxToRem(14px);
+  font-weight: var(--font-weight-medium);
+  line-height: pxToRem(20px);
+
+  // 16px to the first call, 12px between the calls.
+  &__Description {
+    margin-bottom: pxToRem(4px);
+    color: var(--sds-clr-gray-11);
+    font-weight: var(--font-weight-regular);
+  }
+
+  &__Call {
+    display: flex;
+    flex-direction: column;
+    gap: pxToRem(8px);
+    padding: pxToRem(12px) pxToRem(16px);
+    border-radius: pxToRem(16px);
+    background-color: var(--sds-clr-gray-03);
+
+    &__Title {
+      color: var(--sds-clr-gray-12);
+      font-size: pxToRem(16px);
+      line-height: pxToRem(24px);
+      overflow-wrap: anywhere;
+    }
+
+    &__Row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: pxToRem(8px);
+    }
+
+    &__Label {
+      flex-shrink: 0;
+      color: var(--sds-clr-gray-11);
+    }
+
+    &__Text {
+      color: var(--sds-clr-gray-12);
+      text-align: right;
+      overflow-wrap: anywhere;
+
+      &--negative {
+        color: var(--sds-clr-red-11);
+      }
+    }
+  }
+
+  &__Banner {
+    margin-bottom: pxToRem(12px);
+  }
+}
