@@ -202,6 +202,7 @@ export const Account = () => {
     useCache,
     isOnline,
     isOffered: canShowPositions,
+    refreshBalances: balancesSection.refreshForPositionChange,
   });
   const collectiblesSection = useHomeCollectibles({
     publicKey: sectionPublicKey,

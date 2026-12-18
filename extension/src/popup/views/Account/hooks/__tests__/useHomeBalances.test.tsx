@@ -921,6 +921,39 @@ describe("useHomeBalances", () => {
     expect(skipScanArgs()).toHaveLength(5);
   });
 
+  // A deposit or a withdrawal that Positions now show moved the account's
+  // tokens too. Read as a poll round between scans reads, so it starts no
+  // extra scan; History is the caller's to read, once.
+  it("re-reads unscanned for a position change, leaving History to the caller", async () => {
+    const { result } = renderSection(makeStore());
+    await advance();
+    balancesSpy.mockResolvedValueOnce(withXlmTotal(UNSCANNED, "70"));
+
+    let outcome: unknown = "unsettled";
+    await act(async () => {
+      outcome = await result.current.refreshForPositionChange();
+    });
+
+    expect(outcome).toBeUndefined();
+    expect(skipScanArgs()).toEqual([true, false, true]);
+    expect(xlmTotalOf(result.current)).toBe("70");
+    expect(usdcOf(result.current).blockaidData).toEqual(USDC_VERDICT);
+    expect(historySpy).not.toHaveBeenCalled();
+  });
+
+  it("settles a position change's re-read when it fails, keeping the balances", async () => {
+    const { result } = renderSection(makeStore());
+    await advance();
+    balancesSpy.mockRejectedValueOnce(new Error("offline"));
+
+    await act(async () => {
+      await result.current.refreshForPositionChange();
+    });
+
+    expect(result.current.status).toBe("loaded");
+    expect(usdcOf(result.current).blockaidData).toEqual(USDC_VERDICT);
+  });
+
   it("keeps the last good prices when a price refresh fails", async () => {
     const { result } = renderSection(makeStore());
     await advance();

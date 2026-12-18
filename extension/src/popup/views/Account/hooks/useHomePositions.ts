@@ -76,7 +76,8 @@ const getFirstState = (
  * the load runs once they are.
  *
  * After a deposit or a withdrawal the section re-reads every 3 s until the
- * change shows or the wait expires, then re-reads History once.
+ * change shows or the wait expires. Once it shows, History is read again
+ * once, and Home's balances too, which the wait ends on.
  * `refreshPositionData` re-reads positions and History side by side, for a
  * position screen that opens. A result is dropped unless the account on
  * screen is still the one it was read for.
@@ -87,6 +88,7 @@ export const useHomePositions = ({
   useCache,
   isOnline,
   isOffered,
+  refreshBalances,
 }: {
   publicKey: string | null;
   networkDetails: NetworkDetails | null;
@@ -95,6 +97,11 @@ export const useHomePositions = ({
   isOnline: boolean;
   /** Whether Home shows positions (`canShowPositionsSelector`). */
   isOffered: boolean;
+  /**
+   * Re-reads Home's balances (`useHomeBalances`' `refreshForPositionChange`),
+   * settling once they have landed or failed.
+   */
+  refreshBalances: () => Promise<void>;
 }): HomePositions & { refreshPositionData: () => Promise<void> } => {
   const store = useStore<AppState>();
   const reduxDispatch = useDispatch<AppDispatch>();
@@ -107,6 +114,8 @@ export const useHomePositions = ({
   // Keeps its identity across renders, so the effect that follows a position
   // change doesn't start over on every render.
   const refreshHistory = useRefreshHistory();
+  const refreshBalancesRef = useRef(refreshBalances);
+  refreshBalancesRef.current = refreshBalances;
 
   const key =
     publicKey && networkDetails
@@ -280,7 +289,10 @@ export const useHomePositions = ({
   // tell, keeps the wait going. Always reads at least once, even after the
   // wait expired: the load's own read may have run before the change was
   // indexed. Once the change shows, History is read again, once, so Activity
-  // lists it too.
+  // lists it too, and so are Home's balances: the change moved the account's
+  // tokens as well, and when the flow was closed while it processed nothing
+  // else reads them before the next poll. Until they land, or fail, the total
+  // stays updating rather than adding the new position to the old balances.
   const loadedAccount =
     shown.status === HomeSectionStatus.LOADED ||
     shown.status === HomeSectionStatus.ERROR
@@ -322,8 +334,14 @@ export const useHomePositions = ({
             latest.networkDetails,
           )
         ) {
-          reduxDispatch(saveAwaitedPositionChange(null));
           refreshHistory(latest.publicKey, latest.networkDetails);
+          await refreshBalancesRef.current();
+          // Moved on (another account on screen, or another change
+          // awaited), the wait is left to the follow-up that took over: an
+          // account's starts over when it is back on screen.
+          if (!isCancelled) {
+            reduxDispatch(saveAwaitedPositionChange(null));
+          }
           return;
         }
       } catch {

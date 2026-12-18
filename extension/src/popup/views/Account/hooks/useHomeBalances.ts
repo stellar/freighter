@@ -208,11 +208,14 @@ interface Account {
  * the last verdicts, so a hanging scan doesn't stop the balances updating;
  * the round still counts as a failed scan. (The load's first read already
  * skips the scan, so a hanging scan never keeps the first balances off
- * screen.) A reconnect and `refresh` always scan. None of them starts a scan
- * while another started less than 30 s ago is still running, a timed-out one
- * included; one running longer (a hung request) doesn't hold the scanned
- * rounds back. A round that fails keeps the last good balances
- * and prices, and one whose balances changed re-reads History. Every read
+ * screen.) A reconnect and `refresh` always scan; the re-read for a deposit
+ * or a withdrawal that Positions now show (`refreshForPositionChange`) reads
+ * as a round between scans does. None of them starts a scan while another
+ * started less than 30 s ago is still running, a timed-out one included; one
+ * running longer (a hung request) doesn't hold the scanned rounds back. A
+ * round that fails keeps the last good balances and prices, and one whose
+ * balances changed re-reads History (but for that re-read, whose caller
+ * reads History itself). Every read
  * times out after 15 s, and a result is dropped unless the account on screen
  * is still the one it was read for. A scanned read that finishes after its
  * timeout still lands, by the same rules, when the account is the one on
@@ -230,7 +233,10 @@ export const useHomeBalances = ({
   /** False after an account switch: the new account's cache isn't shown. */
   useCache: boolean;
   isOnline: boolean;
-}): HomeBalances & { refresh: () => Promise<void> } => {
+}): HomeBalances & {
+  refresh: () => Promise<void>;
+  refreshForPositionChange: () => Promise<void>;
+} => {
   const store = useStore<AppState>();
   const { fetchData: fetchBalances } = useGetBalances({
     showHidden: false,
@@ -455,11 +461,16 @@ export const useHomeBalances = ({
       account: Account,
       {
         shouldScan: wantsScan,
-        isLoadFollowUp = false,
+        shouldSkipHistoryOnChange = false,
         shouldRefreshHistory = false,
       }: {
         shouldScan: boolean;
-        isLoadFollowUp?: boolean;
+        /**
+         * Leaves History alone when the balances changed: the load's
+         * follow-up round, and a position change's re-read, whose caller
+         * reads History itself.
+         */
+        shouldSkipHistoryOnChange?: boolean;
         /** Reads History whether or not the balances changed. */
         shouldRefreshHistory?: boolean;
       },
@@ -504,7 +515,7 @@ export const useHomeBalances = ({
       /** A scanned read that outlasts the timeout lands like any other. */
       const landLate = (balances: AccountBalances) => {
         landRound(balances, true).then((hasChanged) => {
-          if (hasChanged && !isLoadFollowUp) {
+          if (hasChanged && !shouldSkipHistoryOnChange) {
             refreshHistory(account.publicKey, account.networkDetails);
           }
         }, noop);
@@ -548,7 +559,7 @@ export const useHomeBalances = ({
         }
         const hasChanged = await landRound(balances, isScanned, landNumber);
         if (
-          (hasChanged && !isLoadFollowUp) ||
+          (hasChanged && !shouldSkipHistoryOnChange) ||
           (shouldRefreshHistory && !isHistoryRefreshed)
         ) {
           isHistoryRefreshed = true;
@@ -618,7 +629,10 @@ export const useHomeBalances = ({
       hasBalancesChanged(account.key, balances);
 
       if (isServedFromCache) {
-        await refreshRound(account, { shouldScan: true, isLoadFollowUp: true });
+        await refreshRound(account, {
+          shouldScan: true,
+          shouldSkipHistoryOnChange: true,
+        });
         return;
       }
       if (!isMainnet(account.networkDetails)) {
@@ -711,6 +725,22 @@ export const useHomeBalances = ({
     }
   }, [refreshRound]);
 
+  /**
+   * Re-reads the balances and their prices for a deposit or a withdrawal
+   * that Positions now show, as a poll round between scans does: the change
+   * moved the account's tokens too. History is the caller's to read. Settles
+   * once the read has landed or failed, or the account has changed.
+   */
+  const refreshForPositionChange = useCallback(async () => {
+    const account = accountRef.current;
+    if (account) {
+      await refreshRound(account, {
+        shouldScan: false,
+        shouldSkipHistoryOnChange: true,
+      });
+    }
+  }, [refreshRound]);
+
   // Until the load's effect has run, its first state is already what shows.
   let shown = NOTHING_LANDED;
   if (section.key === key) {
@@ -724,5 +754,5 @@ export const useHomeBalances = ({
     );
   }
 
-  return { ...shown, refresh };
+  return { ...shown, refresh, refreshForPositionChange };
 };

@@ -26,6 +26,7 @@ import {
 } from "popup/ducks/earn";
 import {
   makeDummyStore,
+  mockBalances,
   TEST_PUBLIC_KEY,
   TEST_REMOTE_CONFIG,
 } from "popup/__testHelpers__";
@@ -160,7 +161,11 @@ interface Params {
   useCache: boolean;
   isOnline: boolean;
   isOffered: boolean;
+  refreshBalances: () => Promise<void>;
 }
+
+/** Home's balances re-read, which a position change waits for. */
+const mockRefreshBalances = jest.fn();
 
 const PARAMS: Params = {
   publicKey: TEST_PUBLIC_KEY,
@@ -168,6 +173,7 @@ const PARAMS: Params = {
   useCache: true,
   isOnline: true,
   isOffered: true,
+  refreshBalances: mockRefreshBalances,
 };
 
 const storeWrapper =
@@ -236,6 +242,7 @@ describe("useHomePositions", () => {
     jest
       .spyOn(GetHistoryHooks, "useGetHistory")
       .mockReturnValue({ state: {} as any, fetchData: mockFetchHistory });
+    mockRefreshBalances.mockImplementation(() => Promise.resolve());
   });
 
   afterEach(() => {
@@ -243,6 +250,7 @@ describe("useHomePositions", () => {
     jest.restoreAllMocks();
     mockFetchPositions.mockReset();
     mockFetchHistory.mockReset();
+    mockRefreshBalances.mockReset();
   });
 
   // Home reads positions fresh on every open. A copy cached in the last 3
@@ -728,6 +736,132 @@ describe("useHomePositions", () => {
 
       expectHistoryReadOnce();
     });
+
+    // The deposit took the tokens out of the account too, and nothing else
+    // reads the balances again when the deposit was closed while it was
+    // processing: until they are, the total would add the new position to
+    // the old balances, and show it as complete.
+    it("stays updating until Home's balances are read again, then ends the wait", async () => {
+      const balancesRead = deferred<void>();
+      mockRefreshBalances.mockReturnValueOnce(balancesRead.promise);
+      mockFetchPositions
+        .mockResolvedValueOnce(holding("1000000000")) // load: 100
+        .mockResolvedValueOnce(holding("1500000000")); // 150: it shows
+      const store = storeAwaiting(AWAITED);
+      const { result } = renderSection(store);
+
+      await advance();
+      expect(totalTokens(result.current)).toBe("1500000000");
+      expect(mockRefreshBalances).toHaveBeenCalledTimes(1);
+      expect(result.current.isUpdating).toBe(true);
+      expect(store.getState().earn.awaitedPositionChange).toEqual(AWAITED);
+
+      await act(async () => {
+        balancesRead.resolve();
+      });
+      await advance();
+
+      expect(result.current.isUpdating).toBe(false);
+      expect(store.getState().earn.awaitedPositionChange).toBeNull();
+      expect(mockRefreshBalances).toHaveBeenCalledTimes(1);
+      expectHistoryReadOnce();
+    });
+
+    // Wired as Home wires them: the balances re-read is a poll round's,
+    // with the Blockaid scan skipped, and History is read once, by the
+    // follow-up, though the balances changed.
+    it("re-reads Home's balances unscanned before the wait ends", async () => {
+      const MOVED = { ...mockBalances, balances: {} } as never;
+      const followUpRead = deferred<never>();
+      const balancesSpy = jest
+        .spyOn(ApiInternal, "getAccountBalances")
+        .mockResolvedValueOnce(mockBalances as never) // load
+        .mockResolvedValueOnce(mockBalances as never) // load's scan
+        .mockReturnValueOnce(followUpRead.promise);
+      jest.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({} as never);
+      jest
+        .spyOn(ApiInternal, "getHiddenAssets")
+        .mockResolvedValue({ hiddenAssets: {}, error: "" });
+      // Only the load's read is quick: the follow-up's waits for the
+      // balances.
+      const positionsAfterLoad = deferred<AccountPositions>();
+      mockFetchPositions
+        .mockResolvedValueOnce(holding("1000000000")) // load: 100
+        .mockReturnValueOnce(positionsAfterLoad.promise); // 150: it shows
+      const store = storeAwaiting(AWAITED);
+      const { result } = renderHook(
+        () => {
+          const balances = useHomeBalances(PARAMS);
+          const positions = useHomePositions({
+            ...PARAMS,
+            refreshBalances: balances.refreshForPositionChange,
+          });
+          return { balances, positions };
+        },
+        { wrapper: storeWrapper(store) },
+      );
+      await advance();
+      expect(balancesSpy).toHaveBeenCalledTimes(2);
+
+      await act(async () => {
+        positionsAfterLoad.resolve(holding("1500000000"));
+      });
+      await advance();
+
+      expect(balancesSpy).toHaveBeenCalledTimes(3);
+      // `shouldSkipScan`
+      expect(balancesSpy.mock.calls[2][3]).toBe(true);
+      expect(result.current.positions.isUpdating).toBe(true);
+
+      await act(async () => {
+        followUpRead.resolve(MOVED);
+      });
+      await advance();
+
+      expect(result.current.balances.balances?.balances).toEqual([]);
+      expect(result.current.positions.isUpdating).toBe(false);
+      expect(store.getState().earn.awaitedPositionChange).toBeNull();
+      expectHistoryReadOnce();
+    });
+
+    it("leaves the balances alone while the deposit doesn't show", async () => {
+      mockFetchPositions.mockResolvedValue(holding("1000000000"));
+      const store = storeAwaiting(AWAITED);
+      renderSection(store);
+      await advance();
+
+      await advance(AWAITED_POSITION_CHANGE_POLL_MS);
+      await advance(AWAITED_POSITION_CHANGE_POLL_MS);
+
+      expect(mockFetchPositions).toHaveBeenCalledTimes(4);
+      expect(mockRefreshBalances).not.toHaveBeenCalled();
+    });
+
+    // The other account's total isn't updating, and its balances read lands
+    // nowhere. The wait stays for the account it belongs to, and starts
+    // over when it is back on screen.
+    it("keeps the wait when the account changes while the balances read runs", async () => {
+      const balancesRead = deferred<void>();
+      mockRefreshBalances.mockReturnValueOnce(balancesRead.promise);
+      mockFetchPositions
+        .mockResolvedValueOnce(holding("1000000000")) // load: 100
+        .mockResolvedValueOnce(holding("1500000000")); // 150: it shows
+      const store = storeAwaiting(AWAITED);
+      const { result, rerender } = renderSection(store);
+      await advance();
+      expect(mockRefreshBalances).toHaveBeenCalledTimes(1);
+
+      rerender({ ...PARAMS, publicKey: OTHER_PUBLIC_KEY });
+      await advance();
+      expect(result.current.isUpdating).toBe(false);
+
+      await act(async () => {
+        balancesRead.resolve();
+      });
+      await advance();
+
+      expect(store.getState().earn.awaitedPositionChange).toEqual(AWAITED);
+    });
   });
 
   describe("after a withdrawal", () => {
@@ -789,6 +923,30 @@ describe("useHomePositions", () => {
       expectHistoryReadOnce();
     });
 
+    // The withdrawn tokens are back in the account: the total waits for the
+    // balances that hold them.
+    it("stays updating until Home's balances are read again", async () => {
+      const balancesRead = deferred<void>();
+      mockRefreshBalances.mockReturnValueOnce(balancesRead.promise);
+      mockFetchPositions
+        .mockResolvedValueOnce(holding("5000000000")) // load: 500
+        .mockResolvedValueOnce(holding("2000000000")); // 200: it shows
+      const store = storeAwaiting(WITHDRAWAL);
+      const { result } = await loadHome(store);
+
+      expect(totalTokens(result.current)).toBe("2000000000");
+      expect(mockRefreshBalances).toHaveBeenCalledTimes(1);
+      expect(result.current.isUpdating).toBe(true);
+
+      await act(async () => {
+        balancesRead.resolve();
+      });
+      await advance();
+
+      expect(result.current.isUpdating).toBe(false);
+      expect(store.getState().earn.awaitedPositionChange).toBeNull();
+    });
+
     it("stops when the wait expires, and leaves History alone", async () => {
       mockFetchPositions.mockResolvedValue(holding("5000000000"));
       const store = storeAwaiting({
@@ -804,6 +962,7 @@ describe("useHomePositions", () => {
       await advance(AWAITED_POSITION_CHANGE_POLL_MS * 2);
       expect(mockFetchPositions).toHaveBeenCalledTimes(4);
       expect(mockFetchHistory).not.toHaveBeenCalled();
+      expect(mockRefreshBalances).not.toHaveBeenCalled();
     });
 
     // Neither says anything about the withdrawal, so neither ends the wait.
