@@ -281,9 +281,9 @@ export const emptyAccountPositions = (address: string): AccountPositions => ({
  * Whether the account supplies any token to a pool. Positions show supplied
  * tokens only, so a pool it supplies nothing to has nothing to show, as on
  * mobile: one it only borrows from, or one it has fully left (the indexer
- * keeps such a pool, to carry the earnings it realized there, and the backend
- * drops its emptied rows but not the pool). A pool with no detail at all is
- * kept: what it holds is unknown, not nothing.
+ * keeps such a pool, and the backend drops its emptied rows but not the
+ * pool). A pool with no detail at all is kept: what it holds is unknown, not
+ * nothing.
  */
 const suppliesTokens = (position: PoolPosition) =>
   !position.blend || position.blend.supply.length > 0;
