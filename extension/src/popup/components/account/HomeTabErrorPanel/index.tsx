@@ -1,9 +1,10 @@
 import React from "react";
-import { Icon, Notification } from "@stellar/design-system";
+import { Icon } from "@stellar/design-system";
 import { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
 import { ROUTES } from "popup/constants/routes";
+import { AlertCard, AlertCardVariant } from "popup/components/AlertCard";
 import { InlineAddButton } from "popup/components/account/InlineAddButton";
 import { TabsList } from "popup/views/Account/contexts/activeTabContext";
 import StellarLogo from "popup/assets/stellar-logo.png";
@@ -177,9 +178,13 @@ export const HomeTabErrorPanel = ({
 
   return (
     <div className="HomeTabErrorPanel" data-testid={`home-tab-error-${tab}`}>
-      <Notification variant="warning" isFilled title={copy.title}>
+      <AlertCard
+        variant={AlertCardVariant.Warning}
+        icon={<Icon.AlertCircle />}
+        title={copy.title}
+      >
         {copy.body}
-      </Notification>
+      </AlertCard>
       <div className="HomeTabErrorPanel__sample" aria-hidden="true" inert>
         {copy.sample}
       </div>

@@ -2,6 +2,7 @@ import React, { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, Loader } from "@stellar/design-system";
 
+import { AlertCard, AlertCardVariant } from "popup/components/AlertCard";
 import { InfoBottomSheet } from "popup/components/InfoBottomSheet";
 import { HomeTotalReason } from "popup/helpers/homeTotal";
 
@@ -53,6 +54,7 @@ export const BalanceInfoSheet = ({
       onClose={onClose}
       title={t("Balance information")}
       actionLabel={t("Got it")}
+      actionSize="md"
       closeTestId="balance-info-close"
       actionTestId="balance-info-got-it"
       data-testid="balance-info-sheet"
@@ -72,7 +74,7 @@ export const BalanceInfoSheet = ({
             >
               <span className="BalanceInfoSheet__reason-icon">
                 {LOADING_REASONS.includes(reason) ? (
-                  <Loader size="1rem" />
+                  <Loader size="0.875rem" />
                 ) : (
                   <Icon.InfoCircle />
                 )}
@@ -81,9 +83,9 @@ export const BalanceInfoSheet = ({
             </li>
           ))}
         </ul>
-        <div className="BalanceInfoSheet__callout">
+        <AlertCard variant={AlertCardVariant.Neutral}>
           {t("This does not affect your actual funds.")}
-        </div>
+        </AlertCard>
       </div>
     </InfoBottomSheet>
   );

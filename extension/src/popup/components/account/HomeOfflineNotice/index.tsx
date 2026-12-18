@@ -1,6 +1,8 @@
 import React from "react";
-import { Icon, Notification } from "@stellar/design-system";
+import { Icon } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
+
+import { AlertCard, AlertCardVariant } from "popup/components/AlertCard";
 
 /**
  * Home's grey notice for a browser with no connection. It explains why the
@@ -10,14 +12,14 @@ export const HomeOfflineNotice = () => {
   const { t } = useTranslation();
 
   return (
-    <div data-testid="home-offline-notice">
-      <Notification
-        variant="secondary"
-        icon={<Icon.InfoCircle />}
-        title={t(
-          "No internet connection. Your balances and prices may be out of date or unavailable.",
-        )}
-      />
-    </div>
+    <AlertCard
+      variant={AlertCardVariant.Neutral}
+      icon={<Icon.AlertCircle />}
+      data-testid="home-offline-notice"
+    >
+      {t(
+        "No internet connection. Your balances and prices may be out of date or unavailable.",
+      )}
+    </AlertCard>
   );
 };

@@ -43,28 +43,39 @@
   }
 }
 
+// The sheet's body: the intro, the reasons, then the callout. Header and
+// button are InfoBottomSheet's.
 .BalanceInfoSheet {
   display: flex;
   flex-direction: column;
-  gap: pxToRem(16px);
+  gap: pxToRem(8px);
 
-  &__intro {
-    margin: 0;
+  // SDS styles every themed `p` and `ul` at a class and an element (16/28
+  // text, a 16px indent, a 24px bottom margin unless last), so these take the
+  // parent's class to win, and the margin needs !important.
+  .BalanceInfoSheet__intro {
+    margin: 0 !important; // sds override
+    @include text(sm, regular);
+    color: var(--sds-clr-gray-11);
   }
 
-  &__reasons {
+  .BalanceInfoSheet__reasons {
     display: flex;
     flex-direction: column;
-    gap: pxToRem(12px);
-    margin: 0;
-    padding: 0;
+    gap: pxToRem(8px);
+    margin: 0 !important; // sds override
+    padding: pxToRem(8px) 0;
     list-style: none;
   }
 
+  // A reason that wraps keeps its icon on its first line.
   &__reason {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: pxToRem(8px);
+    margin: 0;
+    padding: 0;
+    @include text(sm, semi-bold);
     color: var(--sds-clr-gray-12);
 
     // SDS gives every `li` a "-" marker; the design has none.
@@ -73,21 +84,17 @@
     }
   }
 
+  // The 14px icon (or spinner) centred on the 20px first line.
   &__reason-icon {
     display: inline-flex;
     flex-shrink: 0;
-    color: var(--sds-clr-gray-11);
+    padding-top: pxToRem(3px);
+    color: var(--sds-clr-gray-09);
 
     svg {
-      width: pxToRem(16px);
-      height: pxToRem(16px);
+      width: pxToRem(14px);
+      height: pxToRem(14px);
+      stroke: currentColor;
     }
-  }
-
-  &__callout {
-    padding: pxToRem(12px) pxToRem(16px);
-    border-radius: pxToRem(12px);
-    background: var(--sds-clr-gray-03);
-    color: var(--sds-clr-gray-12);
   }
 }

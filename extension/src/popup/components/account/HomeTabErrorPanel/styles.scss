@@ -9,16 +9,6 @@ $sample-blur: pxToRem(4px);
   gap: pxToRem(8px);
   margin-top: pxToRem(24px);
 
-  // The notice's title in amber and its body in the primary text colour, as on
-  // mobile. SDS colours the body gray-11 otherwise.
-  .Notification__title__text {
-    color: var(--sds-clr-amber-11);
-  }
-
-  .Notification__message {
-    color: var(--sds-clr-gray-12);
-  }
-
   // A picture of the tab, not the tab: blurred past reading, out of reach of
   // taps and of assistive tech. It takes the theme's own colours.
   &__sample {
