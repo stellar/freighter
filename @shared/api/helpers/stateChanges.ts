@@ -160,12 +160,19 @@ const parseStateChange = (raw: unknown): SimulatedStateChange | null => {
   return { ...raw, ...base } as unknown as SimulatedStateChange;
 };
 
+/**
+ * The most decimals a token can have. An amount scaled by more would be
+ * misleading or too long to format.
+ */
+const MAX_TOKEN_DECIMALS = 70;
+
 const parseToken = (raw: unknown): SimulatedToken | null => {
   if (!isRecord(raw) || typeof raw.token_id !== "string") return null;
   if (
     typeof raw.decimals !== "number" ||
     !Number.isInteger(raw.decimals) ||
-    raw.decimals < 0
+    raw.decimals < 0 ||
+    raw.decimals > MAX_TOKEN_DECIMALS
   ) {
     return null;
   }
