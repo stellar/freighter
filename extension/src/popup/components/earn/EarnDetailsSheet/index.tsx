@@ -10,7 +10,7 @@ import { isCustomNetwork } from "@shared/helpers/stellar";
 import { stroopToXlm } from "helpers/stellar";
 import { AssetIcon } from "popup/components/account/AccountAssets";
 import { EarnTransactionDetails } from "popup/components/earn/EarnTransactionDetails";
-import { formatDepositDate } from "popup/components/earn/helpers/formatDepositDate";
+import { formatEarnDateTime } from "popup/components/earn/helpers/formatEarnDateTime";
 import { formatEarnAmount } from "popup/components/earn/helpers/formatEarnAmount";
 import { formatPoolName } from "popup/components/earn/helpers/formatPoolName";
 import { StatRow } from "popup/components/earn/StatRow";
@@ -28,7 +28,7 @@ import "./styles.scss";
 /** Which way the money moved. */
 export type EarnDetailsType = "deposit" | "withdraw";
 
-interface EarnDepositDetailsSheetProps {
+interface EarnDetailsSheetProps {
   /** Deposit (the default) or withdrawal. */
   type?: EarnDetailsType;
   /** The amount moved, unformatted and unsigned. */
@@ -86,7 +86,7 @@ export type EarnDetailsAction = "transaction_details" | "explorer";
  * transaction opens this. Without an envelope in hand, Transaction details'
  * place is held until Horizon answers, so the sheet opens at its full height.
  */
-export const EarnDepositDetailsSheet = ({
+export const EarnDetailsSheet = ({
   type = "deposit",
   amount,
   assetCode,
@@ -100,7 +100,7 @@ export const EarnDepositDetailsSheet = ({
   networkDetails,
   onClose,
   onAction,
-}: EarnDepositDetailsSheetProps) => {
+}: EarnDetailsSheetProps) => {
   const isWithdraw = type === "withdraw";
   // Deposits keep the ids they always had.
   const testIdPrefix = `earn-${type}`;
@@ -218,7 +218,7 @@ export const EarnDepositDetailsSheet = ({
         <SheetHeader
           layout={SheetHeaderLayout.Inline}
           leading={
-            <div className="EarnDepositDetailsSheet__token">
+            <div className="EarnDetailsSheet__token">
               <AssetIcon
                 assetIcons={assetIcons}
                 code={assetCode}
@@ -231,7 +231,7 @@ export const EarnDepositDetailsSheet = ({
               ? t("Withdrew {{code}}", { code: assetCode })
               : t("Deposited {{code}}", { code: assetCode })
           }
-          subtitle={date ? formatDepositDate(date, language) : NO_FIAT_VALUE}
+          subtitle={date ? formatEarnDateTime(date, language) : NO_FIAT_VALUE}
           subtitleTestId={`${testIdPrefix}-details-date`}
           onClose={onClose}
           closeTestId={`${testIdPrefix}-details-close`}
@@ -239,8 +239,8 @@ export const EarnDepositDetailsSheet = ({
       }
       footer={explorerButton}
     >
-      <div className="EarnDepositDetailsSheet__body">
-        <div className="EarnDepositDetailsSheet__group">
+      <div className="EarnDetailsSheet__body">
+        <div className="EarnDetailsSheet__group">
           <StatRow
             label={isWithdraw ? t("From") : t("To")}
             testId={`${testIdPrefix}-details-pool`}
@@ -248,9 +248,7 @@ export const EarnDepositDetailsSheet = ({
               <>
                 {formatPoolName(poolName, t)}
                 {/* The protocol's own name is not translated. */}
-                <span className="EarnDepositDetailsSheet__protocol">
-                  {" · Blend"}
-                </span>
+                <span className="EarnDetailsSheet__protocol">{" · Blend"}</span>
               </>
             }
           />
@@ -261,7 +259,7 @@ export const EarnDepositDetailsSheet = ({
           />
         </div>
 
-        <div className="EarnDepositDetailsSheet__group">
+        <div className="EarnDetailsSheet__group">
           <StatRow
             label={t("Status")}
             testId={`${testIdPrefix}-details-status`}
@@ -290,7 +288,7 @@ export const EarnDepositDetailsSheet = ({
           !xdr &&
           !isReadDone && (
             <TransactionDetailsButton
-              className="EarnDepositDetailsSheet__pending"
+              className="EarnDetailsSheet__pending"
               testId={`${testIdPrefix}-details-btn-pending`}
               onClick={() => undefined}
             />

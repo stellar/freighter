@@ -87,7 +87,7 @@ describe("Earn intro", () => {
     await userEvent.click(screen.getByTestId("stub-intro"));
 
     expect(screen.getByTestId("stub-picker")).toBeInTheDocument();
-    expect(screenViews()).toEqual(["earn_intro", "earn_select_token"]);
+    expect(screenViews()).toEqual(["earn_intro", "earn_deposit_select_token"]);
   });
 
   it("opens a returning visit on the picker without the intro", async () => {
@@ -96,6 +96,6 @@ describe("Earn intro", () => {
 
     expect(screen.getByTestId("stub-picker")).toBeInTheDocument();
     expect(screen.queryByTestId("stub-intro")).toBeNull();
-    expect(screenViews()).toEqual(["earn_select_token"]);
+    expect(screenViews()).toEqual(["earn_deposit_select_token"]);
   });
 });

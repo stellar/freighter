@@ -3,19 +3,35 @@ import { Icon, Loader } from "@stellar/design-system";
 
 import "./styles.scss";
 
-interface TransactionStatusProps {
+type TransactionStatusCaptionProps =
+  | {
+      /** The caption reads `amount`, then `verb` in secondary, then `target`. */
+      amount: string;
+      verb: string;
+      target: string;
+      caption?: undefined;
+    }
+  | {
+      /**
+       * The whole caption, in place of `amount`, `verb` and `target`, for a
+       * sentence whose word order changes with the language. Its verbs take
+       * the `TransactionStatus__caption-verb` class.
+       */
+      caption: React.ReactNode;
+      amount?: undefined;
+      verb?: undefined;
+      target?: undefined;
+    };
+
+type TransactionStatusProps = TransactionStatusCaptionProps & {
   /** Still submitting: a spinner over the title. Otherwise, a green check. */
   isPending: boolean;
   title: string;
   /** What leaves the account and where it goes, either side of the arrow. */
   fromIcon: React.ReactNode;
   toIcon: React.ReactNode;
-  /** The caption reads `amount`, then `verb` in secondary, then `target`. */
-  amount: string;
-  verb: string;
-  target: string;
   captionTestId?: string;
-}
+};
 
 /**
  * A submit screen's status and summary, as Varial draws it for Swap
@@ -32,6 +48,7 @@ export const TransactionStatus = ({
   amount,
   verb,
   target,
+  caption,
   captionTestId,
 }: TransactionStatusProps) => (
   <div className="TransactionStatus">
@@ -51,9 +68,15 @@ export const TransactionStatus = ({
         {toIcon}
       </div>
       <div className="TransactionStatus__caption" data-testid={captionTestId}>
-        <span>{amount}</span>
-        <span className="TransactionStatus__caption-verb">{` ${verb} `}</span>
-        <span>{target}</span>
+        {caption !== undefined ? (
+          caption
+        ) : (
+          <>
+            <span>{amount}</span>
+            <span className="TransactionStatus__caption-verb">{` ${verb} `}</span>
+            <span>{target}</span>
+          </>
+        )}
       </div>
     </div>
   </div>

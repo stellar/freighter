@@ -1,4 +1,4 @@
-import { formatEarnDay } from "./formatDepositDate";
+import { formatEarnDay } from "./formatEarnDateTime";
 
 /**
  * The date on an Activity row, in the app's language: "Aug 28" within the
