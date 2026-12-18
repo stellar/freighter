@@ -177,10 +177,12 @@ export const SendTo = ({
 
   const formik = useFormik({
     initialValues: { destination: federationAddress || destination || "" },
-    onSubmit: () => {
+    onSubmit: ({ destination: input }) => {
       if (
         sendDataState.state === RequestState.SUCCESS &&
-        sendDataState.data.type === AppDataType.RESOLVED
+        sendDataState.data.type === AppDataType.RESOLVED &&
+        (sendDataState.data.fedAddress ||
+          sendDataState.data.validatedAddress) === input
       ) {
         handleContinue(
           sendDataState.data.validatedAddress,
@@ -241,6 +243,14 @@ export const SendTo = ({
   const resolvedSendData = isResolvedSuggestionData(sendDataState.data)
     ? sendDataState.data
     : null;
+
+  // A previous lookup can finish after the user has replaced the input.
+  const currentResult =
+    resolvedSendData &&
+    (resolvedSendData.fedAddress || resolvedSendData.validatedAddress) ===
+      formik.values.destination
+      ? resolvedSendData
+      : null;
 
   // Track whether any successful fetch has completed (used for initial spinner).
   const hasLoadedOnceRef = useRef(false);
@@ -382,16 +392,15 @@ export const SendTo = ({
             debouncedDestination !== "" &&
             isSearchSettled && (
               <div>
-                {formik.isValid && resolvedSendData ? (
+                {formik.isValid && currentResult ? (
                   <>
                     {shouldShowAccountDoesntExistWarning({
                       assetCanonical: asset,
-                      destination: resolvedSendData.validatedAddress,
+                      destination: currentResult.validatedAddress,
                       isCollectible,
-                      isFunded: resolvedSendData.destinationBalances?.isFunded,
+                      isFunded: currentResult.destinationBalances?.isFunded,
                     }) && <AccountDoesntExistWarning />}
                     <div className="SendTo__subheading">
-                      {isPasted ? <Icon.Clipboard /> : <Icon.Keyboard01 />}
                       {isPasted ? t("Pasted address") : t("Entered address")}
                     </div>
                     <button
@@ -400,32 +409,29 @@ export const SendTo = ({
                       data-testid="send-to-suggestion-button"
                       onClick={() => {
                         handleContinue(
-                          resolvedSendData.validatedAddress,
-                          resolvedSendData.fedAddress,
+                          currentResult.validatedAddress,
+                          currentResult.fedAddress,
                           {
-                            federationMemo: resolvedSendData.federationMemo,
+                            federationMemo: currentResult.federationMemo,
                             federationMemoType:
-                              resolvedSendData.federationMemoType,
+                              currentResult.federationMemoType,
                           },
                         );
                       }}
                     >
                       <div className="SendTo__subheading-identicon__identicon">
                         <IdenticonImg
-                          publicKey={resolvedSendData.validatedAddress}
+                          publicKey={currentResult.validatedAddress}
                         />
                       </div>
                       <span>
-                        {truncatedPublicKey(resolvedSendData.validatedAddress)}
+                        {truncatedPublicKey(currentResult.validatedAddress)}
                       </span>
                     </button>
                   </>
                 ) : suggestedAddresses.length > 0 ? (
                   <>
-                    <div className="SendTo__subheading">
-                      <Icon.SearchLg />
-                      {t("Suggestions")}
-                    </div>
+                    <div className="SendTo__subheading">{t("Suggestions")}</div>
                     <div className="SendTo__simplebar">
                       <ul className="SendTo__recent-accts-ul">
                         {suggestedAddresses.map((address) =>
@@ -500,6 +506,7 @@ export const SendTo = ({
         !hasError &&
         isSearchSettled &&
         formik.values.destination &&
+        currentResult &&
         formik.isValid ? (
           <Button
             size="lg"

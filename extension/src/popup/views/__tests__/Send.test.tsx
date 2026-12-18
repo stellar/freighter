@@ -748,6 +748,21 @@ describe("Send", () => {
       expect(screen.queryByText("Entered address")).not.toBeInTheDocument();
     });
 
+    it("drops the paste label when a key is completed by typing", async () => {
+      const input = await renderSendTo();
+      fireEvent.input(input, {
+        target: { value: destinationPublicKey.slice(0, -1) },
+        inputType: "insertFromPaste",
+      });
+      fireEvent.input(input, {
+        target: { value: destinationPublicKey },
+        inputType: "insertText",
+      });
+
+      expect(await screen.findByText("Entered address")).toBeInTheDocument();
+      expect(screen.queryByText("Pasted address")).not.toBeInTheDocument();
+    });
+
     it("suggests the recent addresses that contain a partial address", async () => {
       jest
         .spyOn(ApiInternal, "loadRecentAddresses")
