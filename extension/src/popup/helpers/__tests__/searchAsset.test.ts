@@ -5,11 +5,16 @@ import {
   getNativeContractDetails,
   buildNativeAssetRow,
   mapStellarExpertRecord,
+  getVerifiedTokens,
 } from "../searchAsset";
 import { NetworkDetails } from "@shared/constants/stellar";
 import { getCanonicalFromAsset } from "@shared/helpers/stellar";
 import { sendMessageToBackground } from "@shared/api/helpers/extensionMessaging";
 import { SERVICE_TYPES } from "@shared/constants/services";
+import {
+  AssetListResponse,
+  DEFAULT_ASSETS_LISTS,
+} from "@shared/constants/soroban/asset-list";
 
 jest.mock("@shared/api/helpers/extensionMessaging");
 const mockedSend = sendMessageToBackground as jest.Mock;
@@ -166,5 +171,45 @@ describe("mapStellarExpertRecord", () => {
       contract: CONTRACT,
       name: "Token",
     });
+  });
+});
+
+describe("getVerifiedTokens", () => {
+  const CONTRACT_ID =
+    "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
+
+  const makeList = (name: string, icon: string): AssetListResponse => ({
+    name,
+    description: "",
+    network: "public",
+    version: "1.0",
+    provider: name,
+    assets: [
+      {
+        code: "USDC",
+        issuer: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+        contract: CONTRACT_ID,
+        domain: `${name}.example`,
+        icon,
+        decimals: 7,
+      },
+    ],
+  });
+
+  it("uses the data of the first list that has the token and names every list", async () => {
+    const result = await getVerifiedTokens({
+      networkDetails: MAINNET,
+      contractId: CONTRACT_ID,
+      assetsLists: DEFAULT_ASSETS_LISTS,
+      cachedAssetLists: [
+        makeList("first", "https://first.example/usdc.png"),
+        makeList("second", "https://second.example/usdc.png"),
+      ],
+    });
+
+    expect(result).toHaveLength(1);
+    expect(result[0].icon).toBe("https://first.example/usdc.png");
+    expect(result[0].domain).toBe("first.example");
+    expect(result[0].verifiedLists).toEqual(["first", "second"]);
   });
 });
