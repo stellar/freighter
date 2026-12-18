@@ -220,7 +220,7 @@ describe("HomeTotal", () => {
     ).toBeNull();
     expect(
       screen.getByTestId("balance-info-reason-positions_failed"),
-    ).toHaveTextContent("We couldn't load your positions.");
+    ).toHaveTextContent("Your positions couldn't be loaded.");
   });
 
   it("closes itself when every reason clears", () => {

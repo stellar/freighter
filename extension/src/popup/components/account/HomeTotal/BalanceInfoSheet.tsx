@@ -30,9 +30,11 @@ export const BalanceInfoSheet = ({
 
   const reasonCopy: Record<HomeTotalReason, string> = {
     [HomeTotalReason.POSITIONS_LOADING]: t("Your positions are still loading."),
-    [HomeTotalReason.POSITIONS_UPDATING]: t("Your positions are updating."),
+    [HomeTotalReason.POSITIONS_UPDATING]: t(
+      "Your positions are updating after your latest transaction.",
+    ),
     [HomeTotalReason.TOKENS_LOADING]: t("Your tokens are still loading."),
-    [HomeTotalReason.POSITIONS_FAILED]: t("We couldn't load your positions."),
+    [HomeTotalReason.POSITIONS_FAILED]: t("Your positions couldn't be loaded."),
     [HomeTotalReason.POSITIONS_UNPRICED]: t(
       "Some of your positions don't have a price right now.",
     ),
