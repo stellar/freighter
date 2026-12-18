@@ -193,8 +193,8 @@ describe("HomeTotal", () => {
     ]);
     expect(items[0]).toHaveTextContent("Your positions are still loading.");
     expect(items[1]).toHaveTextContent("Your token prices couldn't be loaded.");
-    expect(items[0].querySelector(".Loader")).not.toBeNull();
-    expect(items[1].querySelector(".Loader")).toBeNull();
+    expect(items[0].querySelector(".Loader")).toBeNull();
+    expect(items[0].querySelector("svg")).not.toBeNull();
     expect(items[1].querySelector("svg")).not.toBeNull();
     expect(
       within(sheet).getByText("This does not affect your actual funds."),

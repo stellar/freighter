@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Icon, Loader } from "@stellar/design-system";
+import { Icon } from "@stellar/design-system";
 
 import { AlertCard, AlertCardVariant } from "popup/components/AlertCard";
 import { InfoBottomSheet } from "popup/components/InfoBottomSheet";
@@ -8,7 +8,7 @@ import { HomeTotalReason } from "popup/helpers/homeTotal";
 
 import "./styles.scss";
 
-/** The reasons that show a spinner: the ones still loading. */
+/** The reasons that show the static loading icon: the ones still loading. */
 const LOADING_REASONS: HomeTotalReason[] = [
   HomeTotalReason.POSITIONS_LOADING,
   HomeTotalReason.POSITIONS_UPDATING,
@@ -74,7 +74,7 @@ export const BalanceInfoSheet = ({
             >
               <span className="BalanceInfoSheet__reason-icon">
                 {LOADING_REASONS.includes(reason) ? (
-                  <Loader size="0.875rem" />
+                  <Icon.Loading02 />
                 ) : (
                   <Icon.InfoCircle />
                 )}
