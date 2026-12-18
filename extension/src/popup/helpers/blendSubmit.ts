@@ -3,7 +3,7 @@ import { rpc as SorobanRpc, xdr } from "stellar-sdk";
 import { EARN_REQUEST_TIMEOUT_MS } from "@shared/constants/blend";
 import { NetworkDetails } from "@shared/constants/stellar";
 import { getSdk } from "@shared/helpers/stellar";
-import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
+import { getAccountSequence } from "@shared/api/helpers/getAccountSequence";
 import { simulateTransaction } from "@shared/api/internal";
 import { buildBlendSubmitOp } from "@shared/helpers/soroban/blend";
 import { xlmToStroop } from "helpers/stellar";
@@ -76,9 +76,10 @@ interface BuildAndSimulateBlendSubmitParams {
  * simulation; and the envelope as built (before simulation), which a signing
  * guard compares against.
  *
- * The account is loaded from Horizon rather than soroban-rpc: the popup cannot
- * reach a mainnet RPC directly, which is why simulation goes through the v1
- * backend's `/simulate-tx` proxy. Same shape as `buildAndSimulateSoroswapTx`.
+ * The account's sequence comes from backend-v2's `/ledger-key/accounts`, not
+ * Horizon, and simulation goes through the v1 backend's `/simulate-tx` proxy:
+ * the popup doesn't call a mainnet RPC directly. Same shape as
+ * `buildAndSimulateSoroswapTx`.
  */
 export const buildAndSimulateBlendSubmit = async ({
   publicKey,
@@ -100,17 +101,14 @@ export const buildAndSimulateBlendSubmit = async ({
   }
 
   const Sdk = getSdk(networkDetails.networkPassphrase);
-  const server = stellarSdkServer(
-    networkDetails.networkUrl,
-    networkDetails.networkPassphrase,
-  );
-  // Each read is capped, so a Horizon or backend that never answers fails the
-  // build, which the amount screen reports, rather than leaving it loading.
-  const account = await withTimeout(
-    server.loadAccount(publicKey),
+  // Each read is capped, so a backend that never answers fails the build,
+  // which the amount screen reports, rather than leaving it loading.
+  const sequence = await withTimeout(
+    getAccountSequence({ publicKey, networkDetails }),
     EARN_REQUEST_TIMEOUT_MS,
     `${label} account load`,
   );
+  const account = new Sdk.Account(publicKey, sequence);
 
   const builtTx = new Sdk.TransactionBuilder(account, {
     // Inclusion fee only — assembleTransaction adds the resource fee on top

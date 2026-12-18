@@ -4432,6 +4432,32 @@ export const stubBlendEarn = async (
     await route.fulfill({ json: { data: positions } });
   });
 
+  // The Blend build reads the account's sequence from backend-v2's
+  // `/ledger-key/accounts`, from the service worker. Only that read is
+  // answered; other ledger-key reads (issuer home domains) fall through.
+  await context.route("**/ledger-key/accounts**", async (route) => {
+    const keys = (route.request().postDataJSON() as { public_keys?: string[] })
+      ?.public_keys;
+    if (keys?.length !== 1 || keys[0] !== TEST_ACCOUNT_PUBLIC_KEY) {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({
+      json: {
+        data: {
+          ledger_key_accounts: {
+            [TEST_ACCOUNT_PUBLIC_KEY]: {
+              account_id: TEST_ACCOUNT_PUBLIC_KEY,
+              seq_num: "1234567890",
+              sequence_number: 0,
+            },
+          },
+        },
+        error: {},
+      },
+    });
+  });
+
   // Every route above is context-scoped and therefore survives the reload.
   await page.reload({ waitUntil: "domcontentloaded" });
 };

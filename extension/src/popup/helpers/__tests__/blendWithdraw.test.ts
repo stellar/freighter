@@ -14,7 +14,7 @@ import {
 
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { MAINNET_NETWORK_DETAILS, NETWORKS } from "@shared/constants/stellar";
-import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
+import { getAccountSequence } from "@shared/api/helpers/getAccountSequence";
 import { simulateTransaction } from "@shared/api/internal";
 import {
   BlendRequestType,
@@ -35,8 +35,8 @@ import {
   isExpectedWithdrawTransaction,
 } from "../blendWithdraw";
 
-jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
-  stellarSdkServer: jest.fn(),
+jest.mock("@shared/api/helpers/getAccountSequence", () => ({
+  getAccountSequence: jest.fn(),
 }));
 jest.mock("@shared/api/internal", () => ({
   ...jest.requireActual("@shared/api/internal"),
@@ -488,9 +488,7 @@ describe("buildAndSimulateBlendWithdraw", () => {
   };
 
   beforeEach(() => {
-    (stellarSdkServer as jest.Mock).mockReturnValue({
-      loadAccount: () => Promise.resolve(new Account(PUBLIC_KEY, "1")),
-    });
+    (getAccountSequence as jest.Mock).mockResolvedValue("1");
   });
   afterEach(() => jest.clearAllMocks());
 

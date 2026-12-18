@@ -7,12 +7,11 @@ import {
   waitFor,
 } from "@testing-library/react";
 import BigNumber from "bignumber.js";
-import { Account } from "stellar-sdk";
 
 import { TESTNET_NETWORK_DETAILS, NETWORKS } from "@shared/constants/stellar";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { getBlendSuppliedTokens } from "@shared/api/helpers/blend";
-import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
+import { getAccountSequence } from "@shared/api/helpers/getAccountSequence";
 import { simulateTransaction } from "@shared/api/internal";
 import { emitMetric } from "helpers/metrics";
 import { RequestState } from "constants/request";
@@ -34,9 +33,8 @@ jest.mock("@shared/api/helpers/blend", () => ({
   getBlendSuppliedTokens: jest.fn(),
 }));
 
-jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
-  ...jest.requireActual("@shared/api/helpers/stellarSdkServer"),
-  stellarSdkServer: jest.fn(),
+jest.mock("@shared/api/helpers/getAccountSequence", () => ({
+  getAccountSequence: jest.fn(),
 }));
 
 jest.mock("@shared/api/internal", () => ({
@@ -183,11 +181,7 @@ describe("EarnAmount's XLM deposit at Max", () => {
       loadCachedThenFresh: jest.fn().mockResolvedValue(undefined),
     } as any);
     jest.spyOn(BlendDeposit, "buildAndSimulateBlendDeposit");
-    (stellarSdkServer as jest.Mock).mockReturnValue({
-      loadAccount: jest
-        .fn()
-        .mockResolvedValue(new Account(TEST_PUBLIC_KEY, "1")),
-    });
+    (getAccountSequence as jest.Mock).mockResolvedValue("1");
     (getBlendSuppliedTokens as jest.Mock).mockResolvedValue("0");
   });
   afterEach(() => jest.restoreAllMocks());

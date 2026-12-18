@@ -8,12 +8,11 @@ import {
   within,
 } from "@testing-library/react";
 import BigNumber from "bignumber.js";
-import { Account } from "stellar-sdk";
 
 import { TESTNET_NETWORK_DETAILS, NETWORKS } from "@shared/constants/stellar";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { getBlendSuppliedTokens } from "@shared/api/helpers/blend";
-import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
+import { getAccountSequence } from "@shared/api/helpers/getAccountSequence";
 import { simulateTransaction } from "@shared/api/internal";
 import { showToast } from "popup/basics/shadcn/Toast";
 import { emitMetric, emitScreenViewed } from "helpers/metrics";
@@ -40,9 +39,8 @@ jest.mock("@shared/api/helpers/blend", () => ({
   getBlendSuppliedTokens: jest.fn(),
 }));
 
-jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
-  ...jest.requireActual("@shared/api/helpers/stellarSdkServer"),
-  stellarSdkServer: jest.fn(),
+jest.mock("@shared/api/helpers/getAccountSequence", () => ({
+  getAccountSequence: jest.fn(),
 }));
 
 jest.mock("@shared/api/internal", () => ({
@@ -227,11 +225,7 @@ describe("EarnAmount reviewed amount", () => {
       loadCachedThenFresh: jest.fn().mockResolvedValue(undefined),
     } as any);
     jest.spyOn(BlendDeposit, "buildAndSimulateBlendDeposit");
-    (stellarSdkServer as jest.Mock).mockReturnValue({
-      loadAccount: jest
-        .fn()
-        .mockResolvedValue(new Account(TEST_PUBLIC_KEY, "1")),
-    });
+    (getAccountSequence as jest.Mock).mockResolvedValue("1");
     (simulateTransaction as jest.Mock).mockImplementation(
       async ({
         xdr,

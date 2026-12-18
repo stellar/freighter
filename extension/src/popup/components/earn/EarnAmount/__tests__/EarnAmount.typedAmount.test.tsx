@@ -8,7 +8,6 @@ import {
 } from "@testing-library/react";
 import BigNumber from "bignumber.js";
 import {
-  Account,
   Operation,
   Transaction,
   TransactionBuilder,
@@ -18,7 +17,7 @@ import {
 import { TESTNET_NETWORK_DETAILS, NETWORKS } from "@shared/constants/stellar";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { getBlendSuppliedTokens } from "@shared/api/helpers/blend";
-import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
+import { getAccountSequence } from "@shared/api/helpers/getAccountSequence";
 import { simulateTransaction } from "@shared/api/internal";
 import { RequestState } from "constants/request";
 import { AppDataType } from "helpers/hooks/useGetAppData";
@@ -41,9 +40,8 @@ jest.mock("@shared/api/helpers/blend", () => ({
 
 // The deposit is built and simulated for real; only the account load and the
 // backend's simulation endpoint are stubbed.
-jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
-  ...jest.requireActual("@shared/api/helpers/stellarSdkServer"),
-  stellarSdkServer: jest.fn(),
+jest.mock("@shared/api/helpers/getAccountSequence", () => ({
+  getAccountSequence: jest.fn(),
 }));
 
 jest.mock("@shared/api/internal", () => ({
@@ -153,11 +151,7 @@ describe("EarnAmount typed amount", () => {
       loadCachedThenFresh: jest.fn().mockResolvedValue(undefined),
     } as any);
     jest.spyOn(BlendDeposit, "buildAndSimulateBlendDeposit");
-    (stellarSdkServer as jest.Mock).mockReturnValue({
-      loadAccount: jest
-        .fn()
-        .mockResolvedValue(new Account(TEST_PUBLIC_KEY, "1")),
-    });
+    (getAccountSequence as jest.Mock).mockResolvedValue("1");
     (simulateTransaction as jest.Mock).mockImplementation(
       async ({
         xdr,

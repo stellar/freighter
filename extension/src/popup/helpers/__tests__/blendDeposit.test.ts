@@ -1,5 +1,4 @@
 import {
-  Account,
   Asset,
   Keypair,
   Networks,
@@ -14,15 +13,15 @@ import {
   EARN_REQUEST_TIMEOUT_MS,
 } from "@shared/constants/blend";
 import { MAINNET_NETWORK_DETAILS, NETWORKS } from "@shared/constants/stellar";
-import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
+import { getAccountSequence } from "@shared/api/helpers/getAccountSequence";
 import { simulateTransaction } from "@shared/api/internal";
 
 import { buildAndSimulateBlendDeposit } from "../blendDeposit";
 import { buildAndSimulateBlendSubmit } from "../blendSubmit";
 import { TimeoutError } from "../withTimeout";
 
-jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
-  stellarSdkServer: jest.fn(),
+jest.mock("@shared/api/helpers/getAccountSequence", () => ({
+  getAccountSequence: jest.fn(),
 }));
 jest.mock("@shared/api/internal", () => ({
   ...jest.requireActual("@shared/api/internal"),
@@ -68,8 +67,8 @@ const answerPrepared = () =>
     }),
   );
 
-const mockHorizon = (loadAccount: () => Promise<Account>) =>
-  (stellarSdkServer as jest.Mock).mockReturnValue({ loadAccount });
+const mockSequence = (read: () => Promise<string>) =>
+  (getAccountSequence as jest.Mock).mockImplementation(read);
 
 const build = () =>
   buildAndSimulateBlendDeposit({
@@ -91,7 +90,7 @@ describe("buildAndSimulateBlendDeposit", () => {
   });
 
   it("returns the prepared deposit, with the instruction margin, and its raw simulation", async () => {
-    mockHorizon(() => Promise.resolve(new Account(PUBLIC_KEY, "1")));
+    mockSequence(() => Promise.resolve("1"));
     answerPrepared();
 
     const result = await build();
@@ -116,7 +115,7 @@ describe("buildAndSimulateBlendDeposit", () => {
   });
 
   it("hands back the envelope as built, before simulation", async () => {
-    mockHorizon(() => Promise.resolve(new Account(PUBLIC_KEY, "1")));
+    mockSequence(() => Promise.resolve("1"));
     answerPrepared();
 
     const { builtTransaction } = await buildAndSimulateBlendSubmit({
@@ -138,8 +137,8 @@ describe("buildAndSimulateBlendDeposit", () => {
 
   // Each read is capped, so the amount screen reports a failure instead of
   // loading forever.
-  it("fails when Horizon never returns the account", async () => {
-    mockHorizon(never);
+  it("fails when the backend never returns the account", async () => {
+    mockSequence(never);
 
     const result = build();
     const assertion = expect(result).rejects.toThrow(
@@ -151,8 +150,40 @@ describe("buildAndSimulateBlendDeposit", () => {
     expect(simulateTransaction).not.toHaveBeenCalled();
   });
 
+  // The sequence comes from backend-v2's ledger-key read, exactly: mainnet
+  // sequences are past 2^53.
+  it("builds on the sequence backend-v2 reads for the account", async () => {
+    mockSequence(() => Promise.resolve("263882790666240123"));
+    answerPrepared();
+
+    await build();
+
+    expect(getAccountSequence).toHaveBeenCalledWith({
+      publicKey: PUBLIC_KEY,
+      networkDetails: MAINNET_NETWORK_DETAILS,
+    });
+    const built = TransactionBuilder.fromXDR(
+      (simulateTransaction as jest.Mock).mock.calls[0][0].xdr,
+      Networks.PUBLIC,
+    ) as Transaction;
+    expect(built.sequence).toBe("263882790666240124");
+  });
+
+  it("fails when the backend can't read the account, without simulating", async () => {
+    mockSequence(() =>
+      Promise.reject(
+        new Error("The account's sequence is missing from the backend reply"),
+      ),
+    );
+
+    await expect(build()).rejects.toThrow(
+      "The account's sequence is missing from the backend reply",
+    );
+    expect(simulateTransaction).not.toHaveBeenCalled();
+  });
+
   it("fails when the simulation never answers", async () => {
-    mockHorizon(() => Promise.resolve(new Account(PUBLIC_KEY, "1")));
+    mockSequence(() => Promise.resolve("1"));
     (simulateTransaction as jest.Mock).mockImplementation(never);
 
     const result = build();
