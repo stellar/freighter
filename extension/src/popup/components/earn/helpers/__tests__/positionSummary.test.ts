@@ -161,27 +161,9 @@ describe("getPositionSummary", () => {
   });
 
   describe("principal out of range", () => {
-    it("reports no principal reading for a pre-#856 fully-exited row, rather than a negative figure", () => {
-      // Legacy data: positions indexed before wallet-backend#856 keep their
-      // old lifetime interest_earned, so a fully-exited one can still carry
-      // it and total_tokens - interest_earned goes negative. Since #856 a
-      // fully-exited row reports 0, and backend-v2 drops zero-balance rows.
-      const result = summary(USDC_SAC, [
-        { ...usdcSupply, totalTokens: "0", collateralTokens: "0", usdValue: 0 },
-      ]);
-
-      expect(result.deposits[0].tokens).toBe("0");
-      expect(result.deposits[0].usd).toBeNull();
-      // Untouched by the guard: earnings still reports the payload's
-      // interest, and the header balance still reads the real (zero) total.
-      expect(result.earnings[0].usd).toBeCloseTo(0.12);
-      expect(result.currentBalanceUsd).toBe(0);
-    });
-
-    it("reports no principal reading for a pre-#856 over-withdrawn row, rather than a negative figure", () => {
-      // Pre-#856 payload: supply 1,000 USDC, accrue 50, withdraw 1,020 ->
-      // total_tokens = 30, interest_earned = 50. Since #856 the same sequence
-      // reports about 1.43 (30 - 1,000 * 30 / 1,050).
+    it("reports no principal reading when the interest exceeds the balance, rather than a negative figure", () => {
+      // The interest is on what is still supplied, so this should not
+      // arrive; if it does, the deposit row must not go negative.
       const result = summary(USDC_SAC, [
         {
           ...usdcSupply,
@@ -194,6 +176,8 @@ describe("getPositionSummary", () => {
 
       expect(result.deposits[0].tokens).toBe("0");
       expect(result.deposits[0].usd).toBeNull();
+      // Untouched by the guard: earnings still reports the payload's
+      // interest, and the header balance still reads the real total.
       expect(result.earnings[0].usd).toBe(50);
       expect(result.currentBalanceUsd).toBe(30);
     });

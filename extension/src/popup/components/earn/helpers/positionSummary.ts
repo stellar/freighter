@@ -51,12 +51,11 @@ const toDepositRow = (
 
   // `interestEarned` is the interest on what is still supplied, so
   // `totalTokens - interestEarned` is what the account put into the tokens
-  // it still holds, and it should not go negative. Positions the backend
-  // indexed before wallet-backend#856 keep their old lifetime interest until
-  // it rebuilds its Blend state, and for those it can: report "no principal
-  // reading" (0 tokens, null usd) rather than a negative balance no other
-  // figure on the card would agree with. A token whose scale is unknown
-  // reads "--" there too, as its amounts do elsewhere.
+  // it still holds, and it should not go negative. Should a payload ever
+  // carry more interest than balance, report "no principal reading" (0
+  // tokens, null usd) rather than a negative balance no other figure on the
+  // card would agree with. A token whose scale is unknown reads "--" there
+  // too, as its amounts do elsewhere.
   const isOutOfRange =
     interestEarned.isGreaterThan(totalTokens) || usdOutOfRange;
 
