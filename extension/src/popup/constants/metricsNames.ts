@@ -238,6 +238,8 @@ export const METRIC_NAMES = {
   signingMessageApproved: "signing.message_approved",
   signingMessageRejected: "signing.message_rejected",
   signingMessageFailed: "signing.message_failed",
+  // One per sign request that simulates its state changes.
+  stateChangesSimulated: "state_changes.simulated",
 
   // -- History -------------------------------------------------------------
   navTabSelected: "navigation.tab_selected",
