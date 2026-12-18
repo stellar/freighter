@@ -10,6 +10,10 @@
   border-radius: #{pxToRem(8px)};
   cursor: pointer;
 
+  &--static {
+    cursor: default;
+  }
+
   &__identicon {
     width: #{pxToRem(40px)};
     height: #{pxToRem(40px)};
@@ -69,10 +73,6 @@
       color: var(--sds-clr-gray-11) !important; // sds override
       font-size: #{pxToRem(12px)};
       font-weight: var(--sds-fw-medium);
-
-      .detail-separator {
-        margin: 0 #{pxToRem(4px)};
-      }
     }
   }
 

@@ -7,7 +7,7 @@ import {
 import { Account, ErrorMessage } from "@shared/api/types";
 import {
   getIsHardwareWalletActive,
-  subscribeAccount as internalSubscribeAccount,
+  setLastUsedAccount,
 } from "background/helpers/account";
 import { DataStorageAccess } from "background/helpers/dataStorageAccess";
 import { TEMPORARY_STORE_ID } from "constants/localStorageTypes";
@@ -18,7 +18,7 @@ export const logIn = createAsyncThunk<
   { rejectValue: ErrorMessage }
 >("logIn", async ({ publicKey, allAccounts, localStore }, thunkApi) => {
   try {
-    await internalSubscribeAccount({ publicKey, localStore });
+    await setLastUsedAccount({ publicKey, localStore });
     return {
       publicKey,
       allAccounts,
@@ -35,7 +35,7 @@ export const setActivePublicKey = createAsyncThunk<
   { rejectValue: ErrorMessage }
 >("setActivePublicKey", async ({ publicKey, localStore }, thunkApi) => {
   try {
-    await internalSubscribeAccount({ publicKey, localStore });
+    await setLastUsedAccount({ publicKey, localStore });
     return {
       publicKey,
       privateKey: "",
@@ -59,6 +59,8 @@ const initialState: InitialState = {
   },
   allAccounts: [] as Account[],
   migratedMnemonicPhrase: "",
+  pendingMnemonicPhrase: "",
+  pendingMnemonicPhraseId: "",
   isHardwareWalletLocked: false,
 };
 
@@ -66,6 +68,16 @@ interface UiData {
   publicKey: string;
   allAccounts?: Account[];
   migratedMnemonicPhrase?: string;
+  /**
+   * A phrase generated for a new source in an existing wallet, held until the
+   * user confirms they saved it. Cleared once stored, and on lock or log out.
+   */
+  pendingMnemonicPhrase?: string;
+  /**
+   * Identifies the generation `pendingMnemonicPhrase` came from. Windows share
+   * the session, so confirming must name the generation the user saw.
+   */
+  pendingMnemonicPhraseId?: string;
 }
 
 interface AppData {
@@ -109,8 +121,23 @@ export const sessionSlice = createSlice({
         migratedMnemonicPhrase,
       };
     },
+    setPendingMnemonicPhrase: (
+      state,
+      action: {
+        payload: {
+          pendingMnemonicPhrase: string;
+          pendingMnemonicPhraseId: string;
+        };
+      },
+    ) => ({
+      ...state,
+      pendingMnemonicPhrase: action.payload.pendingMnemonicPhrase,
+      pendingMnemonicPhraseId: action.payload.pendingMnemonicPhraseId,
+    }),
     timeoutAccountAccess: (state) => ({
       ...state,
+      pendingMnemonicPhrase: "",
+      pendingMnemonicPhraseId: "",
       hashKey: {
         key: "",
       },
@@ -131,15 +158,15 @@ export const sessionSlice = createSlice({
     }),
     updateAccountName: (
       state,
-      action: { payload: { publicKey: string; updatedAccountName: string } },
+      action: { payload: { id: string; updatedAccountName: string } },
     ) => {
-      const { updatedAccountName, publicKey } = action.payload;
+      const { updatedAccountName, id } = action.payload;
       if (!state.allAccounts) {
         return state;
       }
 
       const newAllAccounts = state.allAccounts.map((account) => {
-        if (publicKey === account.publicKey) {
+        if (id === account.id) {
           return {
             ...account,
             name: updatedAccountName,
@@ -179,6 +206,7 @@ export const {
     lockHardwareWallet,
     unlockHardwareWallet,
     setMigratedMnemonicPhrase,
+    setPendingMnemonicPhrase,
     updateAccountName,
   },
 } = sessionSlice;
@@ -190,6 +218,14 @@ export const publicKeySelector = createSelector(
 export const migratedMnemonicPhraseSelector = createSelector(
   sessionSelector,
   (session) => session.migratedMnemonicPhrase,
+);
+export const pendingMnemonicPhraseSelector = createSelector(
+  sessionSelector,
+  (session) => session.pendingMnemonicPhrase || "",
+);
+export const pendingMnemonicPhraseIdSelector = createSelector(
+  sessionSelector,
+  (session) => session.pendingMnemonicPhraseId || "",
 );
 export const allAccountsSelector = createSelector(
   sessionSelector,

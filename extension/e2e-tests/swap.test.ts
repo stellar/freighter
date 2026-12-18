@@ -444,6 +444,10 @@ test("search with a Soroban contract address lists the contract token", async ({
   test.slow();
 
   const stubOverrides = async () => {
+    await context.unroute(ASSET_SEARCH_ROUTE);
+    await context.route(ASSET_SEARCH_ROUTE, (route) =>
+      route.fulfill(assetSearchResponse([])),
+    );
     // A pasted contract ID is looked up through token-details, not the
     // asset search.
     await page.route(

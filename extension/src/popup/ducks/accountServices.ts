@@ -2,12 +2,16 @@ import {
   createAsyncThunk,
   createSelector,
   createSlice,
+  isFulfilled,
 } from "@reduxjs/toolkit";
 import { Networks } from "stellar-sdk";
 
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import {
   addAccount as addAccountService,
+  addRecoveryPhraseSource as addRecoveryPhraseSourceService,
+  discoverPhraseAccounts as discoverPhraseAccountsService,
+  importRecoveryPhrase as importRecoveryPhraseService,
   importAccount as importAccountService,
   importHardwareWallet as importHardwareWalletService,
   makeAccountActive as makeAccountActiveService,
@@ -18,6 +22,7 @@ import {
   createAccount as createAccountService,
   fundAccount as fundAccountService,
   recoverAccount as recoverAccountService,
+  recoverAccountFromSecretKey as recoverAccountFromSecretKeyService,
   confirmPassword as confirmPasswordService,
   signOut as signOutService,
   resetWallet as resetWalletService,
@@ -27,12 +32,14 @@ import {
 } from "@shared/api/internal";
 import {
   Account,
+  SecretSource,
   AccountType,
   ActionStatus,
   BalanceToMigrate,
   ErrorMessage,
   MigratedAccount,
 } from "@shared/api/types";
+import { AccountRef } from "@shared/api/types/message-request";
 import { WalletType } from "@shared/constants/hardwareWallet";
 
 import { AppState } from "popup/App";
@@ -45,7 +52,12 @@ import { MetricsData } from "helpers/metrics";
 import i18n from "popup/helpers/localizationConfig";
 
 export const createAccount = createAsyncThunk<
-  { allAccounts: Account[]; publicKey: string; hasPrivateKey: boolean },
+  {
+    allAccounts: Account[];
+    publicKey: string;
+    activeAccountId: string;
+    hasPrivateKey: boolean;
+  },
   { password: string; isOverwritingAccount?: boolean },
   { rejectValue: ErrorMessage }
 >(
@@ -54,6 +66,7 @@ export const createAccount = createAsyncThunk<
     let res = {
       allAccounts: [] as Account[],
       publicKey: "",
+      activeAccountId: "",
       hasPrivateKey: false,
     };
 
@@ -84,33 +97,114 @@ export const fundAccount = createAsyncThunk(
   },
 );
 
+interface AddedAccountPayload {
+  publicKey: string;
+  activeAccountId: string;
+  allAccounts: Account[];
+  hasPrivateKey: boolean;
+  secretSources: SecretSource[];
+}
+
 export const addAccount = createAsyncThunk<
-  { publicKey: string; allAccounts: Account[]; hasPrivateKey: boolean },
-  { password: string },
+  AddedAccountPayload,
+  { password: string; sourceId?: string; accountName?: string },
   { rejectValue: ErrorMessage }
->("auth/addAccount", async ({ password }, { getState, rejectWithValue }) => {
-  const activePublicKey = publicKeySelector(getState() as AppState);
+>(
+  "auth/addAccount",
+  async (
+    { password, sourceId, accountName },
+    { getState, rejectWithValue },
+  ) => {
+    const activePublicKey = publicKeySelector(getState() as AppState);
 
-  let res = {
-    publicKey: "",
-    allAccounts: [] as Account[],
-    hasPrivateKey: false,
-  };
+    try {
+      return await addAccountService({
+        activePublicKey,
+        password,
+        sourceId,
+        accountName,
+      });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : JSON.stringify(e);
+      console.error("Failed when creating an account: ", message);
+      return rejectWithValue({
+        errorMessage: message,
+      });
+    }
+  },
+);
 
-  try {
-    res = await addAccountService({ activePublicKey, password });
-  } catch (e) {
-    const message = e instanceof Error ? e.message : JSON.stringify(e);
-    console.error("Failed when creating an account: ", message);
-    return rejectWithValue({
-      errorMessage: message,
-    });
-  }
-  return res;
-});
+/**
+ * Stores the phrase the background generated for a new source and derives
+ * its first account. The phrase itself stays in the background.
+ */
+export const addRecoveryPhraseSource = createAsyncThunk<
+  AddedAccountPayload,
+  { password: string; accountName?: string; pendingPhraseId: string },
+  { rejectValue: ErrorMessage }
+>(
+  "auth/addRecoveryPhraseSource",
+  async (
+    { password, accountName, pendingPhraseId },
+    { getState, rejectWithValue },
+  ) => {
+    const activePublicKey = publicKeySelector(getState() as AppState);
+
+    try {
+      return await addRecoveryPhraseSourceService({
+        activePublicKey,
+        password,
+        accountName,
+        pendingPhraseId,
+      });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : JSON.stringify(e);
+      console.error("Failed when adding a recovery phrase: ", message);
+      return rejectWithValue({
+        errorMessage: message,
+      });
+    }
+  },
+);
+
+export const importRecoveryPhrase = createAsyncThunk<
+  AddedAccountPayload,
+  { password: string; mnemonicPhrase: string },
+  { rejectValue: ErrorMessage }
+>(
+  "auth/importRecoveryPhrase",
+  async ({ password, mnemonicPhrase }, { getState, rejectWithValue }) => {
+    const activePublicKey = publicKeySelector(getState() as AppState);
+
+    try {
+      // Discovery is its own message so its lookups run off the background's
+      // account-mutation lock; the import then only stores.
+      const fundedIndices = await discoverPhraseAccountsService({
+        mnemonicPhrase,
+      });
+      return await importRecoveryPhraseService({
+        activePublicKey,
+        password,
+        mnemonicPhrase,
+        fundedIndices,
+      });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : JSON.stringify(e);
+      console.error("Failed when importing a recovery phrase: ", message);
+      return rejectWithValue({
+        errorMessage: message,
+      });
+    }
+  },
+);
 
 export const importAccount = createAsyncThunk<
-  { publicKey: string; allAccounts: Account[]; hasPrivateKey: boolean },
+  {
+    publicKey: string;
+    activeAccountId: string;
+    allAccounts: Account[];
+    hasPrivateKey: boolean;
+  },
   { password: string; privateKey: string },
   { rejectValue: ErrorMessage }
 >(
@@ -118,6 +212,7 @@ export const importAccount = createAsyncThunk<
   async ({ password, privateKey }, { getState, rejectWithValue }) => {
     let res = {
       publicKey: "",
+      activeAccountId: "",
       allAccounts: [] as Account[],
       hasPrivateKey: false,
     };
@@ -143,6 +238,7 @@ export const importAccount = createAsyncThunk<
 export const importHardwareWallet = createAsyncThunk<
   {
     publicKey: string;
+    activeAccountId: string;
     allAccounts: Account[];
     hasPrivateKey: boolean;
     bipPath: string;
@@ -157,6 +253,7 @@ export const importHardwareWallet = createAsyncThunk<
   ) => {
     let res = {
       publicKey: "",
+      activeAccountId: "",
       allAccounts: [] as Account[],
       hasPrivateKey: false,
       bipPath: "",
@@ -179,22 +276,32 @@ export const importHardwareWallet = createAsyncThunk<
   },
 );
 
+/**
+ * Switches the active account. UI actions pass `{ id }`, since two accounts
+ * can share a public key. Flows that only know an address, such as a dApp's
+ * `accountToSign`, pass `{ publicKey }` and get the first match.
+ */
 export const makeAccountActive = createAsyncThunk<
-  { publicKey: string; hasPrivateKey: boolean; bipPath: string },
-  string,
+  {
+    publicKey: string;
+    activeAccountId: string;
+    hasPrivateKey: boolean;
+    bipPath: string;
+  },
+  AccountRef,
   { rejectValue: ErrorMessage; state: AppState }
 >(
   "auth/makeAccountActive",
-  async (publicKey: string, { getState, rejectWithValue }) => {
+  async (account: AccountRef, { getState, rejectWithValue }) => {
     const activePublicKey = publicKeySelector(getState());
 
     try {
       const res = await makeAccountActiveService({
         activePublicKey,
-        publicKey,
+        account,
       });
       const { allAccounts } = authSelector(getState());
-      storeAccountMetricsData(publicKey, allAccounts);
+      storeAccountMetricsData(res.publicKey, allAccounts);
       return res;
     } catch (e) {
       return rejectWithValue({ errorMessage: e as string });
@@ -204,12 +311,12 @@ export const makeAccountActive = createAsyncThunk<
 
 export const updateAccountName = createAsyncThunk<
   { allAccounts: Account[] },
-  { accountName: string; publicKey: string },
+  { accountName: string; id: string },
   { rejectValue: ErrorMessage; state: AppState }
->("auth/updateAccountName", ({ accountName, publicKey }, { getState }) => {
+>("auth/updateAccountName", ({ accountName, id }, { getState }) => {
   const activePublicKey = publicKeySelector(getState());
 
-  return updateAccountNameService({ activePublicKey, accountName, publicKey });
+  return updateAccountNameService({ activePublicKey, accountName, id });
 });
 
 export const loadLastUsedAccount = createAsyncThunk<
@@ -230,6 +337,7 @@ export const recoverAccount = createAsyncThunk<
     allAccounts: Account[];
     hasPrivateKey: boolean;
     publicKey: string;
+    activeAccountId: string;
     error: string;
     isOverwritingAccount?: boolean;
   },
@@ -248,6 +356,7 @@ export const recoverAccount = createAsyncThunk<
     let res = {
       allAccounts: [] as Account[],
       publicKey: "",
+      activeAccountId: "",
       hasPrivateKey: false,
       error: "",
     };
@@ -269,6 +378,55 @@ export const recoverAccount = createAsyncThunk<
     if (!res.publicKey || res.error) {
       return thunkApi.rejectWithValue({
         errorMessage: res.error || "The phrase you entered is incorrect",
+      });
+    }
+
+    return res;
+  },
+);
+
+export const recoverAccountFromSecretKey = createAsyncThunk<
+  {
+    allAccounts: Account[];
+    hasPrivateKey: boolean;
+    publicKey: string;
+    activeAccountId: string;
+    error: string;
+  },
+  {
+    password: string;
+    secretKey: string;
+    isOverwritingAccount?: boolean;
+  },
+  { rejectValue: ErrorMessage }
+>(
+  "auth/recoverAccountFromSecretKey",
+  async ({ password, secretKey, isOverwritingAccount = false }, thunkApi) => {
+    let res = {
+      allAccounts: [] as Account[],
+      publicKey: "",
+      activeAccountId: "",
+      hasPrivateKey: false,
+      error: "",
+    };
+
+    try {
+      res = await recoverAccountFromSecretKeyService({
+        password,
+        secretKey,
+        isOverwritingAccount,
+      });
+    } catch (e) {
+      // Log a fixed string only; never the secret key.
+      console.error("Failed when importing an account from a secret key");
+      return thunkApi.rejectWithValue({
+        errorMessage: "Error importing account",
+      });
+    }
+
+    if (!res.publicKey || res.error) {
+      return thunkApi.rejectWithValue({
+        errorMessage: res.error || "Error importing account",
       });
     }
 
@@ -353,20 +511,26 @@ export const confirmMigratedMnemonicPhrase = createAsyncThunk<
 export const confirmPassword = createAsyncThunk<
   {
     publicKey: string;
+    activeAccountId: string;
     hasPrivateKey: boolean;
     applicationState: APPLICATION_STATE;
     allAccounts: Account[];
     bipPath: string;
+    linkConflicts: string[];
+    secretSources: SecretSource[];
   },
   string,
   { rejectValue: ErrorMessage }
 >("auth/confirmPassword", async (phrase: string, thunkApi) => {
   let res = {
     publicKey: "",
+    activeAccountId: "",
     hasPrivateKey: false,
     applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
     allAccounts: [] as Account[],
     bipPath: "",
+    linkConflicts: [] as string[],
+    secretSources: [] as SecretSource[],
   };
   try {
     res = await confirmPasswordService(phrase);
@@ -422,25 +586,20 @@ export const signOut = createAsyncThunk<
   undefined,
   { rejectValue: ErrorMessage; state: AppState }
 >("auth/signOut", async (_, { getState, rejectWithValue }) => {
-  let res = {
-    publicKey: "",
-    applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
-  };
   const activePublicKey = publicKeySelector(getState());
+  const res = await signOutService({ activePublicKey });
 
-  try {
-    res = await signOutService({ activePublicKey });
-  } catch (e) {
-    console.error(e);
-  }
-
-  if (res?.publicKey) {
+  // Only the background's own reply with no key left means the session is
+  // locked. A refusal, a handler that threw and a reply that never arrived
+  // all come back as `error`; treating any of them as success would show the
+  // lock screen while the background stays unlocked.
+  if ("error" in res || res.publicKey) {
     return rejectWithValue({
       errorMessage: i18n.t("Unable to sign out"),
     });
   }
 
-  return res?.applicationState;
+  return res.applicationState;
 });
 
 export const resetWallet = createAsyncThunk<
@@ -507,6 +666,7 @@ export const migrateAccounts = createAsyncThunk<
     migratedAccounts: MigratedAccount[];
     hasPrivateKey: boolean;
     publicKey: string;
+    activeAccountId: string;
     error: string;
   },
   {
@@ -522,6 +682,7 @@ export const migrateAccounts = createAsyncThunk<
       migratedAccounts: [] as MigratedAccount[],
       allAccounts: [] as Account[],
       publicKey: "",
+      activeAccountId: "",
       hasPrivateKey: false,
       error: "",
     };
@@ -571,9 +732,22 @@ interface InitialState {
   applicationState: APPLICATION_STATE;
   hasPrivateKey: boolean;
   publicKey: string;
+  /**
+   * `Account.id` of the active account, as the background holds it in
+   * `KEY_ID`. `publicKey` alone can't name it: a hot account and a Ledger
+   * can share an address.
+   */
+  activeAccountId: string;
   connectingWalletType: WalletType;
   bipPath: string;
   tokenIdList: string[];
+  /**
+   * Source ids /user/link reported as belonging to another user. Not
+   * shown yet: the conflict UI is waiting on design.
+   */
+  linkConflicts: string[];
+  /** The wallet's phrases and imported keys, oldest first. */
+  secretSources: SecretSource[];
   error: string;
   accountStatus: ActionStatus;
   isAccountMismatch: boolean;
@@ -585,9 +759,12 @@ const initialState: InitialState = {
   applicationState: APPLICATION_STATE.APPLICATION_LOADING,
   hasPrivateKey: false,
   publicKey: "",
+  activeAccountId: "",
   connectingWalletType: WalletType.NONE,
   bipPath: "",
   tokenIdList: [],
+  linkConflicts: [],
+  secretSources: [],
   error: "",
   accountStatus: ActionStatus.IDLE,
   isAccountMismatch: false,
@@ -610,18 +787,24 @@ const authSlice = createSlice({
       const {
         hasPrivateKey,
         publicKey,
+        activeAccountId,
         applicationState,
         allAccounts,
         bipPath,
         tokenIdList,
+        linkConflicts,
+        secretSources,
       } = action.payload;
       state.hasPrivateKey = hasPrivateKey;
       state.publicKey = publicKey;
+      state.activeAccountId = activeAccountId || "";
       state.applicationState =
         applicationState || APPLICATION_STATE.APPLICATION_STARTED;
       state.allAccounts = allAccounts;
       state.bipPath = bipPath;
       state.tokenIdList = tokenIdList;
+      state.linkConflicts = linkConflicts ?? [];
+      state.secretSources = secretSources ?? [];
     },
     saveAccountError(state, action) {
       const {
@@ -649,9 +832,12 @@ const authSlice = createSlice({
     lockAccount(state) {
       state.hasPrivateKey = false;
       state.publicKey = "";
+      state.activeAccountId = "";
       state.allAccounts = [];
       state.bipPath = "";
       state.tokenIdList = [];
+      state.linkConflicts = [];
+      state.secretSources = [];
     },
   },
   extraReducers: (builder) => {
@@ -678,12 +864,12 @@ const authSlice = createSlice({
         error: errorMessage,
       };
     });
-    builder.addCase(addAccount.fulfilled, (state, action) => {
-      const { publicKey, allAccounts, hasPrivateKey } = action.payload || {
-        publicKey: "",
-        allAccounts: [],
-        hasPrivateKey: false,
-      };
+    const onAccountAdded = (
+      state: InitialState,
+      action: { payload: AddedAccountPayload },
+    ) => {
+      const { publicKey, allAccounts, hasPrivateKey, secretSources } =
+        action.payload;
 
       return {
         ...state,
@@ -693,16 +879,29 @@ const authSlice = createSlice({
         publicKey,
         allAccounts,
         hasPrivateKey,
+        // An add can register a new source, so take the list it returns.
+        secretSources: secretSources?.length
+          ? secretSources
+          : state.secretSources,
       };
-    });
-    builder.addCase(addAccount.rejected, (state, action) => {
+    };
+    const onAccountAddFailed = (
+      state: InitialState,
+      action: { payload?: ErrorMessage },
+    ) => {
       const { errorMessage } = action.payload || { errorMessage: "" };
 
       return {
         ...state,
         error: errorMessage,
       };
-    });
+    };
+    builder.addCase(addAccount.fulfilled, onAccountAdded);
+    builder.addCase(addAccount.rejected, onAccountAddFailed);
+    builder.addCase(addRecoveryPhraseSource.fulfilled, onAccountAdded);
+    builder.addCase(addRecoveryPhraseSource.rejected, onAccountAddFailed);
+    builder.addCase(importRecoveryPhrase.fulfilled, onAccountAdded);
+    builder.addCase(importRecoveryPhrase.rejected, onAccountAddFailed);
     builder.addCase(importAccount.fulfilled, (state, action) => {
       const { publicKey, allAccounts, hasPrivateKey } = action.payload || {
         publicKey: "",
@@ -821,6 +1020,30 @@ const authSlice = createSlice({
         error: errorMessage,
       };
     });
+    builder.addCase(recoverAccountFromSecretKey.fulfilled, (state, action) => {
+      const { publicKey, allAccounts, hasPrivateKey } = action.payload || {
+        publicKey: "",
+        allAccounts: [],
+        hasPrivateKey: false,
+      };
+
+      return {
+        ...state,
+        error: "",
+        allAccounts,
+        hasPrivateKey,
+        applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
+        publicKey,
+      };
+    });
+    builder.addCase(recoverAccountFromSecretKey.rejected, (state, action) => {
+      const { errorMessage } = action.payload || { errorMessage: "" };
+
+      return {
+        ...state,
+        error: errorMessage,
+      };
+    });
     builder.addCase(confirmMnemonicPhrase.rejected, (state, action) => {
       const { applicationState, errorMessage } = action.payload || {
         errorMessage: "",
@@ -862,12 +1085,16 @@ const authSlice = createSlice({
         hasPrivateKey,
         allAccounts,
         bipPath,
+        linkConflicts,
+        secretSources,
       } = action.payload || {
         publicKey: "",
         hasPrivateKey: false,
         applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
         allAccounts: [""],
         bipPath: "",
+        linkConflicts: [],
+        secretSources: [],
       };
       return {
         ...state,
@@ -877,6 +1104,8 @@ const authSlice = createSlice({
         publicKey,
         allAccounts,
         bipPath,
+        linkConflicts: linkConflicts ?? [],
+        secretSources: secretSources ?? [],
         error: "",
       };
     });
@@ -954,6 +1183,24 @@ const authSlice = createSlice({
         error: errorMessage,
       };
     });
+    // Every response that changes the active account names it by id. Runs
+    // after the case reducers above, on the state they returned.
+    builder.addMatcher(
+      isFulfilled(
+        createAccount,
+        addAccount,
+        importAccount,
+        importHardwareWallet,
+        makeAccountActive,
+        recoverAccount,
+        recoverAccountFromSecretKey,
+        confirmPassword,
+        migrateAccounts,
+      ),
+      (state, action) => {
+        state.activeAccountId = action.payload.activeAccountId || "";
+      },
+    );
   },
 });
 
@@ -983,34 +1230,56 @@ export const bipPathSelector = createSelector(
   authSelector,
   (auth: InitialState) => auth.bipPath,
 );
+export const linkConflictsSelector = createSelector(
+  authSelector,
+  (auth: InitialState) => auth.linkConflicts,
+);
+// One shared empty list, so a state without sources keeps a stable reference.
+const NO_SECRET_SOURCES: SecretSource[] = [];
+export const secretSourcesSelector = createSelector(
+  authSelector,
+  (auth: InitialState) => auth.secretSources ?? NO_SECRET_SOURCES,
+);
 export const migratedAccountsSelector = createSelector(
   authSelector,
   (auth: InitialState) => auth.migratedAccounts,
 );
 
-export const accountNameSelector = createSelector(
+export const activeAccountIdSelector = createSelector(
+  authSelector,
+  (auth: InitialState) => auth.activeAccountId,
+);
+
+/**
+ * The active account. Resolved by `activeAccountId`, since a hot account and
+ * a Ledger can share an address. Falls back to the first account with the
+ * active public key when the id is empty or stale, i.e. it names an account
+ * with a different address.
+ */
+export const activeAccountSelector = createSelector(
+  activeAccountIdSelector,
   publicKeySelector,
   allAccountsSelector,
-  (publicKey, allAccounts) => {
-    // Tolerates an account saved without its list, so a screen that names the
-    // account (the Send and Swap reviews do) never fails on it.
-    const { name } = (allAccounts || []).find(
+  (activeAccountId, publicKey, allAccounts): Account | undefined => {
+    const accounts = allAccounts || [];
+    const byId = accounts.find(({ id }) => id === activeAccountId);
+    if (byId && byId.publicKey === publicKey) {
+      return byId;
+    }
+    return accounts.find(
       ({ publicKey: accountPublicKey }) => accountPublicKey === publicKey,
-    ) || { publicKey: "", name: "" };
-
-    return name;
+    );
   },
 );
 
+export const accountNameSelector = createSelector(
+  activeAccountSelector,
+  (account) => account?.name ?? "",
+);
+
 export const hardwareWalletTypeSelector = createSelector(
-  publicKeySelector,
-  allAccountsSelector,
-  (publicKey, allAccounts) => {
-    const account = allAccounts.find(
-      ({ publicKey: accountPublicKey }) => accountPublicKey === publicKey,
-    ) || { hardwareWalletType: WalletType.NONE };
-    return account.hardwareWalletType;
-  },
+  activeAccountSelector,
+  (account) => account?.hardwareWalletType ?? WalletType.NONE,
 );
 
 export const accountStatusSelector = createSelector(
@@ -1028,6 +1297,7 @@ export const accountSelector = createSelector(
   (auth: InitialState) => ({
     hasPrivateKey: auth.hasPrivateKey,
     publicKey: auth.publicKey,
+    activeAccountId: auth.activeAccountId,
     applicationState: auth.applicationState,
     allAccounts: auth.allAccounts,
     bipPath: auth.bipPath,

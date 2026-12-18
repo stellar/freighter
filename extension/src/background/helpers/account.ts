@@ -7,7 +7,6 @@ import {
   NETWORK_ID,
   NETWORKS_LIST_ID,
   IS_EXPERIMENTAL_MODE_ID,
-  HAS_ACCOUNT_SUBSCRIPTION,
   ASSETS_LISTS_ID,
   IS_HASH_SIGNING_ENABLED_ID,
   IS_NON_SSL_ENABLED_ID,
@@ -25,6 +24,7 @@ import { DataStorageAccess } from "background/helpers/dataStorageAccess";
 import { INDEXER_URL } from "@shared/constants/mercury";
 import { captureException } from "@sentry/browser";
 import { Store } from "redux";
+import { Account } from "@shared/api/types";
 
 export const getKeyIdList = async ({
   localStore,
@@ -64,6 +64,69 @@ export const addAccountName = async ({
 
   await localStore.setItem(ACCOUNT_NAME_LIST_ID, encodedaccountNameList);
 };
+
+/*
+  Account identity is `Account.id`, the keystore id as stored in `keyIdList`.
+  Nothing resolves an account by its position in `allAccounts`: that order is
+  presentation only. A lookup that finds nothing is a bug upstream and must
+  surface, never fall back to the first account.
+*/
+
+const assertHasId = (account: Account, label: string) => {
+  if (!account.id) {
+    throw new Error(`Account ${label} has no id`);
+  }
+  return account;
+};
+
+/** The first account with `publicKey`. Throws when there is none. */
+export const findAccountByPublicKey = (
+  allAccounts: Account[],
+  publicKey: string,
+): Account => {
+  const account = allAccounts.find((a) => a.publicKey === publicKey);
+  if (!account) {
+    throw new Error(`No account for public key ${publicKey}`);
+  }
+  return assertHasId(account, publicKey);
+};
+
+/** The account with keystore id `id`. Throws when there is none. */
+export const findAccountById = (
+  allAccounts: Account[],
+  id: string,
+): Account => {
+  const account = allAccounts.find((a) => a.id === id);
+  if (!account) {
+    throw new Error(`No account with id ${id}`);
+  }
+  return assertHasId(account, id);
+};
+
+/**
+ * The account a message names: by `id` when the caller has one, else the
+ * first account with `publicKey`. Throws when neither is given or nothing
+ * matches.
+ */
+export const findAccount = (
+  allAccounts: Account[],
+  { id, publicKey }: { id?: string; publicKey?: string },
+): Account => {
+  if (id) {
+    return findAccountById(allAccounts, id);
+  }
+  if (publicKey) {
+    return findAccountByPublicKey(allAccounts, publicKey);
+  }
+  throw new Error("No account id or public key given");
+};
+
+/** The keystore id of the active account, as stored in `KEY_ID`. */
+export const getActiveAccountId = async ({
+  localStore,
+}: {
+  localStore: DataStorageAccess;
+}): Promise<string> => ((await localStore.getItem(KEY_ID)) as string) || "";
 
 export const getIsMainnet = async ({
   localStore,
@@ -401,127 +464,15 @@ export const getFeatureFlags = async () => {
   return featureFlags;
 };
 
-export const subscribeAccount = async ({
+// Shown as the identicon on the login screen.
+export const setLastUsedAccount = async ({
   publicKey,
   localStore,
 }: {
   publicKey: string;
   localStore: DataStorageAccess;
 }) => {
-  // update last used account so we can use it to properly
-  // display the identicon component on login screen
   await localStore.setItem(LAST_USED_ACCOUNT, publicKey);
-
-  // if pub key already has a subscription setup, skip this
-  const keyId = await localStore.getItem(KEY_ID);
-  const hasAccountSubByKeyId =
-    (await localStore.getItem(HAS_ACCOUNT_SUBSCRIPTION)) || {};
-  if (!keyId || hasAccountSubByKeyId[keyId]) {
-    return { publicKey };
-  }
-
-  try {
-    const networkDetails = await getNetworkDetails({ localStore });
-
-    const options = {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        pub_key: publicKey,
-        network: networkDetails.network,
-      }),
-    };
-
-    const res = await fetch(`${INDEXER_URL}/subscription/account`, options);
-    const subsByKeyId = {
-      ...hasAccountSubByKeyId,
-      [keyId]: true,
-    };
-
-    if (res.ok) {
-      await localStore.setItem(HAS_ACCOUNT_SUBSCRIPTION, subsByKeyId);
-    } else {
-      const resJson = (await res.json()) as string;
-      throw new Error(resJson);
-    }
-  } catch (e) {
-    console.error(e);
-  }
-
-  return { publicKey };
-};
-
-export const subscribeTokenBalance = async ({
-  publicKey,
-  contractId,
-  network,
-}: {
-  publicKey: string;
-  contractId: string;
-  network: string;
-}) => {
-  try {
-    const options = {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        pub_key: publicKey,
-        contract_id: contractId,
-        network,
-      }),
-    };
-
-    const res = await fetch(
-      `${INDEXER_URL}/subscription/token-balance`,
-      options,
-    );
-
-    if (!res.ok) {
-      const resJson = (await res.json()) as string;
-      throw new Error(resJson);
-    }
-  } catch (e) {
-    console.error(e);
-    captureException(`Failed to subscribe token balance - ${contractId}`);
-  }
-};
-
-export const subscribeTokenHistory = async ({
-  publicKey,
-  contractId,
-  network,
-}: {
-  publicKey: string;
-  contractId: string;
-  network: string;
-}) => {
-  try {
-    const options = {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        pub_key: publicKey,
-        contract_id: contractId,
-        network,
-      }),
-    };
-
-    const res = await fetch(`${INDEXER_URL}/subscription/token`, options);
-
-    if (!res.ok) {
-      const resJson = (await res.json()) as string;
-      throw new Error(resJson);
-    }
-  } catch (e) {
-    console.error(e);
-    captureException(`Failed to subscribe token history - ${contractId}`);
-  }
 };
 
 export const verifySorobanRpcUrls = async ({

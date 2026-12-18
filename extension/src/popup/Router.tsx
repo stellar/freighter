@@ -27,7 +27,9 @@ import { ActiveTabProvider } from "popup/views/Account/contexts/activeTabContext
 import { Account } from "popup/views/Account";
 import { AccountHistory } from "popup/views/AccountHistory";
 import { AccountCreator } from "popup/views/AccountCreator";
-import { AddAccount } from "popup/views/AddAccount/AddAccount";
+import { AddWallet } from "popup/views/AddWallet";
+import { CreateWallet } from "popup/views/CreateWallet";
+import { ImportRecoveryPhrase } from "popup/views/ImportRecoveryPhrase";
 import { ManageAssetsLists } from "popup/views/ManageAssetsLists";
 import { ImportAccount } from "popup/views/AddAccount/ImportAccount";
 import { SelectHardwareWallet } from "popup/views/AddAccount/connect/SelectHardwareWallet";
@@ -35,7 +37,7 @@ import { PluginWallet } from "popup/views/AddAccount/connect/PluginWallet";
 import { DeviceConnect } from "popup/views/AddAccount/connect/DeviceConnect";
 import { GrantAccess } from "popup/views/GrantAccess";
 import { MnemonicPhrase } from "popup/views/MnemonicPhrase";
-import { FullscreenSuccessMessage } from "popup/views/FullscreenSuccessMessage";
+import { OnboardingStatus } from "popup/components/OnboardingStatus";
 import { RecoverAccount } from "popup/views/RecoverAccount";
 import { AddToken } from "popup/views/AddToken";
 import { SignTransaction } from "popup/views/SignTransaction";
@@ -44,6 +46,12 @@ import { UnlockAccount } from "popup/views/UnlockAccount";
 import { RebrandAnnouncement } from "popup/views/RebrandAnnouncement";
 import { Welcome } from "popup/views/Welcome";
 import { DisplayBackupPhrase } from "popup/views/DisplayBackupPhrase";
+import {
+  RevealRecoveryPhrase,
+  RevealSecretKey,
+} from "popup/views/RevealSecretKey";
+import { EditAccount } from "popup/views/EditAccount";
+import { AccountsRecovery } from "popup/views/AccountsRecovery";
 import { Debug } from "popup/views/Debug";
 import { IntegrationTest } from "popup/views/IntegrationTest";
 import { ViewPublicKey } from "popup/views/ViewPublicKey";
@@ -149,7 +157,6 @@ const NO_APP_LAYOUT_ROUTES = [
   ROUTES.accountCreator,
   ROUTES.accountMigration,
   ROUTES.recoverAccount,
-  ROUTES.recoverAccountSuccess,
   ROUTES.welcome,
 ];
 
@@ -198,7 +205,12 @@ const appRoutes = (
     ></Route>
     <Route path={ROUTES.discover} element={<Discover />}></Route>
     <Route path={ROUTES.accountHistory} element={<AccountHistory />}></Route>
-    <Route path={ROUTES.addAccount} element={<AddAccount />}></Route>
+    <Route path={ROUTES.addWallet} element={<AddWallet />}></Route>
+    <Route path={ROUTES.createWallet} element={<CreateWallet />}></Route>
+    <Route
+      path={ROUTES.importRecoveryPhrase}
+      element={<ImportRecoveryPhrase />}
+    ></Route>
     <Route path={ROUTES.addToken} element={<AddToken />}></Route>
     <Route path={ROUTES.importAccount} element={<ImportAccount />}></Route>
     <Route
@@ -214,6 +226,16 @@ const appRoutes = (
     <Route
       path={ROUTES.displayBackupPhrase}
       element={<DisplayBackupPhrase />}
+    ></Route>
+    <Route path={ROUTES.revealSecretKey} element={<RevealSecretKey />}></Route>
+    <Route
+      path={ROUTES.revealRecoveryPhrase}
+      element={<RevealRecoveryPhrase />}
+    ></Route>
+    <Route path={ROUTES.editAccount} element={<EditAccount />}></Route>
+    <Route
+      path={ROUTES.accountsRecovery}
+      element={<AccountsRecovery />}
     ></Route>
     <Route path={ROUTES.grantAccess} element={<GrantAccess />}></Route>
     <Route
@@ -251,15 +273,11 @@ const appRoutes = (
     ></Route>
     <Route
       path={ROUTES.mnemonicPhraseConfirmed}
-      element={<FullscreenSuccessMessage />}
+      element={<OnboardingStatus status="ready" />}
     ></Route>
     <Route path={ROUTES.accountCreator} element={<AccountCreator />}></Route>
     <Route path={ROUTES.recoverAccount} element={<RecoverAccount />}></Route>
     <Route path={ROUTES.verifyAccount} element={<VerifyAccount />}></Route>
-    <Route
-      path={ROUTES.recoverAccountSuccess}
-      element={<FullscreenSuccessMessage />}
-    ></Route>
     <Route
       path={`${ROUTES.sendPayment}/*`}
       element={

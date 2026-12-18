@@ -4,30 +4,21 @@ import StellarHDWallet from "stellar-hd-wallet";
 import { RecoverAccountMessage } from "@shared/api/types/message-request";
 import { removePreviousAccount } from "../helpers/remove-previous-account";
 import { DataStorageAccess } from "background/helpers/dataStorageAccess";
-import {
-  allAccountsSelector,
-  buildHasPrivateKeySelector,
-  publicKeySelector,
-  reset,
-} from "background/ducks/session";
-import { getKeyIdList } from "background/helpers/account";
-import {
-  ACCOUNT_NAME_LIST_ID,
-  APPLICATION_ID,
-  REBRAND_ANNOUNCEMENT_STATUS_ID,
-  ETHENA_LAUNCH_PROMO_STATUS_ID,
-  KEY_DERIVATION_NUMBER_ID,
-  KEY_ID_LIST,
-} from "constants/localStorageTypes";
-import { REBRAND_ANNOUNCEMENT_STATUS } from "constants/rebrandAnnouncement";
-import { ETHENA_LAUNCH_PROMO_STATUS } from "constants/ethenaLaunchPromo";
-import { clearSession, SessionTimer } from "background/helpers/session";
+import { SessionTimer } from "background/helpers/session";
 import { storeAccount } from "../helpers/store-account";
 import { KeyManager } from "@stellar/typescript-wallet-sdk-km";
 import { captureException } from "@sentry/browser";
-import { APPLICATION_STATE } from "@shared/constants/applicationState";
-import { MAINNET_NETWORK_DETAILS } from "@shared/constants/stellar";
-import { activatePublicKey } from "../helpers/activate-public-key";
+import { discoverFundedIndices } from "../helpers/discover-funded-indices";
+import {
+  addSecretSource,
+  getPhraseSourceId,
+} from "background/helpers/secret-sources";
+import { SecretSourceType } from "@shared/api/types";
+import {
+  buildRecoveryResponse,
+  clearWalletForRecovery,
+  finishRecovery,
+} from "../helpers/recovery-lifecycle";
 
 const { fromMnemonic } = StellarHDWallet;
 
@@ -48,7 +39,7 @@ export const recoverAccount = async ({
 }) => {
   const { password, recoverMnemonic, isOverwritingAccount } = request;
   let wallet;
-  let applicationState;
+  let phraseSourceId = "";
   let error = "";
 
   if (isOverwritingAccount) {
@@ -57,8 +48,10 @@ export const recoverAccount = async ({
 
   try {
     wallet = fromMnemonic(recoverMnemonic);
+    phraseSourceId = await getPhraseSourceId(recoverMnemonic);
   } catch (e) {
     console.error(e);
+    wallet = undefined;
     error = "Invalid mnemonic phrase";
   }
 
@@ -68,39 +61,14 @@ export const recoverAccount = async ({
       privateKey: wallet.getSecret(0),
     };
 
-    // resets accounts list
-    sessionStore.dispatch(reset());
-
-    const keyIdList = await getKeyIdList({ localStore });
-
-    if (keyIdList.length) {
-      /* Clear any existing account data while maintaining app settings */
-
-      for (let i = 0; i < keyIdList.length; i += 1) {
-        await localStore.remove(`stellarkeys:${keyIdList[i]}`);
-      }
-
-      await localStore.setItem(KEY_ID_LIST, []);
-      await localStore.remove(ACCOUNT_NAME_LIST_ID);
-    }
-
-    await localStore.setItem(KEY_DERIVATION_NUMBER_ID, "0");
-    // Recovery is onboarding (also the "forgot password" path), which must
-    // not be followed by the one-time rebrand announcement or launch promo.
-    await localStore.setItem(
-      REBRAND_ANNOUNCEMENT_STATUS_ID,
-      REBRAND_ANNOUNCEMENT_STATUS.SEEN,
-    );
-    await localStore.setItem(
-      ETHENA_LAUNCH_PROMO_STATUS_ID,
-      ETHENA_LAUNCH_PROMO_STATUS.SEEN,
-    );
-
-    await clearSession({ localStore, sessionStore });
+    await clearWalletForRecovery({ localStore, sessionStore });
 
     try {
       await storeAccount({
         mnemonicPhrase: recoverMnemonic,
+        phraseSourceId,
+        sourceId: phraseSourceId,
+        derivationIndex: 0,
         password,
         keyPair,
         isSettingHashKey: true,
@@ -108,51 +76,48 @@ export const recoverAccount = async ({
         localStore,
         keyManager,
       });
+      await addSecretSource({
+        localStore,
+        id: phraseSourceId,
+        type: SecretSourceType.PHRASE,
+      });
     } catch (e) {
       captureException(`Error recovering account: ${JSON.stringify(e)}`);
     }
 
-    // if we don't have an application state, assign them one
-    applicationState =
-      (await localStore.getItem(APPLICATION_ID)) ||
-      APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED;
-
-    await localStore.setItem(APPLICATION_ID, applicationState);
-
     // lets check first couple of accounts and pre-load them if funded on mainnet
 
-    for (let i = 1; i <= numOfPublicKeysToCheck; i += 1) {
+    // Lookups that fail are skipped: the wallet is already wiped by now, and
+    // recovering again rescans.
+    const { funded: fundedIndices } = await discoverFundedIndices({
+      wallet,
+      from: 1,
+      to: numOfPublicKeysToCheck,
+    });
+
+    for (const i of fundedIndices) {
       try {
-        const publicKey = wallet.getPublicKey(i);
-        const privateKey = wallet.getSecret(i);
+        const newKeyPair = {
+          publicKey: wallet.getPublicKey(i),
+          privateKey: wallet.getSecret(i),
+        };
 
-        const resp = await fetch(
-          `${MAINNET_NETWORK_DETAILS.networkUrl}/accounts/${publicKey}`,
-        );
-
-        const j = await resp.json();
-        if (j.account_id) {
-          const newKeyPair = {
-            publicKey,
-            privateKey,
-          };
-
-          // Not `imported`. These are derived from the recovery phrase we
-          // just took, at derivation indices 1..n — the same thing
-          // `addAccount` produces, which stores them unflagged. "Imported"
-          // is reserved for accounts brought in from a secret key, which
-          // the phrase cannot re-derive.
-          await storeAccount({
-            password,
-            keyPair: newKeyPair,
-            mnemonicPhrase: recoverMnemonic,
-            sessionStore,
-            localStore,
-            keyManager,
-          });
-
-          await localStore.setItem(KEY_DERIVATION_NUMBER_ID, String(i));
-        }
+        // Not `imported`. These are derived from the recovery phrase we
+        // just took, at derivation indices 1..n — the same thing
+        // `addAccount` produces, which stores them unflagged. "Imported"
+        // is reserved for accounts brought in from a secret key, which
+        // the phrase cannot re-derive.
+        await storeAccount({
+          password,
+          keyPair: newKeyPair,
+          mnemonicPhrase: recoverMnemonic,
+          phraseSourceId,
+          sourceId: phraseSourceId,
+          derivationIndex: i,
+          sessionStore,
+          localStore,
+          keyManager,
+        });
       } catch (e) {
         captureException(
           `Error preloading account: ${JSON.stringify(e)} - ${i}`,
@@ -162,24 +127,13 @@ export const recoverAccount = async ({
     }
 
     // let's make the first public key the active one
-    await activatePublicKey({
+    await finishRecovery({
       publicKey: wallet.getPublicKey(0),
-      sessionStore,
       localStore,
+      sessionStore,
+      sessionTimer,
     });
-
-    // start the timer now that we have active private key
-    await sessionTimer.startSession();
   }
 
-  const currentState = sessionStore.getState();
-  const hasPrivateKeySelector = buildHasPrivateKeySelector(localStore);
-
-  return {
-    allAccounts: allAccountsSelector(currentState),
-    publicKey: publicKeySelector(currentState),
-    applicationState: (await localStore.getItem(APPLICATION_ID)) || "",
-    hasPrivateKey: await hasPrivateKeySelector(currentState),
-    error,
-  };
+  return buildRecoveryResponse({ localStore, sessionStore, error });
 };
