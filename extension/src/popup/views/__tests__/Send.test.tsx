@@ -675,6 +675,141 @@ describe("Send", () => {
     ).not.toBeInTheDocument();
   });
 
+  describe("Send to results", () => {
+    const renderSendTo = async () => {
+      render(
+        <Wrapper
+          routes={[ROUTES.sendPayment]}
+          state={{
+            auth: {
+              error: null,
+              hasPrivateKey: true,
+              applicationState: ApplicationState.PASSWORD_CREATED,
+              publicKey,
+              allAccounts: mockAccounts,
+            },
+            settings: {
+              networkDetails: MAINNET_NETWORK_DETAILS,
+              networksList: DEFAULT_NETWORKS,
+            },
+            transactionSubmission: {
+              ...transactionSubmissionInitialState,
+              accountBalances: mockBalances,
+            },
+            tokenPaymentSimulation: tokenPaymentActions.initialState,
+          }}
+        >
+          <Send />
+        </Wrapper>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId("token-list")).toBeDefined();
+      });
+      await waitFor(() => {
+        fireEvent.click(screen.getByTestId("SendRow-native"));
+      });
+      return screen.findByTestId("send-to-input");
+    };
+
+    afterEach(() => {
+      jest
+        .spyOn(ApiInternal, "loadRecentAddresses")
+        .mockImplementation(() => Promise.resolve({ recentAddresses: [] }));
+    });
+
+    it("labels a typed address as the entered address", async () => {
+      const input = await renderSendTo();
+      fireEvent.change(input, { target: { value: destinationPublicKey } });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId("send-to-suggestion-button"),
+        ).toBeInTheDocument();
+      });
+      expect(screen.getByText("Entered address")).toBeInTheDocument();
+      expect(screen.queryByText("Pasted address")).not.toBeInTheDocument();
+      expect(screen.queryByText("Suggestions")).not.toBeInTheDocument();
+    });
+
+    it("labels a pasted address as the pasted address", async () => {
+      const input = await renderSendTo();
+      fireEvent.input(input, {
+        target: { value: destinationPublicKey },
+        inputType: "insertFromPaste",
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId("send-to-suggestion-button"),
+        ).toBeInTheDocument();
+      });
+      expect(screen.getByText("Pasted address")).toBeInTheDocument();
+      expect(screen.queryByText("Entered address")).not.toBeInTheDocument();
+    });
+
+    it("drops the paste label when a key is completed by typing", async () => {
+      const input = await renderSendTo();
+      fireEvent.input(input, {
+        target: { value: destinationPublicKey.slice(0, -1) },
+        inputType: "insertFromPaste",
+      });
+      fireEvent.input(input, {
+        target: { value: destinationPublicKey },
+        inputType: "insertText",
+      });
+
+      expect(await screen.findByText("Entered address")).toBeInTheDocument();
+      expect(screen.queryByText("Pasted address")).not.toBeInTheDocument();
+    });
+
+    it("suggests the recent addresses that contain a partial address", async () => {
+      jest
+        .spyOn(ApiInternal, "loadRecentAddresses")
+        .mockImplementation(() =>
+          Promise.resolve({ recentAddresses: [destinationPublicKey] }),
+        );
+      const input = await renderSendTo();
+      await waitFor(() => {
+        expect(screen.getByTestId("recent-address-button")).toBeInTheDocument();
+      });
+
+      fireEvent.change(input, { target: { value: "gbty" } });
+
+      await waitFor(() => {
+        expect(screen.getByText("Suggestions")).toBeInTheDocument();
+      });
+      expect(
+        screen.queryByText("INVALID STELLAR ADDRESS"),
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId("send-to-recent-suggestion-button"));
+
+      await waitFor(() => {
+        expect(screen.getByTestId("send-amount-amount-input")).toBeDefined();
+      });
+    });
+
+    it("warns about the address when no recent address matches it", async () => {
+      jest
+        .spyOn(ApiInternal, "loadRecentAddresses")
+        .mockImplementation(() =>
+          Promise.resolve({ recentAddresses: [destinationPublicKey] }),
+        );
+      const input = await renderSendTo();
+      await waitFor(() => {
+        expect(screen.getByTestId("recent-address-button")).toBeInTheDocument();
+      });
+
+      fireEvent.change(input, { target: { value: "GZZZ" } });
+
+      await waitFor(() => {
+        expect(screen.getByText("INVALID STELLAR ADDRESS")).toBeInTheDocument();
+      });
+      expect(screen.queryByText("Suggestions")).not.toBeInTheDocument();
+    });
+  });
+
   it("pre-populates asset from query params", async () => {
     const testAsset =
       "USDC:GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
