@@ -8,6 +8,8 @@ interface TransactionDetailsButtonProps {
   onClick: () => void;
   className?: string;
   testId?: string;
+  /** Replaces the default "Transaction details" text. */
+  label?: string;
 }
 
 /**
@@ -18,6 +20,7 @@ export const TransactionDetailsButton = ({
   onClick,
   className,
   testId,
+  label,
 }: TransactionDetailsButtonProps) => {
   const { t } = useTranslation();
 
@@ -29,7 +32,7 @@ export const TransactionDetailsButton = ({
       onClick={onClick}
     >
       <Icon.List />
-      <span>{t("Transaction details")}</span>
+      <span>{label ?? t("Transaction details")}</span>
     </button>
   );
 };

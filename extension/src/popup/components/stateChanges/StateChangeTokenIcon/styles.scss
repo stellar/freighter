@@ -1,0 +1,19 @@
+@use "../../../styles/utils.scss" as *;
+
+.StateChangeTokenIcon {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  width: pxToRem(24px);
+  height: pxToRem(24px);
+
+  // The wallet's icon is drawn for list rows. Here it sits inline with text.
+  .AccountAssets__asset--logo,
+  .AccountAssets__asset--logo img,
+  .AccountAssets__asset--logo svg {
+    width: pxToRem(24px);
+    height: pxToRem(24px);
+    min-width: 0;
+    margin: 0;
+  }
+}

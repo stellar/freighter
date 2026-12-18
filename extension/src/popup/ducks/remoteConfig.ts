@@ -32,6 +32,7 @@ const BOOLEAN_FLAGS = [
   "earn_deposit",
   "positions_enabled",
   "use_token_price_history",
+  "sign_state_changes_enabled",
 ] as const;
 
 /**
@@ -98,6 +99,9 @@ const initialState: RemoteConfigState = {
   // Home's Positions tab, and the requests behind it. OFF in every build until
   // Amplitude turns it on, like `earn_deposit`.
   positions_enabled: false,
+  // Simulated state changes in the dApp sign views. OFF until Amplitude turns
+  // it on.
+  sign_state_changes_enabled: false,
   // Token price-history chart on AssetDetail. Ships ON — a kill switch, not
   // launch choreography (§11 of the token-price-graphs design).
   use_token_price_history: true,
@@ -304,3 +308,12 @@ export const waitForRemoteConfig = (
       }
     });
   });
+
+/**
+ * Whether the dApp sign views show the simulated state changes. Defaults to
+ * false, the same flag as mobile.
+ */
+export const signStateChangesEnabledSelector = createSelector(
+  remoteConfigSelector,
+  (rc) => rc.sign_state_changes_enabled,
+);

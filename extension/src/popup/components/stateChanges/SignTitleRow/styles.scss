@@ -1,0 +1,26 @@
+@use "../../../styles/utils.scss" as *;
+
+// The sheet's pinned header supplies the gap below.
+.SignTitleRow {
+  display: flex;
+  align-items: center;
+
+  &__Detail {
+    display: flex;
+    flex-direction: column;
+    margin-left: pxToRem(12px);
+  }
+
+  &__Title {
+    font-size: pxToRem(18px);
+    font-weight: var(--font-weight-semi-bold);
+    line-height: pxToRem(26px);
+  }
+
+  &__Domain {
+    font-size: pxToRem(12px);
+    font-weight: var(--font-weight-medium);
+    line-height: pxToRem(18px);
+    color: var(--sds-clr-gray-11);
+  }
+}
