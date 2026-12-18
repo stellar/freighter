@@ -76,6 +76,12 @@
     gap: pxToRem(16px);
     padding-top: pxToRem(16px);
     padding-bottom: pxToRem(16px);
+
+    // The offline notice sits right under the account row; the 16px gap
+    // moves below it, between the notice and the total.
+    &--offline {
+      padding-top: 0;
+    }
   }
 
   // Display/SM/600.

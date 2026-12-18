@@ -144,7 +144,9 @@ export const AccountHeader = ({
           notifications as before. */}
       <View.Inset hasVerticalBorder additionalClassName="AccountHeader__hero">
         <div
-          className="AccountHeader__account-info"
+          className={`AccountHeader__account-info${
+            isOffline ? " AccountHeader__account-info--offline" : ""
+          }`}
           data-testid="account-header"
         >
           {isOffline && <HomeOfflineNotice />}
