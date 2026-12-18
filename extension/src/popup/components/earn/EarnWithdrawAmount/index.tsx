@@ -718,6 +718,8 @@ export const EarnWithdrawAmount = ({
 
           <PoolCard poolName={seed.poolName} label={t("From")} />
 
+          {/* 25%, 50%, 75% and Max. Mobile's Earn screens leave out 75%: a
+              deliberate difference between the platforms, by design. */}
           <PercentageButtons
             isDisabled={!hasRead}
             onSelect={(pct) => {

@@ -27,6 +27,22 @@ export interface WithdrawLiquidityRead {
 
 export type WithdrawLiquidityState = "normal" | "limited" | "unavailable";
 
+/**
+ * An ScVal as v1's /simulate-tx sends it: the JSON form the backend's
+ * stellar-sdk gives it. Only the arms read here are listed. The shape follows
+ * the backend's SDK version, so `parseReserveRetval` still takes `unknown` and
+ * checks it at runtime.
+ */
+export type ScValJson =
+  | { map: { key: ScValJson; val: ScValJson }[] }
+  | { symbol: string }
+  | { i128: string };
+
+/** The part of a /simulate-tx reply the liquidity read uses. */
+interface ReserveSimulationReply {
+  simulationResponse?: { result?: { retval?: ScValJson } };
+}
+
 const RATE_SCALAR = BigInt("1000000000000"); // b_rate / d_rate carry 12 decimals
 const UTIL_NUMERATOR = BigInt("10000000");
 const UTIL_DENOMINATOR = BigInt("9999999"); // Blend's utilization rounding
@@ -197,8 +213,9 @@ export const readBlendReserveLiquidity = async ({
       return null;
     }
 
+    const reply = response as ReserveSimulationReply | undefined;
     const reserve = parseReserveRetval(
-      response?.simulationResponse?.result?.retval,
+      reply?.simulationResponse?.result?.retval,
     );
     if (!reserve) {
       captureException(new Error("Unexpected get_reserve result shape"));

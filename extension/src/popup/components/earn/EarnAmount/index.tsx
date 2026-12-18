@@ -749,6 +749,8 @@ export const EarnAmount = ({
             />
           )}
 
+          {/* 25%, 50%, 75% and Max. Mobile's Earn screens leave out 75%: a
+              deliberate difference between the platforms, by design. */}
           <PercentageButtons
             onSelect={(pct) => {
               trackEarnPercentAmountSelected({
