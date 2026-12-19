@@ -32,8 +32,8 @@ enum Pane {
 }
 
 export const VenueIcon = ({ venue }: { venue: RouteVenue }) => {
-  // /protocols icon URLs go stale; a failed load falls back like a missing
-  // one. Keyed by URL so another venue rendered in this slot still loads.
+  // A hop's icon URL can 404; a failed load falls back like a missing one.
+  // Keyed by URL so another venue rendered in this slot still loads.
   const [failedIcon, setFailedIcon] = useState<string | null>(null);
   return venue.icon && venue.icon !== failedIcon ? (
     <img
@@ -227,11 +227,9 @@ export const SwapDetailsSheet = ({
 }: SwapDetailsSheetProps) => {
   const { t } = useTranslation();
   const [pane, setPane] = useState(Pane.Details);
-  const { protocols, tokenLists, cachedIcons } =
-    useRouteSources(networkDetails);
+  const { tokenLists, cachedIcons } = useRouteSources(networkDetails);
   const view = buildRouteView({
     route,
-    protocols,
     tokenContext: {
       known: knownTokens,
       icons: { ...cachedIcons, ...icons },
