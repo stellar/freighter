@@ -20,4 +20,26 @@ describe("PercentageButtons", () => {
 
     expect(onSelect.mock.calls.map((c) => c[0])).toEqual([25, 50, 75, 100]);
   });
+
+  it("leaves every chip enabled by default", () => {
+    render(<PercentageButtons onSelect={jest.fn()} />);
+
+    const chips = screen.getAllByRole("button");
+    expect(chips).toHaveLength(4);
+    chips.forEach((chip) => expect(chip).toBeEnabled());
+  });
+
+  it("disables every chip when asked, and selects nothing", () => {
+    const onSelect = jest.fn();
+    render(<PercentageButtons onSelect={onSelect} isDisabled />);
+
+    const chips = screen.getAllByRole("button");
+    expect(chips).toHaveLength(4);
+    chips.forEach((chip) => {
+      expect(chip).toBeDisabled();
+      fireEvent.click(chip);
+    });
+
+    expect(onSelect).not.toHaveBeenCalled();
+  });
 });

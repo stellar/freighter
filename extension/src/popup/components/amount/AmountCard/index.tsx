@@ -47,6 +47,19 @@ export interface AmountCardProps {
   /** Pre-formatted max-spendable amount shown in the insufficient-balance
    * error (e.g. "123.23"); the token code is taken from assetCode. */
   maxSpendableText?: string;
+  /** Replaces the insufficient-balance sentence while isAmountTooHigh, for a
+   * limit that isn't the balance: a withdrawal above the pool's liquidity. */
+  invalidText?: string;
+  /** Makes the available balance a button, with a warning (i) after it, that
+   * explains the figure: a withdrawal's limited liquidity. Without it the
+   * balance is plain text. */
+  onAvailableBalanceClick?: () => void;
+  /** A line under the fiat row, about the amount, e.g. a withdrawal's
+   * "temporarily limited". Hidden while isAmountTooHigh shows its error. */
+  notice?: React.ReactNode;
+  /** False drops the fiat row and its toggle, for a token with no price.
+   * Defaults to true. */
+  hasFiatLine?: boolean;
   /**
    * The asset cannot be changed from this card, so the pill renders as a plain
    * label — no chevron, not focusable. Used by the Earn swap sheet, where the
@@ -90,6 +103,10 @@ export const AmountCard = ({
   isAmountTooHigh,
   isAmountLoading = false,
   maxSpendableText = "",
+  invalidText,
+  onAvailableBalanceClick,
+  notice,
+  hasFiatLine = true,
   isAssetLocked = false,
   isReadOnly = false,
   autoFocus = true,
@@ -171,16 +188,37 @@ export const AmountCard = ({
 
   const fontClass = `AmountCard__input-amount AmountCard__${amountFontSizeClass}`;
 
+  const availableBalance = (
+    <span
+      className="AmountCard__available-balance"
+      style={{ fontSize: `${availableBalanceFontSizePx}px` }}
+    >
+      {availableBalanceText}
+    </span>
+  );
+
   return (
     <div className="AmountCard">
       <div className="AmountCard__sending-label">
         <span>{label}</span>
-        <span
-          className="AmountCard__available-balance"
-          style={{ fontSize: `${availableBalanceFontSizePx}px` }}
-        >
-          {availableBalanceText}
-        </span>
+        {onAvailableBalanceClick ? (
+          <button
+            type="button"
+            className="AmountCard__available-balance-btn"
+            onClick={onAvailableBalanceClick}
+            data-testid="amount-card-available-balance-btn"
+          >
+            {availableBalance}
+            <span
+              className="AmountCard__available-balance-icon"
+              data-testid="amount-card-available-balance-info-icon"
+            >
+              <Icon.InfoCircle />
+            </span>
+          </button>
+        ) : (
+          availableBalance
+        )}
       </div>
 
       <div className="AmountCard__amount-row">
@@ -325,54 +363,64 @@ export const AmountCard = ({
         )}
       </div>
 
-      {/* The fiat line is always shown (callers pass "$0.00"/"--" when there is
-          no value); only the input-type toggle depends on a usable USD price. */}
-      <div className="AmountCard__balance-row">
-        <div className="AmountCard__amount-price">
-          {isAmountLoading ? (
-            <Shimmer width="3.5rem" height="0.875rem" />
-          ) : (
-            fiatLineText
-          )}
-          {/* Read-only cards (e.g. the swap "You receive" card) show the fiat
-              value but cannot toggle input type, so omit the toggle. The toggle
-              also needs a usable USD price. */}
-          {!isReadOnly && supportsUsd && (
-            // A plain button: the design's 16px chip is smaller than any SDS
-            // Button size.
-            <button
-              type="button"
-              className="AmountCard__fiat-toggle"
-              data-testid="amount-fiat-toggle"
-              // Do not take focus from the amount input. Pressing this fires a
-              // blur that a parent tracking focus reads as the user leaving the
-              // field — the swap CTA disables itself only while the input is
-              // focused, so it would flash enabled for a frame before the
-              // re-mounted input (crypto and fiat are separate inputs, each
-              // autoFocused) takes focus back.
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={(e) => {
-                e.preventDefault();
-                onToggleInputType();
-              }}
-            >
-              <Icon.SwitchVertical01 />
-            </button>
-          )}
+      {/* The fiat line is shown unless the caller drops it (callers pass
+          "$0.00"/"--" when there is no value); only the input-type toggle
+          depends on a usable USD price. */}
+      {hasFiatLine && (
+        <div className="AmountCard__balance-row">
+          <div className="AmountCard__amount-price">
+            {isAmountLoading ? (
+              <Shimmer width="3.5rem" height="0.875rem" />
+            ) : (
+              fiatLineText
+            )}
+            {/* Read-only cards (e.g. the swap "You receive" card) show the fiat
+                value but cannot toggle input type, so omit the toggle. The
+                toggle also needs a usable USD price. */}
+            {!isReadOnly && supportsUsd && (
+              // A plain button: the design's 16px chip is smaller than any SDS
+              // Button size.
+              <button
+                type="button"
+                className="AmountCard__fiat-toggle"
+                data-testid="amount-fiat-toggle"
+                // Do not take focus from the amount input. Pressing this fires
+                // a blur that a parent tracking focus reads as the user leaving
+                // the field — the swap CTA disables itself only while the input
+                // is focused, so it would flash enabled for a frame before the
+                // re-mounted input (crypto and fiat are separate inputs, each
+                // autoFocused) takes focus back.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onToggleInputType();
+                }}
+              >
+                <Icon.SwitchVertical01 />
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
+
+      {notice && !isAmountTooHigh && (
+        <div className="AmountCard__notice" data-testid="amount-card-notice">
+          {notice}
+        </div>
+      )}
 
       {isAmountTooHigh && (
         <div className="AmountCard__invalid-state">
           <Icon.AlertCircle />
           <span>
-            {t(
-              "Insufficient balance. Maximum spendable: {{amount}} {{symbol}}",
-              {
-                amount: maxSpendableText,
-                symbol: assetCode,
-              },
-            )}
+            {invalidText ??
+              t(
+                "Insufficient balance. Maximum spendable: {{amount}} {{symbol}}",
+                {
+                  amount: maxSpendableText,
+                  symbol: assetCode,
+                },
+              )}
           </span>
         </div>
       )}

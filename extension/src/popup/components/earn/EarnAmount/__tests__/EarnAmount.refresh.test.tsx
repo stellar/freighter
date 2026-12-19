@@ -52,10 +52,12 @@ const amountScreen = (refreshKey: number) => (
 
 describe("EarnAmount balance refresh", () => {
   const fetchData = jest.fn();
+  const loadCachedThenFresh = jest.fn();
 
   beforeEach(() => {
     jest.clearAllMocks();
     fetchData.mockResolvedValue(undefined);
+    loadCachedThenFresh.mockResolvedValue(undefined);
     jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
@@ -63,6 +65,7 @@ describe("EarnAmount balance refresh", () => {
     jest.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
       state: { state: RequestState.LOADING, data: null, error: null },
       fetchData,
+      loadCachedThenFresh,
     } as any);
   });
   afterEach(() => jest.restoreAllMocks());
@@ -72,12 +75,22 @@ describe("EarnAmount balance refresh", () => {
   // reads as 0 available.
   it("loads its balances again when the refresh key changes", () => {
     const { rerender } = render(amountScreen(0));
-    expect(fetchData).toHaveBeenCalledTimes(1);
-
     rerender(amountScreen(0));
-    expect(fetchData).toHaveBeenCalledTimes(1);
+    expect(fetchData).not.toHaveBeenCalled();
 
     rerender(amountScreen(1));
-    expect(fetchData).toHaveBeenCalledTimes(2);
+    expect(fetchData).toHaveBeenCalledTimes(1);
+    expect(fetchData).toHaveBeenCalledWith();
+  });
+
+  // Home has just loaded the balances, so the first visit opens on them
+  // instead of waiting on a fresh fetch behind a spinner. A swap's refresh
+  // skips the cache, which predates the swap.
+  it("opens cache-first once, and refreshes fresh after a swap", () => {
+    const { rerender } = render(amountScreen(0));
+    expect(loadCachedThenFresh).toHaveBeenCalledTimes(1);
+
+    rerender(amountScreen(1));
+    expect(loadCachedThenFresh).toHaveBeenCalledTimes(1);
   });
 });

@@ -11,9 +11,14 @@ const PERCENTAGE_OPTIONS = [
 
 export interface PercentageButtonsProps {
   onSelect: (pct: number) => void;
+  /** Disables every chip, e.g. until there is an amount to take a share of. */
+  isDisabled?: boolean;
 }
 
-export const PercentageButtons = ({ onSelect }: PercentageButtonsProps) => {
+export const PercentageButtons = ({
+  onSelect,
+  isDisabled = false,
+}: PercentageButtonsProps) => {
   const { t } = useTranslation();
   return (
     <div className="PercentageButtons">
@@ -22,6 +27,7 @@ export const PercentageButtons = ({ onSelect }: PercentageButtonsProps) => {
           key={label}
           className="PercentageButtons__btn"
           type="button"
+          disabled={isDisabled}
           onClick={(e) => {
             e.preventDefault();
             onSelect(pct);
@@ -34,6 +40,7 @@ export const PercentageButtons = ({ onSelect }: PercentageButtonsProps) => {
         className="PercentageButtons__btn"
         type="button"
         data-testid="SendAmountSetMax"
+        disabled={isDisabled}
         onClick={(e) => {
           e.preventDefault();
           onSelect(100);

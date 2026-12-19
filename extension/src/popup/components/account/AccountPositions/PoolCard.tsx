@@ -18,6 +18,11 @@ interface PoolCardProps {
   position: PoolPosition;
   /** The pool takes no deposits: a "Frozen" badge on the card's right. */
   isFrozen?: boolean;
+  /**
+   * The pool is frozen and can't pay out one of the account's tokens in
+   * full: "Restricted" in place of "Frozen".
+   */
+  isRestricted?: boolean;
   onClick: () => void;
 }
 
@@ -30,11 +35,25 @@ interface PoolCardProps {
 export const PoolCard = ({
   position,
   isFrozen = false,
+  isRestricted = false,
   onClick,
 }: PoolCardProps) => {
   const { t } = useTranslation();
   const summary = getPoolPositionSummary(position);
   const gain = formatGainBadge(summary.gainPercent);
+  // A restricted pool is a frozen one that says more, in the same badge.
+  const getBadge = () => {
+    if (isRestricted) {
+      return {
+        label: t("Restricted"),
+        testId: `pool-card-restricted-${position.id}`,
+      };
+    }
+    return isFrozen
+      ? { label: t("Frozen"), testId: `pool-card-frozen-${position.id}` }
+      : null;
+  };
+  const badge = getBadge();
 
   return (
     <button
@@ -81,13 +100,10 @@ export const PoolCard = ({
           {t("{{rate}} Net APY", { rate: formatRate(summary.apy) })}
         </span>
       </span>
-      {isFrozen && (
-        <span
-          className="PositionPoolCard__frozen"
-          data-testid={`pool-card-frozen-${position.id}`}
-        >
+      {badge && (
+        <span className="PositionPoolCard__frozen" data-testid={badge.testId}>
           <Icon.Snowflake01 />
-          {t("Frozen")}
+          {badge.label}
         </span>
       )}
     </button>

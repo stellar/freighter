@@ -412,7 +412,8 @@ export const AssetDetail = ({
     // Only a native balance has no issuer, and native is never removable.
     issuer: canonical.issuer || "",
     image: assetIconUrl || null,
-    domain: assetDomain || null,
+    // useAssetDomain returns a single space when there is no home domain.
+    domain: assetDomain.trim() || null,
     contract: assetContract || undefined,
   };
   const hasBalance =

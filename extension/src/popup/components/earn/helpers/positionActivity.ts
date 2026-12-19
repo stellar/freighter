@@ -252,9 +252,25 @@ export const getBlendActivityFromHistory = ({
       return;
     }
 
+    // One call can carry two requests for the same token and type, such as a
+    // withdrawal from both of a token's buckets: one event, listed once.
+    const itemsByTokenAndType = new Map<string, PositionActivityItem>();
     requests.forEach((request, index) => {
       const type = BLEND_REQUEST_ACTIVITY[Number(request.request_type)];
       if (!type) {
+        return;
+      }
+
+      const key = `${request.address}:${type}`;
+      const sameEvent = itemsByTokenAndType.get(key);
+      if (sameEvent) {
+        // A withdrawal's first item already carries the pool's whole payout
+        // of the token; each deposit request moved what it asked for.
+        if (type === PositionActivityType.DEPOSIT) {
+          sameEvent.amount = (
+            BigInt(sameEvent.amount ?? "0") + request.amount
+          ).toString();
+        }
         return;
       }
 
@@ -270,7 +286,7 @@ export const getBlendActivityFromHistory = ({
             })
           : request.amount.toString();
 
-      items.push({
+      const item: PositionActivityItem = {
         id: `${operation.id}:${index}`,
         protocol: "blend",
         positionId: poolId,
@@ -282,7 +298,9 @@ export const getBlendActivityFromHistory = ({
         envelopeXdr,
         feeCharged: readFeeCharged(operation.transaction_attr?.fee_charged),
         usdValueAtEvent: null,
-      });
+      };
+      itemsByTokenAndType.set(key, item);
+      items.push(item);
     });
   });
 

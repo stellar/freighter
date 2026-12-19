@@ -43,12 +43,29 @@ describe("useSimulateEarnDeposit", () => {
     jest.useFakeTimers();
     (buildAndSimulateBlendDeposit as jest.Mock).mockResolvedValue({
       preparedTransaction: "PREPARED",
+      // The envelope's resource fee, 15% above the simulation's.
+      resourceFee: "1150",
       simulationResponse: { minResourceFee: "1000" },
     });
   });
   afterEach(() => {
     jest.useRealTimers();
     jest.clearAllMocks();
+  });
+
+  it("reports the envelope's resource fee, the one signed, not the simulation's", async () => {
+    (useScanTx as jest.Mock).mockReturnValue({
+      scanTx: jest.fn().mockResolvedValue(null),
+    });
+    const { result } = renderSimulate();
+
+    let payload: SimulateTxData | undefined;
+    await act(async () => {
+      payload = await result.current.simulate(PARAMS);
+    });
+
+    expect(payload?.resourceFee).toBe("0.000115");
+    expect(payload?.inclusionFee).toBe("0.00001");
   });
 
   it("keeps a scan that answers in time", async () => {

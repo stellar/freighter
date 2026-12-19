@@ -138,7 +138,11 @@ export const getVerifiedTokens = async ({
       for (const record of list) {
         const regex = new RegExp(contractId, "i");
         if (record.contract && record.contract.match(regex)) {
-          verifiedToken = record;
+          // The lists are in priority order. Use the data of the first list
+          // that has the token, and record the name of each list that has it.
+          if (!Object.keys(verifiedToken).length) {
+            verifiedToken = record;
+          }
           verifiedLists.push(data.name);
           break;
         }

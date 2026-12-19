@@ -16,15 +16,17 @@ interface NetworkFeeSheetProps {
   onClose: () => void;
   /** Onramp is mainnet-only; elsewhere only receiving is offered. */
   canBuyXlm: boolean;
+  /** What the missing fee holds up; the deposit's sentence by default. */
+  body?: string;
 }
 
 /**
  * Blocks review when the account cannot cover the transaction fee.
  *
  * A Soroban invoke's fee is always paid in XLM, so this fires regardless of
- * which asset is being deposited. Deliberately not the swap flow's
+ * which asset is being deposited or withdrawn. Deliberately not the swap flow's
  * XlmReserveSheet: that one's copy is about funding a new trustline's reserve,
- * which a SupplyCollateral deposit never creates.
+ * which an Earn transaction never creates.
  *
  * Laid out like the "Not enough" sheet (Varial 4478:115952), whose
  * stylesheet it imports.
@@ -32,6 +34,7 @@ interface NetworkFeeSheetProps {
 export const NetworkFeeSheet = ({
   onClose,
   canBuyXlm,
+  body,
 }: NetworkFeeSheetProps) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -58,9 +61,10 @@ export const NetworkFeeSheet = ({
         />
 
         <div className="NotEnoughTokenSheet__body">
-          {t(
-            "You don’t have enough available XLM to cover the transaction fee. Add XLM to continue with your deposit.",
-          )}
+          {body ??
+            t(
+              "You don’t have enough available XLM to cover the transaction fee. Add XLM to continue with your deposit.",
+            )}
         </div>
 
         <div className="NotEnoughTokenSheet__actions">

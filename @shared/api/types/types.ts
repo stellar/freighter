@@ -514,7 +514,8 @@ export type DiscoverData = ProtocolEntry[];
 export interface LedgerKeyAccount {
   account_id: string;
   balance: string;
-  seq_num: number;
+  /** Base-10 string: the backend sends it as a string, past 2^53 on mainnet. */
+  seq_num: string;
   num_sub_entries: number;
   inflation_dest: string;
   flags: number;
