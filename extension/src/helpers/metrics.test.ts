@@ -61,6 +61,7 @@ import {
 } from "constants/localStorageTypes";
 import { AccountType } from "@shared/api/types";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
+import { METRICS_USER_ID } from "constants/localStorageTypes";
 
 describe("getAccountIdHash", () => {
   const PUBLIC_KEY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
@@ -393,6 +394,119 @@ describe("initAmplitude SDK config", () => {
       undefined,
       expect.objectContaining({ appVersion: "9.9.9", autocapture: false }),
     );
+  });
+});
+
+describe("initAmplitude user id (identity split)", () => {
+  const WALLET_ID = "ab".repeat(32);
+
+  const initIsolated = async (sdkUserId?: string) => {
+    let mod: typeof import("helpers/metrics");
+    jest.isolateModules(() => {
+      mod = require("helpers/metrics");
+    });
+    const sdk = require("@amplitude/analytics-browser") as typeof amplitude;
+    (sdk.getUserId as jest.Mock).mockReturnValue(sdkUserId);
+    await mod!.initAmplitude();
+    return sdk;
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it("leaves a fresh install anonymous (no user id before the wallet exists)", async () => {
+    const sdk = await initIsolated();
+    expect(sdk.setUserId).toHaveBeenCalledTimes(1);
+    expect(sdk.setUserId).toHaveBeenCalledWith(undefined);
+    // A fresh install must not get a placeholder id persisted for Amplitude.
+    expect(localStorage.getItem(METRICS_USER_ID)).toBeNull();
+  });
+
+  it("never sends a numeric placeholder id, and clears one the SDK kept", async () => {
+    localStorage.setItem(METRICS_USER_ID, "5731829350482309");
+    const sdk = await initIsolated("5731829350482309");
+    expect(sdk.setUserId).toHaveBeenCalledTimes(1);
+    expect(sdk.setUserId).toHaveBeenCalledWith(undefined);
+  });
+
+  it("sets the stored wallet id", async () => {
+    localStorage.setItem(METRICS_USER_ID, WALLET_ID);
+    const sdk = await initIsolated();
+    expect(sdk.setUserId).toHaveBeenCalledWith(WALLET_ID);
+  });
+
+  it("queues the clear even when the SDK getter is not ready yet", async () => {
+    // amplitude.init() is async: before it ends, getUserId() is undefined,
+    // and init later restores a saved numeric id. The clear must still go.
+    localStorage.setItem(METRICS_USER_ID, "5731829350482309");
+    const sdk = await initIsolated(undefined);
+    expect(sdk.setUserId).toHaveBeenCalledWith(undefined);
+  });
+
+  it("does not set the stored wallet id without data-sharing consent", async () => {
+    localStorage.setItem(METRICS_USER_ID, WALLET_ID);
+    const settings = require("popup/ducks/settings");
+    (settings.settingsDataSharingSelector as jest.Mock).mockReturnValue(false);
+    try {
+      const sdk = await initIsolated();
+      expect(sdk.setUserId).toHaveBeenCalledTimes(1);
+      expect(sdk.setUserId).toHaveBeenCalledWith(undefined);
+    } finally {
+      (settings.settingsDataSharingSelector as jest.Mock).mockReturnValue(true);
+    }
+  });
+
+  it("sets the wallet id when consent is given, and clears it when consent is withdrawn", async () => {
+    localStorage.setItem(METRICS_USER_ID, WALLET_ID);
+    let mod: typeof import("helpers/metrics");
+    let settings: { settingsDataSharingSelector: jest.Mock };
+    let appStore: { subscribe: jest.Mock };
+    jest.isolateModules(() => {
+      mod = require("helpers/metrics");
+      settings = require("popup/ducks/settings");
+      appStore = require("popup/App").store;
+    });
+    const sdk = require("@amplitude/analytics-browser") as typeof amplitude;
+    settings!.settingsDataSharingSelector.mockReturnValue(false);
+    appStore!.subscribe.mockClear();
+    try {
+      await mod!.initAmplitude();
+      expect(sdk.setUserId).toHaveBeenLastCalledWith(undefined);
+      const onStoreChange =
+        appStore!.subscribe.mock.calls[
+          appStore!.subscribe.mock.calls.length - 1
+        ][0];
+
+      // The consent hydrates (or the user turns data sharing on).
+      settings!.settingsDataSharingSelector.mockReturnValue(true);
+      onStoreChange();
+      expect(sdk.setUserId).toHaveBeenLastCalledWith(WALLET_ID);
+
+      // The user turns data sharing off.
+      settings!.settingsDataSharingSelector.mockReturnValue(false);
+      onStoreChange();
+      expect(sdk.setUserId).toHaveBeenLastCalledWith(undefined);
+    } finally {
+      settings!.settingsDataSharingSelector.mockReturnValue(true);
+    }
+  });
+
+  it("finishes init when the storage read throws", async () => {
+    const getItem = jest
+      .spyOn(Storage.prototype, "getItem")
+      .mockImplementation(() => {
+        throw new Error("storage unavailable");
+      });
+    try {
+      const sdk = await initIsolated();
+      expect(sdk.setUserId).toHaveBeenCalledWith(undefined);
+      // Init went past the user id step: the bundle id Identify was sent.
+      expect(sdk.identify).toHaveBeenCalled();
+    } finally {
+      getItem.mockRestore();
+    }
   });
 });
 
