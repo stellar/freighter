@@ -36,6 +36,35 @@
     text-box-trim: trim-end;
   }
 
+  // The balance when it explains itself: the words, then a 14px warning (i)
+  // 4px after them. One button, reset to text, so a tap on either opens the
+  // explanation.
+  &__available-balance-btn {
+    display: flex;
+    align-items: center;
+    gap: pxToRem(4px);
+    flex-shrink: 1;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  &__available-balance-icon {
+    display: flex;
+    flex-shrink: 0;
+    color: var(--sds-clr-amber-09);
+
+    svg {
+      width: pxToRem(14px);
+      height: pxToRem(14px);
+      stroke: currentColor;
+    }
+  }
+
   &__amount-row {
     display: flex;
     align-items: center;
@@ -208,6 +237,11 @@
       width: pxToRem(12px);
       height: pxToRem(12px);
     }
+  }
+
+  // The caller draws the line; the card only gives it its place.
+  &__notice {
+    margin-top: pxToRem(8px);
   }
 
   &__invalid-state {

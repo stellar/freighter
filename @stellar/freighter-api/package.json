@@ -5,7 +5,7 @@
   "author": "Stellar Development Foundation <hello@stellar.org>",
   "description": "Utility functions to interact with the Varial extension",
   "repository": {
-    "url": "git@github.com:stellar/freighter.git",
+    "url": "git+https://github.com/stellar/freighter.git",
     "type": "git"
   },
   "main": "build/index.min.js",

@@ -234,7 +234,10 @@ export interface BlendSupplyRow {
   apy: number | null;
   /** 0 means no emissions stream; null means an active stream that cannot be priced. */
   emissionsApr: number | null;
-  /** Lifetime interest, raw token units. */
+  /**
+   * Interest held in what is still supplied, raw token units. A withdrawal
+   * takes its share with it; a full withdrawal resets it to 0.
+   */
   interestEarned: string;
   interestEarnedUsd: number | null;
   claimableBlnd: string;

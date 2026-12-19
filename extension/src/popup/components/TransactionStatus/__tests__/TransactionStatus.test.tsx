@@ -52,4 +52,43 @@ describe("TransactionStatus", () => {
       "100 XLM was swapped for 149.99 USDC",
     );
   });
+
+  // Swap, Send and Deposit pass the parts, as before the caption prop.
+  it("composes the caption from the amount, the verb and the target", () => {
+    renderStatus(false);
+
+    const caption = screen.getByTestId("status-caption");
+    expect(
+      Array.from(caption.children).map((el) => [el.textContent, el.className]),
+    ).toEqual([
+      ["100 XLM", ""],
+      [" was swapped for ", "TransactionStatus__caption-verb"],
+      ["149.99 USDC", ""],
+    ]);
+  });
+
+  it("shows a given caption in place of the composed one", () => {
+    render(
+      <TransactionStatus
+        isPending={false}
+        title="Saque concluído"
+        fromIcon={<span data-testid="from-icon" />}
+        toIcon={<span data-testid="to-icon" />}
+        caption={
+          <>
+            500.00 USDC{" "}
+            <span className="TransactionStatus__caption-verb">sacado de</span>{" "}
+            Pool Fixed v2
+          </>
+        }
+        captionTestId="status-caption"
+      />,
+    );
+
+    const caption = screen.getByTestId("status-caption");
+    expect(caption).toHaveTextContent("500.00 USDC sacado de Pool Fixed v2");
+    expect(
+      Array.from(caption.children).map((el) => [el.textContent, el.className]),
+    ).toEqual([["sacado de", "TransactionStatus__caption-verb"]]);
+  });
 });

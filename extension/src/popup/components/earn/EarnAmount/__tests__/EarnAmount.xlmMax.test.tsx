@@ -7,12 +7,11 @@ import {
   waitFor,
 } from "@testing-library/react";
 import BigNumber from "bignumber.js";
-import { Account } from "stellar-sdk";
 
 import { TESTNET_NETWORK_DETAILS, NETWORKS } from "@shared/constants/stellar";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { getBlendSuppliedTokens } from "@shared/api/helpers/blend";
-import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
+import { getAccountSequence } from "@shared/api/helpers/getAccountSequence";
 import { simulateTransaction } from "@shared/api/internal";
 import { emitMetric } from "helpers/metrics";
 import { RequestState } from "constants/request";
@@ -23,15 +22,19 @@ import * as BlendDeposit from "popup/helpers/blendDeposit";
 import * as UseNetworkFees from "popup/helpers/useNetworkFees";
 import { initialState as earnInitialState } from "popup/ducks/earn";
 import { initialState as transactionSubmissionInitialState } from "popup/ducks/transactionSubmission";
-import { getTestStore, TEST_PUBLIC_KEY, Wrapper } from "popup/__testHelpers__";
+import {
+  assembleSimulatedTx,
+  getTestStore,
+  TEST_PUBLIC_KEY,
+  Wrapper,
+} from "popup/__testHelpers__";
 
 jest.mock("@shared/api/helpers/blend", () => ({
   getBlendSuppliedTokens: jest.fn(),
 }));
 
-jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
-  ...jest.requireActual("@shared/api/helpers/stellarSdkServer"),
-  stellarSdkServer: jest.fn(),
+jest.mock("@shared/api/helpers/getAccountSequence", () => ({
+  getAccountSequence: jest.fn(),
 }));
 
 jest.mock("@shared/api/internal", () => ({
@@ -111,14 +114,28 @@ const isReviewOpen = () =>
       ?.classList.contains("open"),
   );
 
-/** Each build in turn reports these resource fees, in stroops. */
+/**
+ * Each build in turn simulates these resource fees, in stroops. The envelope
+ * then declares 15% more, and that is the fee the deposit has to leave room
+ * for.
+ */
 const measureFees = (...stroops: string[]) => {
   stroops.forEach((minResourceFee) => {
     (simulateTransaction as jest.Mock).mockImplementationOnce(
-      async ({ xdr }: { xdr: string }) => ({
+      async ({
+        xdr,
+        networkDetails,
+      }: {
+        xdr: string;
+        networkDetails: { networkPassphrase: string };
+      }) => ({
         ok: true,
         response: {
-          preparedTransaction: xdr,
+          preparedTransaction: assembleSimulatedTx({
+            xdr,
+            networkPassphrase: networkDetails.networkPassphrase,
+            resourceFee: minResourceFee,
+          }),
           simulationResponse: { minResourceFee },
         },
       }),
@@ -134,7 +151,7 @@ const builtAmounts = () =>
 const feeShortfallsShown = () =>
   (emitMetric as jest.Mock).mock.calls.filter(
     ([name, props]) =>
-      name === "earn.xlm_fee_insufficient_shown" &&
+      name === "earn.deposit_xlm_fee_insufficient_shown" &&
       props?.reason === "fee_not_covered",
   );
 
@@ -161,19 +178,16 @@ describe("EarnAmount's XLM deposit at Max", () => {
         error: null,
       },
       fetchData: jest.fn().mockResolvedValue(earnAmountData),
+      loadCachedThenFresh: jest.fn().mockResolvedValue(undefined),
     } as any);
     jest.spyOn(BlendDeposit, "buildAndSimulateBlendDeposit");
-    (stellarSdkServer as jest.Mock).mockReturnValue({
-      loadAccount: jest
-        .fn()
-        .mockResolvedValue(new Account(TEST_PUBLIC_KEY, "1")),
-    });
+    (getAccountSequence as jest.Mock).mockResolvedValue("1");
     (getBlendSuppliedTokens as jest.Mock).mockResolvedValue("0");
   });
   afterEach(() => jest.restoreAllMocks());
 
   it("is lowered by the measured fee, built again and reviewed", async () => {
-    // 0.0546395 XLM, both times.
+    // 0.0546395 XLM simulated, both times: 0.0628355 XLM with the margin.
     measureFees("546395", "546395");
     renderXlmDeposit();
     fireEvent.click(screen.getByTestId("SendAmountSetMax"));
@@ -181,11 +195,11 @@ describe("EarnAmount's XLM deposit at Max", () => {
     await pressReview();
 
     await waitFor(() => expect(isReviewOpen()).toBe(true));
-    expect(builtAmounts()).toEqual(["99.99999", "99.9453505"]);
-    expect(getTestStore()!.getState().earn.reviewedAmount).toBe("99.9453505");
+    expect(builtAmounts()).toEqual(["99.99999", "99.9371545"]);
+    expect(getTestStore()!.getState().earn.reviewedAmount).toBe("99.9371545");
     expect(
       getTestStore()!.getState().transactionSubmission.transactionData.amount,
-    ).toBe("99.9453505");
+    ).toBe("99.9371545");
     expect(feeShortfallsShown()).toHaveLength(0);
   });
 

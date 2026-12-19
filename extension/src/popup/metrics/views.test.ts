@@ -80,6 +80,16 @@ describe("views navigate handler → screen.viewed", () => {
     expect(emitMetric).not.toHaveBeenCalled();
   });
 
+  it("does not emit a screen-view for the withdraw container route", () => {
+    // Like Earn's: the withdrawal's own steps report its screens.
+    (captureException as jest.Mock).mockClear();
+    fireNavigate(ROUTES.earnWithdraw);
+    expect(emitScreenViewed).not.toHaveBeenCalled();
+    expect(emitMetric).not.toHaveBeenCalled();
+    // Left out on purpose, not uncatalogued.
+    expect(captureException).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["manage assets", ROUTES.manageAssets],
     ["connected apps", ROUTES.manageConnectedApps],
@@ -93,10 +103,33 @@ describe("views navigate handler → screen.viewed", () => {
   });
 
   it("skips (does not throw) and reports to Sentry for an uncatalogued route (D6)", () => {
+    // A route someone added to ROUTES without a SCREEN_BY_ROUTE entry. Babel
+    // compiles the enum to a plain object, so a member can be added for the
+    // duration of the test.
+    const routes = ROUTES as unknown as Record<string, string>;
+    routes.testOnlyNewRoute = "/some-brand-new-route";
     (captureException as jest.Mock).mockClear();
-    expect(() => fireNavigate("/some-brand-new-route")).not.toThrow();
+    try {
+      expect(() => fireNavigate("/some-brand-new-route")).not.toThrow();
+      expect(emitScreenViewed).not.toHaveBeenCalled();
+      expect(captureException).toHaveBeenCalledTimes(1);
+    } finally {
+      delete routes.testOnlyNewRoute;
+    }
+  });
+
+  it.each([
+    // The Home path before 5.33.0, still loaded by scripts written against it.
+    ["a retired route", "/account"],
+    ["a path that was never a route", "/send"],
+  ])("skips without reporting to Sentry for %s", (_label, pathname) => {
+    // The router's catch-all redirects these to Home, which emits its own
+    // screen-view. A report here would only record that someone typed a URL.
+    (captureException as jest.Mock).mockClear();
+    expect(() => fireNavigate(pathname)).not.toThrow();
     expect(emitScreenViewed).not.toHaveBeenCalled();
-    expect(captureException).toHaveBeenCalledTimes(1);
+    expect(emitMetric).not.toHaveBeenCalled();
+    expect(captureException).not.toHaveBeenCalled();
   });
 
   it("attaches a step for completion/success screens", () => {

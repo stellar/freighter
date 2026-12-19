@@ -55,11 +55,15 @@ describe("METRIC_NAMES domain-event catalog", () => {
     expect(METRIC_NAMES.earnPoolDetailsTabSelected).toBe(
       "earn.pool_details_tab_selected",
     );
-    expect(METRIC_NAMES.earnMaxAmountSelected).toBe("earn.max_amount_selected");
-    expect(METRIC_NAMES.earnXlmFeeInsufficientShown).toBe(
-      "earn.xlm_fee_insufficient_shown",
+    expect(METRIC_NAMES.earnMaxAmountSelected).toBe(
+      "earn.deposit_max_amount_selected",
     );
-    expect(METRIC_NAMES.earnSimulationFailed).toBe("earn.simulation_failed");
+    expect(METRIC_NAMES.earnXlmFeeInsufficientShown).toBe(
+      "earn.deposit_xlm_fee_insufficient_shown",
+    );
+    expect(METRIC_NAMES.earnSimulationFailed).toBe(
+      "earn.deposit_simulation_failed",
+    );
     expect(METRIC_NAMES.earnDepositCompleted).toBe("earn.deposit_completed");
     expect(METRIC_NAMES.earnDepositFailed).toBe("earn.deposit_failed");
     expect(METRIC_NAMES.earnDepositDismissed).toBe(
