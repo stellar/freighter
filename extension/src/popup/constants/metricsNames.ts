@@ -218,6 +218,11 @@ export const METRIC_NAMES = {
   // An own account went from a USD value of zero to above zero, on mainnet.
   // Mobile emits the same event.
   accountFunded: "account.funded",
+  // The balance information sheet opened from the partial or unknown total.
+  // Mobile emits the same event.
+  homeTotalInfoOpened: "home.total_info_opened",
+  // A Home tab's error panel came on screen. Mobile emits the same event.
+  homeTabErrorShown: "home.tab_error_shown",
   accountRenamed: "account.renamed",
   accountPublicKeyCopied: "account.public_key_copied",
   accountStellarExpertOpened: "account.stellar_expert_opened",

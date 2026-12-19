@@ -312,28 +312,54 @@ export const getBlendPositions = async ({
   publicKey: string;
   networkDetails: NetworkDetails;
 }): Promise<AccountPositions> => {
+  const byAddress = await getBlendPositionsBatch({
+    publicKeys: [publicKey],
+    networkDetails,
+  });
+  return byAddress[publicKey];
+};
+
+/**
+ * Several accounts' positions in one request, keyed by address, each read as
+ * `getBlendPositions` reads one. An address the reply leaves out gets no
+ * positions, as an account unknown to the indexer does.
+ */
+export const getBlendPositionsBatch = async ({
+  publicKeys,
+  networkDetails,
+}: {
+  publicKeys: string[];
+  networkDetails: NetworkDetails;
+}): Promise<Record<string, AccountPositions>> => {
   const data = await fetchBlendData<ApiAccountPositions[]>({
     method: "POST",
     path: `/accounts/positions?network=${networkDetails.network}`,
-    body: JSON.stringify({ addresses: [publicKey] }),
+    body: JSON.stringify({ addresses: publicKeys }),
     label: "Blend positions",
   });
 
-  const entry = data[0];
-  if (!entry) {
-    return emptyAccountPositions(publicKey);
-  }
-
-  return {
-    address: entry.address,
-    totalValueUsd: entry.total_value_usd ?? null,
-    netApy: entry.net_apy ?? null,
-    positions: (entry.positions || [])
-      .filter((position) => position.protocol === "blend")
-      .map(mapPoolPosition)
-      .filter(suppliesTokens),
-    backstop: (entry.backstop || []).map(mapBackstopRow),
-  };
+  const entries = new Map(data.map((entry) => [entry.address, entry]));
+  return Object.fromEntries(
+    publicKeys.map((publicKey) => {
+      const entry = entries.get(publicKey);
+      if (!entry) {
+        return [publicKey, emptyAccountPositions(publicKey)];
+      }
+      return [
+        publicKey,
+        {
+          address: entry.address,
+          totalValueUsd: entry.total_value_usd ?? null,
+          netApy: entry.net_apy ?? null,
+          positions: (entry.positions || [])
+            .filter((position) => position.protocol === "blend")
+            .map(mapPoolPosition)
+            .filter(suppliesTokens),
+          backstop: (entry.backstop || []).map(mapBackstopRow),
+        },
+      ];
+    }),
+  );
 };
 
 /**

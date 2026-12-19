@@ -60,8 +60,9 @@ export const AddCollectibles = () => {
     collections[networkDetails?.network || ""]?.[publicKey || ""] || [];
 
   const handleSubmit = async (values: FormValues) => {
+    let fetchedCollectible: Awaited<ReturnType<typeof fetchCollectibles>>;
     try {
-      const fetchedCollectible = await fetchCollectibles({
+      fetchedCollectible = await fetchCollectibles({
         publicKey,
         networkDetails,
         contracts: [
@@ -71,7 +72,13 @@ export const AddCollectibles = () => {
           },
         ],
       });
+    } catch {
+      // The failed lookup is already reported where it happened.
+      setAddCollectibleError(t("Collectible not found"));
+      return;
+    }
 
+    try {
       // check to see if the collectible only returns an error from the API
       // this would indicate it doesn't exist
       if (

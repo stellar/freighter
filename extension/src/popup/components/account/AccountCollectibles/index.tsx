@@ -14,6 +14,8 @@ import { ROUTES } from "popup/constants/routes";
 import { CollectibleDetail, SelectedCollectible } from "../CollectibleDetail";
 import { CollectibleInfoImage } from "../CollectibleInfo";
 import { InlineAddButton } from "../InlineAddButton";
+import { HomeTabErrorPanel } from "../HomeTabErrorPanel";
+import { TabsList } from "popup/views/Account/contexts/activeTabContext";
 import { HomeEmptyState } from "../HomeEmptyState";
 
 import "./styles.scss";
@@ -322,10 +324,10 @@ export const AccountCollectibles = ({
   if (!hasValidCollections && hasError) {
     return (
       <div
-        className="AccountCollectibles AccountCollectibles--error"
+        className="AccountCollectibles AccountCollectibles--empty"
         data-testid="account-collectibles"
       >
-        {addCollectibleButton}
+        <HomeTabErrorPanel tab={TabsList.COLLECTIBLES} />
       </div>
     );
   }

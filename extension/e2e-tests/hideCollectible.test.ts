@@ -8,7 +8,7 @@ import {
   stubTokenPrices,
   stubCollectibles,
 } from "./helpers/stubs";
-import { switchNetwork } from "./helpers/network";
+import { expectHomeReady, switchNetwork } from "./helpers/network";
 
 test("Hide and unhide a collectible", async ({
   page,
@@ -82,7 +82,7 @@ test("Hide and unhide a collectible", async ({
   await switchNetwork(page, "Mainnet");
 
   // Navigate to collectibles tab
-  await expect(page.getByTestId("account-view")).toBeVisible();
+  await expectHomeReady(page);
   await page.getByTestId("account-tab-collectibles").click();
 
   // Verify collectibles are showing
@@ -175,7 +175,7 @@ test("Hidden collectibles view shows empty state when no collectibles are hidden
   await switchNetwork(page, "Mainnet");
 
   // Navigate to collectibles tab
-  await expect(page.getByTestId("account-view")).toBeVisible();
+  await expectHomeReady(page);
   await page.getByTestId("account-tab-collectibles").click();
 
   // Navigate to hidden collectibles via the Add Collectible screen
@@ -235,7 +235,7 @@ test("Hiding a collectible removes it from the main view", async ({
   await switchNetwork(page, "Mainnet");
 
   // Navigate to collectibles tab
-  await expect(page.getByTestId("account-view")).toBeVisible();
+  await expectHomeReady(page);
   await page.getByTestId("account-tab-collectibles").click();
 
   // Initially, collection count should be 2

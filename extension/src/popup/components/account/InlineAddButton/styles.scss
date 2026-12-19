@@ -32,4 +32,20 @@
     stroke: var(--sds-clr-gray-09);
     @include icon-stroke(18);
   }
+
+  // Unavailable: plain muted text with no hover change, as mobile shows it.
+  &--disabled {
+    color: var(--sds-clr-gray-09);
+    cursor: default;
+    pointer-events: none;
+
+    &:hover,
+    &:active {
+      opacity: 1;
+    }
+
+    svg {
+      stroke: var(--sds-clr-gray-09);
+    }
+  }
 }

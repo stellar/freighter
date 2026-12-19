@@ -15,7 +15,12 @@ export const MultiPaneSlider = ({
   const [direction, setDirection] = useState<"forward" | "backward">("forward");
 
   useEffect(() => {
-    if (activeIndex === displayedIndex) return;
+    if (activeIndex === displayedIndex) {
+      // Back on the pane still shown before the slide ended: stop the slide
+      // rather than render that pane twice.
+      setTransitioning(false);
+      return undefined;
+    }
 
     setDirection(activeIndex > displayedIndex ? "forward" : "backward");
     setTransitioning(true);
@@ -28,15 +33,19 @@ export const MultiPaneSlider = ({
     return () => clearTimeout(timeout);
   }, [activeIndex, displayedIndex]);
 
+  // Until the effect above stops it, a slide back to the pane still shown
+  // must not render that pane twice.
+  const isSliding = transitioning && activeIndex !== displayedIndex;
+
   return (
     <div className="multi-pane-slider">
       <div
-        className={`multi-pane-slider__container ${transitioning ? "multi-pane-slider__container--transitioning" : ""}`}
+        className={`multi-pane-slider__container ${isSliding ? "multi-pane-slider__container--transitioning" : ""}`}
       >
         <div
           key={displayedIndex}
           className={`multi-pane-slider__pane ${
-            transitioning
+            isSliding
               ? direction === "forward"
                 ? "slide-out-left"
                 : "slide-out-right"
@@ -45,7 +54,7 @@ export const MultiPaneSlider = ({
         >
           {panes[displayedIndex]}
         </div>
-        {transitioning && (
+        {isSliding && (
           <div
             key={activeIndex}
             className={`multi-pane-slider__pane ${

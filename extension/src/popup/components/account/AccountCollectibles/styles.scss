@@ -15,12 +15,6 @@
     padding: 0;
   }
 
-  // Error state: only the Add action, centered.
-  &--error {
-    align-items: center;
-    padding: 0;
-  }
-
   // Reserves the empty card's height (HomeEmptyState's 256px minimum), so
   // resolving into that state does not shift the tab under the reader.
   &__loader {

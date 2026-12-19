@@ -9,7 +9,7 @@ import {
   stubCollectibles,
   stubAllExternalApis,
 } from "./helpers/stubs";
-import { switchNetwork } from "./helpers/network";
+import { expectHomeReady, switchNetwork } from "./helpers/network";
 
 test("Add a collectible to an account", async ({
   page,
@@ -126,7 +126,7 @@ test("Add a collectible to an account", async ({
   await switchNetwork(page, "Mainnet");
 
   // add the collectible
-  await expect(page.getByTestId("account-view")).toBeVisible();
+  await expectHomeReady(page);
   await page.getByTestId("account-tab-collectibles").click();
   await page.getByTestId("add-collectible-btn").click();
   await expect(page.getByTestId("AppHeaderPageTitle")).toHaveText(

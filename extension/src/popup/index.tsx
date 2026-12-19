@@ -13,8 +13,9 @@ import "./styles/fonts.scss";
 import "./styles/varialPalette.scss";
 import "./styles/vendor/tailwind.css";
 
-// Before render. The static sds-theme-light on <body> stays as the
-// pre-script fallback — light-first, same as mobile.
+// Before render: sets the body's theme class, which index.html leaves out.
+// Until then the page shows the html background public/static/theme-init.js
+// picked (light when it can't tell — light-first, same as mobile).
 initColorScheme();
 syncThemePreferenceFromStorage();
 

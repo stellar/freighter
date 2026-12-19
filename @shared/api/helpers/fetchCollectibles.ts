@@ -6,6 +6,7 @@ import {
   CollectibleMetadataResponse,
 } from "../types";
 import { NetworkDetails } from "@shared/constants/stellar";
+import { compareTokenIds } from "@shared/helpers/collectibles";
 import { fetchMetadataJson } from "./fetchMetadataJson";
 import {
   isMetadataDataUri,
@@ -13,6 +14,14 @@ import {
 } from "./parseMetadataDataUri";
 import { fetchBackendV2 } from "./fetchBackendV2";
 import { redactErrorBody } from "./redactErrorBody";
+
+/**
+ * How long the collectibles request may take before the background aborts it
+ * and it fails as any other failed request does, so a backend that never
+ * answers can't leave the Collectibles tab loading. The same 15 seconds as
+ * Earn's requests and mobile's backend client.
+ */
+const COLLECTIBLES_REQUEST_TIMEOUT_MS = 15_000;
 
 /**
  * Fetches metadata for a collectible from its token URI.
@@ -79,7 +88,8 @@ export const fetchCollectibleMetadata = async (tokenUri: string) => {
  * @param {string} params.publicKey - The public key of the account to fetch collectibles for
  * @param {Array<{id: string, token_ids: string[]}>} params.contracts - Array of contract objects, each containing a contract ID and an array of token IDs to query
  * @param {NetworkDetails} params.networkDetails - Network configuration details (e.g., testnet, mainnet)
- * @returns {Promise<Collection[]>} Array of collection objects, each containing collectibles owned by the specified public key. Returns an empty array if the fetch fails or no collectibles are found.
+ * @returns {Promise<Collection[]>} Array of collection objects, in the backend's order, each containing collectibles owned by the specified public key, sorted by token ID (see `compareTokenIds`). Empty when none are found. A collection the backend could not read comes back as an `{ error }` entry.
+ * @throws When the request fails (a non-200 status or a network failure), so a failed read is not mistaken for owning none. It is reported to Sentry here before it is thrown; callers may report it again.
  *
  * @example
  * ```typescript
@@ -106,13 +116,13 @@ export const fetchCollectibles = async ({
       method: "POST",
       path: `/collectibles?network=${networkDetails.network}`,
       body: JSON.stringify({ owner: publicKey, contracts }),
+      timeoutMs: COLLECTIBLES_REQUEST_TIMEOUT_MS,
     });
 
     if (status !== 200) {
-      captureException(
+      throw new Error(
         `Failed to fetch collectibles - ${status}: ${redactErrorBody(body)}`,
       );
-      throw new Error(`Failed to fetch collectibles - ${status}`);
     }
 
     const { data } = body as { data: CollectiblesResponse };
@@ -127,21 +137,26 @@ export const fetchCollectibles = async ({
               address: collection.address,
               name: collection.name,
               symbol: collection.symbol,
-              collectibles: await Promise.all(
-                collection.collectibles.map(async (collectible) => {
-                  const metadata = await fetchCollectibleMetadata(
-                    collectible.token_uri,
-                  );
-                  return {
-                    collectionAddress: collection.address,
-                    collectionName: collection.name,
-                    metadata,
-                    owner: collectible.owner,
-                    tokenUri: collectible.token_uri,
-                    tokenId: collectible.token_id,
-                  };
-                }),
-              ),
+              // Sorted by token ID: the backend lists a collection's
+              // collectibles in the order its token reads finish, which
+              // changes from one read to the next.
+              collectibles: (
+                await Promise.all(
+                  collection.collectibles.map(async (collectible) => {
+                    const metadata = await fetchCollectibleMetadata(
+                      collectible.token_uri,
+                    );
+                    return {
+                      collectionAddress: collection.address,
+                      collectionName: collection.name,
+                      metadata,
+                      owner: collectible.owner,
+                      tokenUri: collectible.token_uri,
+                      tokenId: collectible.token_id,
+                    };
+                  }),
+                )
+              ).sort((a, b) => compareTokenIds(a.tokenId, b.tokenId)),
             },
           });
         }
@@ -159,6 +174,7 @@ export const fetchCollectibles = async ({
     }
   } catch (e) {
     captureException(`Error fetching collectibles: ${e}`);
+    throw e;
   }
 
   return fetchedCollections;

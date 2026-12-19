@@ -4,6 +4,7 @@ import { loginToTestAccount } from "../helpers/login";
 import { stubAccountBalancesV2 } from "../helpers/stubs";
 import { TEST_M_ADDRESS, TEST_TOKEN_ADDRESS } from "../helpers/test-token";
 import { goToAddAsset } from "../helpers/assets";
+import { expectHomeReady } from "../helpers/network";
 
 const isIntegrationMode = process.env.IS_INTEGRATION_MODE === "true";
 
@@ -437,7 +438,7 @@ test("Send token payment to C address", async ({
     // One step back, not two: search is reached from Home now, so leaving the
     // add flow lands on the account view rather than the retired asset list.
     await page.getByTestId("BackButton").click();
-    await expect(page.getByTestId("account-view")).toBeVisible();
+    await expectHomeReady(page);
   }
 
   await page.getByTestId("nav-link-send").click({ force: true });

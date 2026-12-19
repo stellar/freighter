@@ -101,8 +101,13 @@ const earnKeys = [
   "{{rate}} APY",
   "To",
   "or",
-  "Failed to fetch your positions.",
-  "Your positions could not be fetched at this time.",
+  "Unable to load tokens",
+  "Your tokens will update automatically once available.",
+  "Unable to load positions",
+  "Your positions will update automatically once available.",
+  "Unable to load collectibles",
+  "Your collectibles will update automatically once available.",
+  "No internet connection. Your balances and prices may be out of date or unavailable.",
   "We couldn’t load earnable tokens. Please try again.",
   "We couldn’t load your balances. Please try again.",
   "Start Earning",
@@ -255,6 +260,14 @@ describe("Welcome i18n parity", () => {
       expect(pt).toHaveProperty([k]);
       expect((pt as Record<string, string>)[k]).not.toEqual(k);
     });
+  });
+});
+
+describe("Home total i18n parity", () => {
+  it("translates the total's screen-reader label as one string in pt", () => {
+    const key = "{{amount}}, Balance information";
+    expect(en).toHaveProperty([key], key);
+    expect(pt).toHaveProperty([key], "{{amount}}, Informações do saldo");
   });
 });
 

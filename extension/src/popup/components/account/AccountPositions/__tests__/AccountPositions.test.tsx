@@ -258,9 +258,34 @@ describe("AccountPositions", () => {
     // empty state on a failure would assert something we do not know.
     renderTab({ hasError: true });
 
-    expect(screen.getByTestId("account-positions-error")).toBeInTheDocument();
+    expect(screen.getByTestId("home-tab-error-positions")).toBeInTheDocument();
+    expect(screen.getByText("Unable to load positions")).toBeInTheDocument();
     expect(
       screen.queryByTestId("account-positions-empty"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows + Deposit disabled under the panel when deposits are on", () => {
+    renderTab({
+      hasError: true,
+      state: { remoteConfig: { earn_deposit: true, isInitialized: true } },
+    });
+
+    expect(screen.getByRole("link", { name: "Deposit" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("leaves + Deposit out of the panel when deposits are off", () => {
+    renderTab({
+      hasError: true,
+      state: { remoteConfig: { earn_deposit: false, isInitialized: true } },
+    });
+
+    expect(screen.getByText("Unable to load positions")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Deposit" }),
     ).not.toBeInTheDocument();
   });
 

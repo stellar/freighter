@@ -76,21 +76,15 @@
     gap: pxToRem(16px);
     padding-top: pxToRem(16px);
     padding-bottom: pxToRem(16px);
+
+    // The offline notice sits right under the account row; the 16px gap
+    // moves below it, between the notice and the total.
+    &--offline {
+      padding-top: 0;
+    }
   }
 
   // Display/SM/600.
-  &__total-usd-balance {
-    display: flex;
-    font-size: pxToRem(32);
-    line-height: pxToRem(40px);
-    font-weight: var(--sds-fw-semi-bold);
-    letter-spacing: pxToRem(-1.28px);
-    justify-content: center;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
   // Figma's four 72px tiles leave 8px between them. Auto columns rather than a
   // fixed count: the Earn tile only renders while its flag is on and on
   // networks with an allowlisted Blend pool, so the row is 3 or 4 wide, and

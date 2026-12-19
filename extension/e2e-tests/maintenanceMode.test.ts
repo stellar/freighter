@@ -4,6 +4,7 @@ import {
   stubMaintenanceScreenVariant,
   stubMaintenanceBannerVariant,
 } from "./helpers/stubs";
+import { expectHomeReady } from "./helpers/network";
 
 // loginToTestAccount performs wallet import + network switching which typically
 // takes 20–40 s even with all external APIs stubbed. The default 15 s timeout
@@ -57,7 +58,7 @@ test("MaintenanceScreen overlay intercepts clicks on underlying UI", async ({
   await loginToTestAccount({ page, extensionId, context });
 
   // Confirm baseline — the account view is reachable before the overlay
-  await expect(page.getByTestId("account-view")).toBeVisible();
+  await expectHomeReady(page);
 
   await stubMaintenanceScreenVariant(page, {
     title: "Maintenance",

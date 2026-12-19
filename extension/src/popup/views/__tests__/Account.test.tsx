@@ -1,6 +1,7 @@
 import React from "react";
 import {
   act,
+  cleanup,
   render,
   waitFor,
   screen,
@@ -20,16 +21,19 @@ import {
   MAINNET_NETWORK_DETAILS,
   FUTURENET_NETWORK_DETAILS,
   NETWORKS,
+  NetworkDetails,
 } from "@shared/constants/stellar";
 import { Balances } from "@shared/api/types/backend-api";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { emitMetric } from "helpers/metrics";
+import { resetReportedHomeTabErrors } from "popup/views/Account/hooks/useTabErrorShownMetric";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
 import * as ApiInternal from "@shared/api/internal";
 import * as ExtensionMessaging from "@shared/api/helpers/extensionMessaging";
 import { defaultBlockaidScanAssetResult } from "@shared/helpers/stellar";
 import * as UseAssetDomain from "popup/helpers/useAssetDomain";
 import * as BlendLiquidity from "popup/helpers/blendLiquidity";
+import * as BlendHelpers from "@shared/api/helpers/blend";
 import * as ChangeTrustInternalModule from "popup/components/manageAssets/ManageAssetRows/ChangeTrustInternal";
 import { INDEXER_URL } from "@shared/constants/mercury";
 import { SERVICE_TYPES } from "@shared/constants/services";
@@ -64,6 +68,16 @@ import { DEFAULT_ASSETS_LISTS } from "@shared/constants/soroban/asset-list";
 import { DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES } from "@shared/constants/autoLock";
 import { AppDataType } from "helpers/hooks/useGetAppData";
 import * as AccountDataHooks from "../../views/Account/hooks/useGetAccountData";
+import * as HomeBalancesHooks from "../../views/Account/hooks/useHomeBalances";
+import * as HomePositionsHooks from "../../views/Account/hooks/useHomePositions";
+import * as HomeCollectiblesHooks from "../../views/Account/hooks/useHomeCollectibles";
+import * as EarnCatalogHooks from "../../views/Account/hooks/useEarnCatalog";
+import * as WalletsDataHooks from "popup/components/account/AccountSheet/hooks/useGetWalletsData";
+import { HomeShell } from "../../views/Account/hooks/useGetAccountData";
+import { HomeBalances } from "../../views/Account/hooks/useHomeBalances";
+import { HomePositions } from "../../views/Account/hooks/useHomePositions";
+import { HomeCollectibles } from "../../views/Account/hooks/useHomeCollectibles";
+import { HomeSectionStatus } from "../../views/Account/hooks/homeSection";
 import { RequestState } from "helpers/hooks/fetchHookInterface";
 import {
   ActiveTabProvider,
@@ -71,6 +85,8 @@ import {
   TabsList,
 } from "../Account/contexts/activeTabContext";
 import { onAccountValue } from "helpers/accountFunding";
+import { HOME_POLL_INTERVAL_MS } from "popup/constants/home";
+import { saveBalancesForAccount } from "popup/ducks/cache";
 
 const mockHistoryOperations = {
   operations: [
@@ -319,11 +335,146 @@ jest.mock("popup/helpers/navigate", () => ({
   closeWindow: jest.fn(),
 }));
 
+/** Home's shell, resolved for `TEST_PUBLIC_KEY` on Mainnet unless overridden. */
+const resolvedShell = (data: Partial<HomeShell> = {}) => ({
+  state: {
+    state: RequestState.SUCCESS,
+    error: null,
+    data: {
+      type: AppDataType.RESOLVED,
+      publicKey: TEST_PUBLIC_KEY,
+      applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
+      networkDetails: MAINNET_NETWORK_DETAILS,
+      allowList: ApiInternal.DEFAULT_ALLOW_LIST,
+      useCache: true,
+      ...data,
+    },
+  },
+  fetchData: jest.fn(),
+  refreshAppData: jest.fn(),
+});
+
+/** A shell whose app data request failed. */
+const failedShell = () => ({
+  state: { state: RequestState.ERROR, data: null, error: new Error("boom") },
+  fetchData: jest.fn(),
+  refreshAppData: jest.fn(),
+});
+
+const NO_POSITIONS = {
+  address: TEST_PUBLIC_KEY,
+  totalValueUsd: null,
+  netApy: null,
+  positions: [],
+  backstop: [],
+};
+
+// The spies `mockHome` sets up, restored after each test once Home has
+// unmounted, so no later render reaches a restored hook.
+let homeSpies: { mockRestore: () => void }[] = [];
+
+/**
+ * Swaps a file-level mock's implementation for one test; the one it replaced
+ * comes back after the test.
+ */
+const mockForTest = (fn: unknown, impl: (...args: any[]) => any) => {
+  const mock = fn as jest.Mock;
+  const previous = mock.getMockImplementation();
+  mock.mockImplementation(impl);
+  homeSpies.push({
+    mockRestore: () => {
+      mock.mockImplementation(previous);
+    },
+  });
+};
+
+/**
+ * Keeps the settings the app data request reads on `networkDetails`, rather
+ * than on whichever network an earlier test left `loadSettings` on.
+ */
+const keepSettingsOn = (networkDetails: NetworkDetails) => {
+  const settingsImpl = (
+    ApiInternal.loadSettings as jest.Mock
+  ).getMockImplementation()!;
+  mockForTest(ApiInternal.loadSettings, async () => ({
+    ...(await settingsImpl()),
+    networkDetails,
+  }));
+};
+
+/** A promise the test settles when it chooses. */
+const deferred = <T,>() => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((onResolve) => {
+    resolve = onResolve;
+  });
+  return { promise, resolve };
+};
+
+/**
+ * Mocks Home's shell and its sections, each loaded with nothing unless
+ * overridden, for tests that set Home's data directly rather than through
+ * the API.
+ */
+const mockHome = ({
+  shell = resolvedShell(),
+  balances = {},
+  positions = {},
+  collectibles = {},
+  pools = [],
+}: {
+  shell?: ReturnType<typeof resolvedShell> | ReturnType<typeof failedShell>;
+  balances?: Partial<HomeBalances & { refresh: () => Promise<void> }>;
+  positions?: Partial<
+    HomePositions & { refreshPositionData: () => Promise<void> }
+  >;
+  collectibles?: Partial<HomeCollectibles>;
+  pools?: any[];
+} = {}) => {
+  homeSpies.push(
+    jest
+      .spyOn(AccountDataHooks, "useGetAccountData")
+      .mockReturnValue(shell as any),
+    jest.spyOn(HomeBalancesHooks, "useHomeBalances").mockReturnValue({
+      status: "loaded",
+      balances: { balances: [], isFunded: true, subentryCount: 0 },
+      tokenPrices: {},
+      isScanAppended: true,
+      refresh: jest.fn(),
+      ...balances,
+    } as any),
+    jest.spyOn(HomePositionsHooks, "useHomePositions").mockReturnValue({
+      status: "loaded",
+      positions: NO_POSITIONS,
+      isUpdating: false,
+      refreshPositionData: jest.fn(),
+      ...positions,
+    } as any),
+    jest.spyOn(HomeCollectiblesHooks, "useHomeCollectibles").mockReturnValue({
+      status: "loaded",
+      collections: [],
+      ...collectibles,
+    } as any),
+    jest
+      .spyOn(EarnCatalogHooks, "useEarnCatalog")
+      .mockReturnValue({ pools, earnOptions: null }),
+  );
+  // Home's History read loads the app data again, which saves the settings
+  // it reads: keep them on the shell's network, as in the app.
+  const networkDetails = shell.state.data?.networkDetails;
+  if (networkDetails) {
+    keepSettingsOn(networkDetails);
+  }
+};
+
 describe("Account view", () => {
   afterAll(() => {
     jest.clearAllMocks();
   });
   afterEach(() => {
+    cleanup();
+    homeSpies.forEach((spy) => spy.mockRestore());
+    homeSpies = [];
     jest.useRealTimers();
     jest.clearAllMocks();
     // clearAllMocks keeps implementations; a test that overrides history
@@ -1276,6 +1427,14 @@ describe("Account view", () => {
         }),
       );
     });
+    // The tokens alone: positions never feed the funding detection.
+    const { input } = (onAccountValue as jest.Mock).mock.calls.at(-1)[0];
+    expect(Object.keys(input).sort()).toEqual([
+      "balances",
+      "hasBalanceError",
+      "isFunded",
+      "tokenPrices",
+    ]);
   });
 
   it("shows prices and deltas", async () => {
@@ -1745,8 +1904,14 @@ describe("Account view", () => {
       expect(getAccountBalancesSpy).toHaveBeenCalledTimes(2);
     });
 
-    // Fast-forward 30 seconds
-    jest.advanceTimersByTime(30000);
+    // Home's own poll, every 15 s: nothing before it is due.
+    act(() => {
+      jest.advanceTimersByTime(HOME_POLL_INTERVAL_MS - 1);
+    });
+    expect(getAccountBalancesSpy).toHaveBeenCalledTimes(2);
+    act(() => {
+      jest.advanceTimersByTime(1);
+    });
     await waitFor(() => expect(getAccountBalancesSpy).toHaveBeenCalledTimes(3));
   });
 
@@ -1754,30 +1919,13 @@ describe("Account view", () => {
   // network that prices tokens — the dash is reserved for a total that could
   // not be read.
   it("shows $0.00 for an unfunded Mainnet account rather than a dash", async () => {
-    const accountDataSpy = jest
-      .spyOn(AccountDataHooks, "useGetAccountData")
-      .mockReturnValue({
-        state: {
-          state: RequestState.SUCCESS,
-          error: null,
-          data: {
-            type: AppDataType.RESOLVED,
-            publicKey: TEST_PUBLIC_KEY,
-            applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
-            networkDetails: MAINNET_NETWORK_DETAILS,
-            allowList: ApiInternal.DEFAULT_ALLOW_LIST,
-            isScanAppended: true,
-            collectibles: { collections: [] },
-            // No holdings, so nothing is priced either.
-            balances: { balances: [], isFunded: false, subentryCount: 0 },
-            tokenPrices: {},
-          },
-        },
-        fetchData: jest.fn(),
-        refreshAppData: jest.fn(),
-        refreshBalances: jest.fn(),
-        refreshPositionData: jest.fn(),
-      } as any);
+    mockHome({
+      // No holdings, so nothing is priced either.
+      balances: {
+        balances: { balances: [], isFunded: false, subentryCount: 0 },
+        tokenPrices: {},
+      },
+    });
 
     render(
       <Wrapper
@@ -1805,27 +1953,18 @@ describe("Account view", () => {
       ).toBeInTheDocument();
     });
 
-    accountDataSpy.mockRestore();
-
     expect(screen.getByTestId("account-view-total-balance")).toHaveTextContent(
       "$0.00",
     );
   });
 
   it("renders the error notification without crashing when account data is in ERROR state", async () => {
-    const accountDataSpy = jest
-      .spyOn(AccountDataHooks, "useGetAccountData")
-      .mockReturnValue({
-        state: {
-          state: RequestState.ERROR,
-          data: null,
-          error: new Error("boom"),
-        },
-        fetchData: jest.fn(),
-        refreshAppData: jest.fn(),
-        refreshBalances: jest.fn(),
-        refreshPositionData: jest.fn(),
-      });
+    // A cold open whose app data request fails: Redux holds no account yet,
+    // so no section has one to load. Home still renders, with the panel in
+    // the Tokens pane and a total it can't count, rather than spinning.
+    mockForTest(ApiInternal.loadAccount, () =>
+      Promise.reject(new Error("boom")),
+    );
 
     render(
       <Wrapper
@@ -1834,8 +1973,8 @@ describe("Account view", () => {
           auth: {
             error: null,
             applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
-            publicKey: TEST_PUBLIC_KEY,
-            allAccounts: mockAccounts,
+            publicKey: "",
+            allAccounts: [],
           },
           settings: {
             networkDetails: MAINNET_NETWORK_DETAILS,
@@ -1849,19 +1988,18 @@ describe("Account view", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("Failed to fetch your account balances."),
+        within(screen.getByTestId("home-tab-error-tokens")).getByText(
+          "Unable to load tokens",
+        ),
       ).toBeInTheDocument();
     });
-
-    // Restored before asserting: a failure after this point would otherwise
-    // leave useGetAccountData mocked for every later test in this file.
-    accountDataSpy.mockRestore();
+    expect(screen.queryByTestId("account-assets-loader")).toBeNull();
 
     // Balances are unknown here, not zero, so the hero shows the same dash
-    // the token rows use while the notification above carries the failure.
-    expect(screen.getByTestId("account-view-total-balance")).toHaveTextContent(
-      "--",
-    );
+    // the token rows use while the panel above carries the failure.
+    const total = screen.getByTestId("account-view-total-balance");
+    expect(total).toHaveAttribute("data-look", "unknown");
+    expect(total).toHaveTextContent("--");
 
     // Deliberately no identicon assertion here: jsdom has no canvas, so
     // createStellarIdenticon().toDataURL() returns the same constant for
@@ -1871,17 +2009,7 @@ describe("Account view", () => {
 
   // Off until the production backend serves positions.
   it("hides the Positions tab while positions_enabled is off", async () => {
-    jest.spyOn(AccountDataHooks, "useGetAccountData").mockReturnValue({
-      state: {
-        state: RequestState.ERROR,
-        data: null,
-        error: new Error("boom"),
-      },
-      fetchData: jest.fn(),
-      refreshAppData: jest.fn(),
-      refreshBalances: jest.fn(),
-      refreshPositionData: jest.fn(),
-    });
+    mockHome({ shell: failedShell() });
 
     render(
       <Wrapper
@@ -1920,25 +2048,12 @@ describe("Account view", () => {
   });
 
   // AccountPositions' doc comment states the invariant: a position is money,
-  // so "we could not load this" never renders as "you have none". A failed
-  // account fetch discards `resolvedData` entirely (see helpers/request.ts),
-  // so `resolvedData?.hasPositionsError` alone can never see the failure --
-  // the view-level `hasError` has to reach AccountPositions too, or the
-  // Positions tab falls through to its empty state instead.
-  it("shows the positions error state rather than 'no positions' when the account fetch fails", async () => {
-    const accountDataSpy = jest
-      .spyOn(AccountDataHooks, "useGetAccountData")
-      .mockReturnValue({
-        state: {
-          state: RequestState.ERROR,
-          data: null,
-          error: new Error("boom"),
-        },
-        fetchData: jest.fn(),
-        refreshAppData: jest.fn(),
-        refreshBalances: jest.fn(),
-        refreshPositionData: jest.fn(),
-      });
+  // so "we could not load this" never renders as "you have none". The
+  // Positions tab shows its section's own failure, whatever the balances do.
+  it("shows the positions error state rather than 'no positions' when the positions read fails", async () => {
+    mockHome({
+      positions: { status: HomeSectionStatus.ERROR, positions: null },
+    });
 
     render(
       <Wrapper
@@ -1972,11 +2087,10 @@ describe("Account view", () => {
     fireEvent.click(screen.getByTestId("account-tab-positions"));
 
     await waitFor(() => {
-      expect(screen.getByTestId("account-positions-error")).toBeInTheDocument();
+      expect(
+        screen.getByTestId("home-tab-error-positions"),
+      ).toBeInTheDocument();
     });
-
-    // Restored before asserting, as the ERROR-state test above does.
-    accountDataSpy.mockRestore();
 
     expect(
       screen.queryByTestId("account-positions-empty"),
@@ -1989,72 +2103,51 @@ describe("Account view", () => {
   it("re-reads positions and Activity when a token's position screen opens", async () => {
     const poolId = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
     const refreshPositionData = jest.fn();
-    const accountDataSpy = jest
-      .spyOn(AccountDataHooks, "useGetAccountData")
-      .mockReturnValue({
-        state: {
-          state: RequestState.SUCCESS,
-          error: null,
-          data: {
-            type: AppDataType.RESOLVED,
-            publicKey: TEST_PUBLIC_KEY,
-            applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
-            networkDetails: MAINNET_NETWORK_DETAILS,
-            allowList: ApiInternal.DEFAULT_ALLOW_LIST,
-            isScanAppended: true,
-            collectibles: { collections: [] },
-            balances: { balances: [], isFunded: true, subentryCount: 0 },
-            tokenPrices: {},
-            pools: [],
-            hasLoadedPositions: true,
-            hasPositionsError: false,
-            positions: {
-              address: TEST_PUBLIC_KEY,
-              totalValueUsd: 500.12,
-              netApy: 0.16,
-              positions: [
-                {
-                  protocol: "blend",
-                  id: poolId,
-                  name: "Fixed v2.1",
-                  netUsd: 500.12,
-                  suppliedUsd: 500.12,
-                  borrowedUsd: 0,
-                  netApy: 0.16,
-                  blend: {
-                    supply: [
-                      {
-                        assetId:
-                          "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
-                        symbol: "USDC",
-                        name: "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
-                        decimals: 7,
-                        suppliedTokens: "0",
-                        collateralTokens: "5001223000",
-                        totalTokens: "5001223000",
-                        usdValue: 500.12,
-                        apy: 0.1694,
-                        emissionsApr: 0,
-                        interestEarned: "1234000",
-                        interestEarnedUsd: 0.12,
-                        claimableBlnd: "0",
-                        claimableUsd: null,
-                        priceUsd: 1,
-                      },
-                    ],
-                    borrow: [],
-                  },
-                },
-              ],
-              backstop: [],
-            },
-          },
-        },
-        fetchData: jest.fn(),
-        refreshAppData: jest.fn(),
-        refreshBalances: jest.fn(),
+    mockHome({
+      positions: {
         refreshPositionData,
-      } as any);
+        positions: {
+          address: TEST_PUBLIC_KEY,
+          totalValueUsd: 500.12,
+          netApy: 0.16,
+          positions: [
+            {
+              protocol: "blend",
+              id: poolId,
+              name: "Fixed v2.1",
+              netUsd: 500.12,
+              suppliedUsd: 500.12,
+              borrowedUsd: 0,
+              netApy: 0.16,
+              blend: {
+                supply: [
+                  {
+                    assetId:
+                      "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+                    symbol: "USDC",
+                    name: "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+                    decimals: 7,
+                    suppliedTokens: "0",
+                    collateralTokens: "5001223000",
+                    totalTokens: "5001223000",
+                    usdValue: 500.12,
+                    apy: 0.1694,
+                    emissionsApr: 0,
+                    interestEarned: "1234000",
+                    interestEarnedUsd: 0.12,
+                    claimableBlnd: "0",
+                    claimableUsd: null,
+                    priceUsd: 1,
+                  },
+                ],
+                borrow: [],
+              },
+            },
+          ],
+          backstop: [],
+        },
+      },
+    });
 
     render(
       <Wrapper
@@ -2086,8 +2179,6 @@ describe("Account view", () => {
 
     fireEvent.click(screen.getByTestId("position-row-USDC"));
     expect(refreshPositionData).toHaveBeenCalledTimes(1);
-
-    accountDataSpy.mockRestore();
   });
 
   // The token screen hands its row and pool up; only this view turns them
@@ -2101,87 +2192,68 @@ describe("Account view", () => {
     const readSpy = jest
       .spyOn(BlendLiquidity, "readBlendReserveLiquidity")
       .mockResolvedValue(null);
-    const accountDataSpy = jest
-      .spyOn(AccountDataHooks, "useGetAccountData")
-      .mockReturnValue({
-        state: {
-          state: RequestState.SUCCESS,
-          error: null,
-          data: {
-            type: AppDataType.RESOLVED,
-            publicKey: TEST_PUBLIC_KEY,
-            applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
-            networkDetails: MAINNET_NETWORK_DETAILS,
-            allowList: ApiInternal.DEFAULT_ALLOW_LIST,
-            isScanAppended: true,
-            collectibles: { collections: [] },
-            // Its trustline, which the pool pays the withdrawal out to.
-            balances: {
-              balances: [
-                {
-                  token: {
-                    type: "credit_alphanum4",
-                    code: "USDC",
-                    issuer: { key: usdcIssuer },
-                  },
-                  total: new BigNumber("0"),
-                  available: new BigNumber("0"),
-                  blockaidData: defaultBlockaidScanAssetResult,
-                },
-              ],
-              isFunded: true,
-              subentryCount: 1,
+    mockHome({
+      balances: {
+        // Its trustline, which the pool pays the withdrawal out to.
+        balances: {
+          balances: [
+            {
+              token: {
+                type: "credit_alphanum4",
+                code: "USDC",
+                issuer: { key: usdcIssuer },
+              },
+              total: new BigNumber("0"),
+              available: new BigNumber("0"),
+              blockaidData: defaultBlockaidScanAssetResult,
             },
-            tokenPrices: {},
-            pools: [],
-            hasLoadedPositions: true,
-            hasPositionsError: false,
-            positions: {
-              address: TEST_PUBLIC_KEY,
-              totalValueUsd: 500.12,
+          ],
+          isFunded: true,
+          subentryCount: 1,
+        } as any,
+      },
+      positions: {
+        positions: {
+          address: TEST_PUBLIC_KEY,
+          totalValueUsd: 500.12,
+          netApy: 0.16,
+          positions: [
+            {
+              protocol: "blend",
+              id: poolId,
+              name: "Fixed v2.1",
+              netUsd: 500.12,
+              suppliedUsd: 500.12,
+              borrowedUsd: 0,
               netApy: 0.16,
-              positions: [
-                {
-                  protocol: "blend",
-                  id: poolId,
-                  name: "Fixed v2.1",
-                  netUsd: 500.12,
-                  suppliedUsd: 500.12,
-                  borrowedUsd: 0,
-                  netApy: 0.16,
-                  blend: {
-                    supply: [
-                      {
-                        assetId: usdcSac,
-                        symbol: "USDC",
-                        name: `USDC:${usdcIssuer}`,
-                        decimals: 7,
-                        suppliedTokens: "0",
-                        collateralTokens: "5001223000",
-                        totalTokens: "5001223000",
-                        usdValue: 500.12,
-                        apy: 0.1694,
-                        emissionsApr: 0,
-                        interestEarned: "1234000",
-                        interestEarnedUsd: 0.12,
-                        claimableBlnd: "0",
-                        claimableUsd: null,
-                        priceUsd: 1,
-                      },
-                    ],
-                    borrow: [],
+              blend: {
+                supply: [
+                  {
+                    assetId: usdcSac,
+                    symbol: "USDC",
+                    name: `USDC:${usdcIssuer}`,
+                    decimals: 7,
+                    suppliedTokens: "0",
+                    collateralTokens: "5001223000",
+                    totalTokens: "5001223000",
+                    usdValue: 500.12,
+                    apy: 0.1694,
+                    emissionsApr: 0,
+                    interestEarned: "1234000",
+                    interestEarnedUsd: 0.12,
+                    claimableBlnd: "0",
+                    claimableUsd: null,
+                    priceUsd: 1,
                   },
-                },
-              ],
-              backstop: [],
+                ],
+                borrow: [],
+              },
             },
-          },
+          ],
+          backstop: [],
         },
-        fetchData: jest.fn(),
-        refreshAppData: jest.fn(),
-        refreshBalances: jest.fn(),
-        refreshPositionData: jest.fn(),
-      } as any);
+      },
+    });
     const LocationProbe = () => (
       <div data-testid="location-probe">
         {ReactRouterDom.useLocation().pathname}
@@ -2242,7 +2314,6 @@ describe("Account view", () => {
       priceUsd: 1,
     });
 
-    accountDataSpy.mockRestore();
     readSpy.mockRestore();
   });
 
@@ -2264,72 +2335,56 @@ describe("Account view", () => {
     /** Home's data: a USDC position in Earn's pool, beside `balances`. */
     const mockAccountData = (
       balances: Record<string, unknown>,
-      refreshBalances = jest.fn(),
+      refresh = jest.fn(),
     ) =>
-      jest.spyOn(AccountDataHooks, "useGetAccountData").mockReturnValue({
-        state: {
-          state: RequestState.SUCCESS,
-          error: null,
-          data: {
-            type: AppDataType.RESOLVED,
-            publicKey: TEST_PUBLIC_KEY,
-            applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
-            networkDetails: MAINNET_NETWORK_DETAILS,
-            allowList: ApiInternal.DEFAULT_ALLOW_LIST,
-            isScanAppended: true,
-            collectibles: { collections: [] },
-            balances: { isFunded: true, subentryCount: 0, ...balances },
-            tokenPrices: {},
-            pools: [],
-            hasLoadedPositions: true,
-            hasPositionsError: false,
-            positions: {
-              address: TEST_PUBLIC_KEY,
-              totalValueUsd: 500.12,
-              netApy: 0.16,
-              positions: [
-                {
-                  protocol: "blend",
-                  id: poolId,
-                  name: "Fixed v2.1",
-                  netUsd: 500.12,
-                  suppliedUsd: 500.12,
-                  borrowedUsd: 0,
-                  netApy: 0.16,
-                  blend: {
-                    supply: [
-                      {
-                        assetId:
-                          "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
-                        symbol: "USDC",
-                        name: `USDC:${usdcIssuer}`,
-                        decimals: 7,
-                        suppliedTokens: "0",
-                        collateralTokens: "5001223000",
-                        totalTokens: "5001223000",
-                        usdValue: 500.12,
-                        apy: 0.1694,
-                        emissionsApr: 0,
-                        interestEarned: "1234000",
-                        interestEarnedUsd: 0.12,
-                        claimableBlnd: "0",
-                        claimableUsd: null,
-                        priceUsd: 1,
-                      },
-                    ],
-                    borrow: [],
-                  },
+      mockHome({
+        balances: {
+          balances: { isFunded: true, subentryCount: 0, ...balances } as any,
+          refresh,
+        },
+        positions: {
+          positions: {
+            address: TEST_PUBLIC_KEY,
+            totalValueUsd: 500.12,
+            netApy: 0.16,
+            positions: [
+              {
+                protocol: "blend",
+                id: poolId,
+                name: "Fixed v2.1",
+                netUsd: 500.12,
+                suppliedUsd: 500.12,
+                borrowedUsd: 0,
+                netApy: 0.16,
+                blend: {
+                  supply: [
+                    {
+                      assetId:
+                        "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+                      symbol: "USDC",
+                      name: `USDC:${usdcIssuer}`,
+                      decimals: 7,
+                      suppliedTokens: "0",
+                      collateralTokens: "5001223000",
+                      totalTokens: "5001223000",
+                      usdValue: 500.12,
+                      apy: 0.1694,
+                      emissionsApr: 0,
+                      interestEarned: "1234000",
+                      interestEarnedUsd: 0.12,
+                      claimableBlnd: "0",
+                      claimableUsd: null,
+                      priceUsd: 1,
+                    },
+                  ],
+                  borrow: [],
                 },
-              ],
-              backstop: [],
-            },
+              },
+            ],
+            backstop: [],
           },
         },
-        fetchData: jest.fn(),
-        refreshAppData: jest.fn(),
-        refreshBalances,
-        refreshPositionData: jest.fn(),
-      } as any);
+      });
 
     const renderHome = () =>
       render(
@@ -2387,7 +2442,7 @@ describe("Account view", () => {
     // Home hides a hidden token from its list, but the account still holds
     // its trustline, and the pool can pay it out.
     it("counts a token hidden from Home as held", async () => {
-      const accountDataSpy = mockAccountData({
+      mockAccountData({
         balances: [],
         unfilteredBalances: [usdcTrustline],
       });
@@ -2401,12 +2456,11 @@ describe("Account view", () => {
       expect(
         within(footer).getByTestId("token-position-withdraw"),
       ).toBeEnabled();
-      accountDataSpy.mockRestore();
     });
 
     it("says to add a removed token, and re-reads the balances once it's added", async () => {
       const refreshBalances = jest.fn();
-      const accountDataSpy = mockAccountData(
+      mockAccountData(
         { balances: [], unfilteredBalances: [] },
         refreshBalances,
       );
@@ -2436,14 +2490,13 @@ describe("Account view", () => {
 
       expect(refreshBalances).toHaveBeenCalledTimes(1);
       sheetSpy.mockRestore();
-      accountDataSpy.mockRestore();
     });
 
     // Horizon's half of the read failed: the classic balances may be missing,
     // so a trustline the account holds would read as removed. Unknown, as
     // before the balances load; the Review's own check still catches it.
     it("says nothing of a trustline while Horizon couldn't read the balances", async () => {
-      const accountDataSpy = mockAccountData({
+      mockAccountData({
         balances: [],
         unfilteredBalances: [],
         error: { horizon: "Horizon is down", soroban: null },
@@ -2458,7 +2511,6 @@ describe("Account view", () => {
       expect(
         within(footer).getByTestId("token-position-withdraw"),
       ).toBeEnabled();
-      accountDataSpy.mockRestore();
     });
   });
 
@@ -2480,43 +2532,27 @@ describe("Account view", () => {
       hasCollectiblesError?: boolean;
       requestState?: RequestState;
     }) => {
-      const accountDataSpy = jest
-        .spyOn(AccountDataHooks, "useGetAccountData")
-        .mockReturnValue({
-          state:
-            requestState === RequestState.ERROR
-              ? {
-                  state: RequestState.ERROR,
-                  data: null,
-                  error: new Error("boom"),
-                }
-              : ({
-                  state: RequestState.SUCCESS,
-                  error: null,
-                  data: {
-                    type: AppDataType.RESOLVED,
-                    publicKey: TEST_PUBLIC_KEY,
-                    applicationState:
-                      ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
-                    networkDetails: MAINNET_NETWORK_DETAILS,
-                    allowList: ApiInternal.DEFAULT_ALLOW_LIST,
-                    isScanAppended: true,
-                    collectibles: { collections },
-                    hasLoadedCollectibles,
-                    hasCollectiblesError,
-                    // `isFunded` is the only part of this the CTA decision
-                    // reads, and the list is post-normalisation here (this
-                    // mocks the hook, not the network), so an empty array is
-                    // enough and avoids restating the balance fixture shape.
-                    balances: { balances: [], isFunded, subentryCount: 0 },
-                    tokenPrices: {},
-                  },
-                } as any),
-          fetchData: jest.fn(),
-          refreshAppData: jest.fn(),
-          refreshBalances: jest.fn(),
-          refreshPositionData: jest.fn(),
-        } as any);
+      let collectiblesStatus: HomeSectionStatus = HomeSectionStatus.LOADED;
+      if (hasCollectiblesError) {
+        collectiblesStatus = HomeSectionStatus.ERROR;
+      } else if (!hasLoadedCollectibles) {
+        collectiblesStatus = HomeSectionStatus.LOADING;
+      }
+      mockHome({
+        // `isFunded` is the only part of this the CTA decision reads, and
+        // the list is post-normalisation here (this mocks the hook, not the
+        // network), so an empty array is enough and avoids restating the
+        // balance fixture shape.
+        balances:
+          requestState === RequestState.ERROR
+            ? {
+                status: HomeSectionStatus.ERROR,
+                balances: null,
+                tokenPrices: null,
+              }
+            : { balances: { balances: [], isFunded, subentryCount: 0 } as any },
+        collectibles: { status: collectiblesStatus, collections },
+      });
 
       render(
         <Wrapper
@@ -2545,8 +2581,6 @@ describe("Account view", () => {
       await waitFor(() => {
         expect(screen.getByTestId("account-view")).toBeInTheDocument();
       });
-
-      return accountDataSpy;
     };
 
     // MultiPaneSlider mounts only the active pane, so the Collectibles half has
@@ -2576,7 +2610,7 @@ describe("Account view", () => {
       );
 
     it("gives Collectibles its empty-state button while Tokens is unfunded", async () => {
-      const spy = await renderWithHoldings({
+      await renderWithHoldings({
         collections: [],
         isFunded: false,
       });
@@ -2589,7 +2623,6 @@ describe("Account view", () => {
       expect(listEndButtonTestIds()).toEqual([]);
 
       await switchToCollectibles();
-      spy.mockRestore();
 
       expect(
         screen.getByTestId("add-collectible-empty-btn"),
@@ -2600,13 +2633,12 @@ describe("Account view", () => {
     // As on mobile, the empty state carries its button funded or not: with
     // nothing in the grid there is no list for an Add button to end.
     it("ends a funded token list with Add token, and keeps the empty-state button on Collectibles", async () => {
-      const spy = await renderWithHoldings({ collections: [], isFunded: true });
+      await renderWithHoldings({ collections: [], isFunded: true });
 
       expect(screen.queryByTestId("not-funded")).not.toBeInTheDocument();
       expect(listEndButtonTestIds()).toEqual(["add-token-btn"]);
 
       await switchToCollectibles();
-      spy.mockRestore();
 
       expect(
         screen.getByTestId("add-collectible-empty-btn"),
@@ -2617,7 +2649,7 @@ describe("Account view", () => {
     // Holding a collectible needs no funded account, so a grid with content
     // ends with Add collectible even while Tokens is unfunded.
     it("ends a populated grid with Add collectible, funded or not", async () => {
-      const spy = await renderWithHoldings({
+      await renderWithHoldings({
         collections: mockCollectibles,
         isFunded: false,
       });
@@ -2628,7 +2660,6 @@ describe("Account view", () => {
       ).toHaveLength(1);
 
       await switchToCollectibles();
-      spy.mockRestore();
 
       expect(
         screen.queryByTestId("add-collectible-empty-btn"),
@@ -2651,7 +2682,7 @@ describe("Account view", () => {
           Promise.resolve({ hiddenCollectibles: hidden, error: "" } as any),
         );
 
-      const spy = await renderWithHoldings({
+      await renderWithHoldings({
         collections: mockCollectibles,
         isFunded: false,
       });
@@ -2661,7 +2692,6 @@ describe("Account view", () => {
       await waitFor(() => {
         expect(screen.getByText("Collect your first NFT")).toBeInTheDocument();
       });
-      spy.mockRestore();
       hiddenSpy.mockRestore();
 
       expect(
@@ -2676,7 +2706,7 @@ describe("Account view", () => {
     // no action until it is known which kind it wants. Tokens, which never reads
     // the collectibles state, is unaffected throughout.
     it("shows a spinner and no CTA on Collectibles until the request resolves", async () => {
-      const spy = await renderWithHoldings({
+      await renderWithHoldings({
         collections: [],
         isFunded: false,
         hasLoadedCollectibles: false,
@@ -2688,7 +2718,6 @@ describe("Account view", () => {
       ).toHaveLength(1);
 
       await switchToCollectibles();
-      spy.mockRestore();
 
       expect(
         screen.getByTestId("account-collectibles-loader"),
@@ -2719,7 +2748,7 @@ describe("Account view", () => {
         mockCollectibles[0].collection!.collectibles[0].tokenId
       }`;
 
-      const spy = await renderWithHoldings({
+      await renderWithHoldings({
         collections: mockCollectibles,
         isFunded: true,
       });
@@ -2744,7 +2773,6 @@ describe("Account view", () => {
           screen.queryByTestId("account-collectibles-loader"),
         ).not.toBeInTheDocument();
       });
-      spy.mockRestore();
       hiddenSpy.mockRestore();
 
       const total = mockCollectibles.reduce(
@@ -2759,8 +2787,8 @@ describe("Account view", () => {
 
     // The balances can load while the collectibles request alone fails; the
     // tab still can't claim the account owns none.
-    it("keeps only the Collectibles Add button when only the collectibles fetch failed", async () => {
-      const spy = await renderWithHoldings({
+    it("shows the Collectibles panel, with its Add button disabled, when only the collectibles fetch failed", async () => {
+      await renderWithHoldings({
         collections: [],
         isFunded: true,
         hasCollectiblesError: true,
@@ -2769,42 +2797,44 @@ describe("Account view", () => {
       expect(listEndButtonTestIds()).toEqual(["add-token-btn"]);
 
       await switchToCollectibles();
-      spy.mockRestore();
 
       expect(
-        screen.getByTestId("add-collectible-empty-btn"),
+        screen.getByTestId("home-tab-error-collectibles"),
       ).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "Add collectible" }),
+      ).toHaveAttribute("aria-disabled", "true");
+      expect(
+        screen.queryByTestId("add-collectible-empty-btn"),
+      ).not.toBeInTheDocument();
       expect(
         screen.queryByText("Collect your first NFT"),
       ).not.toBeInTheDocument();
     });
 
-    // After a failed fetch neither tab can claim the account is empty, so
-    // Collectibles keeps only its Add action.
+    // A failed balances read can't claim the account is unfunded, so Tokens
+    // offers no action. Collectibles loads on its own and is unaffected: an
+    // account that owns none still gets its empty state and that button.
     it("keeps only the Collectibles Add button when the balances fetch failed", async () => {
-      const spy = await renderWithHoldings({
+      await renderWithHoldings({
         collections: [],
         isFunded: false,
         requestState: RequestState.ERROR,
       });
 
+      expect(screen.getByTestId("home-tab-error-tokens")).toBeInTheDocument();
       expect(screen.queryByTestId("not-funded")).not.toBeInTheDocument();
       expect(listEndButtonTestIds()).toEqual([]);
 
       await switchToCollectibles();
-      spy.mockRestore();
 
-      // Not spinning: there is no payload to read the loaded flag from and the
-      // collectibles result was discarded, so waiting would never end.
       expect(
         screen.queryByTestId("account-collectibles-loader"),
       ).not.toBeInTheDocument();
+      expect(screen.getByText("Collect your first NFT")).toBeInTheDocument();
       expect(
         screen.getByTestId("add-collectible-empty-btn"),
       ).toBeInTheDocument();
-      expect(
-        screen.queryByText("Collect your first NFT"),
-      ).not.toBeInTheDocument();
       expect(listEndButtonTestIds()).toEqual([]);
     });
   });
@@ -2817,27 +2847,9 @@ describe("Account view", () => {
   // Positions -- holds from the first render; the effect runs identically
   // whether that became true on mount or from a later network switch.
   it("resets from Positions to Tokens on an earn-unsupported network", async () => {
-    const accountDataSpy = jest
-      .spyOn(AccountDataHooks, "useGetAccountData")
-      .mockReturnValue({
-        state: {
-          state: RequestState.SUCCESS,
-          error: null,
-          data: {
-            type: AppDataType.RESOLVED,
-            publicKey: TEST_PUBLIC_KEY,
-            applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
-            networkDetails: FUTURENET_NETWORK_DETAILS,
-            allowList: ApiInternal.DEFAULT_ALLOW_LIST,
-            isScanAppended: true,
-            collectibles: { collections: [] },
-            balances: { balances: [], isFunded: true, subentryCount: 0 },
-            tokenPrices: {},
-          },
-        },
-        fetchData: jest.fn(),
-        refreshAppData: jest.fn(),
-      } as any);
+    mockHome({
+      shell: resolvedShell({ networkDetails: FUTURENET_NETWORK_DETAILS }),
+    });
 
     const setActiveTab = jest.fn();
 
@@ -2868,10 +2880,6 @@ describe("Account view", () => {
     await waitFor(() => {
       expect(setActiveTab).toHaveBeenCalledWith(TabsList.TOKENS);
     });
-
-    // Restored so the later tests in this file get the real
-    // useGetAccountData.
-    accountDataSpy.mockRestore();
   });
 
   describe("Earn's pool frozen", () => {
@@ -2883,35 +2891,17 @@ describe("Account view", () => {
     );
 
     const renderHome = (status: string) => {
-      const accountDataSpy = jest
-        .spyOn(AccountDataHooks, "useGetAccountData")
-        .mockReturnValue({
-          state: {
-            state: RequestState.SUCCESS,
-            error: null,
-            data: {
-              type: AppDataType.RESOLVED,
-              publicKey: TEST_PUBLIC_KEY,
-              applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
-              networkDetails: TESTNET_NETWORK_DETAILS,
-              allowList: ApiInternal.DEFAULT_ALLOW_LIST,
-              isScanAppended: true,
-              collectibles: { collections: [] },
-              balances: { balances: [], isFunded: true, subentryCount: 0 },
-              tokenPrices: {},
-              pools: [
-                {
-                  id: BLEND_FIXED_POOL_IDS[NETWORKS.TESTNET],
-                  name: "Fixed v2.1",
-                  status,
-                  reserves: [],
-                },
-              ],
-            },
+      mockHome({
+        shell: resolvedShell({ networkDetails: TESTNET_NETWORK_DETAILS }),
+        pools: [
+          {
+            id: BLEND_FIXED_POOL_IDS[NETWORKS.TESTNET],
+            name: "Fixed v2.1",
+            status,
+            reserves: [],
           },
-          fetchData: jest.fn(),
-          refreshAppData: jest.fn(),
-        } as any);
+        ],
+      });
 
       render(
         <Wrapper
@@ -2934,11 +2924,10 @@ describe("Account view", () => {
           <LocationProbe />
         </Wrapper>,
       );
-      return accountDataSpy;
     };
 
     it("says why on Home instead of opening Earn from its tile", async () => {
-      const accountDataSpy = renderHome("FROZEN");
+      renderHome("FROZEN");
 
       fireEvent.click(await screen.findByTestId("nav-link-earn"));
 
@@ -2955,12 +2944,10 @@ describe("Account view", () => {
 
       fireEvent.click(screen.getByTestId("earn-pool-frozen-sheet-action"));
       expect(sheet.closest(".SlideupModal")).toHaveClass("closed");
-
-      accountDataSpy.mockRestore();
     });
 
     it("leaves the tile opening Earn while the pool takes deposits", async () => {
-      const accountDataSpy = renderHome("ACTIVE");
+      renderHome("ACTIVE");
 
       fireEvent.click(await screen.findByTestId("nav-link-earn"));
 
@@ -2970,8 +2957,959 @@ describe("Account view", () => {
       expect(
         screen.getByTestId("earn-pool-frozen-sheet").closest(".SlideupModal"),
       ).toHaveClass("closed");
+    });
+  });
 
-      accountDataSpy.mockRestore();
+  describe("Home's sections", () => {
+    beforeEach(() => {
+      resetReportedHomeTabErrors();
+      (emitMetric as jest.Mock).mockClear();
+    });
+    const poolId = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
+    const POOL_POSITIONS = {
+      address: TEST_PUBLIC_KEY,
+      totalValueUsd: 500.12,
+      netApy: 0.16,
+      positions: [
+        {
+          protocol: "blend",
+          id: poolId,
+          name: "Fixed v2.1",
+          netUsd: 500.12,
+          suppliedUsd: 500.12,
+          borrowedUsd: 0,
+          netApy: 0.16,
+          blend: {
+            supply: [
+              {
+                assetId:
+                  "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+                symbol: "USDC",
+                name: "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+                decimals: 7,
+                suppliedTokens: "0",
+                collateralTokens: "5001223000",
+                totalTokens: "5001223000",
+                usdValue: 500.12,
+                apy: 0.1694,
+                emissionsApr: 0,
+                interestEarned: "1234000",
+                interestEarnedUsd: 0.12,
+                claimableBlnd: "0",
+                claimableUsd: null,
+                priceUsd: 1,
+              },
+            ],
+            borrow: [],
+          },
+        },
+      ],
+      backstop: [],
+    };
+    const LOADING_BALANCES = {
+      status: HomeSectionStatus.LOADING,
+      balances: null,
+      tokenPrices: null,
+    };
+    const COLLECTIBLES_COUNT = mockCollectibles.reduce(
+      (count, { collection }) => count + collection!.collectibles.length,
+      0,
+    );
+
+    const renderHome = ({
+      children = <Account />,
+      isPositionsOn = true,
+    }: { children?: React.ReactNode; isPositionsOn?: boolean } = {}) =>
+      render(
+        <Wrapper
+          routes={[ROUTES.account]}
+          state={{
+            auth: {
+              error: null,
+              applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
+              publicKey: TEST_PUBLIC_KEY,
+              allAccounts: mockAccounts,
+            },
+            settings: {
+              networkDetails: MAINNET_NETWORK_DETAILS,
+              networksList: DEFAULT_NETWORKS,
+            },
+            remoteConfig: {
+              ...TEST_REMOTE_CONFIG,
+              positions_enabled: isPositionsOn,
+            },
+          }}
+        >
+          <ActiveTabProvider>{children}</ActiveTabProvider>
+        </Wrapper>,
+      );
+
+    const total = () => screen.getByTestId("account-view-total-balance");
+
+    const openTab = async (tab: "positions" | "collectibles") => {
+      fireEvent.click(screen.getByTestId(`account-tab-${tab}`));
+      await waitFor(() => {
+        expect(screen.queryByTestId("account-assets-loader")).toBeNull();
+        expect(screen.queryByTestId("home-tab-error-tokens")).toBeNull();
+      });
+    };
+
+    it("renders Home, not the loading screen, once the app data returns", async () => {
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      const balancesRead = deferred<typeof mockBalances>();
+      mockForTest(ApiInternal.getAccountBalances, () => balancesRead.promise);
+      renderHome({ isPositionsOn: false });
+
+      expect(await screen.findByTestId("account-view")).toBeInTheDocument();
+      expect(screen.queryByTestId("Loading")).toBeNull();
+      expect(total()).toHaveAttribute("data-look", "loading");
+      expect(screen.getByTestId("account-assets-loader")).toBeInTheDocument();
+
+      await act(async () => {
+        balancesRead.resolve(mockBalances);
+      });
+      await waitFor(() => {
+        expect(screen.getAllByTestId("account-assets-item")).toHaveLength(3);
+      });
+      expect(total()).toHaveAttribute("data-look", "complete");
+    });
+
+    it("never shows the full-screen loader on an account switch", async () => {
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      let activePublicKey = TEST_PUBLIC_KEY;
+      mockForTest(ApiInternal.loadAccount, () =>
+        Promise.resolve({
+          hasPrivateKey: true,
+          publicKey: activePublicKey,
+          applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
+          allAccounts: mockAccounts,
+          bipPath: "bip-path",
+          tokenIdList: [],
+        }),
+      );
+      const makeActiveSpy = jest
+        .spyOn(ApiInternal, "makeAccountActive")
+        .mockImplementation(({ publicKey }) => {
+          activePublicKey = publicKey;
+          return Promise.resolve({
+            publicKey,
+            hasPrivateKey: true,
+            bipPath: "",
+          });
+        });
+      const walletsSpy = jest
+        .spyOn(WalletsDataHooks, "useGetWalletsData")
+        .mockReturnValue({
+          state: {
+            state: RequestState.SUCCESS,
+            error: null,
+            data: {
+              type: AppDataType.RESOLVED,
+              publicKey: TEST_PUBLIC_KEY,
+              accountValue: { G1: "$1.00", G2: "$2.00", L1: "$3.00" },
+              isFetchingTokenPrices: false,
+            },
+          },
+          fetchData: jest.fn(),
+        } as any);
+      homeSpies.push(makeActiveSpy, walletsSpy);
+      // Account A's first read is still running when the switch to G2 starts.
+      const readOfA = deferred<typeof mockBalances>();
+      const readOfB = deferred<typeof mockBalances>();
+      mockForTest(ApiInternal.getAccountBalances, (publicKey: string) =>
+        publicKey === "G2" ? readOfB.promise : readOfA.promise,
+      );
+      renderHome({ isPositionsOn: false });
+      const view = await screen.findByTestId("account-view");
+
+      fireEvent.click(screen.getByTestId("account-chip"));
+      await act(async () => {
+        fireEvent.click(screen.getAllByTestId("wallet-row-select")[1]);
+      });
+
+      expect(makeActiveSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ publicKey: "G2" }),
+      );
+      await waitFor(() => {
+        expect(ApiInternal.getAccountBalances).toHaveBeenCalledWith(
+          "G2",
+          MAINNET_NETWORK_DETAILS,
+          true,
+          expect.anything(),
+          false,
+        );
+      });
+      expect(screen.getByTestId("account-view")).toBe(view);
+      expect(screen.queryByTestId("Loading")).toBeNull();
+      expect(screen.getByTestId("account-assets-loader")).toBeInTheDocument();
+      expect(total()).toHaveAttribute("data-look", "loading");
+
+      // A's answer lands after the switch: it isn't G2's, so it's dropped.
+      await act(async () => {
+        readOfA.resolve(mockBalances);
+      });
+      expect(screen.queryAllByTestId("account-assets-item")).toHaveLength(0);
+      expect(screen.getByTestId("account-assets-loader")).toBeInTheDocument();
+
+      await act(async () => {
+        readOfB.resolve(mockBalances);
+      });
+      await waitFor(() => {
+        expect(screen.getAllByTestId("account-assets-item")).toHaveLength(3);
+      });
+      expect(screen.getByTestId("account-view")).toBe(view);
+      expect(screen.queryByTestId("Loading")).toBeNull();
+    });
+
+    it("closes the switcher once the new account is active, though its app data read fails", async () => {
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      let activePublicKey = TEST_PUBLIC_KEY;
+      mockForTest(ApiInternal.loadAccount, () =>
+        activePublicKey === "G2"
+          ? Promise.reject(new Error("app data down"))
+          : Promise.resolve({
+              hasPrivateKey: true,
+              publicKey: activePublicKey,
+              applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
+              allAccounts: mockAccounts,
+              bipPath: "bip-path",
+              tokenIdList: [],
+            }),
+      );
+      const makeActiveSpy = jest
+        .spyOn(ApiInternal, "makeAccountActive")
+        .mockImplementation(({ publicKey }) => {
+          activePublicKey = publicKey;
+          return Promise.resolve({
+            publicKey,
+            hasPrivateKey: true,
+            bipPath: "",
+          });
+        });
+      const walletsSpy = jest
+        .spyOn(WalletsDataHooks, "useGetWalletsData")
+        .mockReturnValue({
+          state: {
+            state: RequestState.SUCCESS,
+            error: null,
+            data: {
+              type: AppDataType.RESOLVED,
+              publicKey: TEST_PUBLIC_KEY,
+              accountValue: { G1: "$1.00", G2: "$2.00", L1: "$3.00" },
+              isFetchingTokenPrices: false,
+            },
+          },
+          fetchData: jest.fn(),
+        } as any);
+      homeSpies.push(makeActiveSpy, walletsSpy);
+      renderHome({ isPositionsOn: false });
+      await screen.findByTestId("account-view");
+      const switcher = () =>
+        screen.getByRole("dialog", { name: "Wallets", hidden: true });
+
+      fireEvent.click(screen.getByTestId("account-chip"));
+      await waitFor(() => {
+        expect(switcher()).toHaveClass("open");
+      });
+      await act(async () => {
+        fireEvent.click(screen.getAllByTestId("wallet-row-select")[1]);
+      });
+
+      expect(makeActiveSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ publicKey: "G2" }),
+      );
+      await waitFor(() => {
+        expect(switcher()).toHaveClass("closed");
+      });
+    });
+
+    it("shows no empty or unfunded state before each section lands", async () => {
+      mockHome({
+        balances: LOADING_BALANCES,
+        positions: { status: HomeSectionStatus.LOADING, positions: null },
+        collectibles: { status: HomeSectionStatus.LOADING, collections: [] },
+      });
+      renderHome();
+      await screen.findByTestId("account-view");
+
+      expect(screen.getByTestId("account-assets-loader")).toBeInTheDocument();
+      expect(screen.queryByTestId("not-funded")).toBeNull();
+      expect(screen.queryByTestId("account-assets")).toBeNull();
+      expect(screen.queryByTestId("add-token-btn")).toBeNull();
+      expect(total()).toHaveAttribute("data-look", "loading");
+
+      await openTab("positions");
+      expect(
+        screen.getByTestId("account-positions-loader"),
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId("account-positions-empty")).toBeNull();
+
+      await openTab("collectibles");
+      await waitFor(() => {
+        expect(screen.queryByTestId("account-positions")).toBeNull();
+      });
+      expect(
+        screen.getByTestId("account-collectibles-loader"),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Collect your first NFT")).toBeNull();
+      expect(screen.queryByTestId("add-collectible-empty-btn")).toBeNull();
+    });
+
+    it("lands positions and collectibles when the balances read fails", async () => {
+      mockHome({
+        balances: {
+          status: HomeSectionStatus.ERROR,
+          balances: null,
+          tokenPrices: null,
+        },
+        positions: { positions: POOL_POSITIONS as any },
+        collectibles: { collections: mockCollectibles },
+      });
+      renderHome();
+      await screen.findByTestId("account-view");
+
+      expect(screen.getByTestId("home-tab-error-tokens")).toBeInTheDocument();
+      // The positions alone make a figure, marked as missing the tokens.
+      expect(total()).toHaveAttribute("data-look", "partial");
+      expect(total()).toHaveTextContent("500.12");
+
+      await openTab("positions");
+      expect(screen.getByTestId(`pool-card-${poolId}`)).toBeInTheDocument();
+
+      await openTab("collectibles");
+      await waitFor(() => {
+        expect(screen.getAllByTestId("account-collectible-image")).toHaveLength(
+          COLLECTIBLES_COUNT,
+        );
+      });
+    });
+
+    it("reports the Tokens error panel once, not on polls or re-renders", async () => {
+      jest.useFakeTimers();
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      mockForTest(ApiInternal.getAccountBalances, () =>
+        Promise.reject(new Error("balances down")),
+      );
+      renderHome({ isPositionsOn: false });
+      await screen.findByTestId("home-tab-error-tokens");
+
+      for (let round = 0; round < 3; round += 1) {
+        // eslint-disable-next-line no-await-in-loop -- rounds are sequential
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(HOME_POLL_INTERVAL_MS);
+        });
+      }
+
+      const shown = (emitMetric as jest.Mock).mock.calls.filter(
+        ([name]) => name === METRIC_NAMES.homeTabErrorShown,
+      );
+      expect(shown).toEqual([
+        [METRIC_NAMES.homeTabErrorShown, { tab: "tokens" }],
+      ]);
+    });
+
+    it("shows the Tokens panel only when balances never loaded, and clears it on the next good read", async () => {
+      jest.useFakeTimers();
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      let isFailing = true;
+      mockForTest(ApiInternal.getAccountBalances, () =>
+        isFailing
+          ? Promise.reject(new Error("balances down"))
+          : Promise.resolve(mockBalances),
+      );
+      renderHome({ isPositionsOn: false });
+
+      expect(
+        await screen.findByTestId("home-tab-error-tokens"),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Unable to load tokens")).toBeInTheDocument();
+      expect(screen.queryByTestId("account-assets-item")).toBeNull();
+      expect(screen.getByRole("link", { name: "Add token" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+
+      isFailing = false;
+      act(() => {
+        jest.advanceTimersByTime(HOME_POLL_INTERVAL_MS);
+      });
+
+      await waitFor(() => {
+        expect(screen.getAllByTestId("account-assets-item")).toHaveLength(3);
+      });
+      expect(screen.queryByTestId("home-tab-error-tokens")).toBeNull();
+    });
+
+    it("keeps the token list when a refresh fails", async () => {
+      jest.useFakeTimers();
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      const balancesSpy = jest
+        .fn()
+        .mockImplementation(() => Promise.resolve(mockBalances));
+      mockForTest(ApiInternal.getAccountBalances, balancesSpy);
+      renderHome({ isPositionsOn: false });
+      await waitFor(() => {
+        expect(screen.getAllByTestId("account-assets-item")).toHaveLength(3);
+      });
+
+      const readsBefore = balancesSpy.mock.calls.length;
+      balancesSpy.mockImplementation(() =>
+        Promise.reject(new Error("balances down")),
+      );
+      act(() => {
+        jest.advanceTimersByTime(HOME_POLL_INTERVAL_MS);
+      });
+      await waitFor(() => {
+        expect(balancesSpy.mock.calls.length).toBeGreaterThan(readsBefore);
+      });
+
+      expect(screen.getAllByTestId("account-assets-item")).toHaveLength(3);
+      expect(screen.queryByTestId("home-tab-error-tokens")).toBeNull();
+    });
+
+    it("shows the Positions panel when positions never loaded", async () => {
+      mockHome({
+        positions: { status: HomeSectionStatus.ERROR, positions: null },
+      });
+      renderHome();
+      await screen.findByTestId("account-view");
+
+      await openTab("positions");
+      expect(
+        await screen.findByTestId("home-tab-error-positions"),
+      ).toBeInTheDocument();
+    });
+
+    it("shows no Positions panel once positions have loaded", async () => {
+      mockHome();
+      renderHome();
+      await screen.findByTestId("account-view");
+
+      await openTab("positions");
+      await waitFor(() => {
+        expect(
+          screen.getByTestId("account-positions-empty"),
+        ).toBeInTheDocument();
+      });
+      expect(screen.queryByTestId("home-tab-error-positions")).toBeNull();
+    });
+
+    it("retries Collectibles every poll while in error and shows them once loaded", async () => {
+      jest.useFakeTimers();
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      mockForTest(ApiInternal.getAccountBalances, () =>
+        Promise.resolve(mockBalances),
+      );
+      const fetchCollectibles = jest
+        .fn()
+        .mockResolvedValue({ collections: [], error: new Error("down") });
+      mockForTest(UseGetCollectibles.useGetCollectibles, () => ({
+        state: { collections: [] },
+        fetchData: fetchCollectibles,
+      }));
+      renderHome({ isPositionsOn: false });
+      await screen.findByTestId("account-view");
+      // Collectibles are not part of the total: it stays complete beside the
+      // panel.
+      expect(total()).toHaveAttribute("data-look", "complete");
+      await openTab("collectibles");
+      expect(
+        await screen.findByTestId("home-tab-error-collectibles"),
+      ).toBeInTheDocument();
+
+      const callsBefore = fetchCollectibles.mock.calls.length;
+      fetchCollectibles.mockResolvedValue({ collections: mockCollectibles });
+      act(() => {
+        jest.advanceTimersByTime(HOME_POLL_INTERVAL_MS);
+      });
+
+      await waitFor(() => {
+        expect(fetchCollectibles.mock.calls.length).toBeGreaterThan(
+          callsBefore,
+        );
+        expect(screen.getAllByTestId("account-collectible-image")).toHaveLength(
+          COLLECTIBLES_COUNT,
+        );
+      });
+      expect(screen.queryByTestId("home-tab-error-collectibles")).toBeNull();
+    });
+
+    it("keeps the Horizon notice", async () => {
+      mockHome({
+        balances: {
+          balances: {
+            balances: [],
+            isFunded: true,
+            subentryCount: 0,
+            error: { horizon: "Horizon is down", soroban: null },
+          } as any,
+        },
+      });
+      renderHome();
+      await screen.findByTestId("account-view");
+
+      expect(
+        screen.getByText("Horizon is temporarily experiencing issues"),
+      ).toBeInTheDocument();
+    });
+
+    it("no longer shows the red balances notice", async () => {
+      mockHome({
+        balances: {
+          status: HomeSectionStatus.ERROR,
+          balances: null,
+          tokenPrices: null,
+        },
+      });
+      renderHome();
+      await screen.findByTestId("home-tab-error-tokens");
+
+      expect(
+        screen.queryByText("Failed to fetch your account balances."),
+      ).toBeNull();
+      expect(
+        screen.queryByText(
+          "Your account balances could not be fetched at this time.",
+        ),
+      ).toBeNull();
+    });
+
+    it("shows the connected apps from the shell at once", async () => {
+      mockHome({
+        shell: resolvedShell({
+          allowList: {
+            ...ApiInternal.DEFAULT_ALLOW_LIST,
+            [MAINNET_NETWORK_DETAILS.networkName]: {
+              [TEST_PUBLIC_KEY]: ["app.example.com"],
+            },
+          },
+        }),
+        balances: LOADING_BALANCES,
+      });
+      renderHome();
+      await screen.findByTestId("account-view");
+
+      fireEvent.click(
+        screen.getByTestId("account-header-connected-apps-button"),
+      );
+
+      const sheet = screen.getByTestId("ConnectedAppsSheet");
+      expect(within(sheet).getByText(/app\.example\.com/)).toBeInTheDocument();
+      expect(within(sheet).queryByTestId("connected-apps-empty")).toBeNull();
+      // No section had to land first.
+      expect(screen.getByTestId("account-assets-loader")).toBeInTheDocument();
+    });
+
+    it("keeps the total in place on a poll, never shimmering", async () => {
+      jest.useFakeTimers();
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      mockForTest(ApiInternal.getAccountBalances, () =>
+        Promise.resolve(mockBalances),
+      );
+      renderHome({ isPositionsOn: false });
+      await waitFor(() => {
+        expect(total()).toHaveAttribute("data-look", "complete");
+      });
+      const figure = total().textContent;
+      const balancesSpy = ApiInternal.getAccountBalances as jest.Mock;
+      const readsBefore = balancesSpy.mock.calls.length;
+      // The poll's read stays in flight.
+      balancesSpy.mockImplementation(() => new Promise(() => {}));
+
+      act(() => {
+        jest.advanceTimersByTime(HOME_POLL_INTERVAL_MS);
+      });
+
+      await waitFor(() => {
+        expect(balancesSpy.mock.calls.length).toBeGreaterThan(readsBefore);
+      });
+      expect(total()).toHaveAttribute("data-look", "complete");
+      expect(total().textContent).toBe(figure);
+      expect(screen.queryByTestId("home-total-shimmer")).toBeNull();
+      expect(screen.getAllByTestId("account-assets-item")).toHaveLength(3);
+    });
+
+    describe("without a connection", () => {
+      const OFFLINE_MS = 45_000;
+      let isOnLine = true;
+      // Async, so the reads a reconnect starts settle inside the act.
+      const setConnection = async (isConnected: boolean) => {
+        isOnLine = isConnected;
+        await act(async () => {
+          window.dispatchEvent(new Event(isConnected ? "online" : "offline"));
+        });
+      };
+      /** Lets the reads in flight settle, moving the clock by `ms`. */
+      const advance = async (ms = 0) => {
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(ms);
+        });
+      };
+
+      beforeEach(() => {
+        isOnLine = true;
+        homeSpies.push(
+          jest
+            .spyOn(window.navigator, "onLine", "get")
+            .mockImplementation(() => isOnLine),
+        );
+      });
+
+      it("shows the notice while offline and hides it when back online", async () => {
+        keepSettingsOn(MAINNET_NETWORK_DETAILS);
+        mockForTest(ApiInternal.getAccountBalances, () =>
+          Promise.resolve(mockBalances),
+        );
+        renderHome({ isPositionsOn: false });
+        await waitFor(() => {
+          expect(total()).toHaveAttribute("data-look", "complete");
+        });
+        expect(screen.queryByTestId("home-offline-notice")).toBeNull();
+
+        await setConnection(false);
+        expect(screen.getByTestId("home-offline-notice")).toHaveTextContent(
+          "No internet connection. Your balances and prices may be out of date or unavailable.",
+        );
+
+        await setConnection(true);
+        expect(screen.queryByTestId("home-offline-notice")).toBeNull();
+      });
+
+      it("shows the notice on opening offline", async () => {
+        keepSettingsOn(MAINNET_NETWORK_DETAILS);
+        isOnLine = false;
+        renderHome({ isPositionsOn: false });
+        await screen.findByTestId("account-view");
+
+        expect(screen.getByTestId("home-offline-notice")).toBeInTheDocument();
+      });
+
+      it("keeps the total's last figure and raises no reason while offline", async () => {
+        keepSettingsOn(MAINNET_NETWORK_DETAILS);
+        mockForTest(ApiInternal.getAccountBalances, () =>
+          Promise.resolve(mockBalances),
+        );
+        renderHome({ isPositionsOn: false });
+        await waitFor(() => {
+          expect(total()).toHaveAttribute("data-look", "complete");
+        });
+        const figure = total().textContent;
+
+        await setConnection(false);
+
+        expect(total()).toHaveAttribute("data-look", "complete");
+        expect(total().textContent).toBe(figure);
+        // A reason would make the figure a button that opens the sheet.
+        expect(
+          screen.queryByRole("button", { name: /Balance information/ }),
+        ).toBeNull();
+      });
+
+      it("pauses polls while offline and refreshes every section at once on reconnect", async () => {
+        jest.useFakeTimers();
+        keepSettingsOn(MAINNET_NETWORK_DETAILS);
+        const balancesSpy = jest
+          .fn()
+          .mockImplementation(() => Promise.resolve(mockBalances));
+        mockForTest(ApiInternal.getAccountBalances, balancesSpy);
+        const positionsSpy = jest
+          .spyOn(BlendHelpers, "getBlendPositions")
+          .mockResolvedValue(POOL_POSITIONS as any);
+        const poolsSpy = jest
+          .spyOn(BlendHelpers, "getBlendPools")
+          .mockResolvedValue([] as any);
+        const optionsSpy = jest
+          .spyOn(BlendHelpers, "getBlendEarnOptions")
+          .mockResolvedValue([] as any);
+        homeSpies.push(positionsSpy, poolsSpy, optionsSpy);
+        const fetchCollectibles = jest
+          .fn()
+          .mockResolvedValue({ collections: [], error: new Error("down") });
+        mockForTest(UseGetCollectibles.useGetCollectibles, () => ({
+          state: { collections: [] },
+          fetchData: fetchCollectibles,
+        }));
+        renderHome();
+        await waitFor(() => {
+          expect(total()).toHaveAttribute("data-look", "complete");
+        });
+        await advance();
+
+        await setConnection(false);
+        const counts = () => ({
+          balances: balancesSpy.mock.calls.length,
+          positions: positionsSpy.mock.calls.length,
+          pools: poolsSpy.mock.calls.length,
+          options: optionsSpy.mock.calls.length,
+          collectibles: fetchCollectibles.mock.calls.length,
+          history: getAccountHistorySpy.mock.calls.length,
+        });
+        const before = counts();
+        await advance(OFFLINE_MS);
+        expect(counts()).toEqual(before);
+
+        await setConnection(true);
+        await advance();
+
+        const after = counts();
+        expect(after.balances - before.balances).toBe(1);
+        // The one read scans: shouldSkipScan is the fourth argument.
+        expect(balancesSpy.mock.calls.at(-1)![3]).toBe(false);
+        expect(after.positions - before.positions).toBe(1);
+        expect(after.pools - before.pools).toBe(1);
+        expect(after.options - before.options).toBe(1);
+        // Collectibles are in error, so they retry with the rest.
+        expect(after.collectibles - before.collectibles).toBe(1);
+        // History is read once whether or not the balances changed.
+        expect(after.history - before.history).toBe(1);
+      });
+
+      it("leaves collectibles alone on reconnect when they loaded", async () => {
+        jest.useFakeTimers();
+        keepSettingsOn(MAINNET_NETWORK_DETAILS);
+        mockForTest(ApiInternal.getAccountBalances, () =>
+          Promise.resolve(mockBalances),
+        );
+        const fetchCollectibles = jest
+          .fn()
+          .mockResolvedValue({ collections: mockCollectibles });
+        mockForTest(UseGetCollectibles.useGetCollectibles, () => ({
+          state: { collections: [] },
+          fetchData: fetchCollectibles,
+        }));
+        renderHome({ isPositionsOn: false });
+        await waitFor(() => {
+          expect(total()).toHaveAttribute("data-look", "complete");
+        });
+        await advance();
+        await setConnection(false);
+        const before = fetchCollectibles.mock.calls.length;
+
+        await setConnection(true);
+        await advance(OFFLINE_MS / 3);
+
+        expect(fetchCollectibles.mock.calls.length).toBe(before);
+      });
+
+      it("reads each section once when the account never loaded, ends in the panels, and starts no rounds", async () => {
+        jest.useFakeTimers();
+        keepSettingsOn(MAINNET_NETWORK_DETAILS);
+        isOnLine = false;
+        const balancesSpy = jest
+          .fn()
+          .mockImplementation(() => Promise.reject(new Error("offline")));
+        mockForTest(ApiInternal.getAccountBalances, balancesSpy);
+        const positionsSpy = jest
+          .spyOn(BlendHelpers, "getBlendPositions")
+          .mockRejectedValue(new Error("offline"));
+        homeSpies.push(positionsSpy);
+        const fetchCollectibles = jest
+          .fn()
+          .mockResolvedValue({ collections: [], error: new Error("offline") });
+        mockForTest(UseGetCollectibles.useGetCollectibles, () => ({
+          state: { collections: [] },
+          fetchData: fetchCollectibles,
+        }));
+        renderHome();
+        await screen.findByTestId("account-view");
+        await advance();
+
+        expect(screen.getByTestId("home-tab-error-tokens")).toBeInTheDocument();
+        expect(balancesSpy).toHaveBeenCalledTimes(1);
+        expect(positionsSpy).toHaveBeenCalledTimes(1);
+        expect(fetchCollectibles).toHaveBeenCalledTimes(1);
+        fireEvent.click(screen.getByTestId("account-tab-positions"));
+        expect(
+          await screen.findByTestId("home-tab-error-positions"),
+        ).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId("account-tab-collectibles"));
+        expect(
+          await screen.findByTestId("home-tab-error-collectibles"),
+        ).toBeInTheDocument();
+
+        await advance(OFFLINE_MS);
+
+        expect(balancesSpy).toHaveBeenCalledTimes(1);
+        expect(positionsSpy).toHaveBeenCalledTimes(1);
+        expect(fetchCollectibles).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it("shows Partial, loading while a deposit is awaited", async () => {
+      mockHome({
+        positions: { positions: POOL_POSITIONS as any, isUpdating: true },
+      });
+      renderHome();
+      await screen.findByTestId("account-view");
+
+      expect(total()).toHaveAttribute("data-look", "partialLoading");
+      expect(screen.getByTestId("home-total-spinner")).toBeInTheDocument();
+    });
+
+    it("lists Positions and Collectibles only from their sections' state", async () => {
+      mockHome({
+        // Still loading: the other tabs don't wait on it.
+        balances: LOADING_BALANCES,
+        positions: { positions: POOL_POSITIONS as any },
+        collectibles: { collections: mockCollectibles },
+      });
+      renderHome();
+      await screen.findByTestId("account-view");
+
+      await openTab("positions");
+      expect(screen.getByTestId(`pool-card-${poolId}`)).toBeInTheDocument();
+
+      await openTab("collectibles");
+      await waitFor(() => {
+        expect(screen.getAllByTestId("account-collectible-image")).toHaveLength(
+          COLLECTIBLES_COUNT,
+        );
+      });
+    });
+
+    // Home leaves and comes back within one store, as a popup session's
+    // routes do.
+    const HomeAndBack = () => {
+      const [isHome, setIsHome] = React.useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setIsHome(!isHome)}>
+            toggle Home
+          </button>
+          {isHome ? <Account /> : <div data-testid="elsewhere" />}
+        </>
+      );
+    };
+
+    const leaveHome = async () => {
+      fireEvent.click(screen.getByText("toggle Home"));
+      await screen.findByTestId("elsewhere");
+    };
+
+    /**
+     * Back to Home with every read it makes still in flight, the cached
+     * read's hidden-tokens lookup included: what shows is the first state
+     * the sections start from.
+     */
+    const returnHomeWithReadsInFlight = async () => {
+      const balancesSpy = ApiInternal.getAccountBalances as jest.Mock;
+      const readsBefore = balancesSpy.mock.calls.length;
+      const refresh = deferred<typeof mockBalances>();
+      balancesSpy.mockImplementation(() => refresh.promise);
+      const hiddenAssets = deferred<{ hiddenAssets: {}; error: string }>();
+      (ApiInternal.getHiddenAssets as jest.Mock).mockImplementation(
+        () => hiddenAssets.promise,
+      );
+      fireEvent.click(screen.getByText("toggle Home"));
+      await screen.findByTestId("account-view");
+      /** Lets the cached read finish, and the refresh after it start. */
+      const releaseHiddenAssets = () =>
+        act(async () => {
+          hiddenAssets.resolve({ hiddenAssets: {}, error: "" });
+        });
+      return { balancesSpy, readsBefore, refresh, releaseHiddenAssets };
+    };
+
+    it("returning to Home shows the cached data without a shimmer, then refreshes", async () => {
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      mockForTest(ApiInternal.getAccountBalances, () =>
+        Promise.resolve(mockBalances),
+      );
+      renderHome({ children: <HomeAndBack />, isPositionsOn: false });
+      await waitFor(() => {
+        expect(total()).toHaveAttribute("data-look", "complete");
+      });
+      const figure = total().textContent;
+
+      await leaveHome();
+      const { balancesSpy, readsBefore, refresh, releaseHiddenAssets } =
+        await returnHomeWithReadsInFlight();
+
+      expect(screen.queryByTestId("home-total-shimmer")).toBeNull();
+      expect(total()).toHaveAttribute("data-look", "complete");
+      expect(total().textContent).toBe(figure);
+      expect(screen.queryByTestId("account-assets-loader")).toBeNull();
+      expect(screen.getAllByTestId("account-assets-item")).toHaveLength(3);
+
+      await releaseHiddenAssets();
+      await waitFor(() => {
+        expect(balancesSpy.mock.calls.length).toBeGreaterThan(readsBefore);
+      });
+      await act(async () => {
+        refresh.resolve(mockBalances);
+      });
+      expect(total()).toHaveAttribute("data-look", "complete");
+    });
+
+    // A send (or an Earn deposit) reads the balances again and caches them
+    // before it returns to Home.
+    it("returning to Home after a send shows the new cached balances without a shimmer", async () => {
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      mockForTest(ApiInternal.getAccountBalances, () =>
+        Promise.resolve(mockBalances),
+      );
+      renderHome({ children: <HomeAndBack />, isPositionsOn: false });
+      await waitFor(() => {
+        expect(total()).toHaveAttribute("data-look", "complete");
+      });
+      const figure = total().textContent;
+
+      await leaveHome();
+      const afterSend = {
+        ...mockBalances,
+        balances: {
+          ...mockBalances.balances,
+          native: {
+            ...mockBalances.balances!.native,
+            total: new BigNumber("10"),
+            available: new BigNumber("10"),
+          },
+        },
+      };
+      act(() => {
+        getTestStore()!.dispatch(
+          saveBalancesForAccount({
+            publicKey: TEST_PUBLIC_KEY,
+            networkDetails: MAINNET_NETWORK_DETAILS,
+            balances: afterSend as any,
+          }),
+        );
+      });
+      await returnHomeWithReadsInFlight();
+
+      expect(screen.queryByTestId("account-assets-loader")).toBeNull();
+      expect(screen.queryByTestId("home-total-shimmer")).toBeNull();
+      expect(total()).toHaveAttribute("data-look", "complete");
+      // The figure is the one the send cached, not the one Home last showed.
+      expect(total().textContent).not.toBe(figure);
+      expect(screen.getAllByTestId("account-assets-item")).toHaveLength(3);
+    });
+
+    it("returning to Home shows the cached positions without a shimmer", async () => {
+      keepSettingsOn(MAINNET_NETWORK_DETAILS);
+      mockForTest(ApiInternal.getAccountBalances, () =>
+        Promise.resolve(mockBalances),
+      );
+      const positionsSpy = jest
+        .spyOn(BlendHelpers, "getBlendPositions")
+        .mockResolvedValue(POOL_POSITIONS as any);
+      homeSpies.push(positionsSpy);
+      renderHome({ children: <HomeAndBack /> });
+      await waitFor(() => {
+        expect(total()).toHaveAttribute("data-look", "complete");
+      });
+      const figure = total().textContent;
+
+      await leaveHome();
+      positionsSpy.mockImplementation(() => new Promise(() => {}));
+      await returnHomeWithReadsInFlight();
+
+      expect(screen.queryByTestId("home-total-shimmer")).toBeNull();
+      expect(total()).toHaveAttribute("data-look", "complete");
+      expect(total().textContent).toBe(figure);
+      await openTab("positions");
+      expect(screen.queryByTestId("account-positions-loader")).toBeNull();
+      expect(screen.getByTestId(`pool-card-${poolId}`)).toBeInTheDocument();
     });
   });
 
@@ -3121,8 +4059,6 @@ describe("Account view", () => {
       },
       fetchData: jest.fn(),
       refreshAppData: jest.fn(),
-      refreshBalances: jest.fn(),
-      refreshPositionData: jest.fn(),
     });
 
     render(
@@ -3169,8 +4105,6 @@ describe("Account view", () => {
       },
       fetchData: jest.fn(),
       refreshAppData: jest.fn(),
-      refreshBalances: jest.fn(),
-      refreshPositionData: jest.fn(),
     });
     // In the sidebar a plain window.close() navigates home, which would run
     // this hand-off again, so it must not be the call that closes the window.
@@ -3211,5 +4145,39 @@ describe("Account view", () => {
     expect(closeWindow).toHaveBeenCalled();
     expect(windowCloseSpy).not.toHaveBeenCalled();
     windowCloseSpy.mockRestore();
+  });
+
+  // The shell read is two messages to the background and usually lands well
+  // under a second; the spinner shows only if it runs past that.
+  it("keeps its full-screen spinner hidden at first while the shell loads", () => {
+    homeSpies.push(
+      jest.spyOn(AccountDataHooks, "useGetAccountData").mockReturnValue({
+        state: { state: RequestState.LOADING, data: null, error: null },
+        fetchData: jest.fn(),
+        refreshAppData: jest.fn(),
+      } as any),
+    );
+
+    render(
+      <Wrapper
+        routes={[ROUTES.account]}
+        state={{
+          auth: {
+            error: null,
+            applicationState: ApplicationState.MNEMONIC_PHRASE_CONFIRMED,
+            publicKey: TEST_PUBLIC_KEY,
+            allAccounts: mockAccounts,
+          },
+          settings: {
+            networkDetails: TESTNET_NETWORK_DETAILS,
+            networksList: DEFAULT_NETWORKS,
+          },
+        }}
+      >
+        <Account />
+      </Wrapper>,
+    );
+
+    expect(screen.getByTestId("Loading")).toHaveClass("Loading--delayed");
   });
 });

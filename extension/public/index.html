@@ -8,13 +8,42 @@
       name="description"
       content="A secure way to use Stellar accounts on the web"
     />
+    <!--
+      Sets the html element's data-theme, which the style below paints the
+      first frame from. Synchronous and in the head, so it runs before the body
+      is parsed and anything can paint; ahead of the font @imports, which
+      would otherwise hold it until they load. See the file.
+    -->
+    <script src="theme-init.js"></script>
     <style>
       @import url("https://fonts.googleapis.com/css2?family=Muli:ital,wght@0,200;0,400;0,700;1,200;1,400;1,700&display=swap");
       @import url("https://fonts.googleapis.com/css2?family=Roboto+Mono&display=swap");
     </style>
+    <!--
+      The page background before the app's stylesheets load, so the first
+      paint already has the theme's colour. Keyed to the html element's
+      data-theme, which theme-init.js sets above before the body is parsed
+      (and the app keeps in sync), so nothing can paint the other theme
+      first; no attribute means light, the default. The body carries no
+      theme class until the app sets it, so it stays transparent until then.
+      Must match --sds-clr-base-00 in each theme, which global.scss paints
+      the themed body with (checked by
+      popup/styles/__tests__/indexHtmlTheme.test.ts).
+    -->
+    <style>
+      html,
+      html[data-theme="light"] {
+        background-color: #ffffff;
+        color-scheme: light;
+      }
+      html[data-theme="dark"] {
+        background-color: #000000;
+        color-scheme: dark;
+      }
+    </style>
     <title>Varial</title>
   </head>
-  <body class="sds-theme-light">
+  <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>
     <div id="root"></div>
     <div id="modal-root"></div>

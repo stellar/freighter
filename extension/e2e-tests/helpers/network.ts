@@ -50,7 +50,18 @@ export const goToConnectedApps = async (page: Page) => {
   await expect(page.getByTestId("ConnectedAppsSheet")).toBeVisible();
 };
 
-/** Waits for Home to be ready, without depending on the network selector. */
+/**
+ * Waits for Home to be ready, without depending on the network selector:
+ * Home shows once the account is known and each section then loads on its
+ * own, so ready is the total showing a figure rather than its shimmer.
+ */
 export const expectHomeReady = async (page: Page, timeout = 30000) => {
-  await expect(page.getByTestId("account-view")).toBeVisible({ timeout });
+  // Both waits share the one deadline, so `timeout` bounds the whole wait.
+  const deadline = Date.now() + timeout;
+  const total = page.getByTestId("account-view-total-balance");
+  await expect(total).toBeVisible({ timeout });
+  await expect(total).not.toHaveAttribute("data-look", "loading", {
+    // At least 1 ms: Playwright reads 0 as "no timeout".
+    timeout: Math.max(deadline - Date.now(), 1),
+  });
 };

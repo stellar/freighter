@@ -1,6 +1,10 @@
 import { expect, test, expectPageToHaveScreenshot } from "./test-fixtures";
 import { loginToTestAccount, PASSWORD } from "./helpers/login";
-import { goToConnectedApps, switchNetwork } from "./helpers/network";
+import {
+  expectHomeReady,
+  goToConnectedApps,
+  switchNetwork,
+} from "./helpers/network";
 
 test("View Allow List selector", async ({ page, extensionId, context }) => {
   test.slow();
@@ -25,6 +29,9 @@ test("View Allow List selector", async ({ page, extensionId, context }) => {
 
   await expect(page.getByText("Nothing connected yet")).toBeVisible();
 
+  // The sheet's screenshot takes Home's total behind it: a figure, not
+  // its shimmer.
+  await expectHomeReady(page);
   await expectPageToHaveScreenshot({
     page,
     screenshot: "allowlist-empty.png",
@@ -38,6 +45,7 @@ test("View Allow List selector", async ({ page, extensionId, context }) => {
     page.getByTestId("ConnectedAppsSheet").getByText("play.varialwallet.com"),
   ).toBeVisible();
 
+  await expectHomeReady(page);
   await expectPageToHaveScreenshot({
     page,
     screenshot: "allowlist-populated.png",
@@ -52,6 +60,7 @@ test("View Allow List selector", async ({ page, extensionId, context }) => {
 
   await expect(page.getByText("Nothing connected yet")).toBeVisible();
 
+  await expectHomeReady(page);
   await expectPageToHaveScreenshot({
     page,
     screenshot: "allowlist-empty.png",
@@ -68,13 +77,12 @@ test("View Allow List selector", async ({ page, extensionId, context }) => {
   await page.locator("#password-input").fill(PASSWORD);
   await page.getByText("Create New Address").click();
 
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 10000,
-  });
+  await expectHomeReady(page, 10000);
   await goToConnectedApps(page);
 
   await expect(page.getByText("Nothing connected yet")).toBeVisible();
 
+  await expectHomeReady(page);
   await expectPageToHaveScreenshot({
     page,
     screenshot: "allowlist-empty.png",

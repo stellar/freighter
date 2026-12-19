@@ -1,0 +1,100 @@
+@use "../../../styles/utils.scss" as *;
+
+// Mirrors the hero figure it replaces (AccountHeader's total) so the Complete
+// look and the shimmer keep the same 40px line.
+.HomeTotal {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: pxToRem(32);
+  line-height: pxToRem(40px);
+  font-weight: var(--sds-fw-semi-bold);
+  letter-spacing: pxToRem(-1.28px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+
+  &__button {
+    display: inline-flex;
+    align-items: center;
+    gap: pxToRem(8px);
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+  }
+
+  &__figure--muted {
+    color: var(--sds-clr-gray-11);
+  }
+
+  &__indicator {
+    display: inline-flex;
+    align-items: center;
+    color: var(--sds-clr-gray-11);
+
+    svg {
+      width: pxToRem(20px);
+      height: pxToRem(20px);
+    }
+  }
+}
+
+// The sheet's body: the intro, the reasons, then the callout. Header and
+// button are InfoBottomSheet's.
+.BalanceInfoSheet {
+  display: flex;
+  flex-direction: column;
+  gap: pxToRem(8px);
+
+  // SDS styles every themed `p` and `ul` at a class and an element (16/28
+  // text, a 16px indent, a 24px bottom margin unless last), so these take the
+  // parent's class to win, and the margin needs !important.
+  .BalanceInfoSheet__intro {
+    margin: 0 !important; // sds override
+    @include text(sm, regular);
+    color: var(--sds-clr-gray-11);
+  }
+
+  .BalanceInfoSheet__reasons {
+    display: flex;
+    flex-direction: column;
+    gap: pxToRem(8px);
+    margin: 0 !important; // sds override
+    padding: pxToRem(8px) 0;
+    list-style: none;
+  }
+
+  // A reason that wraps keeps its icon on its first line.
+  &__reason {
+    display: flex;
+    align-items: flex-start;
+    gap: pxToRem(8px);
+    margin: 0;
+    padding: 0;
+    @include text(sm, semi-bold);
+    color: var(--sds-clr-gray-12);
+
+    // SDS gives every `li` a "-" marker; the design has none.
+    &::before {
+      content: none !important;
+    }
+  }
+
+  // The 14px icon centred on the 20px first line.
+  &__reason-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    padding-top: pxToRem(3px);
+    color: var(--sds-clr-gray-09);
+
+    svg {
+      width: pxToRem(14px);
+      height: pxToRem(14px);
+      stroke: currentColor;
+    }
+  }
+}

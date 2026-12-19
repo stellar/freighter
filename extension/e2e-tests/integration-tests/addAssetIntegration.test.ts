@@ -2,6 +2,7 @@ import { test, expect } from "../test-fixtures";
 import { loginToTestAccount } from "../helpers/login";
 import { TEST_TOKEN_ADDRESS } from "../helpers/test-token";
 import { goToAddAsset, startRemoveAsset } from "../helpers/assets";
+import { expectHomeReady } from "../helpers/network";
 
 // test.beforeEach(async ({ page, context }) => {
 //   if (!process.env.IS_INTEGRATION_MODE) {
@@ -48,9 +49,7 @@ test("Adding classic asset on Testnet", async ({
 
     // Adding lands back on Home: the asset list it used to return to is gone,
     // and the asset's own row on the balances list is the proof it was added.
-    await expect(page.getByTestId("account-view")).toBeVisible({
-      timeout: 30000,
-    });
+    await expectHomeReady(page, 30000);
     await expect(
       page.getByTestId("account-assets-item").filter({ hasText: "USDC" }),
     ).toBeVisible({ timeout: 20000 });
@@ -64,9 +63,7 @@ test("Adding classic asset on Testnet", async ({
     await page.getByRole("button", { name: "Confirm" }).click();
     await page.getByText("Done").click();
 
-    await expect(page.getByTestId("account-view")).toBeVisible({
-      timeout: 30000,
-    });
+    await expectHomeReady(page, 30000);
     await expect(
       page.getByTestId("account-assets-item").filter({ hasText: "USDC" }),
     ).toHaveCount(0);
@@ -133,7 +130,7 @@ test("Adding and removing unverified Soroban token", async ({
     // One step back, not two: search is reached from Home now, so leaving the
     // add flow lands on the account view rather than the retired asset list.
     await page.getByTestId("BackButton").click();
-    await expect(page.getByTestId("account-view")).toBeVisible();
+    await expectHomeReady(page);
     await expect(page.getByText("E2E")).toBeVisible();
 
     // now go back and remove this asset
@@ -148,9 +145,7 @@ test("Adding and removing unverified Soroban token", async ({
 
     // That empty-state copy belonged to the retired asset list; the balances
     // list on Home no longer showing the token is the equivalent assertion.
-    await expect(page.getByTestId("account-view")).toBeVisible({
-      timeout: 30000,
-    });
+    await expectHomeReady(page, 30000);
     await expect(
       page.getByTestId("account-assets-item").filter({ hasText: "E2E" }),
     ).toHaveCount(0);
@@ -170,8 +165,6 @@ test.afterAll(async ({ page, extensionId, context }) => {
     await startRemoveAsset(page, "USDC");
     await page.getByRole("button", { name: "Confirm" }).click();
     await page.getByText("Done").click();
-    await expect(page.getByTestId("account-view")).toBeVisible({
-      timeout: 30000,
-    });
+    await expectHomeReady(page, 30000);
   }
 });

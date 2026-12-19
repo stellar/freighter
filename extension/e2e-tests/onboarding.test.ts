@@ -8,7 +8,7 @@ import {
   clickImportAndWaitForSuccess,
 } from "./helpers/onboarding";
 import type { Page } from "@playwright/test";
-import { goToSettings } from "./helpers/network";
+import { expectHomeReady, goToSettings } from "./helpers/network";
 
 const { generateMnemonic } = StellarHDWallet;
 
@@ -437,9 +437,7 @@ const expectOldWalletAccountsCount = async (page: Page) => {
 
 const expectOnlyNewWalletAccount = async (page: Page, extensionId: string) => {
   await page.goto(`chrome-extension://${extensionId}/index.html#/`);
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 10000,
-  });
+  await expectHomeReady(page, 10000);
   await page.getByTestId("account-view-account-name").click();
   const accounts = page.getByTestId("wallet-row-select");
   await expect(accounts).toBeVisible();
@@ -453,9 +451,7 @@ const unlockOriginalPage = async (page: Page) => {
   await expect(page.getByText("Welcome back")).toBeVisible();
   await page.locator("#password-input").fill(PASSWORD);
   await page.getByRole("button", { name: "Unlock" }).click();
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(page, 30000);
 };
 
 const fillNewPassword = async (page: Page) => {
@@ -544,9 +540,7 @@ test("Closing the Forgot password sheet keeps the wallet", async ({
 
   await page.locator("#password-input").fill(PASSWORD);
   await page.getByRole("button", { name: "Unlock" }).click();
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(page, 30000);
 });
 
 /* This test is designed to confirm that abandoning mnemonic phrase confirmation overwrites the existing account. */
@@ -592,9 +586,7 @@ test("Overwrites account when user abandons mnemonic phrase confirmation", async
   await expect(page.getByText("You’re all set!")).toBeVisible();
 
   await page.goto(`chrome-extension://${extensionId}/index.html#/`);
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 10000,
-  });
+  await expectHomeReady(page, 10000);
 
   await expect(page.getByTestId("account-view-account-name")).toHaveText(
     "Account 1",
@@ -663,9 +655,7 @@ test("Overwrites account when user abandons after password creation", async ({
   await expect(page.getByText("You’re all set!")).toBeVisible();
 
   await page.goto(`chrome-extension://${extensionId}/index.html#/`);
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 10000,
-  });
+  await expectHomeReady(page, 10000);
 
   await expect(page.getByTestId("account-view-account-name")).toHaveText(
     "Account 1",

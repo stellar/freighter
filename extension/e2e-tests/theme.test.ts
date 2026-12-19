@@ -282,3 +282,92 @@ test("theme radios follow a change made in another open page", async ({
   await expect(page.getByTestId("themeOption-system")).toBeChecked();
   await second.close();
 });
+
+// The first paint, before the app's scripts run: public/static/theme-init.js
+// sets html's data-theme from the preference the app mirrors to localStorage,
+// before the body is parsed, and index.html paints html in that theme's page
+// colour, so opening the popup doesn't flash the other theme. The body has no
+// theme class until the app sets one, so it stays transparent over html, also
+// once the app's stylesheets have loaded. The app's scripts (and, in one
+// variant, its stylesheets) are blocked on the reload, so only index.html,
+// theme-init.js and the stylesheets can be setting what's checked.
+const FIRST_PAINT_CASES = [
+  { preference: "dark", system: "light", theme: "dark" },
+  { preference: "light", system: "dark", theme: "light" },
+  { preference: "system", system: "dark", theme: "dark" },
+  { preference: "system", system: "light", theme: "light" },
+] as const;
+
+for (const { preference, system, theme } of FIRST_PAINT_CASES) {
+  for (const { blocks, pattern } of [
+    { blocks: "scripts and stylesheets", pattern: /\.min\.(js|css)$/ },
+    { blocks: "scripts", pattern: /\.min\.js$/ },
+  ]) {
+    test(`paints the ${theme} theme before the app runs (${preference} preference, ${system} system, ${blocks} blocked)`, async ({
+      page,
+      extensionId,
+    }) => {
+      await page.emulateMedia({ colorScheme: system });
+      await page.goto(`chrome-extension://${extensionId}/index.html#/`);
+      await page.locator(".Welcome").waitFor();
+
+      // Saved as the background saves it; the open page mirrors it.
+      await page.evaluate(
+        (value) => chrome.storage.local.set({ themePreference: value }),
+        preference,
+      );
+      await expect
+        .poll(() =>
+          page.evaluate(() => localStorage.getItem("themePreference")),
+        )
+        .toBe(preference);
+
+      const blocked: string[] = [];
+      await page.route(pattern, (route) => {
+        blocked.push(route.request().url());
+        return route.abort();
+      });
+      await page.reload();
+
+      expect(blocked.some((url) => url.endsWith("/index.min.js"))).toBe(true);
+      expect(blocked.some((url) => url.endsWith("/index.min.css"))).toBe(
+        blocks !== "scripts",
+      );
+      await expect(page.locator("#root")).toBeEmpty();
+      const html = page.locator("html");
+      await expect(html).toHaveAttribute("data-theme", theme);
+      expect(await computed(html, "backgroundColor")).toBe(BASE_00[theme]);
+      const body = page.locator("body");
+      await expect(body).not.toHaveClass(/sds-theme-/);
+      expect(await computed(body, "backgroundColor")).toBe("rgba(0, 0, 0, 0)");
+    });
+  }
+}
+
+// Once the app runs, html's data-theme follows the body class, so the html
+// background never shows the other theme around or behind the body.
+test("keeps html's theme in step with the body's", async ({
+  page,
+  extensionId,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(`chrome-extension://${extensionId}/index.html#/`);
+  await page.locator(".Welcome").waitFor();
+  const html = page.locator("html");
+  const body = page.locator("body");
+  await expect(body).toHaveClass(/sds-theme-light/);
+  await expect(html).toHaveAttribute("data-theme", "light");
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(body).toHaveClass(/sds-theme-dark/);
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  expect(await computed(html, "backgroundColor")).toBe(BASE_00.dark);
+
+  // Saved from another page.
+  await page.evaluate(() =>
+    chrome.storage.local.set({ themePreference: "light" }),
+  );
+  await expect(body).toHaveClass(/sds-theme-light/);
+  await expect(html).toHaveAttribute("data-theme", "light");
+  expect(await computed(html, "backgroundColor")).toBe(BASE_00.light);
+});

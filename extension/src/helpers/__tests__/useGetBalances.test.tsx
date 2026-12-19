@@ -6,15 +6,19 @@ import {
   RequestState,
   AccountBalances,
 } from "../hooks/useGetBalances";
-import { getAccountBalances } from "@shared/api/internal";
+import { getAccountBalances, getHiddenAssets } from "@shared/api/internal";
 import { makeDummyStore, TEST_PUBLIC_KEY } from "popup/__testHelpers__";
 import {
   fetchFeatureFlags,
   reducer as remoteConfigReducer,
 } from "popup/ducks/remoteConfig";
-import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
+import {
+  MAINNET_NETWORK_DETAILS,
+  TESTNET_NETWORK_DETAILS,
+} from "@shared/constants/stellar";
 import { getIconUrlFromIssuer } from "@shared/api/helpers/getIconUrlFromIssuer";
 import { getCombinedAssetListData } from "@shared/api/helpers/token-list";
+import { sortBalances } from "popup/helpers/account";
 
 jest.mock("@shared/api/internal", () => ({
   ...jest.requireActual("@shared/api/internal"),
@@ -29,7 +33,7 @@ jest.mock("@shared/api/helpers/token-list", () => ({
   getCombinedAssetListData: jest.fn().mockResolvedValue([]),
 }));
 jest.mock("popup/helpers/account", () => ({
-  sortBalances: (b: any) => b,
+  sortBalances: jest.fn((b: any) => b),
   filterHiddenBalances: (_b: any) => _b,
 }));
 
@@ -340,5 +344,323 @@ describe("useGetBalances (flag routing)", () => {
         localOnlyTokenIds,
       );
     });
+  });
+});
+
+describe("useGetBalances (an unscanned read)", () => {
+  const publicKey = TEST_PUBLIC_KEY;
+  const usdcKey =
+    "USDC:GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
+  const SPAM = {
+    address: "USDC-GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM",
+    result_type: "Spam",
+    features: [{ feature_id: "METADATA", description: "spam" }],
+  };
+  const usdc = (blockaidData: object, total = "100") => ({
+    token: {
+      code: "USDC",
+      issuer: {
+        key: "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM",
+      },
+    },
+    total,
+    blockaidData,
+  });
+  const NO_VERDICT = { address: "", result_type: undefined };
+
+  const makeStore = () =>
+    makeDummyStore({
+      cache: {
+        balanceData: {
+          [MAINNET_NETWORK_DETAILS.network]: {
+            [publicKey]: {
+              isFunded: true,
+              subentryCount: 1,
+              balances: { [usdcKey]: usdc(SPAM) },
+              // Expired: the verdicts still carry over.
+              updatedAt: 0,
+            },
+          },
+        },
+        icons: {},
+        tokenLists: [],
+      },
+      settings: { assetsLists: [] },
+      remoteConfig: {
+        isInitialized: true,
+        use_balances_v2: false,
+        earn_deposit: false,
+        positions_enabled: false,
+        maintenance_banner: { enabled: false, payload: undefined },
+        maintenance_screen: { enabled: false, payload: undefined },
+      },
+    });
+
+  const read = async (
+    store: ReturnType<typeof makeDummyStore>,
+    shouldSkipScan: boolean,
+  ) => {
+    const { result } = renderHook(
+      () => useGetBalances({ showHidden: false, includeIcons: false }),
+      {
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <Provider store={store}>{children}</Provider>
+        ),
+      },
+    );
+    let payload: any;
+    await act(async () => {
+      payload = await result.current.fetchData(
+        publicKey,
+        true,
+        MAINNET_NETWORK_DETAILS,
+        false,
+        shouldSkipScan,
+      );
+    });
+    const cached = (store.getState() as any).cache.balanceData[
+      MAINNET_NETWORK_DETAILS.network
+    ][publicKey];
+    return { payload, cached };
+  };
+
+  beforeEach(() => {
+    (getAccountBalances as jest.Mock).mockReset();
+    (getAccountBalances as jest.Mock).mockResolvedValue({
+      isFunded: true,
+      subentryCount: 1,
+      balances: { [usdcKey]: usdc(NO_VERDICT) },
+    });
+    // The payload's balances are a list, as the real helper makes them.
+    (sortBalances as jest.Mock).mockImplementation((b: any) =>
+      Object.values(b ?? {}),
+    );
+  });
+
+  afterEach(() => {
+    (sortBalances as jest.Mock).mockImplementation((b: any) => b);
+  });
+
+  it("an unscanned round keeps the cached balances' Blockaid verdicts", async () => {
+    const { payload, cached } = await read(makeStore(), true);
+
+    expect(cached.balances[usdcKey].blockaidData).toEqual(SPAM);
+    expect(payload.balances[0].blockaidData).toEqual(SPAM);
+  });
+
+  it("takes a scanned read's verdicts as they come", async () => {
+    const { payload, cached } = await read(makeStore(), false);
+
+    expect(cached.balances[usdcKey].blockaidData).toEqual(NO_VERDICT);
+    expect(payload.balances[0].blockaidData).toEqual(NO_VERDICT);
+  });
+
+  it("leaves a newer scan's verdicts when an older scan lands after it", async () => {
+    const store = makeStore();
+    let resolveOlder!: (value: unknown) => void;
+    (getAccountBalances as jest.Mock)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveOlder = resolve;
+        }),
+      )
+      .mockResolvedValueOnce({
+        isFunded: true,
+        subentryCount: 1,
+        balances: { [usdcKey]: usdc(NO_VERDICT) },
+      });
+    const { result } = renderHook(
+      () => useGetBalances({ showHidden: false, includeIcons: false }),
+      {
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <Provider store={store}>{children}</Provider>
+        ),
+      },
+    );
+
+    let older: Promise<unknown>;
+    await act(async () => {
+      older = result.current.fetchData(
+        publicKey,
+        true,
+        MAINNET_NETWORK_DETAILS,
+      );
+      await result.current.fetchData(publicKey, true, MAINNET_NETWORK_DETAILS);
+    });
+    await act(async () => {
+      resolveOlder({
+        isFunded: true,
+        subentryCount: 1,
+        balances: { [usdcKey]: usdc(SPAM) },
+      });
+      await older;
+    });
+
+    const cached = (store.getState() as any).cache.balanceData[
+      MAINNET_NETWORK_DETAILS.network
+    ][publicKey];
+    expect(cached.balances[usdcKey].blockaidData).toEqual(NO_VERDICT);
+  });
+
+  it("keeps a scan's verdicts that landed while an unscanned read was formatted", async () => {
+    const store = makeDummyStore({
+      cache: {
+        balanceData: {
+          [MAINNET_NETWORK_DETAILS.network]: {
+            [publicKey]: {
+              isFunded: true,
+              subentryCount: 1,
+              balances: { [usdcKey]: usdc(NO_VERDICT) },
+              updatedAt: 0,
+            },
+          },
+        },
+        icons: {},
+        tokenLists: [],
+      },
+      settings: { assetsLists: [] },
+      remoteConfig: {
+        isInitialized: true,
+        use_balances_v2: false,
+        earn_deposit: false,
+        positions_enabled: false,
+        maintenance_banner: { enabled: false, payload: undefined },
+        maintenance_screen: { enabled: false, payload: undefined },
+      },
+    });
+    let resolveScan!: (value: unknown) => void;
+    (getAccountBalances as jest.Mock)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveScan = resolve;
+        }),
+      )
+      .mockResolvedValueOnce({
+        isFunded: true,
+        subentryCount: 1,
+        balances: { [usdcKey]: usdc(NO_VERDICT, "250") },
+      });
+    // The unscanned read waits here, after it copied the cached verdicts.
+    let resolveHidden!: (value: unknown) => void;
+    (getHiddenAssets as jest.Mock).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveHidden = resolve;
+      }),
+    );
+    const { result } = renderHook(
+      () => useGetBalances({ showHidden: false, includeIcons: false }),
+      {
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <Provider store={store}>{children}</Provider>
+        ),
+      },
+    );
+    const cached = () =>
+      (store.getState() as any).cache.balanceData[
+        MAINNET_NETWORK_DETAILS.network
+      ][publicKey];
+
+    let scan: Promise<unknown>;
+    let unscanned: Promise<unknown>;
+    await act(async () => {
+      scan = result.current.fetchData(
+        publicKey,
+        true,
+        MAINNET_NETWORK_DETAILS,
+        false,
+        false,
+      );
+      unscanned = result.current.fetchData(
+        publicKey,
+        true,
+        MAINNET_NETWORK_DETAILS,
+        false,
+        true,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      resolveScan({
+        isFunded: true,
+        subentryCount: 1,
+        balances: { [usdcKey]: usdc(SPAM) },
+      });
+      await scan;
+    });
+    expect(cached().balances[usdcKey].blockaidData).toEqual(SPAM);
+
+    let payload: any;
+    await act(async () => {
+      resolveHidden({ hiddenAssets: [] });
+      payload = await unscanned;
+    });
+
+    expect(cached().balances[usdcKey].total).toBe("250");
+    expect(cached().balances[usdcKey].blockaidData).toEqual(SPAM);
+    expect(payload.balances[0].total).toBe("250");
+    expect(payload.balances[0].blockaidData).toEqual(SPAM);
+    expect(payload.unfilteredBalances[0].blockaidData).toEqual(SPAM);
+  });
+});
+
+describe("useGetBalances (overlapping reads)", () => {
+  const publicKey = TEST_PUBLIC_KEY;
+  const withXlm = (balance: string) => ({
+    isFunded: true,
+    subentryCount: 0,
+    balances: { native: { token: { code: "XLM", type: "native" }, balance } },
+  });
+
+  // An older read (a poll round that started before a send) must not put
+  // its balances back over a newer read's in the cache Send and Swap open
+  // from.
+  it("leaves the cache to the newer read when an older one lands after it", async () => {
+    const store = makeDummyStore({
+      cache: { balanceData: {}, icons: {}, tokenLists: [] },
+      settings: { assetsLists: [] },
+      remoteConfig: {
+        ...remoteConfigReducer(undefined, { type: "@@init" }),
+        isInitialized: true,
+      },
+    });
+    let resolveOlder!: (value: unknown) => void;
+    (getAccountBalances as jest.Mock)
+      .mockReset()
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveOlder = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(withXlm("40"));
+    const { result } = renderHook(
+      () => useGetBalances({ showHidden: false, includeIcons: false }),
+      {
+        wrapper: ({ children }: { children: React.ReactNode }) => (
+          <Provider store={store}>{children}</Provider>
+        ),
+      },
+    );
+    const cachedXlm = () =>
+      (store.getState() as any).cache.balanceData[
+        TESTNET_NETWORK_DETAILS.network
+      ][publicKey].balances.native.balance;
+
+    let older: Promise<unknown>;
+    await act(async () => {
+      older = result.current.fetchData(
+        publicKey,
+        false,
+        TESTNET_NETWORK_DETAILS,
+      );
+      await result.current.fetchData(publicKey, false, TESTNET_NETWORK_DETAILS);
+    });
+    expect(cachedXlm()).toBe("40");
+
+    await act(async () => {
+      resolveOlder(withXlm("90"));
+      await older;
+    });
+
+    expect(cachedXlm()).toBe("40");
   });
 });

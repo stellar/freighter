@@ -65,7 +65,7 @@ function useGetPositions({ useCache = true }: { useCache?: boolean } = {}) {
       //
       // Likewise while `positions_enabled` is off: the tab is hidden, and the
       // production backend may not serve positions yet. Read from the store at
-      // call time, once the flags settle, so the 30-second refresh follows a
+      // call time, once the flags settle, so the 15-second refresh follows a
       // flag that changes mid-session.
       if (!(await waitForPositionsAvailable(store, networkDetails))) {
         const empty = emptyAccountPositions(publicKey);

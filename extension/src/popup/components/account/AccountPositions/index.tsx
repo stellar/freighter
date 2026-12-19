@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Loader, Notification } from "@stellar/design-system";
+import { Loader } from "@stellar/design-system";
 import { useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
 
@@ -34,6 +34,8 @@ import {
   ScreenReaderOnly,
 } from "popup/basics/shadcn/Sheet";
 import { InlineAddButton } from "popup/components/account/InlineAddButton";
+import { HomeTabErrorPanel } from "popup/components/account/HomeTabErrorPanel";
+import { TabsList } from "popup/views/Account/contexts/activeTabContext";
 import { EARN_SOURCE, EARN_SOURCE_KEY } from "popup/constants/earn";
 import { ROUTES } from "popup/constants/routes";
 import { earnDepositSelector } from "popup/ducks/remoteConfig";
@@ -176,7 +178,7 @@ export const AccountPositions = ({
   });
 
   // Resolved from ids rather than held directly, so the screens always render
-  // the live figures of the 30-second refresh, not a snapshot from the tap.
+  // the live figures of the 15-second refresh, not a snapshot from the tap.
   const poolPositions = positions?.positions ?? [];
   // Earn's pool first, then the highest value first, as on Tokens.
   const sortedPositions = useMemo(
@@ -285,18 +287,14 @@ export const AccountPositions = ({
 
   if (hasError) {
     return (
-      <div className="AccountPositions" data-testid="account-positions">
-        <div
-          className="AccountPositions__error"
-          data-testid="account-positions-error"
-        >
-          <Notification
-            variant="error"
-            title={t("Failed to fetch your positions.")}
-          >
-            {t("Your positions could not be fetched at this time.")}
-          </Notification>
-        </div>
+      <div
+        className="AccountPositions AccountPositions--empty"
+        data-testid="account-positions"
+      >
+        <HomeTabErrorPanel
+          tab={TabsList.POSITIONS}
+          isEntryVisible={canDeposit}
+        />
       </div>
     );
   }

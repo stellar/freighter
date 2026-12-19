@@ -44,9 +44,42 @@ describe("themePreference", () => {
   });
 
   afterEach(() => {
-    jest.resetAllMocks();
+    // Not resetAllMocks: that would also strip jest-localstorage-mock's
+    // implementations, and localStorage holds the mirrored preference.
+    jest.clearAllMocks();
+    mockedStorageGet.mockReset();
+    mockedInternal.saveThemePreference.mockReset();
     setThemePreference("system");
     document.body.className = "";
+    localStorage.clear();
+  });
+
+  it("mirrors the chrome.storage value read at startup to localStorage", async () => {
+    mockedStorageGet.mockResolvedValue({ themePreference: "dark" });
+    await syncThemePreferenceFromStorage();
+    expect(localStorage.getItem("themePreference")).toBe("dark");
+
+    // Also when it's already in effect, e.g. the default.
+    mockedStorageGet.mockResolvedValue({});
+    setThemePreference("system");
+    await syncThemePreferenceFromStorage();
+    expect(localStorage.getItem("themePreference")).toBe("system");
+  });
+
+  it("doesn't mirror a stored value read before a newer change", async () => {
+    let reply: (value: { themePreference: string }) => void = () => {};
+    mockedStorageGet.mockReturnValue(
+      new Promise((resolve) => {
+        reply = resolve;
+      }),
+    );
+    const sync = syncThemePreferenceFromStorage();
+
+    setThemePreference("dark");
+    reply({ themePreference: "light" });
+    await sync;
+
+    expect(localStorage.getItem("themePreference")).toBeNull();
   });
 
   it("adopts the chrome.storage value at startup", async () => {
@@ -128,6 +161,17 @@ describe("themePreference", () => {
       await expect(selectThemePreference("dark")).rejects.toThrow("no bg");
       expect(mockedThemeMetrics.emitThemeChanged).not.toHaveBeenCalled();
       expect(mockedMetrics.syncPreferredThemeTrait).not.toHaveBeenCalled();
+      expect(localStorage.getItem("themePreference")).toBeNull();
+    });
+
+    it("mirrors a pick to localStorage once it's saved", async () => {
+      const pending = deferSaves();
+      const dark = selectThemePreference("dark");
+      expect(localStorage.getItem("themePreference")).toBeNull();
+
+      pending[0]();
+      await dark;
+      expect(localStorage.getItem("themePreference")).toBe("dark");
     });
 
     it("does nothing when the choice is already in effect", async () => {
@@ -187,6 +231,7 @@ describe("themePreference", () => {
         colorScheme: "dark",
       });
       expect(mockedMetrics.syncPreferredThemeTrait).not.toHaveBeenCalled();
+      expect(localStorage.getItem("themePreference")).toBe("light");
     });
   });
 });

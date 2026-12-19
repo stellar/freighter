@@ -114,7 +114,7 @@ In the sidebar, a request route (the signing routes, `grantAccess`, `addToken`, 
 - A request that isn't a sheet (password, Add Token, the interstitial) hides Home (`visibility: hidden`) as a full page did before. A request sheet shows Home under its backdrop; only the sheet, its backdrop and the hardware wallet screen take clicks.
 - Home and the request show one loading state between them:
   - While the request loads, its `<Loading />` draws nothing and Home stays visible, however long it takes: Home itself, or Home's own loading screen.
-  - While Home is loading (a request that opens the sidebar arrives as Home loads), the request sheet waits, held down, and slides up once Home has loaded. `SidebarRoutes` knows Home is loading from its `<Loading />` registering (`SidebarBaseLoadingContext`).
+  - While Home is loading (a request that opens the sidebar arrives as Home loads), the request sheet waits, held down, and slides up once Home's shell has loaded (the app data; each section then loads on its own under the sheet). `SidebarRoutes` knows Home is loading from its `<Loading />` registering (`SidebarBaseLoadingContext`).
   - Only with no Home rendered (the wallet isn't known to be unlocked yet) does the request's `<Loading />` show the spinner, in the same place as Home's.
   - Sheets and loading screens register with the request layer before paint, so Home doesn't blink as one replaces the other.
 

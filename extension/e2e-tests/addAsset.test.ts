@@ -10,7 +10,7 @@ import {
   stubAllExternalApis,
 } from "./helpers/stubs";
 import { goToAddAsset } from "./helpers/assets";
-import { goToSettings } from "./helpers/network";
+import { expectHomeReady, goToSettings } from "./helpers/network";
 
 // Stops short of actually adding the trustline: that needs a funded account on
 // a real network, and `addAssetIntegration.test.ts` covers the add-and-remove
@@ -73,9 +73,7 @@ test("Tokens tab add button routes to asset search", async ({
   context,
 }) => {
   await loginToTestAccount({ page, extensionId, context });
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(page, 30000);
 
   const addToken = page.getByTestId("add-token-btn");
   await expect(addToken).toBeVisible();
@@ -114,9 +112,7 @@ test("Tokens tab add button is absent for an unfunded account", async ({
       await stubAccountBalancesV2(page, () => null);
     },
   });
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(page, 30000);
 
   // The unfunded empty state carries its own "Add XLM" action, and adding a
   // token needs a trustline, which needs XLM, so Add token is not rendered.

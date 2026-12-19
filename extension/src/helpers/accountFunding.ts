@@ -22,11 +22,14 @@ import { settingsNetworkDetailsSelector } from "popup/ducks/settings";
 /** The canonical id of XLM in the price map. */
 const NATIVE_PRICE_ID = "native";
 
-/** The balance and price data of one account, as the client holds it. */
+/**
+ * The balance and price data of one account, as the client holds it: its
+ * tokens only. Home's total also counts positions; funding doesn't.
+ */
 export interface AccountValueInput {
   /** `isFunded` from the balance response. `false` means no ledger entry. */
   isFunded: AccountBalancesInterface["isFunded"];
-  /** The balances without hidden assets, as the USD total uses them. */
+  /** The balances without hidden assets, as Home's total counts them. */
   balances: AssetType[];
   /**
    * The prices. `null` means that the price fetch failed. `undefined` means

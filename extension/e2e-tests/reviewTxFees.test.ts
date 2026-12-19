@@ -7,6 +7,7 @@ import {
 } from "./helpers/stubs";
 import { TEST_TOKEN_ADDRESS } from "./helpers/test-token";
 import { test, expect } from "./test-fixtures";
+import { expectHomeReady } from "./helpers/network";
 
 const FUNDED_DESTINATION =
   "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF";
@@ -549,9 +550,7 @@ test("Custom fee resets to default when re-entering send flow from home screen",
     .click();
   // goBack() dispatches resetSubmission() (clears destination / fees / state)
   // and navigates to ROUTES.account (the main AccountView)
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 10000,
-  });
+  await expectHomeReady(page, 10000);
 
   // ── Second session: re-enter the same send flow ───────────────────────────
   // closeSendFlow returns to account view with the asset detail still open
@@ -787,9 +786,7 @@ test("Classic send — manually set fee resets when re-entering send flow from h
     .locator(".Send__step:not(.Send__step--hidden)")
     .getByTestId("BackButton")
     .click();
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 10000,
-  });
+  await expectHomeReady(page, 10000);
 
   await page.getByTestId("nav-link-send").click({ force: true });
   await expect(page.getByTestId("token-list")).toBeVisible();

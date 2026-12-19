@@ -1,0 +1,67 @@
+@use "../../styles/utils.scss" as *;
+
+$icon-size: 14px;
+$icon-gap: 8px;
+
+.AlertCard {
+  // Each variant sets these.
+  --alert-card--background: var(--sds-clr-gray-02);
+  --alert-card--border: var(--sds-clr-gray-06);
+  --alert-card--icon: var(--sds-clr-gray-09);
+  --alert-card--title: var(--sds-clr-gray-12);
+
+  display: flex;
+  flex-direction: column;
+  gap: pxToRem(4px);
+  padding: pxToRem(12px) pxToRem(16px);
+  border: 1px solid var(--alert-card--border);
+  border-radius: pxToRem(16px);
+  background-color: var(--alert-card--background);
+  text-align: left;
+
+  &--warning {
+    --alert-card--background: var(--sds-clr-amber-02);
+    --alert-card--border: var(--sds-clr-amber-06);
+    --alert-card--icon: var(--sds-clr-amber-09);
+    --alert-card--title: var(--sds-clr-amber-11);
+  }
+
+  &__title,
+  &__body {
+    margin: 0;
+    @include text(xs, medium);
+  }
+
+  &__title {
+    display: flex;
+    align-items: flex-start;
+    gap: pxToRem($icon-gap);
+    color: var(--alert-card--title);
+  }
+
+  &__body {
+    color: var(--sds-clr-gray-12);
+  }
+
+  // The 14px icon centred on the 18px first line, so text that wraps keeps
+  // the icon beside its first line.
+  &__icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    vertical-align: top;
+    padding-top: pxToRem(2px);
+    color: var(--alert-card--icon);
+
+    svg {
+      width: pxToRem($icon-size);
+      height: pxToRem($icon-size);
+      stroke: currentColor;
+    }
+  }
+
+  // Leading the body's text rather than a title row, the icon takes its gap
+  // as a margin and the text wraps under it.
+  &__body > &__icon {
+    margin-right: pxToRem($icon-gap);
+  }
+}

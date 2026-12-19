@@ -2,6 +2,7 @@ import {
   getBlendEarnOptions,
   getBlendPools,
   getBlendPositions,
+  getBlendPositionsBatch,
   getBlendSuppliedTokens,
 } from "../blend";
 import { captureException } from "@sentry/browser";
@@ -954,4 +955,77 @@ describe("a supplied token's decimals", () => {
       expect(await supplyRowDecimals(decimals)).toBeNull();
     },
   );
+});
+
+describe("getBlendPositionsBatch", () => {
+  const KEYS = [
+    "GAX2VVWVHU5YQY5J3NJBXKHI3FFKZN54BE6GRJCWSIKSBZTQWJJNJMPC",
+    "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI",
+    "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    "GDQNY3PBOJOKYZSRMK2S7LHHGWZIUISD4QORETLMXEWXBI7KFZZMKTL3",
+    "GCEZWKCA5VLDNRLN3RPRJMRZOX3Z6G5CHCGSNFHEYVXM3XOJMDS674JZ",
+    "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7",
+  ];
+
+  it("reads a batch of addresses in one request", async () => {
+    mockedSend.mockResolvedValue({
+      status: 200,
+      body: {
+        data: KEYS.map((address, index) => ({
+          address,
+          total_value_usd: index,
+          net_apy: null,
+          positions: [],
+          backstop: [],
+        })),
+      },
+    });
+
+    const result = await getBlendPositionsBatch({
+      publicKeys: KEYS,
+      networkDetails,
+    });
+
+    expect(mockedSend).toHaveBeenCalledTimes(1);
+    expect(mockedSend).toHaveBeenCalledWith({
+      type: SERVICE_TYPES.FETCH_BACKEND_V2,
+      activePublicKey: null,
+      method: "POST",
+      path: "/accounts/positions?network=PUBLIC",
+      body: JSON.stringify({ addresses: KEYS }),
+      timeoutMs: EARN_REQUEST_TIMEOUT_MS,
+    });
+    expect(Object.keys(result)).toEqual(KEYS);
+    KEYS.forEach((key, index) => {
+      expect(result[key]).toEqual({
+        address: key,
+        totalValueUsd: index,
+        netApy: null,
+        positions: [],
+        backstop: [],
+      });
+    });
+  });
+
+  it("gives an account missing from the reply no positions", async () => {
+    mockedSend.mockResolvedValue({
+      status: 200,
+      body: {
+        data: [{ address: KEYS[0], positions: [], backstop: [] }],
+      },
+    });
+
+    const result = await getBlendPositionsBatch({
+      publicKeys: [KEYS[0], KEYS[1]],
+      networkDetails,
+    });
+
+    expect(result[KEYS[1]]).toEqual({
+      address: KEYS[1],
+      totalValueUsd: null,
+      netApy: null,
+      positions: [],
+      backstop: [],
+    });
+  });
 });

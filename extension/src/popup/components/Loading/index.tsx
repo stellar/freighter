@@ -9,9 +9,21 @@ import {
 
 import "./styles.scss";
 
-const Spinner = () => (
+interface LoadingProps {
+  /**
+   * Keeps the spinner invisible for its first second, fading it in only if
+   * the load is still running then, so a quick load doesn't flash it. The
+   * spinner is rendered all along.
+   */
+  isDelayed?: boolean;
+}
+
+const Spinner = ({ isDelayed }: LoadingProps) => (
   <View.Content>
-    <div className="Loading" data-testid="Loading">
+    <div
+      className={isDelayed ? "Loading Loading--delayed" : "Loading"}
+      data-testid="Loading"
+    >
       <Loader size="5rem" />
     </div>
   </View.Content>
@@ -28,26 +40,30 @@ const Spinner = () => (
 const SidebarRequestLoading = ({
   register,
   homeState,
+  isDelayed,
 }: {
   register: () => () => void;
   homeState: SidebarHomeState;
-}) => {
+} & LoadingProps) => {
   const hasHome = homeState !== "none";
   // Before paint, so Home isn't hidden for a frame.
   useLayoutEffect(
     () => (hasHome ? register() : undefined),
     [hasHome, register],
   );
-  return hasHome ? null : <Spinner />;
+  return hasHome ? null : <Spinner isDelayed={isDelayed} />;
 };
 
 // Home's loading screen, under a request.
-const SidebarBaseLoading = ({ register }: { register: () => () => void }) => {
+const SidebarBaseLoading = ({
+  register,
+  isDelayed,
+}: { register: () => () => void } & LoadingProps) => {
   useLayoutEffect(() => register(), [register]);
-  return <Spinner />;
+  return <Spinner isDelayed={isDelayed} />;
 };
 
-export const Loading = () => {
+export const Loading = ({ isDelayed = false }: LoadingProps) => {
   const { registerRequestLoading, homeState = "none" } = useContext(
     SheetVisibilityContext,
   );
@@ -57,11 +73,17 @@ export const Loading = () => {
       <SidebarRequestLoading
         register={registerRequestLoading}
         homeState={homeState}
+        isDelayed={isDelayed}
       />
     );
   }
   if (registerBaseLoading) {
-    return <SidebarBaseLoading register={registerBaseLoading} />;
+    return (
+      <SidebarBaseLoading
+        register={registerBaseLoading}
+        isDelayed={isDelayed}
+      />
+    );
   }
-  return <Spinner />;
+  return <Spinner isDelayed={isDelayed} />;
 };

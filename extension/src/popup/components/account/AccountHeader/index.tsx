@@ -20,6 +20,9 @@ import { AccountChip } from "popup/components/account/AccountChip";
 import { AccountSheet } from "popup/components/account/AccountSheet";
 import { ConnectedAppsSheet } from "popup/components/account/ConnectedAppsSheet";
 import { AccountTabs } from "popup/components/account/AccountTabs";
+import { HomeTotal } from "popup/components/account/HomeTotal";
+import { HomeOfflineNotice } from "popup/components/account/HomeOfflineNotice";
+import { HomeTotal as HomeTotalData } from "popup/helpers/homeTotal";
 import { MaintenanceBanner } from "popup/components/MaintenanceBanner";
 
 import "./styles.scss";
@@ -63,7 +66,12 @@ interface AccountHeaderProps {
   onAccountChanged: (updated: { publicKey: string }) => Promise<void>;
   onAllowListRemove: () => void;
   publicKey: string;
-  roundedTotalBalanceUsd: string;
+  /** Home's total: tokens and positions, in one of its looks. */
+  total: HomeTotalData;
+  /** Set while the browser has no connection: a notice shows above the total. */
+  isOffline?: boolean;
+  /** Runs when the balance information sheet opens from a tap. */
+  onTotalInfoOpen?: (total: HomeTotalData) => void;
   /**
    * Set while Earn's pool is frozen: the Earn tile runs it, to say why,
    * instead of opening Earn.
@@ -77,7 +85,9 @@ export const AccountHeader = ({
   onAccountChanged,
   onAllowListRemove,
   publicKey,
-  roundedTotalBalanceUsd,
+  total,
+  isOffline = false,
+  onTotalInfoOpen,
   onEarnUnavailable,
 }: AccountHeaderProps) => {
   const { t } = useTranslation();
@@ -134,15 +144,13 @@ export const AccountHeader = ({
           notifications as before. */}
       <View.Inset hasVerticalBorder additionalClassName="AccountHeader__hero">
         <div
-          className="AccountHeader__account-info"
+          className={`AccountHeader__account-info${
+            isOffline ? " AccountHeader__account-info--offline" : ""
+          }`}
           data-testid="account-header"
         >
-          <div
-            className="AccountHeader__total-usd-balance"
-            data-testid="account-view-total-balance"
-          >
-            {roundedTotalBalanceUsd}
-          </div>
+          {isOffline && <HomeOfflineNotice />}
+          <HomeTotal total={total} onInfoOpen={onTotalInfoOpen} />
           <div className="AccountHeader__actions">
             {actionTiles.map(({ route, icon, label, testId }) => (
               <NavLink
@@ -172,6 +180,7 @@ export const AccountHeader = ({
         isOpen={isAccountSheetOpen}
         onClose={() => setIsAccountSheetOpen(false)}
         onAccountChanged={onAccountChanged}
+        activeTotal={total}
       />
       <ConnectedAppsSheet
         allowList={allowList}

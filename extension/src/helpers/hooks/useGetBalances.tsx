@@ -12,6 +12,7 @@ import { AssetIcons } from "@shared/api/types";
 import {
   AccountBalancesInterface,
   BalanceMap,
+  Balances,
 } from "@shared/api/types/backend-api";
 import { RequestState } from "constants/request";
 import { initialState, isCacheValid, reducer } from "helpers/request";
@@ -60,6 +61,43 @@ const formatBalances = async ({
   return { balances: unfilteredBalances, unfilteredBalances };
 };
 
+/**
+ * `balances` with each token's Blockaid verdict taken from `previous`, the
+ * cached map for the same account (matched by the map's own keys). For a read
+ * that skipped the scan, whose tokens all come back with the default verdict:
+ * it is saved to the cache that Send, Swap and Earn open from, so without this
+ * every such read would drop the warnings the last scan found. A token
+ * `previous` doesn't hold keeps that default, which reads as benign until a
+ * scanned read replaces it; Home's balances section rescans at once when an
+ * unscanned read brings one.
+ */
+export const keepBlockaidVerdicts = (
+  balances: Balances,
+  previous: Balances | undefined,
+): Balances => {
+  if (!balances || !previous) {
+    return balances;
+  }
+  return Object.fromEntries(
+    Object.entries(balances).map(([key, balance]) => {
+      const verdict = previous[key]?.blockaidData;
+      return [key, verdict ? { ...balance, blockaidData: verdict } : balance];
+    }),
+  ) as BalanceMap;
+};
+
+/**
+ * Reads are numbered as they start, across every caller, and the cache keeps
+ * the balances of the newest read to land per account: a slow read (a Home
+ * poll round that started before a send) can't put older balances back over
+ * a newer read's in the cache Send, Swap and Earn open from. A scanned read
+ * that newer unscanned reads overtook still brings its verdicts, unless a
+ * newer scan has landed since.
+ */
+let balancesReadCount = 0;
+const newestCachedRead = new Map<string, number>();
+const newestCachedScan = new Map<string, number>();
+
 export interface AccountBalances {
   balances: AssetType[];
   // `balances` with no visibility filtering. Hidden assets are a display
@@ -100,12 +138,14 @@ function useGetBalances(options: {
     shouldSkipScan = false,
   ): Promise<AccountBalances | Error> => {
     dispatch({ type: "FETCH_DATA_START" });
+    balancesReadCount += 1;
+    const readNumber = balancesReadCount;
     try {
       const cachedBalanceData =
         cachedBalances[networkDetails.network]?.[publicKey];
       const isBalancesCacheValid = isCacheValid(cachedBalanceData);
 
-      const accountBalances =
+      const readBalances =
         useCache && isBalancesCacheValid
           ? cachedBalanceData
           : await waitForRemoteConfig(store).then(() =>
@@ -120,6 +160,19 @@ function useGetBalances(options: {
                 balancesV2Selector(store.getState()),
               ),
             );
+      // From the store at call time, not this render's copy: a scanned read
+      // that landed since then holds the newest verdicts.
+      const accountBalances = shouldSkipScan
+        ? {
+            ...readBalances,
+            balances: keepBlockaidVerdicts(
+              readBalances.balances,
+              balancesSelector(store.getState())[networkDetails.network]?.[
+                publicKey
+              ]?.balances,
+            ),
+          }
+        : readBalances;
 
       const { balances, unfilteredBalances } = await formatBalances({
         publicKey,
@@ -165,15 +218,73 @@ function useGetBalances(options: {
         reduxDispatch(saveIconsForBalances({ icons }));
       }
 
-      if (!(useCache && !!cachedBalanceData)) {
+      let cacheBalances = accountBalances;
+      if (shouldSkipScan && accountBalances.balances) {
+        // A scanned read that landed while this one was formatted holds
+        // newer verdicts than the ones copied above: the cache and the
+        // caller take those.
+        const latest = keepBlockaidVerdicts(
+          accountBalances.balances,
+          balancesSelector(store.getState())[networkDetails.network]?.[
+            publicKey
+          ]?.balances,
+        ) as BalanceMap;
+        // The formatted lists hold the map's own balance objects.
+        const refreshed = new Map(
+          Object.entries(accountBalances.balances).map(([key, balance]) => [
+            balance as AssetType,
+            latest[key] as AssetType,
+          ]),
+        );
+        const refresh = (list: AssetType[]) =>
+          list.map((balance) => refreshed.get(balance) ?? balance);
+        payload.balances = refresh(payload.balances);
+        payload.unfilteredBalances =
+          payload.unfilteredBalances && refresh(payload.unfilteredBalances);
+        cacheBalances = { ...accountBalances, balances: latest };
+      }
+
+      const cacheKey = `${networkDetails.network}:${publicKey}`;
+      const isFreshRead = !(useCache && !!cachedBalanceData);
+      if (isFreshRead && readNumber > (newestCachedRead.get(cacheKey) ?? 0)) {
         // we have fetched new balance data from the API, update the cache
+        newestCachedRead.set(cacheKey, readNumber);
+        if (!shouldSkipScan) {
+          newestCachedScan.set(cacheKey, readNumber);
+        }
         reduxDispatch(
           saveBalancesForAccount({
             publicKey,
-            balances: accountBalances,
+            balances: cacheBalances,
             networkDetails,
           }),
         );
+      } else if (
+        isFreshRead &&
+        !shouldSkipScan &&
+        readNumber > (newestCachedScan.get(cacheKey) ?? 0)
+      ) {
+        // Newer unscanned reads landed first: the scan's verdicts go onto
+        // their balances, which stay.
+        const newer = balancesSelector(store.getState())[
+          networkDetails.network
+        ]?.[publicKey];
+        if (newer) {
+          newestCachedScan.set(cacheKey, readNumber);
+          reduxDispatch(
+            saveBalancesForAccount({
+              publicKey,
+              balances: {
+                ...newer,
+                balances: keepBlockaidVerdicts(
+                  newer.balances,
+                  accountBalances.balances,
+                ),
+              },
+              networkDetails,
+            }),
+          );
+        }
       }
 
       dispatch({ type: "FETCH_DATA_SUCCESS", payload });

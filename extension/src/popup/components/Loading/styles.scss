@@ -11,3 +11,21 @@
   min-width: 6rem;
   overflow: hidden;
 }
+
+// Invisible for the first second, then fades in; a load that ends sooner
+// never shows it. With reduced motion it appears at the second, without the
+// fade.
+.Loading--delayed {
+  opacity: 0;
+  animation: Loading-reveal 200ms ease-in 1s forwards;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-timing-function: step-start;
+  }
+}
+
+@keyframes Loading-reveal {
+  to {
+    opacity: 1;
+  }
+}

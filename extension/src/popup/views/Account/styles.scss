@@ -24,6 +24,13 @@
     padding-top: pxToRem(8px);
   }
 
+  // As the Positions and Collectibles tabs show theirs.
+  &__assets-loader {
+    display: flex;
+    justify-content: center;
+    padding: pxToRem(32px) 0;
+  }
+
   @keyframes animateNotification {
     from {
       margin-top: 0;

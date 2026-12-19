@@ -6,6 +6,7 @@ import {
   getSystemColorScheme,
   getThemePreferenceInEffect,
   initColorScheme,
+  mirrorThemePreference,
   setThemePreference,
   subscribeToThemePreference,
   trackUnsavedPick,
@@ -61,6 +62,8 @@ describe("systemTheme", () => {
   afterEach(() => {
     document.body.className = "";
     setThemePreference("system");
+    localStorage.clear();
+    delete document.documentElement.dataset.theme;
   });
 
   describe("getSystemColorScheme", () => {
@@ -119,6 +122,15 @@ describe("systemTheme", () => {
       emitChange({ prefersDark: false });
       expect(document.body.classList.contains("sds-theme-light")).toBe(true);
       expect(document.body.classList.contains("sds-theme-dark")).toBe(false);
+    });
+
+    it("starts a body with no theme class, as index.html ships it", () => {
+      document.body.className = "";
+      mockMatchMedia({ prefersDark: false });
+
+      initColorScheme();
+
+      expect(document.body.className).toBe("sds-theme-light");
     });
 
     it("keeps unrelated body classes intact", () => {
@@ -217,6 +229,73 @@ describe("systemTheme", () => {
     });
   });
 
+  describe("localStorage mirror", () => {
+    const isDark = () => document.body.classList.contains("sds-theme-dark");
+
+    it("starts from the mirrored preference, the one applied before the first paint", () => {
+      localStorage.setItem("themePreference", "dark");
+      mockMatchMedia({ prefersDark: false });
+
+      initColorScheme();
+
+      expect(getThemePreferenceInEffect()).toBe("dark");
+      expect(isDark()).toBe(true);
+    });
+
+    it("starts on the default when the mirror holds an unknown value", () => {
+      localStorage.setItem("themePreference", "sepia");
+      mockMatchMedia({ prefersDark: true });
+
+      initColorScheme();
+
+      expect(getThemePreferenceInEffect()).toBe("system");
+      expect(isDark()).toBe(true);
+    });
+
+    it("starts on the default when localStorage can't be read", () => {
+      (localStorage.getItem as jest.Mock).mockImplementationOnce(() => {
+        throw new Error("denied");
+      });
+      mockMatchMedia({ prefersDark: false });
+
+      initColorScheme();
+
+      expect(getThemePreferenceInEffect()).toBe("system");
+    });
+
+    it("mirrors a change saved from another extension page", () => {
+      mockMatchMedia({ prefersDark: false });
+      initColorScheme();
+
+      writeFromOtherPage("dark");
+      expect(localStorage.getItem("themePreference")).toBe("dark");
+
+      // Erased (a reset): chrome.storage now holds the default.
+      emitStorageChange({ themePreference: {} });
+      expect(localStorage.getItem("themePreference")).toBe("system");
+    });
+
+    it("mirrors this page's own saved pick, even while it's ignored", async () => {
+      mockMatchMedia({ prefersDark: false });
+      initColorScheme();
+      setThemePreference("dark");
+      const save = trackUnsavedPick("dark", Promise.resolve());
+
+      writeFromOtherPage("dark");
+      await save;
+
+      expect(localStorage.getItem("themePreference")).toBe("dark");
+    });
+
+    it("doesn't throw when localStorage can't be written", () => {
+      (localStorage.setItem as jest.Mock).mockImplementationOnce(() => {
+        throw new Error("quota");
+      });
+
+      expect(() => mirrorThemePreference("dark")).not.toThrow();
+    });
+  });
+
   describe("cross-fade", () => {
     const isDark = () => document.body.classList.contains("sds-theme-dark");
     let runUpdate: () => void;
@@ -289,6 +368,54 @@ describe("systemTheme", () => {
       setThemePreference("dark", { fade: true });
       expect(document.startViewTransition).not.toHaveBeenCalled();
       expect(isDark()).toBe(true);
+    });
+  });
+
+  // index.html paints the page background from html's data-theme, set first
+  // by theme-init.js; it must follow the body class on every path.
+  describe("html data-theme", () => {
+    const htmlTheme = () => document.documentElement.dataset.theme;
+    const bodyTheme = () =>
+      document.body.classList.contains("sds-theme-dark") ? "dark" : "light";
+
+    afterEach(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      delete (document as any).startViewTransition;
+    });
+
+    it("follows the body class on start, live, local and other-page changes", () => {
+      document.documentElement.dataset.theme = "light";
+      const { emitChange } = mockMatchMedia({ prefersDark: true });
+
+      initColorScheme();
+      expect(htmlTheme()).toBe("dark");
+
+      emitChange({ prefersDark: false });
+      expect(htmlTheme()).toBe("light");
+
+      setThemePreference("dark");
+      expect(htmlTheme()).toBe("dark");
+
+      writeFromOtherPage("light");
+      expect(htmlTheme()).toBe("light");
+      expect(bodyTheme()).toBe("light");
+    });
+
+    it("changes with the body inside a cross-fade, not before", () => {
+      let runUpdate: () => void = () => {};
+      document.startViewTransition = jest.fn((update) => {
+        runUpdate = update as () => void;
+        return { ready: Promise.resolve() } as ViewTransition;
+      });
+      mockMatchMedia({ prefersDark: false });
+      initColorScheme();
+
+      setThemePreference("dark", { fade: true });
+      expect(htmlTheme()).toBe("light");
+
+      runUpdate();
+      expect(htmlTheme()).toBe("dark");
+      expect(bodyTheme()).toBe("dark");
     });
   });
 

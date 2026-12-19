@@ -1,6 +1,6 @@
 import { expect } from "../test-fixtures";
 import { Page } from "@playwright/test";
-import { switchNetwork } from "./network";
+import { expectHomeReady, switchNetwork } from "./network";
 
 export const PASSWORD = "My-password123";
 
@@ -51,8 +51,9 @@ export const loginToTestAccountPT = async ({
   await expect(page.getByTestId("account-chip")).toBeVisible({
     timeout: 50000,
   });
+  // Home shows once the account is known; let its sections land before
+  // switchNetwork opens the account sheet, which reads the same accounts.
+  await expectHomeReady(page, 50000);
   await switchNetwork(page, "Testnet");
-  await expect(page.getByTestId("account-view")).toBeVisible({
-    timeout: 30000,
-  });
+  await expectHomeReady(page, 30000);
 };

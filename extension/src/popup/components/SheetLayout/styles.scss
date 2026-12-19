@@ -80,7 +80,7 @@ $focus-ring: 4px;
     position: absolute;
     left: 0;
     right: 0;
-    height: pxToRem($fade-height);
+    height: calc(#{pxToRem($fade-height)} + 1px);
     pointer-events: none;
     opacity: 0;
 
@@ -88,8 +88,11 @@ $focus-ring: 4px;
       opacity: 1;
     }
 
+    // Each fade reaches 1px into its pinned row: positioned in rem, its edge
+    // can land a fraction of a pixel short of the row, and the unfaded content
+    // showed through that gap as a bright hairline.
     &--top {
-      top: 100%;
+      top: calc(100% - 1px);
       background: linear-gradient(
         to bottom,
         var(--sheet-layout--background),
@@ -98,7 +101,7 @@ $focus-ring: 4px;
     }
 
     &--bottom {
-      bottom: 100%;
+      bottom: calc(100% - 1px);
       background: linear-gradient(
         to top,
         var(--sheet-layout--background),
