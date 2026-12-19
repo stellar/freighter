@@ -82,6 +82,7 @@ import {
 import { getBlendSuppliedTokens } from "@shared/api/helpers/blend";
 import { isNativeAssetId } from "@shared/helpers/assetIdentity";
 import { formatTokenAmount } from "popup/helpers/soroban";
+import { getBlendContractErrorCode } from "popup/helpers/blendWithdraw";
 
 import { PoolCard } from "./PoolCard";
 import { NetworkFeeSheet } from "./NetworkFeeSheet";
@@ -132,7 +133,7 @@ export const EarnAmount = ({
   const { t } = useTranslation();
   const location = useLocation();
   const dispatch = useDispatch();
-  const { state, fetchData } = useGetEarnAmountData();
+  const { state, fetchData, loadCachedThenFresh } = useGetEarnAmountData();
   const {
     asset,
     amount,
@@ -191,9 +192,16 @@ export const EarnAmount = ({
     latestFieldRef.current = { amount, asset };
   }, [amount, asset]);
 
-  // Again after a swap: the screen stays mounted behind the picker, so the
-  // balances it loaded on its first visit would outlive the swap.
+  // The first visit opens on the balances Home last loaded, as the picker
+  // does, then fetches fresh ones behind them. Again after a swap, fresh only: the
+  // screen stays mounted behind the picker, and the cache predates the swap.
+  const hasLoadedRef = useRef(false);
   useEffect(() => {
+    if (!hasLoadedRef.current) {
+      hasLoadedRef.current = true;
+      loadCachedThenFresh();
+      return;
+    }
     fetchData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshKey]);
@@ -229,7 +237,7 @@ export const EarnAmount = ({
     }
     hasEmittedReviewView.current = true;
     skipRejectionRef.current = false;
-    emitScreenViewed("earn_review", { flow: "earn", step: "confirm" });
+    emitScreenViewed("earn_deposit_review", { flow: "earn", step: "confirm" });
   }, [isReviewOpen]);
 
   const header = (
@@ -473,16 +481,20 @@ export const EarnAmount = ({
         assetCode: selected?.code || "",
         reasonCode: scrubStrKeys(message) || "unknown",
       });
-      // The raw reason (a pool's host error, or a network failure) goes to
-      // Sentry; the user gets a plain one, as on mobile. A balance rejection on
-      // an XLM deposit is the fee, not the amount: the CTA already gates
-      // anything above the spendable balance, so what is left is a deposit
-      // that cannot also pay for itself. On any other token it is that token's
-      // balance. Every other rejection (a supply cap, a frozen pool, a stale
-      // oracle, the network) is one to retry later.
-      captureException(
-        `Failed to simulate an Earn deposit - ${scrubStrKeys(message)}`,
-      );
+      // A pool's own refusal (a contract error code) isn't sent to Sentry, as
+      // on mobile: the user is told why, and the event above records the
+      // code. Any other failure (the network, a malformed reply) is. The user
+      // gets a plain reason, as on mobile. A balance rejection on an XLM
+      // deposit is the fee, not the amount: the CTA already gates anything
+      // above the spendable balance, so what is left is a deposit that cannot
+      // also pay for itself. On any other token it is that token's balance.
+      // Every other rejection (a supply cap, a frozen pool, a stale oracle,
+      // the network) is one to retry later.
+      if (getBlendContractErrorCode(message) === null) {
+        captureException(
+          `Failed to simulate an Earn deposit - ${scrubStrKeys(message)}`,
+        );
+      }
       if (isInsufficientBalanceFailure(message)) {
         return {
           kind: "message",
@@ -737,6 +749,8 @@ export const EarnAmount = ({
             />
           )}
 
+          {/* 25%, 50%, 75% and Max. Mobile's Earn screens leave out 75%: a
+              deliberate difference between the platforms, by design. */}
           <PercentageButtons
             onSelect={(pct) => {
               trackEarnPercentAmountSelected({
@@ -762,7 +776,7 @@ export const EarnAmount = ({
         ariaLabel={t("Review deposit")}
       >
         <EarnReview
-          pool={pool}
+          poolName={pool?.name ?? null}
           assetCode={selected?.code || ""}
           assetIssuer={selected?.issuer}
           // Without this the sheet builds an empty icon map, which AssetIcon
@@ -783,6 +797,11 @@ export const EarnAmount = ({
           simulationState={simulationState}
           isBuildCurrent={isBuildCurrent}
           networkDetails={data.networkDetails}
+          onTransactionDetailsOpen={() =>
+            emitScreenViewed("earn_deposit_transaction_details", {
+              flow: "earn",
+            })
+          }
           onCancel={() => setIsReviewOpen(false)}
           onConfirm={() => {
             skipRejectionRef.current = true;

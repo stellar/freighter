@@ -35,10 +35,14 @@ import { isMainnet } from "helpers/stellar";
 import { onAccountValue } from "helpers/accountFunding";
 import { newTabHref } from "helpers/urls";
 import { getTotalUsd, getTotalUsdLabel } from "popup/helpers/balance";
-import { BlendCatalogPool } from "@shared/api/types/blend";
+import { BlendCatalogPool, PoolPosition } from "@shared/api/types/blend";
 import { projectAnnualEarnings } from "popup/components/earn/helpers/earnProjection";
 import { PositionTokenRow } from "popup/components/earn/helpers/positionRows";
 import { seedEarnDeposit } from "popup/components/earn/helpers/seedEarnDeposit";
+import {
+  seedEarnWithdraw,
+  toEarnWithdrawSeed,
+} from "popup/components/earn/helpers/seedEarnWithdraw";
 import { reRouteOnboarding } from "popup/helpers/route";
 import { ROUTES } from "popup/constants/routes";
 import { AppDataType } from "helpers/hooks/useGetAppData";
@@ -286,6 +290,14 @@ export const Account = () => {
   // which replaced Home with a full-screen spinner every time a token sheet
   // was dismissed.
   const reloadBalances = () => refreshBalances();
+  // What the account holds, hidden tokens included: a position's token screen
+  // looks for its token's trustline here. Unknown until the balances load,
+  // and while Horizon fails, since its classic balances are then missing and
+  // every trustline would read as removed.
+  const heldBalances =
+    accountBalances && !accountBalances.error?.horizon
+      ? (accountBalances.unfilteredBalances ?? accountBalances.balances)
+      : null;
 
   const { totalUsd: totalBalanceUsd, hasPrices } = getTotalUsd(
     tokenPrices ?? {},
@@ -370,6 +382,24 @@ export const Account = () => {
       navigate,
       `?${EARN_SOURCE_KEY}=${EARN_SOURCE.POOL_CARD}`,
     );
+
+  // A token screen's Withdraw: the withdrawal, seeded for the account and
+  // network these positions were read for, which its route holds it to.
+  const onWithdrawFromPosition = (
+    row: PositionTokenRow,
+    position: PoolPosition,
+  ) => {
+    const seed = toEarnWithdrawSeed({
+      row,
+      position,
+      publicKey: resolvedData?.publicKey || reduxPublicKey,
+      networkDetails: resolvedData?.networkDetails ?? networkDetails,
+    });
+    if (seed) {
+      seedEarnWithdraw(dispatch, seed);
+      navigateTo(ROUTES.earnWithdraw, navigate);
+    }
+  };
 
   return (
     <>
@@ -497,13 +527,18 @@ export const Account = () => {
                     hasError={hasError || !!resolvedData?.hasPositionsError}
                     assetIcons={resolvedIcons}
                     networkDetails={networkDetails}
+                    publicKey={resolvedData?.publicKey || reduxPublicKey}
                     projectedUsd={projection.usd}
                     bestApy={projection.bestApy}
                     onStartEarning={trackPositionsEmptyCtaSelected}
                     pools={resolvedData?.pools ?? []}
                     onDeposit={onDepositFromPosition}
                     onPoolDeposit={onDepositFromPool}
+                    onWithdraw={onWithdrawFromPosition}
+                    heldBalances={heldBalances}
+                    onTrustlineAdded={reloadBalances}
                     onTokenPositionOpen={refreshPositionData}
+                    onPoolPositionOpen={refreshPositionData}
                     onDepositUnavailable={onDepositUnavailable}
                   />
                 )}

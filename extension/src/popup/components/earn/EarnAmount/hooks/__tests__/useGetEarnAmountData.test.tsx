@@ -163,6 +163,24 @@ describe("useGetEarnAmountData", () => {
       ).toEqual(refreshedBalances);
     });
 
+    // Chained onto the first load, the refresh runs before the screen has
+    // re-rendered with the data, so it can't judge from render state.
+    it("keeps the loaded balances when chained straight onto the first load", async () => {
+      mockFetchTokenPrices.mockResolvedValue({ tokenPrices: {} });
+      const { result } = renderData();
+      const { fetchData } = result.current;
+      await act(async () => {
+        await fetchData();
+      });
+      mockFetchBalances.mockReturnValue(new Promise(() => {}));
+
+      act(() => {
+        fetchData();
+      });
+
+      expect(result.current.state.state).toBe(RequestState.SUCCESS);
+    });
+
     it("keeps the loaded balances when it fails", async () => {
       const { result } = await loadOnce();
       mockFetchBalances.mockRejectedValue(new Error("network down"));
@@ -175,6 +193,61 @@ describe("useGetEarnAmountData", () => {
       expect(
         (result.current.state.data as ResolvedEarnAmount).balances,
       ).toEqual(balances);
+    });
+  });
+
+  // A screen opens on the balances Home last loaded, then fetches fresh ones
+  // behind them.
+  describe("loadCachedThenFresh", () => {
+    beforeEach(() => {
+      mockFetchTokenPrices.mockResolvedValue({ tokenPrices: {} });
+    });
+
+    it("loads from the cache, then fresh, with no spinner between", async () => {
+      const { result } = renderData();
+      mockFetchBalances
+        .mockResolvedValueOnce(balances)
+        .mockReturnValueOnce(new Promise(() => {}));
+
+      await act(async () => {
+        result.current.loadCachedThenFresh();
+      });
+
+      expect(mockFetchBalances).toHaveBeenCalledTimes(2);
+      expect(mockFetchBalances.mock.calls[0][3]).toBe(true);
+      expect(mockFetchBalances.mock.calls[1][3]).toBe(false);
+      expect(result.current.state.state).toBe(RequestState.SUCCESS);
+      expect(
+        (result.current.state.data as ResolvedEarnAmount).balances,
+      ).toEqual(balances);
+    });
+
+    it("shows the error and stops when the first load fails", async () => {
+      mockFetchBalances.mockRejectedValue(new Error("network down"));
+      const { result } = renderData();
+
+      await act(async () => {
+        await result.current.loadCachedThenFresh();
+      });
+
+      expect(mockFetchBalances).toHaveBeenCalledTimes(1);
+      expect(result.current.state.state).toBe(RequestState.ERROR);
+    });
+
+    it("doesn't refresh a reroute", async () => {
+      mockFetchAppData.mockResolvedValue({
+        type: AppDataType.REROUTE,
+        shouldOpenTab: false,
+        routeTarget: "/unlock-account",
+      });
+      const { result } = renderData();
+
+      await act(async () => {
+        await result.current.loadCachedThenFresh();
+      });
+
+      expect(mockFetchAppData).toHaveBeenCalledTimes(1);
+      expect(result.current.state.data?.type).toBe(AppDataType.REROUTE);
     });
   });
 });

@@ -1,12 +1,11 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import BigNumber from "bignumber.js";
-import { Account } from "stellar-sdk";
 
 import { TESTNET_NETWORK_DETAILS, NETWORKS } from "@shared/constants/stellar";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { getBlendSuppliedTokens } from "@shared/api/helpers/blend";
-import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
+import { getAccountSequence } from "@shared/api/helpers/getAccountSequence";
 import { simulateTransaction } from "@shared/api/internal";
 import { emitMetric } from "helpers/metrics";
 import { RequestState } from "constants/request";
@@ -17,6 +16,7 @@ import * as UseNetworkFees from "popup/helpers/useNetworkFees";
 import { initialState as earnInitialState } from "popup/ducks/earn";
 import { initialState as transactionSubmissionInitialState } from "popup/ducks/transactionSubmission";
 import {
+  assembleSimulatedTx,
   TEST_PUBLIC_KEY,
   TEST_USDC_CANONICAL,
   Wrapper,
@@ -26,9 +26,8 @@ jest.mock("@shared/api/helpers/blend", () => ({
   getBlendSuppliedTokens: jest.fn(),
 }));
 
-jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
-  ...jest.requireActual("@shared/api/helpers/stellarSdkServer"),
-  stellarSdkServer: jest.fn(),
+jest.mock("@shared/api/helpers/getAccountSequence", () => ({
+  getAccountSequence: jest.fn(),
 }));
 
 jest.mock("@shared/api/internal", () => ({
@@ -76,6 +75,7 @@ const mockAmountData = (xlmTotal: string) => {
   jest.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
     state: { state: RequestState.SUCCESS, data, error: null },
     fetchData: jest.fn().mockResolvedValue(data),
+    loadCachedThenFresh: jest.fn().mockResolvedValue(undefined),
   } as any);
 };
 
@@ -123,7 +123,8 @@ const continueWithUsdc = async () => {
 const noXlmSheetsShown = () =>
   (emitMetric as jest.Mock).mock.calls.filter(
     ([name, props]) =>
-      name === "earn.xlm_fee_insufficient_shown" && props?.reason === "no_xlm",
+      name === "earn.deposit_xlm_fee_insufficient_shown" &&
+      props?.reason === "no_xlm",
   );
 
 // Before simulation only the inclusion fee is known, so the gate is "spendable
@@ -136,16 +137,22 @@ describe("EarnAmount's XLM-for-fee gate", () => {
       networkCongestion: "LOW",
       recommendedFee: INCLUSION_FEE,
     } as any);
-    (stellarSdkServer as jest.Mock).mockReturnValue({
-      loadAccount: jest
-        .fn()
-        .mockResolvedValue(new Account(TEST_PUBLIC_KEY, "1")),
-    });
+    (getAccountSequence as jest.Mock).mockResolvedValue("1");
     (simulateTransaction as jest.Mock).mockImplementation(
-      async ({ xdr }: { xdr: string }) => ({
+      async ({
+        xdr,
+        networkDetails,
+      }: {
+        xdr: string;
+        networkDetails: { networkPassphrase: string };
+      }) => ({
         ok: true,
         response: {
-          preparedTransaction: xdr,
+          preparedTransaction: assembleSimulatedTx({
+            xdr,
+            networkPassphrase: networkDetails.networkPassphrase,
+            resourceFee: "10",
+          }),
           simulationResponse: { minResourceFee: "10" },
         },
       }),

@@ -9,7 +9,7 @@ import { AssetIcon } from "popup/components/account/AccountAssets";
 import { PoolIcon } from "popup/components/earn/PoolIcon";
 import { formatPoolName } from "popup/components/earn/helpers/formatPoolName";
 import { formatEarnAmount } from "popup/components/earn/helpers/formatEarnAmount";
-import { EarnDepositDetailsSheet } from "popup/components/earn/EarnDepositDetailsSheet";
+import { EarnDetailsSheet } from "popup/components/earn/EarnDetailsSheet";
 import { SlideupModal } from "popup/components/SlideupModal";
 import { TransactionStatus } from "popup/components/TransactionStatus";
 import { RequestState } from "constants/request";
@@ -109,7 +109,10 @@ export const EarnSubmit = ({ xdr, onExit }: EarnSubmitProps) => {
   // "Deposited!", and only it can see the transition. The Earn view's step
   // effect therefore has no entry for DEPOSIT_CONFIRM.
   useEffect(() => {
-    emitScreenViewed("earn_processing", { flow: "earn", step: "processing" });
+    emitScreenViewed("earn_deposit_processing", {
+      flow: "earn",
+      step: "processing",
+    });
   }, []);
 
   useEffect(() => {
@@ -117,7 +120,7 @@ export const EarnSubmit = ({ xdr, onExit }: EarnSubmitProps) => {
       return;
     }
     hasEmittedSuccessView.current = true;
-    emitScreenViewed("earn_success", { flow: "earn", step: "success" });
+    emitScreenViewed("earn_deposit_success", { flow: "earn", step: "success" });
   }, [isSuccess]);
 
   return (
@@ -217,7 +220,7 @@ export const EarnSubmit = ({ xdr, onExit }: EarnSubmitProps) => {
         ariaLabel={t("Deposited {{code}}", { code: srcAsset.code })}
       >
         {isDetailsOpen && transactionHash ? (
-          <EarnDepositDetailsSheet
+          <EarnDetailsSheet
             amount={amount}
             assetCode={srcAsset.code}
             assetIssuer={srcAsset.issuer}
@@ -227,6 +230,15 @@ export const EarnSubmit = ({ xdr, onExit }: EarnSubmitProps) => {
             xdr={xdr}
             networkDetails={networkDetails}
             onClose={() => setIsDetailsOpen(false)}
+            // As on mobile, the view is the record's Transaction details,
+            // each time they open; opening the record isn't one.
+            onAction={(action) => {
+              if (action === "transaction_details") {
+                emitScreenViewed("earn_deposit_transaction_details", {
+                  flow: "earn",
+                });
+              }
+            }}
           />
         ) : (
           <></>

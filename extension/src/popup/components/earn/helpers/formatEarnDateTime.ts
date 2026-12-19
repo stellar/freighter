@@ -18,7 +18,7 @@ export const formatEarnDay = (date: Date, language: string, withYear = true) =>
  * Portuguese. Mobile's receipt format, without the comma before the year
  * (`formatEarnDay`).
  */
-export const formatDepositDate = (createdAt: string, language: string) => {
+export const formatEarnDateTime = (createdAt: string, language: string) => {
   const date = new Date(createdAt);
   const day = formatEarnDay(date, language);
   const time = date

@@ -18,7 +18,7 @@ import {
 import { EARN_REQUEST_TIMEOUT_MS } from "@shared/constants/blend";
 import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
-import { EarnDepositDetailsSheet } from "popup/components/earn/EarnDepositDetailsSheet";
+import { EarnDetailsSheet } from "popup/components/earn/EarnDetailsSheet";
 import { Wrapper } from "popup/__testHelpers__";
 
 jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
@@ -71,7 +71,7 @@ const mockHorizonFailure = () => {
 const renderSheet = (props = {}) =>
   render(
     <Wrapper state={{}} routes={["/"]}>
-      <EarnDepositDetailsSheet
+      <EarnDetailsSheet
         amount="500"
         assetCode="USDC"
         assetIcons={{}}
@@ -84,7 +84,7 @@ const renderSheet = (props = {}) =>
     </Wrapper>,
   );
 
-describe("EarnDepositDetailsSheet", () => {
+describe("EarnDetailsSheet", () => {
   beforeEach(() => {
     (stellarSdkServer as jest.Mock).mockClear();
     mockHorizon(null);
@@ -158,7 +158,7 @@ describe("EarnDepositDetailsSheet", () => {
     );
     expect(screen.queryByTestId("earn-deposit-details-btn")).toBeNull();
     expect(screen.getByTestId("earn-deposit-details-btn-pending")).toHaveClass(
-      "EarnDepositDetailsSheet__pending",
+      "EarnDetailsSheet__pending",
     );
   });
 

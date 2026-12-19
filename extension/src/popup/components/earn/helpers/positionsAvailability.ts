@@ -5,6 +5,7 @@ import { NetworkDetails } from "@shared/constants/stellar";
 import { AppState } from "popup/App";
 import {
   earnDepositSelector,
+  earnWithdrawSelector,
   positionsEnabledSelector,
   waitForRemoteConfig,
 } from "popup/ducks/remoteConfig";
@@ -17,6 +18,13 @@ import { settingsNetworkDetailsSelector } from "popup/ducks/settings";
 export const canShowPositionsSelector = (state: AppState): boolean =>
   positionsEnabledSelector(state) &&
   isEarnSupportedNetwork(settingsNetworkDetailsSelector(state));
+
+/**
+ * Whether Positions offers Withdraw: the Positions tab shows and the
+ * `earn_withdraw` flag is on.
+ */
+export const canWithdrawSelector = (state: AppState): boolean =>
+  canShowPositionsSelector(state) && earnWithdrawSelector(state);
 
 /**
  * The same rule for a read about to start on `networkDetails`, once the flags
