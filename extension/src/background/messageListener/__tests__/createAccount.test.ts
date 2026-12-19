@@ -37,6 +37,14 @@ describe("Create account message listener", () => {
   beforeEach(async () => {
     await mockStorageApi.clear();
     mockSessionStore.dispatch(sessionSlice.actions.reset());
+    // Answers storeAccount's account subscription POST, so the tests don't
+    // reach the network.
+    jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue({ ok: true } as unknown as Response);
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
   it("creates a new account", async () => {
     const request = {

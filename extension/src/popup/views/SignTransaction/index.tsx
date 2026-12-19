@@ -759,7 +759,7 @@ interface AssetDiffsProps {
 }
 
 const AssetDiffs = ({ assetDiffs, icons }: AssetDiffsProps) => {
-  const renderAssetDiffs = (diff: BlockaidAssetDiff) => {
+  const renderAssetDiffs = (diff: BlockaidAssetDiff, index: number) => {
     const asset = diff.asset as Record<string, unknown>;
     const code =
       typeof asset.symbol === "string"
@@ -794,7 +794,7 @@ const AssetDiffs = ({ assetDiffs, icons }: AssetDiffsProps) => {
       (rawDecimals as number | undefined) ?? CLASSIC_ASSET_DECIMALS;
 
     return (
-      <div className="SignTransaction__AssetDiffRow">
+      <div className="SignTransaction__AssetDiffRow" key={index}>
         <div className="SignTransaction__AssetDiffRow__Asset">
           <AssetIcon
             assetIcons={!isNativeAssetPair(code, issuer) ? icons : {}}
@@ -830,7 +830,10 @@ interface TrustlineProps {
 
 export const Trustline = ({ operations, icons }: TrustlineProps) => {
   const { t } = useTranslation();
-  const renderTrustlineChanges = (operation: Operation.ChangeTrust) => {
+  const renderTrustlineChanges = (
+    operation: Operation.ChangeTrust,
+    index: number,
+  ) => {
     const { line, limit } = operation;
     const isRemoveTrustline = new BigNumber(limit).isZero();
 
@@ -859,7 +862,7 @@ export const Trustline = ({ operations, icons }: TrustlineProps) => {
     };
 
     return (
-      <div className="SignTransaction__TrustlineRow">
+      <div className="SignTransaction__TrustlineRow" key={index}>
         <div
           className="SignTransaction__TrustlineRow__Asset"
           data-testid="SignTransaction__TrustlineRow__Asset"
