@@ -702,9 +702,10 @@ export const saveFundingRecord = (
  */
 // Financial (amounts, USD values) and browsing-activity (dApp sites, the
 // Discover protocol opened) data: Firefox grants these with the personal
-// types, not with technical data.
+// types, not with technical data. Issuers and collectible ids are dropped too:
+// with the event time they can point to the wallet's ledger transaction.
 const PERSONAL_PROPERTY =
-  /(^|_)amount(_|$)|^(url|origin|domain|subdomain|protocol_id|protocol_name)$/;
+  /(^|_)amount(_|$)|(^|_)issuer$|^(url|origin|domain|subdomain|protocol_id|protocol_name|collection_address|token_id)$/;
 
 export const emitMetric = (
   name: string,

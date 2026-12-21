@@ -209,10 +209,15 @@ describe("analytics identity under Firefox data consent", () => {
     subdomain: "dapp.example",
     protocol_id: "Blend",
     protocol_name: "Blend",
+    asset_issuer: "GISSUER",
+    from_asset_issuer: "GISSUER",
+    to_asset_issuer: "GISSUER",
+    collection_address: "CCOLLECTION",
+    token_id: "7",
     asset_code: "USDC",
   };
 
-  it("strips amounts and dApp sites from events without the personal grant", async () => {
+  it("strips amounts, dApp sites and wallet-linkable asset ids from events without the personal grant", async () => {
     const { metrics, amplitude } = load({
       walletLinked: false,
       personal: false,
