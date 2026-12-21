@@ -206,6 +206,45 @@ describe("ErrorTracking page URLs", () => {
     );
   });
 
+  it("drops amount fields on Firefox without the personal grants", () => {
+    // The shape useSimulateTxData attaches when a simulation fails.
+    const simulationError = () => ({
+      extra: {
+        amount: "20",
+        destinationAmount: 19.5,
+        allowedSlippage: "1",
+        nested: { amountUsd: 20 },
+      },
+    });
+    const hooksWithPersonal = (personal: boolean) => {
+      (Sentry.init as jest.Mock).mockClear();
+      render(
+        <Wrapper
+          routes={[ROUTES.account]}
+          state={{
+            settings: {
+              isDataSharingAllowed: true,
+              dataCollectionGrants: {
+                status: "supported",
+                technical: true,
+                personal,
+              },
+            },
+          }}
+        >
+          <ErrorTracking />
+        </Wrapper>,
+      );
+      return (Sentry.init as jest.Mock).mock.calls[0][0];
+    };
+
+    const withoutGrant = hooksWithPersonal(false).beforeSend(simulationError());
+    expect(withoutGrant.extra).toEqual({ allowedSlippage: "1", nested: {} });
+
+    const withGrant = hooksWithPersonal(true).beforeSend(simulationError());
+    expect(withGrant.extra).toEqual(simulationError().extra);
+  });
+
   it("redacts muxed and contract addresses on Firefox", () => {
     const M_ADDRESS = `M${"A".repeat(68)}`;
     const C_ADDRESS = `C${"A".repeat(55)}`;

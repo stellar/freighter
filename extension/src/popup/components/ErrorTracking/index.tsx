@@ -27,19 +27,28 @@ const URL_PART_ATTRIBUTES = new Set([
   "url.query",
   "url.fragment",
 ]);
+// Transaction amounts need Firefox's financial grant (e.g. the extra that
+// failed send simulations attach).
+const AMOUNT_KEY = /amount/i;
+const isPersonalKey = (key: string) =>
+  URL_PART_ATTRIBUTES.has(key) || AMOUNT_KEY.test(key);
 
-const scrub = (value: unknown, keepUrlQueries: boolean): unknown => {
+const scrub = (value: unknown, isPersonalDataAllowed: boolean): unknown => {
   if (typeof value === "string") {
     const scrubbed = scrubStrKeys(value.replace(PAGE_URL_QUERY, "$1")) ?? "";
-    return keepUrlQueries ? scrubbed : scrubbed.replace(HTTP_URL_QUERY, "$1");
+    return isPersonalDataAllowed
+      ? scrubbed
+      : scrubbed.replace(HTTP_URL_QUERY, "$1");
   }
-  if (Array.isArray(value)) return value.map((v) => scrub(v, keepUrlQueries));
+  if (Array.isArray(value)) {
+    return value.map((v) => scrub(v, isPersonalDataAllowed));
+  }
   if (value && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value)
         // Tracing spans store the query without its URL.
-        .filter(([key]) => keepUrlQueries || !URL_PART_ATTRIBUTES.has(key))
-        .map(([key, v]) => [key, scrub(v, keepUrlQueries)]),
+        .filter(([key]) => isPersonalDataAllowed || !isPersonalKey(key))
+        .map(([key, v]) => [key, scrub(v, isPersonalDataAllowed)]),
     );
   }
   return value;
@@ -50,11 +59,11 @@ const scrub = (value: unknown, keepUrlQueries: boolean): unknown => {
 // holds Sentry's own (circular) scope objects, which it reads after this hook.
 const scrubEvent = <T extends { sdkProcessingMetadata?: unknown }>(
   event: T,
-  keepUrlQueries: boolean,
+  isPersonalDataAllowed: boolean,
 ): T | null => {
   try {
     const { sdkProcessingMetadata, ...rest } = event;
-    const scrubbed = scrub(rest, keepUrlQueries) as T;
+    const scrubbed = scrub(rest, isPersonalDataAllowed) as T;
     return sdkProcessingMetadata === undefined
       ? scrubbed
       : { ...scrubbed, sdkProcessingMetadata };
