@@ -162,6 +162,38 @@ describe("analytics identity under Firefox data consent", () => {
     expect(localStorage.getItem(METRICS_ID_MODE)).toBeNull();
   });
 
+  it("rotates this page's ids at wallet reset, so it can't write the erased wallet's back", async () => {
+    const { metrics, amplitude } = load({ walletLinked: false });
+    await metrics.initAmplitude();
+    const erasedId = localStorage.getItem(METRICS_ANON_USER_ID);
+    amplitude.reset.mockClear();
+    amplitude.setUserId.mockClear();
+    // What resetWallet clears before calling in.
+    localStorage.removeItem(METRICS_ANON_USER_ID);
+    localStorage.removeItem(METRICS_ID_MODE);
+
+    metrics.rotateAnalyticsIdentityAfterReset();
+
+    expect(amplitude.reset).toHaveBeenCalledTimes(1);
+    const newId = localStorage.getItem(METRICS_ANON_USER_ID);
+    expect(newId).toBeTruthy();
+    expect(newId).not.toBe(erasedId);
+    expect(amplitude.setUserId).toHaveBeenCalledWith(newId);
+    // Set, so the Welcome tab's start keeps the device id saved here.
+    expect(localStorage.getItem(METRICS_ID_MODE)).toBe("anonymous");
+  });
+
+  it("leaves the identity alone at wallet reset when the wallet link is granted", async () => {
+    const { metrics, amplitude } = load({ walletLinked: true });
+    await metrics.initAmplitude();
+    amplitude.setUserId.mockClear();
+
+    metrics.rotateAnalyticsIdentityAfterReset();
+
+    expect(amplitude.reset).not.toHaveBeenCalled();
+    expect(amplitude.setUserId).not.toHaveBeenCalled();
+  });
+
   it("starts Amplitude opted out when Firefox hasn't granted diagnostics", async () => {
     const { metrics, amplitude } = load({ walletLinked: false });
     const consent = require("popup/helpers/dataCollectionConsent");

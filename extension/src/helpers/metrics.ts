@@ -297,6 +297,25 @@ export const reconcileAnalyticsUserId = async (): Promise<void> => {
   }
 };
 
+/**
+ * At wallet reset, without the wallet link (Firefox): gives this page new ids
+ * now. Amplitude saves its in-memory ids on every tracked event, so a page
+ * left open would otherwise write the erased wallet's ids back after the
+ * Welcome tab rotated them. Call after resetWallet clears the stored ids.
+ */
+export const rotateAnalyticsIdentityAfterReset = () => {
+  try {
+    if (settingsWalletLinkedIdSelector(store.getState())) return;
+    // Not started here: the next start rotates, since the mode was cleared.
+    if (!AMPLITUDE_KEY || !hasInitialized) return;
+    amplitude.reset();
+    localStorage.setItem(METRICS_ID_MODE, "anonymous");
+    amplitude.setUserId(getUserId());
+  } catch {
+    // Never throw into the reset.
+  }
+};
+
 const loadDataCollectionGrants = async () => {
   const grants = await readDataCollectionGrants();
   store.dispatch(setDataCollectionGrants(grants));

@@ -99,6 +99,7 @@ jest.mock("helpers/metrics", () => ({
   saveFundingRecord: () => {},
   reconcileAnalyticsUserId: jest.fn().mockResolvedValue(undefined),
   resetAnalyticsUserIdReconciliation: jest.fn(),
+  rotateAnalyticsIdentityAfterReset: jest.fn(),
   getAnalyticsDebugInfo: () => ({
     hasInitialized: false,
     hasAmplitudeKey: false,
