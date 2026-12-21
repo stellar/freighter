@@ -7,6 +7,7 @@ import { getUserId } from "helpers/metrics";
 import {
   settingsDataCollectionGrantsSelector,
   settingsDataSharingSelector,
+  settingsPersonalDataSelector,
 } from "popup/ducks/settings";
 import { scrubPathGkey } from "popup/helpers/formatters";
 import { INDEXER_URL } from "@shared/constants/mercury";
@@ -17,17 +18,30 @@ import packageJson from "../../../../package.json";
 // request URLs (account-history/G...).
 const PAGE_URL_QUERY = /(#[^?\s"']*)\?[^\s"'#]*/g;
 const STELLAR_ADDRESS = /\bG[A-Z2-7]{55}\b/g;
+// Backend request queries can name the dApp (scan-dapp?url=...), which needs
+// Firefox's browsingActivity grant.
+const HTTP_URL_QUERY = /(https?:\/\/[^?\s"'#]*)\?[^\s"'#]*/g;
+const URL_PART_ATTRIBUTES = new Set([
+  "http.query",
+  "http.fragment",
+  "url.query",
+  "url.fragment",
+]);
 
-const scrub = (value: unknown): unknown => {
+const scrub = (value: unknown, keepUrlQueries: boolean): unknown => {
   if (typeof value === "string") {
-    return value
+    const scrubbed = value
       .replace(PAGE_URL_QUERY, "$1")
       .replace(STELLAR_ADDRESS, "REDACTED");
+    return keepUrlQueries ? scrubbed : scrubbed.replace(HTTP_URL_QUERY, "$1");
   }
-  if (Array.isArray(value)) return value.map(scrub);
+  if (Array.isArray(value)) return value.map((v) => scrub(v, keepUrlQueries));
   if (value && typeof value === "object") {
     return Object.fromEntries(
-      Object.entries(value).map(([key, v]) => [key, scrub(v)]),
+      Object.entries(value)
+        // Tracing spans store the query without its URL.
+        .filter(([key]) => keepUrlQueries || !URL_PART_ATTRIBUTES.has(key))
+        .map(([key, v]) => [key, scrub(v, keepUrlQueries)]),
     );
   }
   return value;
@@ -38,10 +52,11 @@ const scrub = (value: unknown): unknown => {
 // holds Sentry's own (circular) scope objects, which it reads after this hook.
 const scrubEvent = <T extends { sdkProcessingMetadata?: unknown }>(
   event: T,
+  keepUrlQueries: boolean,
 ): T | null => {
   try {
     const { sdkProcessingMetadata, ...rest } = event;
-    const scrubbed = scrub(rest) as T;
+    const scrubbed = scrub(rest, keepUrlQueries) as T;
     return sdkProcessingMetadata === undefined
       ? scrubbed
       : { ...scrubbed, sdkProcessingMetadata };
@@ -56,6 +71,8 @@ export const ErrorTracking = () => {
   // until the popup reopens, and Firefox's grant can be revoked mid-session.
   const isDataSharingAllowedRef = useRef(isDataSharingAllowed);
   isDataSharingAllowedRef.current = isDataSharingAllowed;
+  const isPersonalDataAllowedRef = useRef(false);
+  isPersonalDataAllowedRef.current = useSelector(settingsPersonalDataSelector);
   const isFirefox =
     useSelector(settingsDataCollectionGrantsSelector).status === "supported";
   if (SENTRY_KEY && isDataSharingAllowed) {
@@ -72,13 +89,17 @@ export const ErrorTracking = () => {
       ],
       beforeSendTransaction(event) {
         if (!isDataSharingAllowedRef.current) return null;
-        return isFirefox ? scrubEvent(event) : event;
+        return isFirefox
+          ? scrubEvent(event, isPersonalDataAllowedRef.current)
+          : event;
       },
       beforeSend(rawEvent) {
         if (!isDataSharingAllowedRef.current) {
           return null;
         }
-        const event = isFirefox ? scrubEvent(rawEvent) : rawEvent;
+        const event = isFirefox
+          ? scrubEvent(rawEvent, isPersonalDataAllowedRef.current)
+          : rawEvent;
         if (!event) return null;
 
         if (!event.request) {

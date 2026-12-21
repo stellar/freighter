@@ -152,6 +152,60 @@ describe("ErrorTracking page URLs", () => {
     expect(JSON.stringify(sent)).not.toContain(G_ADDRESS);
   });
 
+  it("drops request URL queries on Firefox without the browsing-activity grant", () => {
+    const DAPP = "https%3A%2F%2Fdapp.example";
+    const scanEvent = () => ({
+      request: { url: `https://indexer.example/scan-dapp?url=${DAPP}` },
+      breadcrumbs: [
+        {
+          category: "fetch",
+          data: { url: `https://indexer.example/scan-dapp?url=${DAPP}` },
+        },
+      ],
+      spans: [
+        { data: { "http.query": `?url=${DAPP}`, "http.fragment": "" } },
+        { data: { "url.query": `?url=${DAPP}`, "url.fragment": "" } },
+      ],
+    });
+    const hooksWithPersonal = (personal: boolean) => {
+      (Sentry.init as jest.Mock).mockClear();
+      render(
+        <Wrapper
+          routes={[ROUTES.account]}
+          state={{
+            settings: {
+              isDataSharingAllowed: true,
+              dataCollectionGrants: {
+                status: "supported",
+                technical: true,
+                personal,
+              },
+            },
+          }}
+        >
+          <ErrorTracking />
+        </Wrapper>,
+      );
+      return (Sentry.init as jest.Mock).mock.calls[0][0];
+    };
+
+    const withoutGrant = hooksWithPersonal(false);
+    for (const sent of [
+      withoutGrant.beforeSend(scanEvent()),
+      withoutGrant.beforeSendTransaction(scanEvent()),
+    ]) {
+      expect(JSON.stringify(sent)).not.toContain(DAPP);
+      expect(sent.breadcrumbs[0].data.url).toBe(
+        "https://indexer.example/scan-dapp",
+      );
+    }
+
+    const withGrant = hooksWithPersonal(true);
+    expect(withGrant.beforeSend(scanEvent()).breadcrumbs[0].data.url).toBe(
+      `https://indexer.example/scan-dapp?url=${DAPP}`,
+    );
+  });
+
   it("leaves page URLs and wallet addresses alone elsewhere (Chrome)", () => {
     const { beforeSend } = hooksFor("unsupported");
     const withAddress = () => ({ ...event(), message: G_ADDRESS });
