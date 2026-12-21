@@ -16,6 +16,7 @@ import {
 import {
   isNonSSLEnabledSelector,
   settingsNetworkDetailsSelector,
+  settingsPersonalDataSelector,
 } from "popup/ducks/settings";
 import { ShowOverlayStatus } from "popup/ducks/transactionSubmission";
 import { VerifyAccount } from "popup/views/VerifyAccount";
@@ -48,6 +49,7 @@ import { SlideupModal } from "popup/components/SlideupModal";
 import "./styles.scss";
 
 export const SignAuthEntry = () => {
+  const isSiteFaviconAllowed = useSelector(settingsPersonalDataSelector);
   const location = useLocation();
   const { t } = useTranslation();
   const isNonSSLEnabled = useSelector(isNonSSLEnabledSelector);
@@ -233,7 +235,8 @@ export const SignAuthEntry = () => {
   const punycodedDomain = getPunycodedDomain(domain);
   const isDomainValid = punycodedDomain === domain;
 
-  const favicon = getSiteFavicon(domain);
+  // The favicon service gets the domain: browsing activity on Firefox.
+  const favicon = isSiteFaviconAllowed ? getSiteFavicon(domain) : undefined;
   const validDomain = isDomainValid ? punycodedDomain : `xn-${punycodedDomain}`;
 
   const invocation = sorobanAuth.invocation;
@@ -293,11 +296,13 @@ export const SignAuthEntry = () => {
           >
             <div className="SignAuthEntry__Body">
               <div className="SignAuthEntry__TitleRow">
-                <img
-                  className="PunycodedDomain__favicon"
-                  src={favicon}
-                  alt={t("Site favicon")}
-                />
+                {favicon && (
+                  <img
+                    className="PunycodedDomain__favicon"
+                    src={favicon}
+                    alt={t("Site favicon")}
+                  />
+                )}
                 <div className="SignAuthEntry__TitleRow__Detail">
                   <span className="SignAuthEntry__TitleRow__Title">
                     Confirm Authorizations
