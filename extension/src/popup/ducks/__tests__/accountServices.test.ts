@@ -3,7 +3,9 @@ import { combineReducers, configureStore } from "@reduxjs/toolkit";
 import * as internalApi from "@shared/api/internal";
 import {
   ACCOUNT_FUNDING_RECORDS_ID,
+  METRICS_ANON_USER_ID,
   METRICS_DATA,
+  METRICS_ID_MODE,
   METRICS_USER_ID,
 } from "constants/localStorageTypes";
 
@@ -61,14 +63,22 @@ describe("accountServices lockAccount reducer", () => {
 describe("accountServices resetWallet", () => {
   it("clears the analytics state of the erased wallet from page storage", async () => {
     (internalApi.resetWallet as jest.Mock).mockResolvedValue({});
-    [METRICS_DATA, METRICS_USER_ID, ACCOUNT_FUNDING_RECORDS_ID].forEach((key) =>
-      localStorage.setItem(key, "1"),
-    );
+    [
+      METRICS_DATA,
+      METRICS_USER_ID,
+      METRICS_ANON_USER_ID,
+      METRICS_ID_MODE,
+      ACCOUNT_FUNDING_RECORDS_ID,
+    ].forEach((key) => localStorage.setItem(key, "1"));
 
     await makeStore().dispatch(resetWallet() as any);
 
     expect(localStorage.getItem(METRICS_DATA)).toBeNull();
     expect(localStorage.getItem(METRICS_USER_ID)).toBeNull();
+    // Firefox's id, and the mode whose absence makes the next start rotate
+    // Amplitude's device id.
+    expect(localStorage.getItem(METRICS_ANON_USER_ID)).toBeNull();
+    expect(localStorage.getItem(METRICS_ID_MODE)).toBeNull();
     expect(localStorage.getItem(ACCOUNT_FUNDING_RECORDS_ID)).toBeNull();
   });
 });
