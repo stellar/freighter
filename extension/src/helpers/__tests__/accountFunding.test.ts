@@ -15,7 +15,9 @@ jest.mock("popup/ducks/accountServices", () => ({
 }));
 jest.mock("popup/ducks/settings", () => ({
   settingsDataSharingSelector: jest.fn(() => true),
+  settingsWalletLinkedIdSelector: jest.fn(() => true),
   settingsNetworkDetailsSelector: jest.fn(),
+  setDataCollectionGrants: jest.fn(() => ({ type: "grants" })),
 }));
 jest.mock("@amplitude/analytics-browser");
 jest.mock("constants/env", () => ({

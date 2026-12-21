@@ -1,15 +1,26 @@
+import { useRef } from "react";
 import { useSelector } from "react-redux";
 import * as Sentry from "@sentry/browser";
 
 import { SENTRY_KEY } from "constants/env";
 import { getUserId } from "helpers/metrics";
-import { settingsDataSharingSelector } from "popup/ducks/settings";
+import {
+  settingsDataSharingSelector,
+  settingsWalletLinkedIdSelector,
+} from "popup/ducks/settings";
 import { scrubPathGkey } from "popup/helpers/formatters";
 import { INDEXER_URL } from "@shared/constants/mercury";
 import packageJson from "../../../../package.json";
 
 export const ErrorTracking = () => {
   const isDataSharingAllowed = useSelector(settingsDataSharingSelector);
+  // Read by beforeSend: Sentry.close below still lets anonymized reports out
+  // until the popup reopens, and Firefox's grant can be revoked mid-session.
+  const isDataSharingAllowedRef = useRef(isDataSharingAllowed);
+  isDataSharingAllowedRef.current = isDataSharingAllowed;
+  // Subscribed so a consent change re-renders and re-sets the Sentry user
+  // below to the id getUserId() now hands out.
+  useSelector(settingsWalletLinkedIdSelector);
 
   if (SENTRY_KEY && isDataSharingAllowed) {
     Sentry.init({
@@ -23,7 +34,14 @@ export const ErrorTracking = () => {
         // Covers both the legacy endpoint (api.) and the SDK default (api2.).
         /api2?\.amplitude\.com/i,
       ],
+      beforeSendTransaction(event) {
+        return isDataSharingAllowedRef.current ? event : null;
+      },
       beforeSend(event) {
+        if (!isDataSharingAllowedRef.current) {
+          return null;
+        }
+
         if (!event.request) {
           return event;
         }
@@ -47,10 +65,8 @@ export const ErrorTracking = () => {
       },
     });
 
-    // Attach a stable anonymous user ID so Sentry can report "users
-    // affected" counts. Reuses the same persisted random ID as Amplitude
-    // (helpers/metrics getUserId) so user counts stay aligned across the two.
-    // No PII / wallet address — just an opaque per-install identifier.
+    // Same id as Amplitude (helpers/metrics getUserId): seed-derived once
+    // reconciled, unless Firefox hasn't granted the wallet link.
     // Mirrors freighter-mobile's Sentry.setUser in src/components/App.tsx.
     Sentry.setUser({ id: getUserId() });
   }

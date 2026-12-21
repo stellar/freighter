@@ -7,6 +7,11 @@ import {
 import type { Variant } from "@amplitude/experiment-js-client";
 
 import { getExperimentClient } from "helpers/experimentClient";
+import { initAmplitude } from "helpers/metrics";
+import {
+  DATA_COLLECTION_UNKNOWN,
+  DataCollectionGrants,
+} from "popup/helpers/dataCollectionConsent";
 import { BUNDLE_ID_USER_PROPERTY_KEY, getBundleId } from "helpers/analytics";
 import {
   parseBannerPayload,
@@ -117,14 +122,41 @@ const initialState: RemoteConfigState = {
  * client is unavailable (e.g. no deployment key in dev), returns the initial
  * state so all flags default to disabled.
  */
+const INIT_WAIT_MS = 1500;
+
 export const fetchFeatureFlags = createAsyncThunk(
   "remoteConfig/fetchFeatureFlags",
-  async (): Promise<RemoteConfigState> => {
+  async (_, { getState }): Promise<RemoteConfigState> => {
+    // The client is created partway through initAmplitude, after the consent
+    // grants are read; asking sooner would settle on defaults for the session.
+    // Bounded like the fetch itself, since balances wait on the flags.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      initAmplitude().catch(() => undefined),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, INIT_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
     const client = getExperimentClient();
 
     if (!client) {
       return { ...initialState, isInitialized: true };
     }
+
+    // Without Firefox's diagnostics grant (or before it is known), flags are
+    // still fetched for maintenance and kill switches, but without the ids
+    // the client would otherwise add: explicit undefined fields override them
+    // and are dropped from the request.
+    const grants =
+      (
+        getState() as {
+          settings?: { dataCollectionGrants?: DataCollectionGrants };
+        }
+      ).settings?.dataCollectionGrants ?? DATA_COLLECTION_UNKNOWN;
+    const mayIdentify =
+      grants.status === "unsupported" ||
+      (grants.status === "supported" && grants.technical);
 
     // Pass user_properties explicitly so flags are fetched correctly even when
     // the user has opted out of analytics (mirrors mobile implementation).
@@ -132,6 +164,9 @@ export const fetchFeatureFlags = createAsyncThunk(
       user_properties: {
         [BUNDLE_ID_USER_PROPERTY_KEY]: getBundleId(),
       },
+      ...(mayIdentify
+        ? {}
+        : { user_id: undefined, device_id: undefined, first_seen: undefined }),
     });
 
     const variants = client.all();

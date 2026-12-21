@@ -37,10 +37,17 @@ export const OVERRIDDEN_BLOCKAID_RESPONSE_ID = "overriddenBlockaidResponse";
 export const COLLECTIBLES_ID = "collectibles";
 export const IS_OPEN_SIDEBAR_BY_DEFAULT_ID = "isOpenSidebarByDefault";
 export const METRICS_USER_ID = "metrics_user_id";
+// Random id used while Firefox hasn't granted the wallet link; never the
+// seed-derived id.
+export const METRICS_ANON_USER_ID = "metrics_anon_user_id";
+// Last identity mode ("linked" | "anonymous"), so the Amplitude device id is
+// dropped once on the switch to anonymous rather than on every start.
+export const METRICS_ID_MODE = "metrics_id_mode";
 export const RECENT_PROTOCOLS = "recentProtocols";
 export const HAS_SEEN_DISCOVER_WELCOME = "hasSeenDiscoverWelcome";
 export const HAS_SEEN_EARN_INTRO = "hasSeenEarnIntro";
 export const REBRAND_ANNOUNCEMENT_STATUS_ID = "rebrandAnnouncementStatus";
+export const DATA_CONSENT_PROMPT_SEEN_ID = "dataConsentPromptSeen";
 export const ETHENA_LAUNCH_PROMO_STATUS_ID = "ethenaLaunchPromoStatus";
 export const AUTO_LOCK_TIMEOUT_MINUTES_ID = "autoLockTimeoutMinutes";
 export const THEME_PREFERENCE_ID = "themePreference";

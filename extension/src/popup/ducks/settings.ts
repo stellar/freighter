@@ -45,6 +45,10 @@ import { publicKeySelector } from "popup/ducks/accountServices";
 import { AppState } from "popup/App";
 
 import { isMainnet } from "helpers/stellar";
+import {
+  DATA_COLLECTION_UNKNOWN,
+  DataCollectionGrants,
+} from "popup/helpers/dataCollectionConsent";
 
 interface ErrorMessage {
   errorMessage: string;
@@ -93,6 +97,7 @@ const initialState = {
   ...experimentalFeaturesInitialState,
   ...debugInitialState,
   assetsLists: DEFAULT_ASSETS_LISTS,
+  dataCollectionGrants: DATA_COLLECTION_UNKNOWN,
 };
 
 export const saveAllowList = createAsyncThunk<
@@ -423,6 +428,12 @@ const settingsSlice = createSlice({
     clearOverriddenBlockaidResponse(state) {
       state.overriddenBlockaidResponse = null;
     },
+    setDataCollectionGrants(
+      state,
+      action: PayloadAction<DataCollectionGrants>,
+    ) {
+      state.dataCollectionGrants = action.payload;
+    },
   },
   extraReducers: (builder) => {
     builder.addCase(
@@ -641,18 +652,44 @@ export const setOverriddenBlockaidResponseAction =
   settingsSlice.actions.setOverriddenBlockaidResponse;
 export const clearOverriddenBlockaidResponseAction =
   settingsSlice.actions.clearOverriddenBlockaidResponse;
+export const { setDataCollectionGrants } = settingsSlice.actions;
 
 export const settingsSelector = (state: {
   settings: Settings &
     IndexerSettings &
     ExperimentalFeatures & {
       assetsLists: AssetsLists;
+      dataCollectionGrants?: DataCollectionGrants;
     } & typeof debugInitialState;
 }) => state.settings;
 
+export const settingsDataCollectionGrantsSelector = createSelector(
+  settingsSelector,
+  (settings) => settings.dataCollectionGrants ?? DATA_COLLECTION_UNKNOWN,
+);
+
+/**
+ * Whether analytics and crash reports may be sent. On Firefox the built-in
+ * data consent grant replaces the data-sharing setting, whose default is on.
+ */
 export const settingsDataSharingSelector = createSelector(
   settingsSelector,
-  (settings) => settings.isDataSharingAllowed,
+  settingsDataCollectionGrantsSelector,
+  (settings, grants) => {
+    if (grants.status === "unknown") return false;
+    if (grants.status === "supported") return grants.technical;
+    return settings.isDataSharingAllowed;
+  },
+);
+
+/** Whether analytics may carry the seed-derived id and account_id_hash. */
+export const settingsWalletLinkedIdSelector = createSelector(
+  settingsDataCollectionGrantsSelector,
+  (grants) => {
+    if (grants.status === "unknown") return false;
+    if (grants.status === "supported") return grants.personal;
+    return true;
+  },
 );
 
 export const settingsExperimentalModeSelector = createSelector(

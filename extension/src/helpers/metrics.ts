@@ -10,7 +10,9 @@ import browser from "webextension-polyfill";
 import { store } from "popup/App";
 import {
   ACCOUNT_FUNDING_RECORDS_ID,
+  METRICS_ANON_USER_ID,
   METRICS_DATA,
+  METRICS_ID_MODE,
   METRICS_USER_ID,
 } from "constants/localStorageTypes";
 import { AMPLITUDE_KEY, APP_VERSION } from "constants/env";
@@ -24,9 +26,15 @@ import {
   getThemePreferenceInEffect,
 } from "popup/helpers/systemTheme";
 import {
+  setDataCollectionGrants,
   settingsDataSharingSelector,
   settingsNetworkDetailsSelector,
+  settingsWalletLinkedIdSelector,
 } from "popup/ducks/settings";
+import {
+  readDataCollectionGrants,
+  watchDataCollectionGrants,
+} from "popup/helpers/dataCollectionConsent";
 import {
   publicKeySelector,
   allAccountsSelector,
@@ -176,8 +184,8 @@ const generateRandomUserId = (): string =>
   // so we never persist or hand Sentry/Amplitude an undefined user id.
   Math.random().toString().split(".")[1] ?? "0";
 
-/** Session-level cache, mirrors mobile's module-level `sessionUserId` fallback. */
-let sessionUserId: string | null = null;
+/** Session-level cache per storage key, mirrors mobile's `sessionUserId` fallback. */
+const sessionUserIds: Record<string, string> = {};
 
 /**
  * Once-per-unlocked-session guard for `reconcileAnalyticsUserId`.
@@ -209,25 +217,33 @@ export const resetAnalyticsUserIdReconciliation = (): void => {
  * - Falls back to a session-only ID if storage is unavailable
  */
 export const getUserId = (): string => {
+  // Without the wallet-link grant, use a separate random id: METRICS_USER_ID
+  // may already hold the seed-derived id from an earlier reconcile.
+  let key = METRICS_ANON_USER_ID;
   try {
-    const stored = localStorage.getItem(METRICS_USER_ID);
+    if (settingsWalletLinkedIdSelector(store.getState())) key = METRICS_USER_ID;
+  } catch {
+    // Store not ready: stay on the anonymous id.
+  }
+
+  try {
+    const stored = localStorage.getItem(key);
     if (stored) {
-      sessionUserId = stored;
+      sessionUserIds[key] = stored;
       return stored;
     }
 
     const newId = generateRandomUserId();
     try {
-      localStorage.setItem(METRICS_USER_ID, newId);
+      localStorage.setItem(key, newId);
     } catch {
       // Storage write failed — hold in session only
     }
-    sessionUserId = newId;
+    sessionUserIds[key] = newId;
     return newId;
   } catch {
-    if (sessionUserId) return sessionUserId;
-    sessionUserId = generateRandomUserId();
-    return sessionUserId;
+    sessionUserIds[key] ??= generateRandomUserId();
+    return sessionUserIds[key];
   }
 };
 
@@ -249,8 +265,12 @@ export const reconcileAnalyticsUserId = async (): Promise<void> => {
   // setItem, or anything unexpected from amplitude/Sentry, must never
   // become an unhandled rejection for callers. Catch → return.
   try {
+    if (!settingsWalletLinkedIdSelector(store.getState())) return;
+
     const res = await getAnalyticsUserId();
     const authUserId = res.analyticsUserId;
+    // The grant can be revoked while the id is derived.
+    if (!settingsWalletLinkedIdSelector(store.getState())) return;
 
     // No id means the wallet is locked/unavailable; leave the guard unset so
     // we retry once the session is actually unlocked.
@@ -261,9 +281,10 @@ export const reconcileAnalyticsUserId = async (): Promise<void> => {
     if (localStorage.getItem(METRICS_USER_ID) === authUserId) return;
 
     localStorage.setItem(METRICS_USER_ID, authUserId);
-    sessionUserId = authUserId;
-    // amplitude.setUserId is local-only (setOptOut governs upload), so this
-    // runs regardless of the data-sharing consent setting.
+    sessionUserIds[METRICS_USER_ID] = authUserId;
+    // Not local-only: the Experiment client sends this id with every flag
+    // fetch, even when data-sharing is off. The wallet-link gate above is
+    // what keeps it from going out without consent.
     if (hasInitialized && AMPLITUDE_KEY) {
       amplitude.setUserId(authUserId);
     }
@@ -280,12 +301,51 @@ export const reconcileAnalyticsUserId = async (): Promise<void> => {
   }
 };
 
+const loadDataCollectionGrants = async () => {
+  const grants = await readDataCollectionGrants();
+  store.dispatch(setDataCollectionGrants(grants));
+  return grants;
+};
+
+/**
+ * Sets the Amplitude user id for the current consent. On the switch to
+ * anonymous, also drops the device id: Amplitude has already joined it to the
+ * seed-derived id, so keeping it would keep linking events to the wallet.
+ */
+// This page's own last mode: each open page has its own Amplitude instance
+// and device id, so another page having gone anonymous doesn't reset this one.
+// METRICS_ID_MODE only answers for the page's first apply.
+let appliedIdMode: string | null = null;
+
+const applyAnalyticsIdentity = () => {
+  const mode = settingsWalletLinkedIdSelector(store.getState())
+    ? "linked"
+    : "anonymous";
+  try {
+    const previousMode = appliedIdMode ?? localStorage.getItem(METRICS_ID_MODE);
+    appliedIdMode = mode;
+    if (mode === "anonymous" && previousMode !== "anonymous") {
+      amplitude.reset();
+    }
+    localStorage.setItem(METRICS_ID_MODE, mode);
+  } catch {
+    // Storage unavailable: keep going with the id getUserId hands out.
+  }
+  amplitude.setUserId(getUserId());
+};
+
 /**
  * Initializes the Amplitude SDK. Should be called once at app startup.
  * In development (no AMPLITUDE_KEY), events are logged to console only.
  */
-export const initAmplitude = async () => {
+const initAmplitudeOnce = async () => {
   if (hasInitialized) return;
+
+  // Before any id is chosen or event sent: on Firefox the grants decide both.
+  const grants = await loadDataCollectionGrants();
+  watchDataCollectionGrants(() => {
+    loadDataCollectionGrants();
+  });
 
   if (!AMPLITUDE_KEY) {
     if (!isDev && !isRuntimeTestEnv()) {
@@ -312,11 +372,16 @@ export const initAmplitude = async () => {
       // The extension popup can close at any time; reduce the flush interval
       // so queued events are sent promptly instead of waiting the default 1 s.
       flushIntervalMillis: AMPLITUDE_FLUSH_INTERVAL_MS,
+      // Amplitude restores its last saved opt-out, and checks it when an
+      // event is tracked: without this, the identify below goes out before
+      // the opt-out sync further down runs. Undefined keeps the saved value.
+      optOut: grants.status === "supported" ? !grants.technical : undefined,
     });
 
-    // Set a persistent user ID for parity with mobile.
-    const userId = getUserId();
-    amplitude.setUserId(userId);
+    applyAnalyticsIdentity();
+    // Taken with the identity just applied, before the awaits below, so a
+    // grant change during them still counts as a change.
+    let lastWalletLinked = settingsWalletLinkedIdSelector(store.getState());
 
     // Set persistent user properties (mirrors mobile's setAmplitudeUserProperties)
     const identify = new amplitude.Identify();
@@ -359,6 +424,13 @@ export const initAmplitude = async () => {
     // one-shot app.opened the first time consent resolves to allowed.
     let lastDataSharingAllowed: boolean | null = null;
     const syncDataSharing = () => {
+      const walletLinked = settingsWalletLinkedIdSelector(store.getState());
+      if (walletLinked !== lastWalletLinked) {
+        lastWalletLinked = walletLinked;
+        applyAnalyticsIdentity();
+        if (walletLinked) reconcileAnalyticsUserId();
+      }
+
       const allowed = settingsDataSharingSelector(store.getState());
       if (allowed !== lastDataSharingAllowed) {
         lastDataSharingAllowed = allowed;
@@ -387,6 +459,16 @@ export const initAmplitude = async () => {
     );
   }
 };
+
+let initAmplitudePromise: Promise<void> | null = null;
+
+/**
+ * Starts analytics once; later calls share the same run. The feature-flag
+ * fetch awaits it, because the Experiment client is only created once the
+ * consent grants have been read.
+ */
+export const initAmplitude = (): Promise<void> =>
+  (initAmplitudePromise ??= initAmplitudeOnce());
 
 /** The network that has prices, so the only network with funding records. */
 export const FUNDING_NETWORK = "PUBLIC";
@@ -551,8 +633,10 @@ export const buildCommonContext = (
   // Pre-unlock (no active key) we omit them rather than emit a default
   // "freighter/false" context that misrepresents state.
   if (activePublicKey) {
-    const idHash = getAccountIdHash(activePublicKey);
-    if (idHash) context.account_id_hash = idHash;
+    if (settingsWalletLinkedIdSelector(state)) {
+      const idHash = getAccountIdHash(activePublicKey);
+      if (idHash) context.account_id_hash = idHash;
+    }
 
     // Resolve account_type/is_hardware_account LIVE from the Redux account
     // list, keyed on the active public key — not from the localStorage

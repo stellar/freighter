@@ -76,6 +76,7 @@ process.env.INDEXER_V2_URL = "http://localhost:3003/api/v1";
 
 jest.mock("@amplitude/analytics-browser", () => ({
   init: jest.fn(),
+  reset: jest.fn(),
   track: jest.fn(),
   setUserId: jest.fn(),
   setOptOut: jest.fn(),
