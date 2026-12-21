@@ -35,6 +35,7 @@ jest.mock("helpers/experimentClient", () => ({
 jest.mock("popup/ducks/settings", () => ({
   settingsDataSharingSelector: jest.fn(() => true),
   settingsWalletLinkedIdSelector: jest.fn(() => false),
+  settingsPersonalDataSelector: jest.fn(() => false),
   settingsNetworkDetailsSelector: jest.fn(() => ({ network: "PUBLIC" })),
   setDataCollectionGrants: jest.fn((p) => ({ type: "grants", payload: p })),
 }));
@@ -56,10 +57,17 @@ const G_ADDRESS = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 // A fresh module graph per load, so metrics' module-level init state resets.
-const load = ({ walletLinked }: { walletLinked: boolean }) => {
+const load = ({
+  walletLinked,
+  personal = false,
+}: {
+  walletLinked: boolean;
+  personal?: boolean;
+}) => {
   jest.resetModules();
   const settings = require("popup/ducks/settings");
   settings.settingsWalletLinkedIdSelector.mockReturnValue(walletLinked);
+  settings.settingsPersonalDataSelector.mockReturnValue(personal);
   return {
     metrics: require("helpers/metrics"),
     amplitude: require("@amplitude/analytics-browser"),
@@ -219,5 +227,44 @@ describe("analytics identity under Firefox data consent", () => {
     onStoreChange();
 
     expect(amplitude.reset).toHaveBeenCalledTimes(1);
+  });
+
+  const PAYMENT_AND_SITE_PROPS = {
+    amount: 20,
+    from_amount: 20,
+    to_amount: 19,
+    to_amount_quoted: 19.5,
+    amount_usd_status: "ok",
+    amount_usd: 20,
+    amount_usd_rate: 1,
+    to_amount_usd: 19,
+    url: "https://dapp.example/path",
+    origin: "dapp.example",
+    domain: "example",
+    subdomain: "dapp.example",
+    asset_code: "USDC",
+  };
+
+  it("strips amounts and dApp sites from events without the personal grant", async () => {
+    const { metrics, amplitude } = load({ walletLinked: false, personal: false });
+    await metrics.initAmplitude();
+
+    metrics.emitMetric("payment.completed", PAYMENT_AND_SITE_PROPS);
+
+    const [, sent] = amplitude.track.mock.calls.at(-1);
+    expect(sent).toHaveProperty("asset_code", "USDC");
+    for (const key of Object.keys(PAYMENT_AND_SITE_PROPS)) {
+      if (key !== "asset_code") expect(sent).not.toHaveProperty(key);
+    }
+  });
+
+  it("keeps amounts and dApp sites with the personal grant, even without the wallet link", async () => {
+    const { metrics, amplitude } = load({ walletLinked: false, personal: true });
+    await metrics.initAmplitude();
+
+    metrics.emitMetric("payment.completed", PAYMENT_AND_SITE_PROPS);
+
+    const [, sent] = amplitude.track.mock.calls.at(-1);
+    expect(sent).toMatchObject(PAYMENT_AND_SITE_PROPS);
   });
 });

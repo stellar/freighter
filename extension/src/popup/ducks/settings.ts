@@ -682,8 +682,17 @@ export const settingsDataSharingSelector = createSelector(
   },
 );
 
-/** Whether analytics may carry the seed-derived id and account_id_hash. */
+/**
+ * Whether analytics may carry the seed-derived id and account_id_hash. Never on
+ * Firefox: AMO rejected the id as ancillary personal data, consent or not.
+ */
 export const settingsWalletLinkedIdSelector = createSelector(
+  settingsDataCollectionGrantsSelector,
+  (grants) => grants.status === "unsupported",
+);
+
+/** Whether analytics may carry amounts and dApp sites. */
+export const settingsPersonalDataSelector = createSelector(
   settingsDataCollectionGrantsSelector,
   (grants) => {
     if (grants.status === "unknown") return false;

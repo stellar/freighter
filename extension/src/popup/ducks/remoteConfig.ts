@@ -114,6 +114,34 @@ const initialState: RemoteConfigState = {
 // Thunk
 // ---------------------------------------------------------------------------
 
+const INIT_WAIT_MS = 1500;
+
+// The page URL carries a signing request (dApp, transaction) as a query after
+// the hash route, so Firefox never sends it, even with diagnostics granted.
+const PAGE_URL_FIELDS = {
+  landing_url: undefined,
+  referring_url: undefined,
+  url_param: undefined,
+};
+
+// Every field the Experiment SDK's user providers add (DefaultUserProvider and
+// the analytics integration). Must track the SDK: a field missing here goes
+// out without consent, which the "real Experiment SDK" test catches.
+const ANONYMOUS_FETCH_USER = {
+  user_id: undefined,
+  device_id: undefined,
+  first_seen: undefined,
+  version: undefined,
+  language: undefined,
+  platform: undefined,
+  os: undefined,
+  device_model: undefined,
+  device_category: undefined,
+  browser: undefined,
+  user_agent: undefined,
+  ...PAGE_URL_FIELDS,
+};
+
 /**
  * Fetches all Amplitude Experiment flags and categorises them into boolean,
  * string, and complex buckets — mirroring the mobile implementation.
@@ -122,8 +150,6 @@ const initialState: RemoteConfigState = {
  * client is unavailable (e.g. no deployment key in dev), returns the initial
  * state so all flags default to disabled.
  */
-const INIT_WAIT_MS = 1500;
-
 export const fetchFeatureFlags = createAsyncThunk(
   "remoteConfig/fetchFeatureFlags",
   async (_, { getState }): Promise<RemoteConfigState> => {
@@ -145,9 +171,9 @@ export const fetchFeatureFlags = createAsyncThunk(
     }
 
     // Without Firefox's diagnostics grant (or before it is known), flags are
-    // still fetched for maintenance and kill switches, but without the ids
-    // the client would otherwise add: explicit undefined fields override them
-    // and are dropped from the request.
+    // still fetched for maintenance and kill switches, but without the ids and
+    // device data the client would otherwise add: explicit undefined fields
+    // override them and are dropped from the request.
     const grants =
       (
         getState() as {
@@ -164,9 +190,8 @@ export const fetchFeatureFlags = createAsyncThunk(
       user_properties: {
         [BUNDLE_ID_USER_PROPERTY_KEY]: getBundleId(),
       },
-      ...(mayIdentify
-        ? {}
-        : { user_id: undefined, device_id: undefined, first_seen: undefined }),
+      ...(mayIdentify ? {} : ANONYMOUS_FETCH_USER),
+      ...(grants.status === "supported" ? PAGE_URL_FIELDS : {}),
     });
 
     const variants = client.all();

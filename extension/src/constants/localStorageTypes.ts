@@ -37,8 +37,8 @@ export const OVERRIDDEN_BLOCKAID_RESPONSE_ID = "overriddenBlockaidResponse";
 export const COLLECTIBLES_ID = "collectibles";
 export const IS_OPEN_SIDEBAR_BY_DEFAULT_ID = "isOpenSidebarByDefault";
 export const METRICS_USER_ID = "metrics_user_id";
-// Random id used while Firefox hasn't granted the wallet link; never the
-// seed-derived id.
+// Random id used whenever the wallet link is off (always on Firefox); never
+// the seed-derived id.
 export const METRICS_ANON_USER_ID = "metrics_anon_user_id";
 // Last identity mode ("linked" | "anonymous"), so the Amplitude device id is
 // dropped once on the switch to anonymous rather than on every start.

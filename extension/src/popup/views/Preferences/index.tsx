@@ -34,7 +34,7 @@ import { selectThemePreference } from "popup/helpers/themePreference";
 import { showToast, SuccessToast } from "popup/basics/shadcn/Toast";
 import { PRIVACY_POLICY_URL } from "popup/constants/externalLinks";
 
-import { DataSharingToggle } from "./DataSharingToggle";
+import { DataSharingDescription, DataSharingToggle } from "./DataSharingToggle";
 
 import "./styles.scss";
 
@@ -274,9 +274,7 @@ export const Preferences = () => {
                       {t("Usage data sharing")}
                     </div>
                     <div className="Preferences__setting__description">
-                      {t(
-                        "Help us improve Varial by sharing usage, device, and activity data, including your public keys, IP address, and a persistent ID that links your wallet across extension and mobile, with our analytics and crash-reporting providers. You can turn this off at any time. See our Privacy Policy for details.",
-                      )}
+                      <DataSharingDescription grants={dataCollectionGrants} />
                     </div>
                     <a
                       className="Preferences__setting__link"

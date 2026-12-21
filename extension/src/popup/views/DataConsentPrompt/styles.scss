@@ -44,7 +44,6 @@
 
   // Inside the column, to outrank SDS's own .Heading rules.
   &__column &__title {
-    font-family: "Funnel Sans", var(--sds-ff-base);
     font-size: #{pxToRem(32px)};
     font-weight: 500;
     line-height: #{pxToRem(40px)} !important;

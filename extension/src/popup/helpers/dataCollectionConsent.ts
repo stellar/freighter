@@ -4,10 +4,7 @@ import browser from "webextension-polyfill";
 // in manifest/v3.json: Firefox rejects a request for a type the manifest
 // doesn't declare.
 export const TECHNICAL_DATA = "technicalAndInteraction";
-export const PERSONAL_DATA = [
-  "personallyIdentifyingInfo",
-  "financialAndPaymentInfo",
-];
+export const PERSONAL_DATA = ["financialAndPaymentInfo", "browsingActivity"];
 export const ALL_DATA_TYPES = [TECHNICAL_DATA, ...PERSONAL_DATA];
 
 export interface DataCollectionGrants {

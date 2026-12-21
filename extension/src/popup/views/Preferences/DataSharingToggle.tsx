@@ -2,6 +2,7 @@ import React from "react";
 import { Toggle } from "@stellar/design-system";
 import { Field } from "formik";
 import { useDispatch } from "react-redux";
+import { useTranslation } from "react-i18next";
 
 import { AppDispatch } from "popup/App";
 import { setDataCollectionGrants } from "popup/ducks/settings";
@@ -12,6 +13,29 @@ import {
   removeDataCollection,
   requestDataCollection,
 } from "popup/helpers/dataCollectionConsent";
+
+/**
+ * What data sharing sends. Firefox never gets the wallet-linking id or public
+ * keys (see settingsWalletLinkedIdSelector), so its text leaves them out.
+ */
+export const DataSharingDescription = ({
+  grants,
+}: {
+  grants: DataCollectionGrants;
+}) => {
+  const { t } = useTranslation();
+  return (
+    <>
+      {grants.status === "supported"
+        ? t(
+            "Help us improve Varial by sharing usage and device data, including your IP address, transaction amounts, and the apps you connect to, with our analytics and crash-reporting providers. You can turn this off at any time. See our Privacy Policy for details.",
+          )
+        : t(
+            "Help us improve Varial by sharing usage, device, and activity data, including your public keys, IP address, and a persistent ID that links your wallet across extension and mobile, with our analytics and crash-reporting providers. You can turn this off at any time. See our Privacy Policy for details.",
+          )}
+    </>
+  );
+};
 
 /**
  * The "Usage data sharing" toggle. On Firefox it drives Firefox's own data

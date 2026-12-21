@@ -20,6 +20,7 @@ jest.mock("popup/ducks/accountServices", () => ({
 jest.mock("popup/ducks/settings", () => ({
   settingsDataSharingSelector: jest.fn(() => true),
   settingsWalletLinkedIdSelector: jest.fn(() => true),
+  settingsPersonalDataSelector: jest.fn(() => true),
   settingsNetworkDetailsSelector: jest.fn(() => ({ network: "TESTNET" })),
   setDataCollectionGrants: jest.fn(() => ({ type: "grants" })),
 }));

@@ -39,14 +39,3 @@
   font-display: swap;
   src: url("../assets/fonts/inter/Inter-Bold.woff2") format("woff2");
 }
-
-// Funnel Sans, Varial's display face, from mobile's bundled TTF (only the
-// Medium weight is used). License: assets/fonts/funnel-sans/OFL.txt.
-@font-face {
-  font-family: "Funnel Sans";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("../assets/fonts/funnel-sans/FunnelSans-Medium.ttf")
-    format("truetype");
-}

@@ -2,7 +2,10 @@ import React from "react";
 import { fireEvent, render } from "@testing-library/react";
 import { Formik } from "formik";
 
-import { DataSharingToggle } from "popup/views/Preferences/DataSharingToggle";
+import {
+  DataSharingDescription,
+  DataSharingToggle,
+} from "popup/views/Preferences/DataSharingToggle";
 import {
   DataCollectionGrants,
   PERSONAL_DATA,
@@ -89,5 +92,26 @@ describe("DataSharingToggle", () => {
     fireEvent.click(toggle(container));
     expect(requestDataCollection).not.toHaveBeenCalled();
     expect(removeDataCollection).not.toHaveBeenCalled();
+  });
+});
+
+describe("DataSharingDescription", () => {
+  it("doesn't mention public keys or the wallet-linking id on Firefox", () => {
+    const { container } = render(
+      <DataSharingDescription grants={firefox(true, true)} />,
+    );
+    expect(container.textContent).toMatch(/transaction amounts/);
+    expect(container.textContent).not.toMatch(/public keys|persistent ID/);
+  });
+
+  it("keeps the original text elsewhere (Chrome)", () => {
+    const { container } = render(
+      <DataSharingDescription
+        grants={{ status: "unsupported", technical: false, personal: false }}
+      />,
+    );
+    expect(container.textContent).toMatch(
+      /public keys, IP address, and a persistent ID/,
+    );
   });
 });

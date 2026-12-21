@@ -5,6 +5,7 @@ import * as Sentry from "@sentry/browser";
 import { SENTRY_KEY } from "constants/env";
 import { getUserId } from "helpers/metrics";
 import {
+  settingsDataCollectionGrantsSelector,
   settingsDataSharingSelector,
   settingsWalletLinkedIdSelector,
 } from "popup/ducks/settings";
@@ -12,12 +13,30 @@ import { scrubPathGkey } from "popup/helpers/formatters";
 import { INDEXER_URL } from "@shared/constants/mercury";
 import packageJson from "../../../../package.json";
 
+// A signing window's URL carries the request (dApp, transaction) as a query
+// after the hash route. Cuts that query from every URL in the event and keeps
+// the route. sdkProcessingMetadata holds Sentry's own scope objects, which
+// aren't serializable and which Sentry reads after this hook.
+const scrubPageUrls = <T extends { sdkProcessingMetadata?: unknown }>(
+  event: T,
+): T => {
+  const { sdkProcessingMetadata, ...rest } = event;
+  const scrubbed = JSON.parse(
+    JSON.stringify(rest).replace(/(#[^?"\s]*)\?[^"\s#]*/g, "$1"),
+  );
+  return sdkProcessingMetadata === undefined
+    ? scrubbed
+    : { ...scrubbed, sdkProcessingMetadata };
+};
+
 export const ErrorTracking = () => {
   const isDataSharingAllowed = useSelector(settingsDataSharingSelector);
   // Read by beforeSend: Sentry.close below still lets anonymized reports out
   // until the popup reopens, and Firefox's grant can be revoked mid-session.
   const isDataSharingAllowedRef = useRef(isDataSharingAllowed);
   isDataSharingAllowedRef.current = isDataSharingAllowed;
+  const isFirefox =
+    useSelector(settingsDataCollectionGrantsSelector).status === "supported";
   // Subscribed so a consent change re-renders and re-sets the Sentry user
   // below to the id getUserId() now hands out.
   useSelector(settingsWalletLinkedIdSelector);
@@ -35,12 +54,14 @@ export const ErrorTracking = () => {
         /api2?\.amplitude\.com/i,
       ],
       beforeSendTransaction(event) {
-        return isDataSharingAllowedRef.current ? event : null;
+        if (!isDataSharingAllowedRef.current) return null;
+        return isFirefox ? scrubPageUrls(event) : event;
       },
-      beforeSend(event) {
+      beforeSend(rawEvent) {
         if (!isDataSharingAllowedRef.current) {
           return null;
         }
+        const event = isFirefox ? scrubPageUrls(rawEvent) : rawEvent;
 
         if (!event.request) {
           return event;
@@ -66,7 +87,7 @@ export const ErrorTracking = () => {
     });
 
     // Same id as Amplitude (helpers/metrics getUserId): seed-derived once
-    // reconciled, unless Firefox hasn't granted the wallet link.
+    // reconciled, except on Firefox, which always gets the random id.
     // Mirrors freighter-mobile's Sentry.setUser in src/components/App.tsx.
     Sentry.setUser({ id: getUserId() });
   }

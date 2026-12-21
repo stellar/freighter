@@ -63,7 +63,8 @@ describe("DataConsentPrompt", () => {
     expect(screen.getByText("Usage data sharing")).toBeInTheDocument();
     expect(
       screen.getByText(/^Help us improve Varial by sharing usage/),
-    ).toBeInTheDocument();
+    ).toHaveTextContent(/transaction amounts/);
+    expect(screen.queryByText(/persistent ID/)).not.toBeInTheDocument();
     expect(screen.getByTestId("privacyPolicyLink")).toHaveAttribute(
       "href",
       PRIVACY_POLICY_URL,

@@ -29,6 +29,7 @@ import {
   setDataCollectionGrants,
   settingsDataSharingSelector,
   settingsNetworkDetailsSelector,
+  settingsPersonalDataSelector,
   settingsWalletLinkedIdSelector,
 } from "popup/ducks/settings";
 import {
@@ -217,8 +218,8 @@ export const resetAnalyticsUserIdReconciliation = (): void => {
  * - Falls back to a session-only ID if storage is unavailable
  */
 export const getUserId = (): string => {
-  // Without the wallet-link grant, use a separate random id: METRICS_USER_ID
-  // may already hold the seed-derived id from an earlier reconcile.
+  // Without the wallet link (always on Firefox), use a separate random id:
+  // METRICS_USER_ID may already hold the seed-derived id from a reconcile.
   let key = METRICS_ANON_USER_ID;
   try {
     if (settingsWalletLinkedIdSelector(store.getState())) key = METRICS_USER_ID;
@@ -284,7 +285,7 @@ export const reconcileAnalyticsUserId = async (): Promise<void> => {
     sessionUserIds[METRICS_USER_ID] = authUserId;
     // Not local-only: the Experiment client sends this id with every flag
     // fetch, even when data-sharing is off. The wallet-link gate above is
-    // what keeps it from going out without consent.
+    // what keeps it off Firefox.
     if (hasInitialized && AMPLITUDE_KEY) {
       amplitude.setUserId(authUserId);
     }
@@ -721,16 +722,26 @@ export const saveFundingRecord = (
  * SDK is not initialized. `true` when the event was sent, or logged because
  * no Amplitude key exists (development).
  */
+// Financial (amounts, USD values) and browsing-activity (dApp sites) data:
+// Firefox grants these with the personal types, not with technical data.
+const PERSONAL_PROPERTY =
+  /(^|_)amount(_|$)|^(url|origin|domain|subdomain)$/;
+
 export const emitMetric = (
   name: string,
   body?: Record<string, unknown>,
 ): boolean => {
   const state = store.getState();
 
-  const eventProperties = {
+  const eventProperties: Record<string, unknown> = {
     ...buildCommonContext(state),
     ...body,
   };
+  if (!settingsPersonalDataSelector(state)) {
+    for (const key of Object.keys(eventProperties)) {
+      if (PERSONAL_PROPERTY.test(key)) delete eventProperties[key];
+    }
+  }
 
   const isDataSharingAllowed = settingsDataSharingSelector(state);
   if (!isDataSharingAllowed) {

@@ -2,6 +2,7 @@ import {
   reducer,
   setDataCollectionGrants,
   settingsDataSharingSelector,
+  settingsPersonalDataSelector,
   settingsWalletLinkedIdSelector,
 } from "popup/ducks/settings";
 
@@ -20,6 +21,7 @@ describe("data collection consent selectors", () => {
     const state = stateWith(true);
     expect(settingsDataSharingSelector(state)).toBe(false);
     expect(settingsWalletLinkedIdSelector(state)).toBe(false);
+    expect(settingsPersonalDataSelector(state)).toBe(false);
   });
 
   describe("without built-in consent (Chrome)", () => {
@@ -38,8 +40,11 @@ describe("data collection consent selectors", () => {
       );
     });
 
-    it("keeps the wallet-linked id", () => {
+    it("keeps the wallet-linked id, amounts and dApp sites", () => {
       expect(settingsWalletLinkedIdSelector(stateWith(true, unsupported))).toBe(
+        true,
+      );
+      expect(settingsPersonalDataSelector(stateWith(true, unsupported))).toBe(
         true,
       );
     });
@@ -61,13 +66,19 @@ describe("data collection consent selectors", () => {
       ).toBe(true);
     });
 
-    it("links the wallet only when personal data is granted", () => {
+    it("allows amounts and dApp sites only when personal data is granted", () => {
       expect(
-        settingsWalletLinkedIdSelector(stateWith(true, grants(true, false))),
+        settingsPersonalDataSelector(stateWith(true, grants(true, false))),
       ).toBe(false);
       expect(
-        settingsWalletLinkedIdSelector(stateWith(true, grants(true, true))),
+        settingsPersonalDataSelector(stateWith(true, grants(true, true))),
       ).toBe(true);
+    });
+
+    it("never links the wallet, even with every grant", () => {
+      expect(
+        settingsWalletLinkedIdSelector(stateWith(true, grants(true, true))),
+      ).toBe(false);
     });
   });
 });

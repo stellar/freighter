@@ -56,3 +56,78 @@ describe("ErrorTracking", () => {
     expect(beforeSendTransaction({ transaction: "after" })).toBeNull();
   });
 });
+
+describe("ErrorTracking page URLs", () => {
+  // A signing window's URL carries the request (dApp, transaction) as a
+  // base64 query after the hash route.
+  const PAYLOAD = "eyJ1cmwiOiJodHRwczovL2RhcHAuZXhhbXBsZSJ9";
+  const event = () => ({
+    request: {
+      url: `moz-extension://abc/index.html#/sign-transaction?${PAYLOAD}`,
+      headers: {
+        Referer: `moz-extension://abc/index.html#/grant-access?${PAYLOAD}`,
+      },
+    },
+    contexts: {
+      trace: {
+        data: {
+          "url.full": `moz-extension://abc/index.html#/sign-transaction?${PAYLOAD}`,
+        },
+      },
+    },
+    breadcrumbs: [
+      {
+        category: "navigation",
+        data: {
+          from: `/index.html#/grant-access?${PAYLOAD}`,
+          to: "/index.html#/account",
+        },
+      },
+    ],
+  });
+
+  const hooksFor = (status: "supported" | "unsupported") => {
+    (Sentry.init as jest.Mock).mockClear();
+    render(
+      <Wrapper
+        routes={[ROUTES.account]}
+        state={{
+          settings: {
+            isDataSharingAllowed: true,
+            dataCollectionGrants: { status, technical: true, personal: true },
+          },
+        }}
+      >
+        <ErrorTracking />
+      </Wrapper>,
+    );
+    return (Sentry.init as jest.Mock).mock.calls[0][0];
+  };
+
+  it("drops the request payload from every page URL on Firefox, keeping the route", () => {
+    const { beforeSend, beforeSendTransaction } = hooksFor("supported");
+    for (const sent of [beforeSend(event()), beforeSendTransaction(event())]) {
+      expect(JSON.stringify(sent)).not.toContain(PAYLOAD);
+      expect(sent.request.url).toBe(
+        "moz-extension://abc/index.html#/sign-transaction",
+      );
+    }
+  });
+
+  it("keeps Sentry's internal metadata as is, even when it can't be serialized", () => {
+    const { beforeSend } = hooksFor("supported");
+    const scope: Record<string, unknown> = {};
+    scope.self = scope;
+    const sent = beforeSend({
+      ...event(),
+      sdkProcessingMetadata: { capturedSpanScope: scope },
+    });
+    expect(sent.sdkProcessingMetadata.capturedSpanScope).toBe(scope);
+    expect(JSON.stringify(sent.request)).not.toContain(PAYLOAD);
+  });
+
+  it("leaves page URLs alone elsewhere (Chrome)", () => {
+    const { beforeSend } = hooksFor("unsupported");
+    expect(beforeSend(event())).toEqual(event());
+  });
+});

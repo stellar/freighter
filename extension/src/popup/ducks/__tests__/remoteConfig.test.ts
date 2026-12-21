@@ -605,3 +605,64 @@ describe("remoteConfig duck — identity on the flag fetch under Firefox consent
     expect(IDENTIFIERS.some((key) => key in user)).toBe(false);
   });
 });
+
+describe("remoteConfig duck — what the real Experiment SDK sends without Firefox consent", () => {
+  afterEach(() => jest.clearAllMocks());
+
+  const sentUser = async (dataCollectionGrants: {
+    status: "unknown" | "unsupported" | "supported";
+    technical: boolean;
+    personal: boolean;
+  }) => {
+    const { Experiment } = jest.requireActual<
+      typeof import("@amplitude/experiment-js-client")
+    >("@amplitude/experiment-js-client");
+    const client = Experiment.initialize(
+      `consent-test-${dataCollectionGrants.status}-${dataCollectionGrants.technical}`,
+    );
+    const getVariants = jest.fn().mockResolvedValue({});
+    (
+      client as unknown as { evaluationApi: { getVariants: jest.Mock } }
+    ).evaluationApi.getVariants = getVariants;
+    (getExperimentClient as jest.Mock).mockReturnValue(client);
+    const store = configureStore({
+      reducer: {
+        remoteConfig: reducer,
+        settings: () => ({ dataCollectionGrants }),
+      },
+    });
+    await store.dispatch(fetchFeatureFlags());
+    return getVariants.mock.calls[0][0] as Record<string, unknown>;
+  };
+
+  it("sends no device or browser data when Firefox hasn't granted diagnostics", async () => {
+    const user = await sentUser({
+      status: "supported",
+      technical: false,
+      personal: false,
+    });
+    const defined = Object.keys(user).filter((key) => user[key] !== undefined);
+    expect(defined.sort()).toEqual(["library", "user_properties"]);
+  });
+
+  it("sends device data but no page URLs once diagnostics are granted", async () => {
+    const user = await sentUser({
+      status: "supported",
+      technical: true,
+      personal: true,
+    });
+    expect(user.user_agent).toBeDefined();
+    expect(user.landing_url).toBeUndefined();
+    expect(user.referring_url).toBeUndefined();
+    expect(user.url_param).toBeUndefined();
+  });
+
+  it("leaves page URLs alone elsewhere (Chrome)", async () => {
+    const user = await sentUser({
+      status: "unsupported",
+      technical: false,
+      personal: false,
+    });
+    expect(user.landing_url).toBeDefined();
+  });
+});

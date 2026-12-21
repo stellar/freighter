@@ -70,7 +70,7 @@ export const DataConsentPrompt = () => {
             </Heading>
             <p className="DataConsentPrompt__description">
               {t(
-                "Help us improve Varial by sharing usage, device, and activity data, including your public keys, IP address, and a persistent ID that links your wallet across extension and mobile, with our analytics and crash-reporting providers. You can turn this off at any time. See our Privacy Policy for details.",
+                "Help us improve Varial by sharing usage and device data, including your IP address, transaction amounts, and the apps you connect to, with our analytics and crash-reporting providers. You can turn this off at any time. See our Privacy Policy for details.",
               )}
             </p>
             <a
