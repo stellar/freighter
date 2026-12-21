@@ -15,8 +15,8 @@ import {
 } from "popup/helpers/dataCollectionConsent";
 
 /**
- * What data sharing sends. Firefox never gets the wallet-linking id or public
- * keys (see settingsWalletLinkedIdSelector), so its text leaves them out.
+ * What data sharing sends. Firefox never gets the wallet-linking id, and its
+ * crash reports have wallet addresses redacted, so its text leaves both out.
  */
 export const DataSharingDescription = ({
   grants,

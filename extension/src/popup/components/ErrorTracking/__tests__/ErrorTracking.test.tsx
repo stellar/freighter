@@ -61,6 +61,7 @@ describe("ErrorTracking page URLs", () => {
   // A signing window's URL carries the request (dApp, transaction) as a
   // base64 query after the hash route.
   const PAYLOAD = "eyJ1cmwiOiJodHRwczovL2RhcHAuZXhhbXBsZSJ9";
+  const G_ADDRESS = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
   const event = () => ({
     request: {
       url: `moz-extension://abc/index.html#/sign-transaction?${PAYLOAD}`,
@@ -126,8 +127,34 @@ describe("ErrorTracking page URLs", () => {
     expect(JSON.stringify(sent.request)).not.toContain(PAYLOAD);
   });
 
-  it("leaves page URLs alone elsewhere (Chrome)", () => {
+  it("scrubs a quoted page URL in a message without throwing", () => {
+    const { beforeSend } = hooksFor("supported");
+    const sent = beforeSend({
+      message: `Failed: "moz-extension://abc/index.html#/sign-transaction?${PAYLOAD}" bad`,
+    });
+    expect(sent.message).toBe(
+      'Failed: "moz-extension://abc/index.html#/sign-transaction" bad',
+    );
+  });
+
+  it("redacts wallet addresses on Firefox", () => {
+    const { beforeSend } = hooksFor("supported");
+    const sent = beforeSend({
+      breadcrumbs: [
+        {
+          category: "fetch",
+          data: {
+            url: `https://indexer.example/account-history/${G_ADDRESS}?network=PUBLIC`,
+          },
+        },
+      ],
+    });
+    expect(JSON.stringify(sent)).not.toContain(G_ADDRESS);
+  });
+
+  it("leaves page URLs and wallet addresses alone elsewhere (Chrome)", () => {
     const { beforeSend } = hooksFor("unsupported");
-    expect(beforeSend(event())).toEqual(event());
+    const withAddress = () => ({ ...event(), message: G_ADDRESS });
+    expect(beforeSend(withAddress())).toEqual(withAddress());
   });
 });

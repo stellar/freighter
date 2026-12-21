@@ -150,6 +150,7 @@ describe("analytics identity under Firefox data consent", () => {
 
     expect(amplitude.reset).not.toHaveBeenCalled();
     expect(amplitude.setUserId).toHaveBeenCalledWith(SEED_ID);
+    expect(localStorage.getItem(METRICS_ID_MODE)).toBeNull();
   });
 
   it("starts Amplitude opted out when Firefox hasn't granted diagnostics", async () => {
@@ -184,51 +185,6 @@ describe("analytics identity under Firefox data consent", () => {
     expect(amplitude.init.mock.calls[0][2].optOut).toBeUndefined();
   });
 
-  it("doesn't store the seed id if the wallet link is revoked while it is derived", async () => {
-    const { metrics, internal } = load({ walletLinked: true });
-    const settings = require("popup/ducks/settings");
-    internal.getAnalyticsUserId.mockImplementationOnce(async () => {
-      settings.settingsWalletLinkedIdSelector.mockReturnValue(false);
-      return { analyticsUserId: SEED_ID };
-    });
-
-    await metrics.reconcileAnalyticsUserId();
-
-    expect(localStorage.getItem(METRICS_USER_ID)).toBeNull();
-  });
-
-  it("applies a wallet-link revoke that lands while init is still running", async () => {
-    localStorage.setItem(METRICS_USER_ID, SEED_ID);
-    const { metrics, amplitude } = load({ walletLinked: true });
-    const settings = require("popup/ducks/settings");
-    const browser = require("webextension-polyfill");
-    browser.tabs.getCurrent.mockImplementationOnce(async () => {
-      settings.settingsWalletLinkedIdSelector.mockReturnValue(false);
-      return undefined;
-    });
-
-    await metrics.initAmplitude();
-
-    expect(amplitude.reset).toHaveBeenCalledTimes(1);
-    expect(amplitude.setUserId).toHaveBeenLastCalledWith(
-      localStorage.getItem(METRICS_ANON_USER_ID),
-    );
-  });
-
-  it("drops this page's device id even after another page already went anonymous", async () => {
-    const { metrics, amplitude } = load({ walletLinked: true });
-    const settings = require("popup/ducks/settings");
-    const { store } = require("popup/App");
-    await metrics.initAmplitude();
-    const onStoreChange = store.subscribe.mock.calls.at(-1)[0];
-
-    localStorage.setItem(METRICS_ID_MODE, "anonymous");
-    settings.settingsWalletLinkedIdSelector.mockReturnValue(false);
-    onStoreChange();
-
-    expect(amplitude.reset).toHaveBeenCalledTimes(1);
-  });
-
   const PAYMENT_AND_SITE_PROPS = {
     amount: 20,
     from_amount: 20,
@@ -242,11 +198,16 @@ describe("analytics identity under Firefox data consent", () => {
     origin: "dapp.example",
     domain: "example",
     subdomain: "dapp.example",
+    protocol_id: "Blend",
+    protocol_name: "Blend",
     asset_code: "USDC",
   };
 
   it("strips amounts and dApp sites from events without the personal grant", async () => {
-    const { metrics, amplitude } = load({ walletLinked: false, personal: false });
+    const { metrics, amplitude } = load({
+      walletLinked: false,
+      personal: false,
+    });
     await metrics.initAmplitude();
 
     metrics.emitMetric("payment.completed", PAYMENT_AND_SITE_PROPS);
@@ -259,7 +220,10 @@ describe("analytics identity under Firefox data consent", () => {
   });
 
   it("keeps amounts and dApp sites with the personal grant, even without the wallet link", async () => {
-    const { metrics, amplitude } = load({ walletLinked: false, personal: true });
+    const { metrics, amplitude } = load({
+      walletLinked: false,
+      personal: true,
+    });
     await metrics.initAmplitude();
 
     metrics.emitMetric("payment.completed", PAYMENT_AND_SITE_PROPS);

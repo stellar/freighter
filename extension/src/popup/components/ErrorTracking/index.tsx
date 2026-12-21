@@ -7,26 +7,47 @@ import { getUserId } from "helpers/metrics";
 import {
   settingsDataCollectionGrantsSelector,
   settingsDataSharingSelector,
-  settingsWalletLinkedIdSelector,
 } from "popup/ducks/settings";
 import { scrubPathGkey } from "popup/helpers/formatters";
 import { INDEXER_URL } from "@shared/constants/mercury";
 import packageJson from "../../../../package.json";
 
 // A signing window's URL carries the request (dApp, transaction) as a query
-// after the hash route. Cuts that query from every URL in the event and keeps
-// the route. sdkProcessingMetadata holds Sentry's own scope objects, which
-// aren't serializable and which Sentry reads after this hook.
-const scrubPageUrls = <T extends { sdkProcessingMetadata?: unknown }>(
+// after the hash route; cut it and keep the route. Wallet addresses appear in
+// request URLs (account-history/G...).
+const PAGE_URL_QUERY = /(#[^?\s"']*)\?[^\s"'#]*/g;
+const STELLAR_ADDRESS = /\bG[A-Z2-7]{55}\b/g;
+
+const scrub = (value: unknown): unknown => {
+  if (typeof value === "string") {
+    return value
+      .replace(PAGE_URL_QUERY, "$1")
+      .replace(STELLAR_ADDRESS, "REDACTED");
+  }
+  if (Array.isArray(value)) return value.map(scrub);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, v]) => [key, scrub(v)]),
+    );
+  }
+  return value;
+};
+
+// Returns null, so nothing is sent, if scrubbing fails: a throw here makes
+// Sentry send a replacement event that skips beforeSend. sdkProcessingMetadata
+// holds Sentry's own (circular) scope objects, which it reads after this hook.
+const scrubEvent = <T extends { sdkProcessingMetadata?: unknown }>(
   event: T,
-): T => {
-  const { sdkProcessingMetadata, ...rest } = event;
-  const scrubbed = JSON.parse(
-    JSON.stringify(rest).replace(/(#[^?"\s]*)\?[^"\s#]*/g, "$1"),
-  );
-  return sdkProcessingMetadata === undefined
-    ? scrubbed
-    : { ...scrubbed, sdkProcessingMetadata };
+): T | null => {
+  try {
+    const { sdkProcessingMetadata, ...rest } = event;
+    const scrubbed = scrub(rest) as T;
+    return sdkProcessingMetadata === undefined
+      ? scrubbed
+      : { ...scrubbed, sdkProcessingMetadata };
+  } catch {
+    return null;
+  }
 };
 
 export const ErrorTracking = () => {
@@ -37,10 +58,6 @@ export const ErrorTracking = () => {
   isDataSharingAllowedRef.current = isDataSharingAllowed;
   const isFirefox =
     useSelector(settingsDataCollectionGrantsSelector).status === "supported";
-  // Subscribed so a consent change re-renders and re-sets the Sentry user
-  // below to the id getUserId() now hands out.
-  useSelector(settingsWalletLinkedIdSelector);
-
   if (SENTRY_KEY && isDataSharingAllowed) {
     Sentry.init({
       dsn: SENTRY_KEY,
@@ -55,13 +72,14 @@ export const ErrorTracking = () => {
       ],
       beforeSendTransaction(event) {
         if (!isDataSharingAllowedRef.current) return null;
-        return isFirefox ? scrubPageUrls(event) : event;
+        return isFirefox ? scrubEvent(event) : event;
       },
       beforeSend(rawEvent) {
         if (!isDataSharingAllowedRef.current) {
           return null;
         }
-        const event = isFirefox ? scrubPageUrls(rawEvent) : rawEvent;
+        const event = isFirefox ? scrubEvent(rawEvent) : rawEvent;
+        if (!event) return null;
 
         if (!event.request) {
           return event;

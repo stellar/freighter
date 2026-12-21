@@ -270,8 +270,6 @@ export const reconcileAnalyticsUserId = async (): Promise<void> => {
 
     const res = await getAnalyticsUserId();
     const authUserId = res.analyticsUserId;
-    // The grant can be revoked while the id is derived.
-    if (!settingsWalletLinkedIdSelector(store.getState())) return;
 
     // No id means the wallet is locked/unavailable; leave the guard unset so
     // we retry once the session is actually unlocked.
@@ -309,26 +307,19 @@ const loadDataCollectionGrants = async () => {
 };
 
 /**
- * Sets the Amplitude user id for the current consent. On the switch to
- * anonymous, also drops the device id: Amplitude has already joined it to the
+ * Sets the Amplitude user id. Without the wallet link (Firefox), first drops
+ * the device id once per profile: an earlier build joined it to the
  * seed-derived id, so keeping it would keep linking events to the wallet.
  */
-// This page's own last mode: each open page has its own Amplitude instance
-// and device id, so another page having gone anonymous doesn't reset this one.
-// METRICS_ID_MODE only answers for the page's first apply.
-let appliedIdMode: string | null = null;
-
 const applyAnalyticsIdentity = () => {
-  const mode = settingsWalletLinkedIdSelector(store.getState())
-    ? "linked"
-    : "anonymous";
   try {
-    const previousMode = appliedIdMode ?? localStorage.getItem(METRICS_ID_MODE);
-    appliedIdMode = mode;
-    if (mode === "anonymous" && previousMode !== "anonymous") {
+    if (
+      !settingsWalletLinkedIdSelector(store.getState()) &&
+      localStorage.getItem(METRICS_ID_MODE) !== "anonymous"
+    ) {
       amplitude.reset();
+      localStorage.setItem(METRICS_ID_MODE, "anonymous");
     }
-    localStorage.setItem(METRICS_ID_MODE, mode);
   } catch {
     // Storage unavailable: keep going with the id getUserId hands out.
   }
@@ -380,9 +371,6 @@ const initAmplitudeOnce = async () => {
     });
 
     applyAnalyticsIdentity();
-    // Taken with the identity just applied, before the awaits below, so a
-    // grant change during them still counts as a change.
-    let lastWalletLinked = settingsWalletLinkedIdSelector(store.getState());
 
     // Set persistent user properties (mirrors mobile's setAmplitudeUserProperties)
     const identify = new amplitude.Identify();
@@ -425,13 +413,6 @@ const initAmplitudeOnce = async () => {
     // one-shot app.opened the first time consent resolves to allowed.
     let lastDataSharingAllowed: boolean | null = null;
     const syncDataSharing = () => {
-      const walletLinked = settingsWalletLinkedIdSelector(store.getState());
-      if (walletLinked !== lastWalletLinked) {
-        lastWalletLinked = walletLinked;
-        applyAnalyticsIdentity();
-        if (walletLinked) reconcileAnalyticsUserId();
-      }
-
       const allowed = settingsDataSharingSelector(store.getState());
       if (allowed !== lastDataSharingAllowed) {
         lastDataSharingAllowed = allowed;
@@ -722,10 +703,11 @@ export const saveFundingRecord = (
  * SDK is not initialized. `true` when the event was sent, or logged because
  * no Amplitude key exists (development).
  */
-// Financial (amounts, USD values) and browsing-activity (dApp sites) data:
-// Firefox grants these with the personal types, not with technical data.
+// Financial (amounts, USD values) and browsing-activity (dApp sites, the
+// Discover protocol opened) data: Firefox grants these with the personal
+// types, not with technical data.
 const PERSONAL_PROPERTY =
-  /(^|_)amount(_|$)|^(url|origin|domain|subdomain)$/;
+  /(^|_)amount(_|$)|^(url|origin|domain|subdomain|protocol_id|protocol_name)$/;
 
 export const emitMetric = (
   name: string,

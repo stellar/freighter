@@ -1,6 +1,6 @@
 import React, { useRef } from "react";
 import { Button, Heading, Icon } from "@stellar/design-system";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import get from "lodash/get";
@@ -9,17 +9,21 @@ import { AppDispatch } from "popup/App";
 import { View } from "popup/basics/layout/View";
 import { PRIVACY_POLICY_URL } from "popup/constants/externalLinks";
 import { ROUTES } from "popup/constants/routes";
-import { setDataCollectionGrants } from "popup/ducks/settings";
+import {
+  setDataCollectionGrants,
+  settingsDataCollectionGrantsSelector,
+} from "popup/ducks/settings";
 import {
   ALL_DATA_TYPES,
   readDataCollectionGrants,
   requestDataCollection,
 } from "popup/helpers/dataCollectionConsent";
+import { DataSharingDescription } from "popup/views/Preferences/DataSharingToggle";
 
 import "./styles.scss";
 
 /**
- * One-time Firefox data consent prompt. UnlockAccount routes here, with the
+ * One-time Firefox data consent prompt. Account routes here, with the
  * original destination in location state, when Firefox hasn't granted every
  * data type; the background has already marked it seen. Firefox's own
  * prompt, opened by the button, is where the user allows or denies.
@@ -29,6 +33,7 @@ export const DataConsentPrompt = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useDispatch<AppDispatch>();
+  const grants = useSelector(settingsDataCollectionGrantsSelector);
   const destination = get(
     location,
     "state.destination",
@@ -69,9 +74,7 @@ export const DataConsentPrompt = () => {
               {t("Usage data sharing")}
             </Heading>
             <p className="DataConsentPrompt__description">
-              {t(
-                "Help us improve Varial by sharing usage and device data, including your IP address, transaction amounts, and the apps you connect to, with our analytics and crash-reporting providers. You can turn this off at any time. See our Privacy Policy for details.",
-              )}
+              <DataSharingDescription grants={grants} />
             </p>
             <a
               className="DataConsentPrompt__link"

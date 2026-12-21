@@ -40,8 +40,8 @@ export const METRICS_USER_ID = "metrics_user_id";
 // Random id used whenever the wallet link is off (always on Firefox); never
 // the seed-derived id.
 export const METRICS_ANON_USER_ID = "metrics_anon_user_id";
-// Last identity mode ("linked" | "anonymous"), so the Amplitude device id is
-// dropped once on the switch to anonymous rather than on every start.
+// "anonymous" once the Amplitude device id has been dropped for going without
+// the wallet link, so it is dropped once rather than on every start.
 export const METRICS_ID_MODE = "metrics_id_mode";
 export const RECENT_PROTOCOLS = "recentProtocols";
 export const HAS_SEEN_DISCOVER_WELCOME = "hasSeenDiscoverWelcome";
