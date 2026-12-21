@@ -1,0 +1,13 @@
+@use "../../../styles/utils.scss" as *;
+
+// 12px under the content and 16px above the buttons. The sheet's footer pads
+// itself by 24px, so the top takes half of that back.
+.TrustNotice {
+  display: block;
+  margin: pxToRem(-12px) 0 pxToRem(16px);
+  color: var(--sds-clr-gray-11);
+  font-size: pxToRem(12px);
+  font-weight: var(--font-weight-medium);
+  line-height: pxToRem(18px);
+  text-align: center;
+}
