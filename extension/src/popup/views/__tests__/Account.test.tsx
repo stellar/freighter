@@ -2734,21 +2734,23 @@ describe("Account view", () => {
   });
 
   it("handles abandoned onboarding in application started phrase step", async () => {
-    jest.spyOn(AccountDataHooks, "useGetAccountData").mockReturnValue({
-      state: {
-        state: RequestState.SUCCESS,
-        data: {
-          type: AppDataType.REROUTE,
-          shouldOpenTab: false,
-          routeTarget: ROUTES.welcome,
+    const accountDataSpy = jest
+      .spyOn(AccountDataHooks, "useGetAccountData")
+      .mockReturnValue({
+        state: {
+          state: RequestState.SUCCESS,
+          data: {
+            type: AppDataType.REROUTE,
+            shouldOpenTab: false,
+            routeTarget: ROUTES.welcome,
+          },
+          error: null,
         },
-        error: null,
-      },
-      fetchData: jest.fn(),
-      refreshAppData: jest.fn(),
-      refreshBalances: jest.fn(),
-      refreshPositionData: jest.fn(),
-    });
+        fetchData: jest.fn(),
+        refreshAppData: jest.fn(),
+        refreshBalances: jest.fn(),
+        refreshPositionData: jest.fn(),
+      });
 
     render(
       <Wrapper
@@ -2779,24 +2781,27 @@ describe("Account view", () => {
     await waitFor(() => {
       expect(screen.getByTestId("rerouted")).toBeInTheDocument();
     });
+    accountDataSpy.mockRestore();
   });
 
   it("hands onboarding to a tab and closes the window for real when the re-route needs a tab", async () => {
-    jest.spyOn(AccountDataHooks, "useGetAccountData").mockReturnValue({
-      state: {
-        state: RequestState.SUCCESS,
-        data: {
-          type: AppDataType.REROUTE,
-          shouldOpenTab: true,
-          routeTarget: ROUTES.welcome,
+    const accountDataSpy = jest
+      .spyOn(AccountDataHooks, "useGetAccountData")
+      .mockReturnValue({
+        state: {
+          state: RequestState.SUCCESS,
+          data: {
+            type: AppDataType.REROUTE,
+            shouldOpenTab: true,
+            routeTarget: ROUTES.welcome,
+          },
+          error: null,
         },
-        error: null,
-      },
-      fetchData: jest.fn(),
-      refreshAppData: jest.fn(),
-      refreshBalances: jest.fn(),
-      refreshPositionData: jest.fn(),
-    });
+        fetchData: jest.fn(),
+        refreshAppData: jest.fn(),
+        refreshBalances: jest.fn(),
+        refreshPositionData: jest.fn(),
+      });
     // In the sidebar a plain window.close() navigates home, which would run
     // this hand-off again, so it must not be the call that closes the window.
     const windowCloseSpy = jest
@@ -2836,5 +2841,71 @@ describe("Account view", () => {
     expect(closeWindow).toHaveBeenCalled();
     expect(windowCloseSpy).not.toHaveBeenCalled();
     windowCloseSpy.mockRestore();
+    accountDataSpy.mockRestore();
+  });
+
+  describe("Firefox data consent prompt", () => {
+    const renderHome = (applicationState: APPLICATION_STATE) => {
+      jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
+        Promise.resolve({
+          hasPrivateKey: true,
+          publicKey: TEST_PUBLIC_KEY,
+          applicationState,
+          allAccounts: mockAccounts,
+          bipPath: "bip-path",
+          tokenIdList: [],
+        }),
+      );
+      render(
+        <Wrapper
+          routes={[ROUTES.account]}
+          state={{
+            auth: {
+              error: null,
+              applicationState,
+              publicKey: TEST_PUBLIC_KEY,
+              allAccounts: mockAccounts,
+            },
+            settings: {
+              networkDetails: TESTNET_NETWORK_DETAILS,
+              networksList: DEFAULT_NETWORKS,
+              hiddenAssets: {},
+              dataCollectionGrants: {
+                status: "supported",
+                technical: false,
+                personal: false,
+              },
+            },
+          }}
+        >
+          <Account />
+        </Wrapper>,
+      );
+    };
+
+    it("is claimed once Home has loaded a set-up wallet", async () => {
+      const claim = jest
+        .spyOn(ApiInternal, "claimDataConsentPrompt")
+        .mockResolvedValue(false);
+      renderHome(APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED);
+
+      await waitFor(() => expect(claim).toHaveBeenCalledTimes(1));
+      claim.mockRestore();
+    });
+
+    it("isn't claimed for a wallet that is still being set up", async () => {
+      const mockReRoute = jest
+        .spyOn(RouteHelpers, "reRouteOnboarding")
+        .mockImplementation(jest.fn());
+      const claim = jest
+        .spyOn(ApiInternal, "claimDataConsentPrompt")
+        .mockResolvedValue(true);
+      renderHome(APPLICATION_STATE.PASSWORD_CREATED);
+
+      await waitFor(() => expect(mockReRoute).toHaveBeenCalled());
+      expect(claim).not.toHaveBeenCalled();
+      claim.mockRestore();
+      mockReRoute.mockRestore();
+    });
   });
 });

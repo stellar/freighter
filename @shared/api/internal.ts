@@ -3295,6 +3295,21 @@ export const claimRebrandAnnouncement = async (): Promise<boolean> => {
   return Boolean(shouldShowRebrandAnnouncement);
 };
 
+// True the first time it's asked, per wallet. Only Firefox users without
+// every data collection grant are asked.
+export const claimDataConsentPrompt = async (): Promise<boolean> => {
+  const { shouldShowDataConsentPrompt, error } = await sendMessageToBackground({
+    activePublicKey: null,
+    type: SERVICE_TYPES.CLAIM_DATA_CONSENT_PROMPT,
+  });
+
+  if (error) {
+    throw new Error(error);
+  }
+
+  return Boolean(shouldShowDataConsentPrompt);
+};
+
 // True once per eligible wallet, like the rebrand announcement above: the
 // background flips pending to seen as it answers.
 export const claimEthenaLaunchPromo = async (): Promise<boolean> => {

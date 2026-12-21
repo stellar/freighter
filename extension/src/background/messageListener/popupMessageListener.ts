@@ -110,6 +110,7 @@ import { dismissDiscoverWelcome } from "./handlers/dismissDiscoverWelcome";
 import { getEarnIntroSeen } from "./handlers/getEarnIntroSeen";
 import { dismissEarnIntro } from "./handlers/dismissEarnIntro";
 import { claimRebrandAnnouncement } from "./handlers/claimRebrandAnnouncement";
+import { claimDataConsentPrompt } from "./handlers/claimDataConsentPrompt";
 import { claimEthenaLaunchPromo } from "./handlers/claimEthenaLaunchPromo";
 import { callBackendV2 } from "background/helpers/callBackendV2";
 import { getCachedSwapTopTokens } from "./handlers/getCachedSwapTopTokens";
@@ -669,6 +670,9 @@ export const popupMessageListener = (
     }
     case SERVICE_TYPES.CLAIM_REBRAND_ANNOUNCEMENT: {
       return claimRebrandAnnouncement({ localStore });
+    }
+    case SERVICE_TYPES.CLAIM_DATA_CONSENT_PROMPT: {
+      return claimDataConsentPrompt({ localStore });
     }
     case SERVICE_TYPES.CLAIM_ETHENA_LAUNCH_PROMO: {
       return claimEthenaLaunchPromo({ localStore });

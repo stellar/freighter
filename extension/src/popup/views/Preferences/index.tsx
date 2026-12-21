@@ -14,6 +14,7 @@ import { AppDispatch } from "popup/App";
 import {
   autoLockTimeoutMinutesSelector,
   saveSettings,
+  settingsDataCollectionGrantsSelector,
 } from "popup/ducks/settings";
 import { SubviewHeader } from "popup/components/SubviewHeader";
 import { AutoSaveFields } from "popup/components/AutoSave";
@@ -33,6 +34,8 @@ import { selectThemePreference } from "popup/helpers/themePreference";
 import { showToast, SuccessToast } from "popup/basics/shadcn/Toast";
 import { PRIVACY_POLICY_URL } from "popup/constants/externalLinks";
 
+import { DataSharingToggle } from "./DataSharingToggle";
+
 import "./styles.scss";
 
 const THEME_TOAST_DURATION_MS = 2000;
@@ -43,6 +46,9 @@ export const Preferences = () => {
   const dispatch = useDispatch<AppDispatch>();
   const { state, fetchData } = useGetAppData();
   const autoLockTimeoutMinutes = useSelector(autoLockTimeoutMinutesSelector);
+  const dataCollectionGrants = useSelector(
+    settingsDataCollectionGrantsSelector,
+  );
   const themePreference = useSyncExternalStore(
     subscribeToThemePreference,
     getThemePreferenceInEffect,
@@ -283,11 +289,9 @@ export const Preferences = () => {
                       <Icon.LinkExternal01 />
                     </a>
                   </div>
-                  <Toggle
-                    fieldSize="sm"
+                  <DataSharingToggle
+                    grants={dataCollectionGrants}
                     checked={initialValues.isDataSharingAllowedValue}
-                    customInput={<Field />}
-                    id="isDataSharingAllowedValue"
                   />
                 </div>
               </div>
