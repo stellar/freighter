@@ -124,6 +124,29 @@ describe("PoolCard", () => {
     );
   });
 
+  it("badges a frozen pool", () => {
+    renderCard({ isFrozen: true });
+
+    expect(screen.getByTestId("pool-card-frozen-CAJJ")).toHaveTextContent(
+      "Frozen",
+    );
+    expect(
+      screen.queryByTestId("pool-card-restricted-CAJJ"),
+    ).not.toBeInTheDocument();
+  });
+
+  // A frozen pool that can't pay out every token in full.
+  it("badges a restricted pool Restricted, in place of Frozen", () => {
+    renderCard({ isFrozen: true, isRestricted: true });
+
+    expect(screen.getByTestId("pool-card-restricted-CAJJ")).toHaveTextContent(
+      "Restricted",
+    );
+    expect(
+      screen.queryByTestId("pool-card-frozen-CAJJ"),
+    ).not.toBeInTheDocument();
+  });
+
   it("keeps the rate's label when the APY is unavailable, as the token rows do", () => {
     renderCard({ position: position({ netApy: null }) });
 

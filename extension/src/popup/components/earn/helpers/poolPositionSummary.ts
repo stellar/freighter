@@ -11,8 +11,9 @@ export interface PoolPositionSummary {
   /** The pool's total value to this account. Null when unpriced. */
   totalUsd: number | null;
   /**
-   * Lifetime interest across every supplied asset. Null if ANY row is unpriced
-   * — a partial sum would understate the figure while looking authoritative.
+   * Interest held across every supplied asset (on what is still supplied, not
+   * a lifetime total). Null if ANY row is unpriced — a partial sum would
+   * understate the figure while looking authoritative.
    */
   interestUsd: number | null;
   /** Interest as a fraction of principal (0.0254 = 2.54%). Null when underivable. */

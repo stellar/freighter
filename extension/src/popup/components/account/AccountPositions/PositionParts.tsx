@@ -74,14 +74,15 @@ export const PositionFigures = ({
 );
 
 /**
- * One token line: its icon, its code with an optional green line under it,
- * and a value over the token amount on the right. A card by default; a button
- * when it opens something.
+ * One token line: its icon, its code with an optional line under it (green by
+ * default), and a value over the token amount on the right. A card by
+ * default; a button when it opens something.
  */
 export const PositionTokenLine = ({
   icon,
   code,
   subtitle,
+  subtitleClassName = "PositionScreen__positive-small",
   subtitleTestId,
   value,
   valueClassName = "PositionScreen__primary",
@@ -94,6 +95,8 @@ export const PositionTokenLine = ({
   icon: React.ReactNode;
   code: string;
   subtitle?: string;
+  /** The line's style, e.g. amber for a warning in place of the rate. */
+  subtitleClassName?: string;
   subtitleTestId?: string;
   value: string;
   valueClassName?: string;
@@ -112,10 +115,7 @@ export const PositionTokenLine = ({
       <span className="PositionScreen__token__name">
         <span className="PositionScreen__primary">{code}</span>
         {subtitle && (
-          <span
-            className="PositionScreen__positive-small"
-            data-testid={subtitleTestId}
-          >
+          <span className={subtitleClassName} data-testid={subtitleTestId}>
             {subtitle}
           </span>
         )}

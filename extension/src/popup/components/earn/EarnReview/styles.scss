@@ -23,7 +23,7 @@
     }
   }
 
-  &__group--deposit {
+  &__group--flow {
     display: flex;
     flex-direction: column;
     gap: pxToRem(16);
@@ -35,7 +35,8 @@
     color: var(--sds-clr-gray-12);
   }
 
-  // The token, an arrow under its icon, then the pool.
+  // The token, an arrow under its icon, then the pool; a withdrawal starts
+  // from the pool.
   &__flow {
     display: flex;
     flex-direction: column;

@@ -142,7 +142,7 @@ describe("internalApi", () => {
               "GDF32CQINROD3E2LMCGZUDVMWTXCJFR5SBYVRJ7WAAIAS3P7DCVWZEFY",
             home_domain: "stellar1.org",
             balance: "1000000000000000000",
-            seq_num: 1,
+            seq_num: "1",
             num_sub_entries: 1,
             inflation_dest: "G1",
             flags: 1,
@@ -160,7 +160,7 @@ describe("internalApi", () => {
               "GBKWMR7TJ7BBICOOXRY2SWXKCWPTOHZPI6MP4LNNE5A73VP3WADGG3CH",
             home_domain: "stellar2.org",
             balance: "1000000000000000000",
-            seq_num: 1,
+            seq_num: "1",
             num_sub_entries: 1,
             inflation_dest:
               "GBKWMR7TJ7BBICOOXRY2SWXKCWPTOHZPI6MP4LNNE5A73VP3WADGG3CH",

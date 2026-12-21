@@ -28,15 +28,20 @@ export const MultiPaneSlider = ({
     return () => clearTimeout(timeout);
   }, [activeIndex, displayedIndex]);
 
+  // When the active index returns to the displayed pane before the slide
+  // ends, the effect above clears its timeout and leaves `transitioning` set;
+  // sliding a pane onto itself would render it twice, so that's no slide.
+  const isSliding = transitioning && activeIndex !== displayedIndex;
+
   return (
     <div className="multi-pane-slider">
       <div
-        className={`multi-pane-slider__container ${transitioning ? "multi-pane-slider__container--transitioning" : ""}`}
+        className={`multi-pane-slider__container ${isSliding ? "multi-pane-slider__container--transitioning" : ""}`}
       >
         <div
           key={displayedIndex}
           className={`multi-pane-slider__pane ${
-            transitioning
+            isSliding
               ? direction === "forward"
                 ? "slide-out-left"
                 : "slide-out-right"
@@ -45,7 +50,7 @@ export const MultiPaneSlider = ({
         >
           {panes[displayedIndex]}
         </div>
-        {transitioning && (
+        {isSliding && (
           <div
             key={activeIndex}
             className={`multi-pane-slider__pane ${

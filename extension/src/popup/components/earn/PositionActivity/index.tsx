@@ -7,15 +7,16 @@ import { NetworkDetails } from "@shared/constants/stellar";
 import { AssetIcon } from "popup/components/account/AccountAssets";
 import { Section } from "popup/components/account/AccountPositions/PositionParts";
 import {
-  EarnDepositDetailsSheet,
+  EarnDetailsSheet,
   EarnDetailsType,
-} from "popup/components/earn/EarnDepositDetailsSheet";
+} from "popup/components/earn/EarnDetailsSheet";
 import { PoolIcon } from "popup/components/earn/PoolIcon";
 import { SlideupModal } from "popup/components/SlideupModal";
 import { formatActivityDate } from "popup/components/earn/helpers/formatActivityDate";
 import { formatEarnAmount } from "popup/components/earn/helpers/formatEarnAmount";
 import { toDisplayTokens } from "popup/components/earn/helpers/positionRows";
 import { NO_FIAT_VALUE } from "popup/helpers/formatters";
+import { emitScreenViewed } from "helpers/metrics";
 import {
   trackPositionActivityDetailsActionSelected,
   trackPositionActivityRowSelected,
@@ -207,7 +208,7 @@ export const PositionActivity = ({
         }
       >
         {selected && selectedType ? (
-          <EarnDepositDetailsSheet
+          <EarnDetailsSheet
             // A fresh sheet per event: its state belongs to one transaction.
             key={selected.id}
             type={selectedType}
@@ -224,12 +225,23 @@ export const PositionActivity = ({
             occurredAt={selected.occurredAt}
             networkDetails={networkDetails}
             onClose={() => setSelected(null)}
-            onAction={(action) =>
+            onAction={(action) => {
               trackPositionActivityDetailsActionSelected({
                 ...eventProps(selected),
                 action,
-              })
-            }
+              });
+              // A record's Transaction details are its flow's one view
+              // wherever they open: here, Review and the receipt, as on
+              // mobile.
+              if (action === "transaction_details") {
+                emitScreenViewed(
+                  selectedType === "withdraw"
+                    ? "earn_withdraw_transaction_details"
+                    : "earn_deposit_transaction_details",
+                  { flow: "earn" },
+                );
+              }
+            }}
           />
         ) : (
           <></>

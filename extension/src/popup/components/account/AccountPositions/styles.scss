@@ -266,8 +266,14 @@
 
   // Only as wide as its text, so the tap lands on the words, not the row.
   // Figma Varial 5131:158534: 24px under the figures, 16px over the tokens.
-  .PoolFrozenNotice {
+  .EarnNotice {
     align-self: flex-start;
+    margin-top: pxToRem(8);
+  }
+
+  // A restricted pool's alert: 24px under the figures, 16px over what
+  // follows, as the notice above.
+  .WithdrawAlert {
     margin-top: pxToRem(8);
   }
 
@@ -301,9 +307,23 @@
 
     // Space between the scrolled content's edge and the notice, which
     // otherwise sits flush against whatever row the footer cuts.
-    &--frozen {
+    &--with-notice {
       padding-top: pxToRem(16);
     }
+  }
+
+  // Deposit and Withdraw side by side, sharing the width; either alone
+  // takes all of it.
+  &__footer-buttons {
+    display: flex;
+    gap: pxToRem(12);
+    width: 100%;
+  }
+
+  &__footer-button {
+    display: flex;
+    flex: 1;
+    min-width: 0;
   }
 
   // Figma's Display/XS: 24px on 32px, tracked in by 4%.
@@ -389,6 +409,12 @@
   &__positive-small {
     @include text(xs, medium);
     color: var(--sds-clr-green-11);
+  }
+
+  // A token's withdrawals limited or unavailable, in place of its rate.
+  &__warning-small {
+    @include text(xs, medium);
+    color: var(--sds-clr-amber-11);
   }
 
   &__secondary-small {

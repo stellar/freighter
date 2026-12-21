@@ -58,7 +58,8 @@
  * withdrawal amount History reports, matched by the token's SAC on the
  * current network. The tab needs the `positions_enabled` flag and its deposit
  * entry points the `earn_deposit` flag; stubAmplitudeFlags pins each test's
- * values before login.
+ * values before login. `earn_withdraw` stays off: earnWithdraw.test.ts covers
+ * Withdraw.
  *
  * testid index:
  *  - account-tab-positions            AccountTabs/index.tsx
@@ -70,7 +71,7 @@
  *  - earn-pool-frozen-notice          earn/PoolFrozen (both screens)
  *  - earn-pool-frozen-sheet(-action)  earn/PoolFrozen (the sheet)
  *  - nav-link-earn                    AccountHeader/index.tsx
- *  - token-position-footer            AccountPositions/TokenPositionScreen.tsx
+ *  - token-position-footer            AccountPositions/TokenPositionFooter.tsx
  *  - positions-deposit-btn            AccountPositions/index.tsx
  *  - pool-position-screen             AccountPositions/PoolPositionScreen.tsx
  *  - pool-position-total              AccountPositions/PoolPositionScreen.tsx
@@ -78,7 +79,7 @@
  *  - position-tabs                    AccountPositions/PositionTabs.tsx
  *  - position-row-<CODE>              AccountPositions/PoolPositionScreen.tsx
  *  - token-position-screen            AccountPositions/TokenPositionScreen.tsx
- *  - token-position-deposit           AccountPositions/TokenPositionScreen.tsx
+ *  - token-position-deposit           AccountPositions/TokenPositionFooter.tsx
  *  - token-position-overview          AccountPositions/TokenPositionScreen.tsx
  *  - token-position-explorer-link     AccountPositions/TokenPositionScreen.tsx
  *  - earn-position-deposit-usd-<CODE> AccountPositions/TokenPositionScreen.tsx
@@ -124,6 +125,7 @@ test("Positions tab shows the empty state and enters Earn", async ({
   await stubAmplitudeFlags(context, {
     positions_enabled: true,
     earn_deposit: true,
+    earn_withdraw: false,
   });
   await loginToTestAccount({
     page,
@@ -161,6 +163,7 @@ test("a pool card opens its position screen", async ({
   await stubAmplitudeFlags(context, {
     positions_enabled: true,
     earn_deposit: false,
+    earn_withdraw: false,
   });
 
   await loginToTestAccount({
@@ -201,6 +204,7 @@ test("the Deposit pill enters Earn with its source", async ({
   await stubAmplitudeFlags(context, {
     positions_enabled: true,
     earn_deposit: true,
+    earn_withdraw: false,
   });
   await loginToTestAccount({
     page,
@@ -232,6 +236,7 @@ test("a pool Varial doesn't take deposits into shows without Deposit or tabs", a
   await stubAmplitudeFlags(context, {
     positions_enabled: true,
     earn_deposit: true,
+    earn_withdraw: false,
   });
   await loginToTestAccount({
     page,
@@ -275,6 +280,7 @@ test("Position details' Deposit enters Earn with its source", async ({
   await stubAmplitudeFlags(context, {
     positions_enabled: true,
     earn_deposit: true,
+    earn_withdraw: false,
   });
   await loginToTestAccount({
     page,
@@ -307,6 +313,7 @@ test("a supplied token shows its position, activity and pool links", async ({
   await stubAmplitudeFlags(context, {
     positions_enabled: true,
     earn_deposit: false,
+    earn_withdraw: false,
   });
 
   await loginToTestAccount({
@@ -420,6 +427,7 @@ test("Deposit from a token's position lands on the amount screen prefilled", asy
   await stubAmplitudeFlags(context, {
     positions_enabled: true,
     earn_deposit: true,
+    earn_withdraw: false,
   });
   await loginToTestAccount({
     page,
@@ -457,6 +465,7 @@ test("a frozen pool says so on its card and screens, and keeps Home out of Earn"
   await stubAmplitudeFlags(context, {
     positions_enabled: true,
     earn_deposit: true,
+    earn_withdraw: false,
   });
   await loginToTestAccount({
     page,
@@ -541,6 +550,7 @@ test("the Positions tab stays hidden while positions_enabled is off", async ({
   await stubAmplitudeFlags(context, {
     positions_enabled: false,
     earn_deposit: true,
+    earn_withdraw: false,
   });
   let positionsRequests = 0;
   await loginToTestAccount({
@@ -584,6 +594,7 @@ test("a long pool name fits in the popup", async ({
   await stubAmplitudeFlags(context, {
     positions_enabled: true,
     earn_deposit: true,
+    earn_withdraw: false,
   });
   await loginToTestAccount({
     page,

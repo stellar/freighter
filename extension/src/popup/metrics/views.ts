@@ -166,14 +166,17 @@ const SCREEN_BY_ROUTE: Partial<Record<ROUTES, ScreenDef>> = {
  * by the Send flow's step effect, so tracking the bare container here would only
  * double-count. Mobile has no send_payment container either (RFC #2883, D8).
  *
- * Earn is a container for the same reason — earn_intro / earn_select_token /
- * earn_amount come from the Earn flow's own step effect, and earn_review /
- * earn_processing / earn_success from the screens that own them (the review
- * sheet and EarnSubmit).
+ * Earn is a container for the same reason — earn_intro /
+ * earn_deposit_select_token / earn_deposit_amount come from the Earn flow's own
+ * step effect, and earn_deposit_review / earn_deposit_processing /
+ * earn_deposit_success from the screens that own them (the review sheet and
+ * EarnSubmit). Its withdrawal is one too: the earn_withdraw_* screens
+ * come from that flow's own steps.
  */
 export const ROUTES_WITHOUT_SCREEN_VIEW = new Set<string>([
   ROUTES.sendPayment,
   ROUTES.earn,
+  ROUTES.earnWithdraw,
   // Redirects, not screens. The design-parity restructure turned these three
   // into `<Navigate to={ROUTES.account} replace />` -- the paths survive only so
   // a popup restoring its last location lands on Home. Emitting for them would

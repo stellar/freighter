@@ -1,0 +1,93 @@
+@use "../../../styles/utils.scss" as *;
+
+// The sheet's body: the intro, the figures' card (limited and unavailable
+// only), then the lead and the rest. Header, grey copy and button are
+// InfoBottomSheet's.
+.WithdrawInfoSheet {
+  display: flex;
+  flex-direction: column;
+  gap: pxToRem(8);
+
+  &__amounts {
+    display: flex;
+    flex-direction: column;
+    gap: pxToRem(4);
+    padding: pxToRem(12);
+    border-radius: pxToRem(16);
+    background-color: var(--sds-clr-gray-03);
+  }
+
+  &__row {
+    display: flex;
+    justify-content: space-between;
+    gap: pxToRem(12);
+    @include text(xs);
+    color: var(--sds-clr-gray-11);
+  }
+
+  &__value {
+    font-weight: var(--sds-fw-semi-bold);
+    color: var(--sds-clr-gray-12);
+    text-align: right;
+  }
+}
+
+// Drawn here rather than with SDS's Notification, whose warning variant is a
+// grey card with a grey title: the design's alert is amber throughout. One
+// button, reset to a card, so a tap anywhere opens what it names.
+.WithdrawAlert {
+  display: flex;
+  flex-direction: column;
+  gap: pxToRem(8);
+  width: 100%;
+  padding: pxToRem(12) pxToRem(16);
+  border: 1px solid var(--sds-clr-amber-06);
+  border-radius: pxToRem(16);
+  background-color: var(--sds-clr-amber-02);
+  text-align: left;
+  cursor: pointer;
+
+  &__content {
+    display: flex;
+    flex-direction: column;
+    gap: pxToRem(4);
+  }
+
+  &__title {
+    display: flex;
+    align-items: flex-start;
+    gap: pxToRem(8);
+    @include text(xs, medium);
+    color: var(--sds-clr-amber-11);
+  }
+
+  // The 14px icon centred on the title's 18px first line, so a title that
+  // wraps keeps the icon beside its first line.
+  &__icon {
+    display: flex;
+    flex-shrink: 0;
+    padding-top: pxToRem(2);
+    color: var(--sds-clr-amber-09);
+
+    svg {
+      width: pxToRem(14);
+      height: pxToRem(14);
+      stroke: currentColor;
+    }
+  }
+
+  &__body {
+    @include text(xs, medium);
+    color: var(--sds-clr-gray-12);
+  }
+
+  &__link {
+    font-weight: var(--sds-fw-semi-bold);
+    color: var(--sds-clr-lilac-09);
+
+    &--below {
+      @include text(xs, semi-bold);
+      color: var(--sds-clr-amber-11);
+    }
+  }
+}

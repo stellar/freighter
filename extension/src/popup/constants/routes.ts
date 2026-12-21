@@ -13,6 +13,7 @@ export enum ROUTES {
   sendPayment = "/account/sendPayment",
   swap = "/swap",
   earn = "/earn",
+  earnWithdraw = "/earn-withdraw",
   addAccount = "/add-account",
   addToken = "/add-token",
   signTransaction = "/sign-transaction",

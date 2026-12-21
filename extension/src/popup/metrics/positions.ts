@@ -13,8 +13,9 @@ import { METRIC_NAMES } from "popup/constants/metricsNames";
  *
  * The funnel is genuinely shorter on this path than from Home: a prefilled
  * entry skips CHOOSE_TOKEN, so `earn.token_selected` and
- * `screen.viewed: earn_select_token` never fire for it. We deliberately do not
- * synthesise them, which would report a selection the user never made.
+ * `screen.viewed: earn_deposit_select_token` never fire for it. We
+ * deliberately do not synthesise them, which would report a selection the
+ * user never made.
  */
 export const trackPoolSelected = ({
   poolId,

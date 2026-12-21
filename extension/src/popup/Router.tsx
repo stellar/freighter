@@ -64,6 +64,8 @@ import { VerifyAccount } from "popup/views/VerifyAccount";
 import { Swap } from "popup/views/Swap";
 import { Earn } from "popup/views/Earn";
 import { EarnRoute } from "popup/views/Earn/EarnRoute";
+import { EarnWithdraw } from "popup/views/EarnWithdraw";
+import { EarnWithdrawRoute } from "popup/views/EarnWithdraw/EarnWithdrawRoute";
 import { ManageNetwork } from "popup/views/ManageNetwork";
 import { LeaveFeedback } from "popup/views/LeaveFeedback";
 import { AccountMigration } from "popup/views/AccountMigration";
@@ -295,6 +297,16 @@ const appRoutes = (
         <EarnRoute>
           <Earn />
         </EarnRoute>
+      }
+    ></Route>
+    {/* Outside /earn, so Earn's own guard (the deposit flag) can't turn a
+        withdrawal away. */}
+    <Route
+      path={ROUTES.earnWithdraw}
+      element={
+        <EarnWithdrawRoute>
+          <EarnWithdraw />
+        </EarnWithdrawRoute>
       }
     ></Route>
     <Route

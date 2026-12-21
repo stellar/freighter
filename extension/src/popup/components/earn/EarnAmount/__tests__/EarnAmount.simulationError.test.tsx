@@ -1,14 +1,15 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import BigNumber from "bignumber.js";
-import { Account } from "stellar-sdk";
 
 import { TESTNET_NETWORK_DETAILS, NETWORKS } from "@shared/constants/stellar";
 import { BLEND_FIXED_POOL_IDS } from "@shared/constants/blend";
 import { getBlendSuppliedTokens } from "@shared/api/helpers/blend";
-import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
+import { getAccountSequence } from "@shared/api/helpers/getAccountSequence";
 import { simulateTransaction } from "@shared/api/internal";
 import { captureException } from "@sentry/browser";
+import { emitMetric } from "helpers/metrics";
+import { METRIC_NAMES } from "popup/constants/metricsNames";
 import { RequestState } from "constants/request";
 import { AppDataType } from "helpers/hooks/useGetAppData";
 import { EarnAmount } from "popup/components/earn/EarnAmount";
@@ -26,9 +27,8 @@ jest.mock("@shared/api/helpers/blend", () => ({
   getBlendSuppliedTokens: jest.fn(),
 }));
 
-jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
-  ...jest.requireActual("@shared/api/helpers/stellarSdkServer"),
-  stellarSdkServer: jest.fn(),
+jest.mock("@shared/api/helpers/getAccountSequence", () => ({
+  getAccountSequence: jest.fn(),
 }));
 
 jest.mock("@shared/api/internal", () => ({
@@ -81,6 +81,7 @@ const mockAmountData = (xlmTotal: string) => {
   jest.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
     state: { state: RequestState.SUCCESS, data, error: null },
     fetchData: jest.fn().mockResolvedValue(data),
+    loadCachedThenFresh: jest.fn().mockResolvedValue(undefined),
   } as any);
 };
 
@@ -134,8 +135,8 @@ const rejectSimulation = (reason: string) =>
     })}\n    at simulateTx (soroban.ts:1:1)`,
   });
 
-// A rejected simulation says why in plain words, as on mobile; the pool's own
-// error goes to Sentry.
+// A rejected simulation says why in plain words, as on mobile. The pool's own
+// refusal isn't sent to Sentry, as on mobile; any other failure is.
 describe("EarnAmount's simulation errors", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -143,17 +144,13 @@ describe("EarnAmount's simulation errors", () => {
       networkCongestion: "LOW",
       recommendedFee: INCLUSION_FEE,
     } as any);
-    (stellarSdkServer as jest.Mock).mockReturnValue({
-      loadAccount: jest
-        .fn()
-        .mockResolvedValue(new Account(TEST_PUBLIC_KEY, "1")),
-    });
+    (getAccountSequence as jest.Mock).mockResolvedValue("1");
     (getBlendSuppliedTokens as jest.Mock).mockResolvedValue("0");
     mockAmountData("100");
   });
   afterEach(() => jest.restoreAllMocks());
 
-  it("says the pool can't take the deposit, and reports the pool's error", async () => {
+  it("says the pool can't take the deposit, and sends the pool's refusal to analytics only", async () => {
     rejectSimulation("HostError: Error(Contract, #1206)");
 
     await continueWithUsdc();
@@ -163,9 +160,31 @@ describe("EarnAmount's simulation errors", () => {
         "The pool can’t take this deposit right now. Try again later.",
       ),
     ).toBeInTheDocument();
-    expect(captureException).toHaveBeenCalledWith(
-      "Failed to simulate an Earn deposit - HostError: Error(Contract, #1206)",
+    expect(captureException).not.toHaveBeenCalled();
+    expect(emitMetric).toHaveBeenCalledWith(
+      METRIC_NAMES.earnSimulationFailed,
+      expect.objectContaining({
+        reason_code: "HostError: Error(Contract, #1206)",
+      }),
     );
+  });
+
+  it("reports a failure without a contract code as an error", async () => {
+    // The account in the reason is scrubbed before it's reported.
+    (simulateTransaction as jest.Mock).mockRejectedValue(
+      new Error(`Failed to fetch for ${TEST_PUBLIC_KEY}`),
+    );
+
+    await continueWithUsdc();
+
+    expect(
+      await screen.findByText(
+        "The pool can’t take this deposit right now. Try again later.",
+      ),
+    ).toBeInTheDocument();
+    expect((captureException as jest.Mock).mock.calls).toEqual([
+      ["Failed to simulate an Earn deposit - Failed to fetch for G***"],
+    ]);
   });
 
   it("says when there isn't enough of the token", async () => {
@@ -180,5 +199,6 @@ describe("EarnAmount's simulation errors", () => {
         "Not enough {{code}} for this deposit. Try a smaller amount.",
       ),
     ).toBeInTheDocument();
+    expect(captureException).not.toHaveBeenCalled();
   });
 });

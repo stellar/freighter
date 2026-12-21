@@ -221,7 +221,7 @@ describe("getBlendActivityFromHistory", () => {
     expect(item.amount).toBeNull();
   });
 
-  it("gives each request of one submit its own row", () => {
+  it("gives each token of one submit its own row", () => {
     const items = decode([
       operation({
         id: "7",
@@ -236,6 +236,131 @@ describe("getBlendActivityFromHistory", () => {
       ["7:0", USDC_SAC, "100"],
       ["7:1", XLM_SAC, "200"],
     ]);
+  });
+
+  // A token held as both collateral and plain supply is withdrawn with one
+  // request per bucket, and a deposit can come split the same way. Each is
+  // one event, listed once.
+  describe("two requests for one token in one submit", () => {
+    /** The transfer the pool made to the account: what it paid out. */
+    const paidOut = (
+      amount: string,
+      asset: { asset_type: string; asset_code?: string; asset_issuer?: string },
+    ) => ({ ...asset, type: "transfer", from: POOL_ID, to: USER, amount });
+    const USDC_CHANGE = {
+      asset_type: "credit_alphanum4",
+      asset_code: "USDC",
+      asset_issuer: USDC_ISSUER,
+    };
+    const XLM_CHANGE = { asset_type: "native" };
+
+    const rows = (items: ReturnType<typeof decode>) =>
+      items.map((item) => [item.id, item.assetId, item.type, item.amount]);
+
+    // The pool sends one transfer per token, covering both requests.
+    it("lists a withdrawal once, with the pool's whole payout", () => {
+      const items = decode([
+        operation({
+          id: "9",
+          envelope: submitEnvelope([
+            request(
+              USDC_SAC,
+              "10050000000",
+              BlendRequestType.WithdrawCollateral,
+            ),
+            request(USDC_SAC, "5026229115", BlendRequestType.Withdraw),
+          ]),
+          balanceChanges: [paidOut("1500.1223000", USDC_CHANGE)],
+        }),
+      ]);
+
+      expect(rows(items)).toEqual([
+        ["9:0", USDC_SAC, PositionActivityType.WITHDRAW, "15001223000"],
+      ]);
+    });
+
+    // Each request moved exactly what it asked for.
+    it("lists a deposit once, with the sum of its requests", () => {
+      const items = decode([
+        operation({
+          id: "9",
+          envelope: submitEnvelope([
+            request(USDC_SAC, "1000000000", BlendRequestType.Supply),
+            request(USDC_SAC, "2500000000", BlendRequestType.SupplyCollateral),
+          ]),
+        }),
+      ]);
+
+      expect(rows(items)).toEqual([
+        ["9:0", USDC_SAC, PositionActivityType.DEPOSIT, "3500000000"],
+      ]);
+    });
+
+    it("keeps two tokens' withdrawals as two rows, each with its payout", () => {
+      const items = decode([
+        operation({
+          id: "9",
+          envelope: submitEnvelope([
+            request(
+              USDC_SAC,
+              "5000000000",
+              BlendRequestType.WithdrawCollateral,
+            ),
+            request(XLM_SAC, "2000000000", BlendRequestType.WithdrawCollateral),
+          ]),
+          balanceChanges: [
+            paidOut("500.0000000", USDC_CHANGE),
+            paidOut("200.0000000", XLM_CHANGE),
+          ],
+        }),
+      ]);
+
+      expect(rows(items)).toEqual([
+        ["9:0", USDC_SAC, PositionActivityType.WITHDRAW, "5000000000"],
+        ["9:1", XLM_SAC, PositionActivityType.WITHDRAW, "2000000000"],
+      ]);
+    });
+
+    it("keeps a deposit and a withdrawal of one token apart", () => {
+      const items = decode([
+        operation({
+          id: "9",
+          envelope: submitEnvelope([
+            request(USDC_SAC, "1000000000", BlendRequestType.SupplyCollateral),
+            request(USDC_SAC, "400000000", BlendRequestType.Withdraw),
+          ]),
+          balanceChanges: [paidOut("40.0000000", USDC_CHANGE)],
+        }),
+      ]);
+
+      expect(rows(items)).toEqual([
+        ["9:0", USDC_SAC, PositionActivityType.DEPOSIT, "1000000000"],
+        ["9:1", USDC_SAC, PositionActivityType.WITHDRAW, "400000000"],
+      ]);
+    });
+
+    // Only one submit's requests are one event: two submits are two.
+    it("keeps two submits of one token apart", () => {
+      const items = decode([
+        operation({
+          id: "10",
+          envelope: submitEnvelope([
+            request(USDC_SAC, "200", BlendRequestType.SupplyCollateral),
+          ]),
+        }),
+        operation({
+          id: "9",
+          envelope: submitEnvelope([
+            request(USDC_SAC, "100", BlendRequestType.SupplyCollateral),
+          ]),
+        }),
+      ]);
+
+      expect(rows(items)).toEqual([
+        ["10:0", USDC_SAC, PositionActivityType.DEPOSIT, "200"],
+        ["9:0", USDC_SAC, PositionActivityType.DEPOSIT, "100"],
+      ]);
+    });
   });
 
   it("leaves out borrows and repays, which are not supply activity", () => {
