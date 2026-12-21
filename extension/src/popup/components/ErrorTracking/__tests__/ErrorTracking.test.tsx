@@ -206,6 +206,15 @@ describe("ErrorTracking page URLs", () => {
     );
   });
 
+  it("redacts muxed and contract addresses on Firefox", () => {
+    const M_ADDRESS = `M${"A".repeat(68)}`;
+    const C_ADDRESS = `C${"A".repeat(55)}`;
+    const { beforeSend } = hooksFor("supported");
+    const sent = beforeSend({ message: `from ${M_ADDRESS} via ${C_ADDRESS}` });
+    expect(sent.message).not.toContain(M_ADDRESS);
+    expect(sent.message).not.toContain(C_ADDRESS);
+  });
+
   it("leaves page URLs and wallet addresses alone elsewhere (Chrome)", () => {
     const { beforeSend } = hooksFor("unsupported");
     const withAddress = () => ({ ...event(), message: G_ADDRESS });

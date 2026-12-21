@@ -10,6 +10,7 @@ import {
   settingsPersonalDataSelector,
 } from "popup/ducks/settings";
 import { scrubPathGkey } from "popup/helpers/formatters";
+import { scrubStrKeys } from "helpers/stellarStrKey";
 import { INDEXER_URL } from "@shared/constants/mercury";
 import packageJson from "../../../../package.json";
 
@@ -17,7 +18,6 @@ import packageJson from "../../../../package.json";
 // after the hash route; cut it and keep the route. Wallet addresses appear in
 // request URLs (account-history/G...).
 const PAGE_URL_QUERY = /(#[^?\s"']*)\?[^\s"'#]*/g;
-const STELLAR_ADDRESS = /\bG[A-Z2-7]{55}\b/g;
 // Backend request queries can name the dApp (scan-dapp?url=...), which needs
 // Firefox's browsingActivity grant.
 const HTTP_URL_QUERY = /(https?:\/\/[^?\s"'#]*)\?[^\s"'#]*/g;
@@ -30,9 +30,7 @@ const URL_PART_ATTRIBUTES = new Set([
 
 const scrub = (value: unknown, keepUrlQueries: boolean): unknown => {
   if (typeof value === "string") {
-    const scrubbed = value
-      .replace(PAGE_URL_QUERY, "$1")
-      .replace(STELLAR_ADDRESS, "REDACTED");
+    const scrubbed = scrubStrKeys(value.replace(PAGE_URL_QUERY, "$1")) ?? "";
     return keepUrlQueries ? scrubbed : scrubbed.replace(HTTP_URL_QUERY, "$1");
   }
   if (Array.isArray(value)) return value.map((v) => scrub(v, keepUrlQueries));
