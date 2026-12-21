@@ -244,7 +244,7 @@ export const SendTo = ({
     ? sendDataState.data
     : null;
 
-  // A previous lookup can finish after the user has replaced the input.
+  // Until this input's lookup starts, the state still holds the previous result.
   const currentResult =
     resolvedSendData &&
     (resolvedSendData.fedAddress || resolvedSendData.validatedAddress) ===

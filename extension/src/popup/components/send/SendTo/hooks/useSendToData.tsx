@@ -1,4 +1,4 @@
-import { useReducer } from "react";
+import { useReducer, useRef } from "react";
 import { Federation, StrKey } from "stellar-sdk";
 import { FormikErrors } from "formik";
 import debounce from "lodash/debounce";
@@ -82,6 +82,9 @@ function useSendToData() {
     reducer<SendToData, unknown>,
     initialState,
   );
+  // Each fetch gets an ID, and only the latest one may update the state: a
+  // slow lookup must not overwrite the result for the input that replaced it.
+  const requestIdRef = useRef(0);
   const { fetchData: fetchAppData } = useGetAppData();
   const { fetchData: fetchBalances } = useGetBalances({
     showHidden: true,
@@ -90,6 +93,7 @@ function useSendToData() {
 
   const debouncedFetch = debounce(
     async (
+      dispatchIfCurrent: typeof dispatch,
       userInput: string,
       publicKey: string,
       applicationState: APPLICATION_STATE,
@@ -144,10 +148,10 @@ function useSendToData() {
           payload.destinationBalances = destinationBalances;
         }
 
-        dispatch({ type: "FETCH_DATA_SUCCESS", payload });
+        dispatchIfCurrent({ type: "FETCH_DATA_SUCCESS", payload });
         return payload;
       } catch (error) {
-        dispatch({ type: "FETCH_DATA_ERROR", payload: error });
+        dispatchIfCurrent({ type: "FETCH_DATA_ERROR", payload: error });
         return error;
       }
     },
@@ -160,6 +164,14 @@ function useSendToData() {
       destination: string;
     }>,
   ) => {
+    requestIdRef.current += 1;
+    const requestId = requestIdRef.current;
+    const dispatchIfCurrent: typeof dispatch = (action) => {
+      if (requestIdRef.current === requestId) {
+        dispatch(action);
+      }
+    };
+
     dispatch({ type: "FETCH_DATA_START" });
     const appData = await fetchAppData(true);
     if (isError(appData)) {
@@ -167,7 +179,7 @@ function useSendToData() {
     }
 
     if (appData.type === AppDataType.REROUTE) {
-      dispatch({ type: "FETCH_DATA_SUCCESS", payload: appData });
+      dispatchIfCurrent({ type: "FETCH_DATA_SUCCESS", payload: appData });
       return appData;
     }
 
@@ -187,12 +199,13 @@ function useSendToData() {
         publicKey,
         networkDetails,
       } as ResolvedSendToData;
-      dispatch({ type: "FETCH_DATA_SUCCESS", payload });
+      dispatchIfCurrent({ type: "FETCH_DATA_SUCCESS", payload });
       return payload;
     }
 
     if (userInput) {
       return debouncedFetch(
+        dispatchIfCurrent,
         userInput,
         publicKey,
         applicationState,
@@ -215,7 +228,7 @@ function useSendToData() {
       publicKey,
       networkDetails,
     } as ResolvedSendToData;
-    dispatch({ type: "FETCH_DATA_SUCCESS", payload });
+    dispatchIfCurrent({ type: "FETCH_DATA_SUCCESS", payload });
     return payload;
   };
 

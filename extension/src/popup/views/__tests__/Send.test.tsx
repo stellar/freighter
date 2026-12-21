@@ -6,6 +6,7 @@ import {
   screen,
   act,
 } from "@testing-library/react";
+import { Federation } from "stellar-sdk";
 
 import {
   Wrapper,
@@ -136,6 +137,7 @@ jest.mock("stellar-sdk", () => {
   return {
     Asset: original.Asset,
     StrKey: original.StrKey,
+    Federation: { Server: { resolve: jest.fn() } },
     Networks: original.Networks,
     Operation: original.Operation,
     Horizon: {
@@ -808,6 +810,51 @@ describe("Send", () => {
       });
       expect(screen.queryByText("Suggestions")).not.toBeInTheDocument();
     });
+
+    it.each(["resolves", "fails"])(
+      "keeps a typed key's result when an earlier federation lookup %s late",
+      async (outcome) => {
+        let finishLookup = () => {};
+        const resolveFederation = jest.mocked(Federation.Server.resolve);
+        resolveFederation.mockReset();
+        resolveFederation.mockImplementationOnce(
+          () =>
+            new Promise<Federation.Api.Record>((resolve, reject) => {
+              finishLookup = () =>
+                outcome === "resolves"
+                  ? resolve({
+                      account_id:
+                        "GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOZPI",
+                    })
+                  : reject(new Error("timeout"));
+            }),
+        );
+        const input = await renderSendTo();
+
+        fireEvent.change(input, { target: { value: "alice*example.com" } });
+        await waitFor(() => {
+          expect(resolveFederation).toHaveBeenCalledWith("alice*example.com");
+        });
+        fireEvent.change(input, { target: { value: destinationPublicKey } });
+        await waitFor(() => {
+          expect(
+            screen.getByTestId("send-to-suggestion-button"),
+          ).toBeInTheDocument();
+        });
+
+        await act(async () => {
+          finishLookup();
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+
+        expect(
+          screen.getByTestId("send-to-suggestion-button"),
+        ).toBeInTheDocument();
+        expect(
+          screen.queryByText("INVALID STELLAR ADDRESS"),
+        ).not.toBeInTheDocument();
+      },
+    );
   });
 
   it("pre-populates asset from query params", async () => {
