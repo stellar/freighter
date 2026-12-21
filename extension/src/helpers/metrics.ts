@@ -180,10 +180,7 @@ const resolveAccountType = (account: Account): AccountType => {
 
 /** Mirrors mobile's `generateRandomUserId` — a numeric decimal string. */
 const generateRandomUserId = (): string =>
-  // Math.random() can yield values < 1e-6 (exponential notation, e.g. "4e-7")
-  // or exactly 0 ("0"), where `split(".")[1]` is undefined. Fall back to "0"
-  // so we never persist or hand Sentry/Amplitude an undefined user id.
-  Math.random().toString().split(".")[1] ?? "0";
+  crypto.getRandomValues(new BigUint64Array(1))[0].toString();
 
 /** Session-level cache per storage key, mirrors mobile's `sessionUserId` fallback. */
 const sessionUserIds: Record<string, string> = {};

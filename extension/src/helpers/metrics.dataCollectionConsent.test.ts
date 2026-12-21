@@ -94,6 +94,15 @@ describe("analytics identity under Firefox data consent", () => {
     expect(localStorage.getItem(METRICS_USER_ID)).toBe(SEED_ID);
   });
 
+  it("creates a numeric id from the crypto RNG", () => {
+    const rng = jest.spyOn(globalThis.crypto, "getRandomValues");
+    const { metrics } = load({ walletLinked: false });
+
+    expect(metrics.getUserId()).toMatch(/^\d+$/);
+    expect(rng).toHaveBeenCalled();
+    rng.mockRestore();
+  });
+
   it("hands out the stored id when the wallet link is granted", () => {
     localStorage.setItem(METRICS_USER_ID, SEED_ID);
     const { metrics } = load({ walletLinked: true });
