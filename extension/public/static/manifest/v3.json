@@ -1,14 +1,16 @@
 {
   "name": "Varial Wallet",
-  "version": "5.54.0",
-  "version_name": "5.54.0",
+  "version": "5.55.0",
+  "version_name": "5.55.0",
   "description": "Varial is a non-custodial Stellar wallet for trading, connecting to defi, and discovering apps on Stellar.",
   "browser_specific_settings": {
     "gecko": {
       "id": "{3ee0dd4e-8c64-4b92-b539-25718a10f62f}",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
-        "required": ["none"],
+        "required": [
+          "none"
+        ],
         "optional": [
           "technicalAndInteraction",
           "financialAndPaymentInfo",
