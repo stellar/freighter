@@ -18,6 +18,26 @@ $base-font-size: 16px;
 // Rendered in a box other than 24px the stroke scales with it, so this sets
 // the path to the user units that draw as `$stroke` px in a `$box` px box.
 // Include it inside the icon's `svg { }` rule; both arguments are unitless px.
+// The privacy policy link under the Settings data sharing toggle, reused by
+// the Firefox data consent prompt.
+@mixin privacy-policy-link {
+  display: flex;
+  align-items: center;
+  gap: pxToRem(4px);
+  padding: pxToRem(4px) 0;
+  color: var(--sds-clr-lilac-09);
+  font-size: pxToRem(12px);
+  font-weight: var(--sds-fw-semi-bold);
+  line-height: pxToRem(18px);
+  text-decoration: none;
+
+  svg {
+    width: pxToRem(12px);
+    height: pxToRem(12px);
+    stroke: currentColor;
+  }
+}
+
 @mixin icon-stroke($box, $stroke: 2) {
   path {
     stroke-width: math.div(24 * $stroke, $box);

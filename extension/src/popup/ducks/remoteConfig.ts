@@ -7,6 +7,11 @@ import {
 import type { Variant } from "@amplitude/experiment-js-client";
 
 import { getExperimentClient } from "helpers/experimentClient";
+import { initAmplitude } from "helpers/metrics";
+import {
+  DATA_COLLECTION_UNKNOWN,
+  DataCollectionGrants,
+} from "popup/helpers/dataCollectionConsent";
 import { BUNDLE_ID_USER_PROPERTY_KEY, getBundleId } from "helpers/analytics";
 import {
   parseBannerPayload,
@@ -113,6 +118,34 @@ const initialState: RemoteConfigState = {
 // Thunk
 // ---------------------------------------------------------------------------
 
+const INIT_WAIT_MS = 1500;
+
+// The page URL carries a signing request (dApp, transaction) as a query after
+// the hash route, so Firefox never sends it, even with diagnostics granted.
+const PAGE_URL_FIELDS = {
+  landing_url: undefined,
+  referring_url: undefined,
+  url_param: undefined,
+};
+
+// Every field the Experiment SDK's user providers add (DefaultUserProvider and
+// the analytics integration). Must track the SDK: a field missing here goes
+// out without consent, which the "real Experiment SDK" test catches.
+const ANONYMOUS_FETCH_USER = {
+  user_id: undefined,
+  device_id: undefined,
+  first_seen: undefined,
+  version: undefined,
+  language: undefined,
+  platform: undefined,
+  os: undefined,
+  device_model: undefined,
+  device_category: undefined,
+  browser: undefined,
+  user_agent: undefined,
+  ...PAGE_URL_FIELDS,
+};
+
 /**
  * Fetches all Amplitude Experiment flags and categorises them into boolean,
  * string, and complex buckets — mirroring the mobile implementation.
@@ -123,12 +156,37 @@ const initialState: RemoteConfigState = {
  */
 export const fetchFeatureFlags = createAsyncThunk(
   "remoteConfig/fetchFeatureFlags",
-  async (): Promise<RemoteConfigState> => {
+  async (_, { getState }): Promise<RemoteConfigState> => {
+    // The client is created partway through initAmplitude, after the consent
+    // grants are read; asking sooner would settle on defaults for the session.
+    // Bounded like the fetch itself, since balances wait on the flags.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      initAmplitude().catch(() => undefined),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, INIT_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
     const client = getExperimentClient();
 
     if (!client) {
       return { ...initialState, isInitialized: true };
     }
+
+    // Without Firefox's diagnostics grant (or before it is known), flags are
+    // still fetched for maintenance and kill switches, but without the ids and
+    // device data the client would otherwise add: explicit undefined fields
+    // override them and are dropped from the request.
+    const grants =
+      (
+        getState() as {
+          settings?: { dataCollectionGrants?: DataCollectionGrants };
+        }
+      ).settings?.dataCollectionGrants ?? DATA_COLLECTION_UNKNOWN;
+    const mayIdentify =
+      grants.status === "unsupported" ||
+      (grants.status === "supported" && grants.technical);
 
     // Pass user_properties explicitly so flags are fetched correctly even when
     // the user has opted out of analytics (mirrors mobile implementation).
@@ -136,6 +194,8 @@ export const fetchFeatureFlags = createAsyncThunk(
       user_properties: {
         [BUNDLE_ID_USER_PROPERTY_KEY]: getBundleId(),
       },
+      ...(mayIdentify ? {} : ANONYMOUS_FETCH_USER),
+      ...(grants.status === "supported" ? PAGE_URL_FIELDS : {}),
     });
 
     const variants = client.all();

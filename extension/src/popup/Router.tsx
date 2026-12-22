@@ -42,6 +42,7 @@ import { SignTransaction } from "popup/views/SignTransaction";
 import { SignAuthEntry } from "popup/views/SignAuthEntry";
 import { UnlockAccount } from "popup/views/UnlockAccount";
 import { RebrandAnnouncement } from "popup/views/RebrandAnnouncement";
+import { DataConsentPrompt } from "popup/views/DataConsentPrompt";
 import { Welcome } from "popup/views/Welcome";
 import { DisplayBackupPhrase } from "popup/views/DisplayBackupPhrase";
 import { Debug } from "popup/views/Debug";
@@ -248,6 +249,14 @@ const appRoutes = (
       element={
         <VerifiedAccountRoute>
           <RebrandAnnouncement />
+        </VerifiedAccountRoute>
+      }
+    ></Route>
+    <Route
+      path={ROUTES.dataConsentPrompt}
+      element={
+        <VerifiedAccountRoute>
+          <DataConsentPrompt />
         </VerifiedAccountRoute>
       }
     ></Route>

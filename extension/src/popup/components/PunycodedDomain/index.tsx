@@ -2,7 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 
 import { getPunycodedDomain } from "helpers/urls";
-import { getSiteFavicon } from "popup/helpers/getSiteFavicon";
+import { useSiteFavicon } from "popup/helpers/getSiteFavicon";
 
 import "./styles.scss";
 
@@ -20,7 +20,7 @@ export const PunycodedDomain = ({
   const punycodedDomain = getPunycodedDomain(domain);
   const isDomainValid = punycodedDomain === domain;
 
-  const favicon = getSiteFavicon(domain);
+  const favicon = useSiteFavicon(domain);
   const validDomain = isDomainValid ? punycodedDomain : `xn-${punycodedDomain}`;
 
   return (
@@ -29,11 +29,13 @@ export const PunycodedDomain = ({
       {...props}
     >
       <div className="PunycodedDomain__favicon-container">
-        <img
-          className="PunycodedDomain__favicon"
-          src={favicon}
-          alt={t("Site favicon")}
-        />
+        {favicon && (
+          <img
+            className="PunycodedDomain__favicon"
+            src={favicon}
+            alt={t("Site favicon")}
+          />
+        )}
       </div>
       <div className="PunycodedDomain__domain">
         <strong>{title || validDomain}</strong>

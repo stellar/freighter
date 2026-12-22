@@ -7,7 +7,11 @@ jest.unmock("helpers/metrics");
 // module load, so isolate all of them here. Individual tests set behavior.
 jest.mock("@amplitude/analytics-browser");
 jest.mock("popup/App", () => ({
-  store: { getState: jest.fn(() => ({})), subscribe: jest.fn() },
+  store: {
+    getState: jest.fn(() => ({})),
+    subscribe: jest.fn(),
+    dispatch: jest.fn(),
+  },
 }));
 jest.mock("popup/ducks/accountServices", () => ({
   publicKeySelector: jest.fn(),
@@ -15,7 +19,10 @@ jest.mock("popup/ducks/accountServices", () => ({
 }));
 jest.mock("popup/ducks/settings", () => ({
   settingsDataSharingSelector: jest.fn(() => true),
+  settingsWalletLinkedIdSelector: jest.fn(() => true),
+  settingsPersonalDataSelector: jest.fn(() => true),
   settingsNetworkDetailsSelector: jest.fn(() => ({ network: "TESTNET" })),
+  setDataCollectionGrants: jest.fn(() => ({ type: "grants" })),
 }));
 jest.mock("helpers/experimentClient", () => ({
   initExperimentClient: jest.fn(),

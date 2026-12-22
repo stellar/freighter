@@ -76,6 +76,7 @@ process.env.INDEXER_V2_URL = "http://localhost:3003/api/v1";
 
 jest.mock("@amplitude/analytics-browser", () => ({
   init: jest.fn(),
+  reset: jest.fn(),
   track: jest.fn(),
   setUserId: jest.fn(),
   setOptOut: jest.fn(),
@@ -98,6 +99,7 @@ jest.mock("helpers/metrics", () => ({
   saveFundingRecord: () => {},
   reconcileAnalyticsUserId: jest.fn().mockResolvedValue(undefined),
   resetAnalyticsUserIdReconciliation: jest.fn(),
+  rotateAnalyticsIdentityAfterReset: jest.fn(),
   getAnalyticsDebugInfo: () => ({
     hasInitialized: false,
     hasAmplitudeKey: false,

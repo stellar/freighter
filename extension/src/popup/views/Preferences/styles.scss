@@ -64,21 +64,7 @@
     }
 
     &__link {
-      display: flex;
-      align-items: center;
-      gap: pxToRem(4px);
-      padding: pxToRem(4px) 0;
-      color: var(--sds-clr-lilac-09);
-      font-size: pxToRem(12px);
-      font-weight: var(--sds-fw-semi-bold);
-      line-height: pxToRem(18px);
-      text-decoration: none;
-
-      svg {
-        width: pxToRem(12px);
-        height: pxToRem(12px);
-        stroke: currentColor;
-      }
+      @include privacy-policy-link;
     }
   }
 }

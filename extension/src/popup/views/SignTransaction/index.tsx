@@ -17,7 +17,10 @@ import {
   xdr,
 } from "stellar-sdk";
 
-import { isNonSSLEnabledSelector } from "popup/ducks/settings";
+import {
+  isNonSSLEnabledSelector,
+  settingsPersonalDataSelector,
+} from "popup/ducks/settings";
 
 import { ShowOverlayStatus } from "popup/ducks/transactionSubmission";
 
@@ -99,6 +102,7 @@ import { Details } from "./Preview/Details";
 import "./styles.scss";
 
 export const SignTransaction = () => {
+  const isSiteFaviconAllowed = useSelector(settingsPersonalDataSelector);
   const location = useLocation();
   const { t } = useTranslation();
   const tx = getTransactionInfo(location.search);
@@ -443,7 +447,8 @@ export const SignTransaction = () => {
   const punycodedDomain = getPunycodedDomain(domain);
   const isDomainValid = punycodedDomain === domain;
 
-  const favicon = getSiteFavicon(domain);
+  // The favicon service gets the domain: browsing activity on Firefox.
+  const favicon = isSiteFaviconAllowed ? getSiteFavicon(domain) : undefined;
   const validDomain = isDomainValid ? punycodedDomain : `xn-${punycodedDomain}`;
   const _tx = transaction as Transaction;
   const hasAuthEntries = _tx.operations.some(
@@ -594,11 +599,13 @@ export const SignTransaction = () => {
                   <div className="SignTransaction__Body">
                     <div className="SignTransaction__Body__Wrapper">
                       <div className="SignTransaction__TitleRow">
-                        <img
-                          className="PunycodedDomain__favicon"
-                          src={favicon}
-                          alt={t("Site favicon")}
-                        />
+                        {favicon && (
+                          <img
+                            className="PunycodedDomain__favicon"
+                            src={favicon}
+                            alt={t("Site favicon")}
+                          />
+                        )}
                         <div className="SignTransaction__TitleRow__Detail">
                           <span className="SignTransaction__TitleRow__Title">
                             {t("Confirm Transaction")}

@@ -92,6 +92,15 @@ const ALLOWED_RAW_COLORS: Record<string, string[]> = {
     "#858585", // dismiss X
     "rgba(255, 255, 255, 0.1)", // dismiss hover
   ],
+  // Firefox data consent prompt, styled after the full-page promo (Figma
+  // 4587:45725): a fixed blue-to-black gradient and the text colours on it,
+  // which don't follow the theme.
+  "popup/views/DataConsentPrompt/styles.scss": [
+    "#0b53bf",
+    "#000000",
+    "#ffffff",
+    "#dbdbdb",
+  ],
   // Account avatar artwork; fixed so an avatar looks the same in both themes.
   "popup/components/identicons/IdenticonImg/colors.ts": ["*"],
   // Shimmer highlight: white in both themes by design, matching mobile.
