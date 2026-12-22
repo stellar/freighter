@@ -483,6 +483,10 @@ export interface ClaimRebrandAnnouncementMessage extends BaseMessage {
   type: SERVICE_TYPES.CLAIM_REBRAND_ANNOUNCEMENT;
 }
 
+export interface ClaimDataConsentPromptMessage extends BaseMessage {
+  type: SERVICE_TYPES.CLAIM_DATA_CONSENT_PROMPT;
+}
+
 export interface ClaimEthenaLaunchPromoMessage extends BaseMessage {
   type: SERVICE_TYPES.CLAIM_ETHENA_LAUNCH_PROMO;
 }
@@ -621,6 +625,7 @@ export type ServiceMessageRequest =
   | GetEarnIntroSeenMessage
   | DismissEarnIntroMessage
   | ClaimRebrandAnnouncementMessage
+  | ClaimDataConsentPromptMessage
   | ClaimEthenaLaunchPromoMessage
   | GetBlockaidDebugOverrideMessage
   | AddCollectibleMessage

@@ -44,6 +44,8 @@ import {
   toEarnWithdrawSeed,
 } from "popup/components/earn/helpers/seedEarnWithdraw";
 import { reRouteOnboarding } from "popup/helpers/route";
+import { useDataConsentPrompt } from "popup/helpers/dataConsentPrompt";
+import { APPLICATION_STATE } from "@shared/constants/applicationState";
 import { ROUTES } from "popup/constants/routes";
 import { AppDataType } from "helpers/hooks/useGetAppData";
 import { AccountBalances } from "helpers/hooks/useGetBalances";
@@ -194,6 +196,13 @@ export const Account = () => {
     accountData.data.type === AppDataType.RESOLVED
       ? accountData.data.networkDetails
       : null;
+  // Not while Home is about to send an unfinished wallet back to onboarding.
+  useDataConsentPrompt(
+    accountData.state === RequestState.SUCCESS &&
+      accountData.data.type === AppDataType.RESOLVED &&
+      accountData.data.applicationState ===
+        APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
+  );
   useEffect(() => {
     if (!accountBalances || !resolvedPublicKey || !resolvedNetworkDetails) {
       return;

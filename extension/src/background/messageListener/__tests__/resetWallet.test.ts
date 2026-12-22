@@ -43,12 +43,15 @@ import {
   KEY_ID,
   KEY_ID_LIST,
   LAST_USED_ACCOUNT,
+  METRICS_ANON_USER_ID,
   METRICS_DATA,
+  METRICS_ID_MODE,
   METRICS_USER_ID,
   ACCOUNT_FUNDING_RECORDS_ID,
   NETWORK_ID,
   NETWORKS_LIST_ID,
   OVERRIDDEN_BLOCKAID_RESPONSE_ID,
+  DATA_CONSENT_PROMPT_SEEN_ID,
   REBRAND_ANNOUNCEMENT_STATUS_ID,
   RECENT_ADDRESSES,
   RECENT_PROTOCOLS,
@@ -125,6 +128,7 @@ const OLD_WALLET_DATA: Record<string, unknown> = {
   [HAS_SEEN_DISCOVER_WELCOME]: true,
   [IS_BLOCKAID_ANNOUNCED_ID]: true,
   [REBRAND_ANNOUNCEMENT_STATUS_ID]: "pending",
+  [DATA_CONSENT_PROMPT_SEEN_ID]: true,
   [ETHENA_LAUNCH_PROMO_STATUS_ID]: "pending",
   isTestnet: true,
 };
@@ -311,6 +315,8 @@ describe("RESET_WALLET", () => {
       KEY_ID,
       KEY_ID_LIST,
       LAST_USED_ACCOUNT,
+      // A new wallet is asked again for the wallet link.
+      DATA_CONSENT_PROMPT_SEEN_ID,
       // Whether this wallet is still owed the rebrand announcement. Create and
       // import mark it seen, so the next wallet never gets it either way.
       REBRAND_ANNOUNCEMENT_STATUS_ID,
@@ -322,7 +328,9 @@ describe("RESET_WALLET", () => {
     // Not top-level browser.storage.local keys: the metrics keys live in page
     // localStorage, and TEMPORARY_STORE_EXTRA_ID is nested in temporaryStore.
     const notInStorageLocal = [
+      METRICS_ANON_USER_ID,
       METRICS_DATA,
+      METRICS_ID_MODE,
       METRICS_USER_ID,
       ACCOUNT_FUNDING_RECORDS_ID,
       TEMPORARY_STORE_EXTRA_ID,

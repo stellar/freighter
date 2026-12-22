@@ -26,6 +26,7 @@ let mockSdkUserId: string | undefined;
 
 jest.mock("@amplitude/analytics-browser", () => ({
   init: jest.fn(),
+  reset: jest.fn(),
   setUserId: jest.fn((id: string | undefined) => {
     mockSdkUserId = id;
   }),
@@ -49,6 +50,7 @@ jest.mock("popup/App", () => ({
   store: {
     getState: jest.fn().mockReturnValue({}),
     subscribe: jest.fn(),
+    dispatch: jest.fn(),
   },
 }));
 
@@ -58,6 +60,9 @@ jest.mock("helpers/experimentClient", () => ({
 
 jest.mock("popup/ducks/settings", () => ({
   settingsDataSharingSelector: jest.fn().mockReturnValue(true),
+  settingsWalletLinkedIdSelector: jest.fn().mockReturnValue(true),
+  settingsPersonalDataSelector: jest.fn().mockReturnValue(true),
+  setDataCollectionGrants: jest.fn(() => ({ type: "grants" })),
   settingsNetworkDetailsSelector: jest.fn().mockReturnValue({
     network: "TESTNET",
   }),
@@ -70,12 +75,12 @@ jest.mock("popup/ducks/accountServices", () => ({
 const mockGetAnalyticsUserId = getAnalyticsUserId as jest.Mock;
 
 describe("reconcileAnalyticsUserId (auth id migration)", () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     // Flip the module-level `hasInitialized` flag once so the
     // `hasInitialized && AMPLITUDE_KEY` guard in reconcileAnalyticsUserId
     // can be exercised. AMPLITUDE_KEY is stubbed truthy in the jest env
     // (see config/jest/setupTests.tsx).
-    initAmplitude();
+    await initAmplitude();
   });
 
   beforeEach(() => {

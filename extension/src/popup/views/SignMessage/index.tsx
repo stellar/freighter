@@ -7,6 +7,7 @@ import { Message } from "popup/components/signMessage";
 import {
   isNonSSLEnabledSelector,
   settingsNetworkDetailsSelector,
+  settingsPersonalDataSelector,
 } from "popup/ducks/settings";
 import {
   WarningMessageVariant,
@@ -55,6 +56,7 @@ import { SlideupModal } from "popup/components/SlideupModal";
 import "./styles.scss";
 
 export const SignMessage = () => {
+  const isSiteFaviconAllowed = useSelector(settingsPersonalDataSelector);
   const location = useLocation();
   const { t } = useTranslation();
   const isNonSSLEnabled = useSelector(isNonSSLEnabledSelector);
@@ -165,7 +167,8 @@ export const SignMessage = () => {
 
   const punycodedDomain = getPunycodedDomain(domain);
   const isDomainValid = punycodedDomain === domain;
-  const favicon = getSiteFavicon(domain);
+  // The favicon service gets the domain: browsing activity on Firefox.
+  const favicon = isSiteFaviconAllowed ? getSiteFavicon(domain) : undefined;
   const validDomain = isDomainValid ? punycodedDomain : `xn-${punycodedDomain}`;
 
   const scanData =
@@ -368,11 +371,13 @@ export const SignMessage = () => {
               <div className="SignMessage__MainPane">
                 <div className="SignMessage__Body">
                   <div className="SignMessage__TitleRow">
-                    <img
-                      className="PunycodedDomain__favicon"
-                      src={favicon}
-                      alt={t("Site favicon")}
-                    />
+                    {favicon && (
+                      <img
+                        className="PunycodedDomain__favicon"
+                        src={favicon}
+                        alt={t("Site favicon")}
+                      />
+                    )}
                     <div className="SignMessage__TitleRow__Detail">
                       <span className="SignMessage__TitleRow__Title">
                         Sign message

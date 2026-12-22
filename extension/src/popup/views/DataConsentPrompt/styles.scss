@@ -1,0 +1,63 @@
+@use "../../styles/utils.scss" as *;
+
+// Styled after the full-page promo in the Varial Figma file. The gradient
+// doesn't follow the theme, so neither do the colours on it.
+.DataConsentPrompt {
+  &__background {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(to bottom, #0b53bf, #000000);
+    pointer-events: none;
+  }
+
+  // No box of its own, so View's layout is unchanged. Its inset paints an
+  // opaque base-00 over the gradient.
+  &__content {
+    display: contents;
+
+    .View__inset {
+      background: transparent;
+    }
+  }
+
+  // Firefox sizes the popup to its content, up to 800px, and a tab has no
+  // limit at all: without a cap the paragraph sets the width. Positioned so
+  // they paint above the background layer.
+  &__column,
+  &__action {
+    position: relative;
+    width: 100%;
+    max-width: calc(var(--popup--width) - 2 * var(--popup--side-padding));
+    margin: 0 auto;
+  }
+
+  &__column {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    gap: pxToRem(8px);
+    height: 100%;
+    text-align: center;
+  }
+
+  // Inside the column, to outrank SDS's own .Heading rules.
+  &__column &__title {
+    font-size: #{pxToRem(32px)};
+    font-weight: 500;
+    line-height: #{pxToRem(40px)} !important;
+    letter-spacing: -0.04em;
+    color: #ffffff;
+  }
+
+  &__description {
+    font-size: #{pxToRem(16px)};
+    line-height: #{pxToRem(24px)};
+    color: #dbdbdb;
+  }
+
+  &__link {
+    @include privacy-policy-link;
+  }
+}

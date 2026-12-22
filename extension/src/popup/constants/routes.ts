@@ -25,6 +25,7 @@ export enum ROUTES {
   mnemonicPhraseConfirmed = "/mnemonic-phrase-confirmed",
   unlockAccount = "/unlock-account",
   rebrandAnnouncement = "/rebrand-announcement",
+  dataConsentPrompt = "/data-consent",
   ethenaLaunch = "/ethena-launch",
   verifyAccount = "/verify-account",
   accountCreator = "/account-creator",

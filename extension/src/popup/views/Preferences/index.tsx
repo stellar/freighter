@@ -14,6 +14,7 @@ import { AppDispatch } from "popup/App";
 import {
   autoLockTimeoutMinutesSelector,
   saveSettings,
+  settingsDataCollectionGrantsSelector,
 } from "popup/ducks/settings";
 import { SubviewHeader } from "popup/components/SubviewHeader";
 import { AutoSaveFields } from "popup/components/AutoSave";
@@ -33,6 +34,8 @@ import { selectThemePreference } from "popup/helpers/themePreference";
 import { showToast, SuccessToast } from "popup/basics/shadcn/Toast";
 import { PRIVACY_POLICY_URL } from "popup/constants/externalLinks";
 
+import { DataSharingDescription, DataSharingToggle } from "./DataSharingToggle";
+
 import "./styles.scss";
 
 const THEME_TOAST_DURATION_MS = 2000;
@@ -43,6 +46,9 @@ export const Preferences = () => {
   const dispatch = useDispatch<AppDispatch>();
   const { state, fetchData } = useGetAppData();
   const autoLockTimeoutMinutes = useSelector(autoLockTimeoutMinutesSelector);
+  const dataCollectionGrants = useSelector(
+    settingsDataCollectionGrantsSelector,
+  );
   const themePreference = useSyncExternalStore(
     subscribeToThemePreference,
     getThemePreferenceInEffect,
@@ -268,9 +274,7 @@ export const Preferences = () => {
                       {t("Usage data sharing")}
                     </div>
                     <div className="Preferences__setting__description">
-                      {t(
-                        "Help us improve Varial by sharing usage, device, and activity data, including your public keys, IP address, and a persistent ID that links your wallet across extension and mobile, with our analytics and crash-reporting providers. You can turn this off at any time. See our Privacy Policy for details.",
-                      )}
+                      <DataSharingDescription grants={dataCollectionGrants} />
                     </div>
                     <a
                       className="Preferences__setting__link"
@@ -283,11 +287,9 @@ export const Preferences = () => {
                       <Icon.LinkExternal01 />
                     </a>
                   </div>
-                  <Toggle
-                    fieldSize="sm"
+                  <DataSharingToggle
+                    grants={dataCollectionGrants}
                     checked={initialValues.isDataSharingAllowedValue}
-                    customInput={<Field />}
-                    id="isDataSharingAllowedValue"
                   />
                 </div>
               </div>

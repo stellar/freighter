@@ -26,6 +26,9 @@ jest.mock("constants/env", () => ({
   BUILD_TYPE: "development",
 }));
 
+jest.mock("helpers/metrics", () => ({
+  initAmplitude: jest.fn().mockResolvedValue(undefined),
+}));
 jest.mock("helpers/experimentClient", () => ({
   getExperimentClient: jest.fn(),
 }));
@@ -542,5 +545,161 @@ describe("remoteConfig selectors", () => {
       expect(getState(store).isInitialized).toBe(true);
       expect(tokenPriceHistoryEnabledSelector(store.getState())).toBe(true);
     });
+  });
+});
+
+describe("remoteConfig duck — fetchFeatureFlags before analytics has started", () => {
+  afterEach(() => jest.clearAllMocks());
+
+  it("waits for the Experiment client instead of settling on defaults", async () => {
+    const client = makeClient();
+    (getExperimentClient as jest.Mock).mockReturnValue(null);
+    const { initAmplitude } = jest.requireMock<{ initAmplitude: jest.Mock }>(
+      "helpers/metrics",
+    );
+    initAmplitude.mockImplementationOnce(async () => {
+      (getExperimentClient as jest.Mock).mockReturnValue(client);
+    });
+
+    const store = makeStore();
+    await store.dispatch(fetchFeatureFlags());
+
+    expect(client.fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("remoteConfig duck — fetchFeatureFlags when analytics start stalls", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.clearAllMocks();
+  });
+
+  it("settles on defaults instead of waiting forever", async () => {
+    jest.useFakeTimers();
+    (getExperimentClient as jest.Mock).mockReturnValue(null);
+    const { initAmplitude } = jest.requireMock<{ initAmplitude: jest.Mock }>(
+      "helpers/metrics",
+    );
+    initAmplitude.mockReturnValueOnce(new Promise(() => {}));
+
+    const store = makeStore();
+    const fetching = store.dispatch(fetchFeatureFlags());
+    await jest.advanceTimersByTimeAsync(5000);
+    await fetching;
+
+    expect(getState(store).isInitialized).toBe(true);
+  });
+});
+
+describe("remoteConfig duck — identity on the flag fetch under Firefox consent", () => {
+  afterEach(() => jest.clearAllMocks());
+
+  const fetchWith = async (dataCollectionGrants: {
+    status: "unknown" | "unsupported" | "supported";
+    technical: boolean;
+    personal: boolean;
+  }) => {
+    const client = makeClient();
+    (getExperimentClient as jest.Mock).mockReturnValue(client);
+    const store = configureStore({
+      reducer: {
+        remoteConfig: reducer,
+        settings: () => ({ dataCollectionGrants }),
+      },
+    });
+    await store.dispatch(fetchFeatureFlags());
+    return client.fetch.mock.calls[0][0];
+  };
+  const IDENTIFIERS = ["user_id", "device_id", "first_seen"];
+  const stripped = (user: Record<string, unknown>) =>
+    IDENTIFIERS.every((key) => key in user && user[key] === undefined);
+
+  it("strips the ids when Firefox hasn't granted diagnostics", async () => {
+    const user = await fetchWith({
+      status: "supported",
+      technical: false,
+      personal: false,
+    });
+    expect(stripped(user)).toBe(true);
+    expect(user.user_properties).toBeDefined();
+  });
+
+  it("keeps the ids when Firefox has granted diagnostics", async () => {
+    const user = await fetchWith({
+      status: "supported",
+      technical: true,
+      personal: false,
+    });
+    expect(IDENTIFIERS.some((key) => key in user)).toBe(false);
+  });
+
+  it("keeps the ids without Firefox consent (Chrome)", async () => {
+    const user = await fetchWith({
+      status: "unsupported",
+      technical: false,
+      personal: false,
+    });
+    expect(IDENTIFIERS.some((key) => key in user)).toBe(false);
+  });
+});
+
+describe("remoteConfig duck — what the real Experiment SDK sends without Firefox consent", () => {
+  afterEach(() => jest.clearAllMocks());
+
+  const sentUser = async (dataCollectionGrants: {
+    status: "unknown" | "unsupported" | "supported";
+    technical: boolean;
+    personal: boolean;
+  }) => {
+    const { Experiment } = jest.requireActual<
+      typeof import("@amplitude/experiment-js-client")
+    >("@amplitude/experiment-js-client");
+    const client = Experiment.initialize(
+      `consent-test-${dataCollectionGrants.status}-${dataCollectionGrants.technical}`,
+    );
+    const getVariants = jest.fn().mockResolvedValue({});
+    (
+      client as unknown as { evaluationApi: { getVariants: jest.Mock } }
+    ).evaluationApi.getVariants = getVariants;
+    (getExperimentClient as jest.Mock).mockReturnValue(client);
+    const store = configureStore({
+      reducer: {
+        remoteConfig: reducer,
+        settings: () => ({ dataCollectionGrants }),
+      },
+    });
+    await store.dispatch(fetchFeatureFlags());
+    return getVariants.mock.calls[0][0] as Record<string, unknown>;
+  };
+
+  it("sends no device or browser data when Firefox hasn't granted diagnostics", async () => {
+    const user = await sentUser({
+      status: "supported",
+      technical: false,
+      personal: false,
+    });
+    const defined = Object.keys(user).filter((key) => user[key] !== undefined);
+    expect(defined.sort()).toEqual(["library", "user_properties"]);
+  });
+
+  it("sends device data but no page URLs once diagnostics are granted", async () => {
+    const user = await sentUser({
+      status: "supported",
+      technical: true,
+      personal: true,
+    });
+    expect(user.user_agent).toBeDefined();
+    expect(user.landing_url).toBeUndefined();
+    expect(user.referring_url).toBeUndefined();
+    expect(user.url_param).toBeUndefined();
+  });
+
+  it("leaves page URLs alone elsewhere (Chrome)", async () => {
+    const user = await sentUser({
+      status: "unsupported",
+      technical: false,
+      personal: false,
+    });
+    expect(user.landing_url).toBeDefined();
   });
 });

@@ -40,8 +40,13 @@ import {
   ACCOUNT_FUNDING_RECORDS_ID,
   METRICS_DATA,
   METRICS_USER_ID,
+  METRICS_ANON_USER_ID,
+  METRICS_ID_MODE,
 } from "constants/localStorageTypes";
-import { MetricsData } from "helpers/metrics";
+import {
+  MetricsData,
+  rotateAnalyticsIdentityAfterReset,
+} from "helpers/metrics";
 import i18n from "popup/helpers/localizationConfig";
 
 export const createAccount = createAsyncThunk<
@@ -464,7 +469,12 @@ export const resetWallet = createAsyncThunk<
   // the next wallet's id exists. Sentry's getUserId() creates a random one.
   localStorage.removeItem(METRICS_DATA);
   localStorage.removeItem(METRICS_USER_ID);
+  // Firefox's id, and the mode whose absence makes the next start (the Welcome
+  // tab) drop Amplitude's device id too.
+  localStorage.removeItem(METRICS_ANON_USER_ID);
+  localStorage.removeItem(METRICS_ID_MODE);
   localStorage.removeItem(ACCOUNT_FUNDING_RECORDS_ID);
+  rotateAnalyticsIdentityAfterReset();
   return undefined;
 });
 
