@@ -103,18 +103,9 @@ export function getMemoDisabledState(
     return { isMemoDisabled: false, memoDisabledMessage: undefined };
   }
 
-  // For tokens without Soroban mux support, disable memo
-  // If contractSupportsMuxed is null, we're still checking, so disable memo until check completes
-  // Only allow when explicitly true
-  if (contractSupportsMuxed === false) {
-    return {
-      isMemoDisabled: true,
-      memoDisabledMessage: t("Memo is not supported for this operation"),
-    };
-  }
-
-  // If contractSupportsMuxed is null, we're still checking - disable memo until check completes
-  if (contractSupportsMuxed === null) {
+  // For tokens without Soroban mux support (or while support is still unknown/undefined),
+  // disable memo; only allow when explicitly true
+  if (contractSupportsMuxed !== true) {
     return {
       isMemoDisabled: true,
       memoDisabledMessage: t("Memo is not supported for this operation"),
