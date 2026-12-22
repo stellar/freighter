@@ -1,6 +1,6 @@
 import React from "react";
 import { Provider } from "react-redux";
-import { render, screen, waitFor, act } from "@testing-library/react";
+import { render, screen, waitFor, act, within } from "@testing-library/react";
 
 import { MAINNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { sendMessageToBackground } from "@shared/api/helpers/extensionMessaging";
@@ -8,6 +8,7 @@ import { makeDummyStore } from "popup/__testHelpers__";
 import { resetCacheWriteClaims } from "helpers/cacheWrites";
 import { TOKEN_STATS_STALE_MS } from "popup/ducks/cache";
 import { TokenStats } from "popup/components/account/TokenStats";
+import { formatInspectedPriceLabel } from "popup/components/account/TokenPriceChart";
 
 jest.mock("@shared/api/helpers/extensionMessaging");
 const mockedSend = sendMessageToBackground as jest.Mock;
@@ -209,5 +210,164 @@ describe("TokenStats", () => {
     ].native;
     expect(cached.holders).toBe(2);
     expect(screen.getByText("2")).toBeInTheDocument();
+  });
+
+  describe("expanded stats", () => {
+    const respond = (data: Record<string, unknown>) =>
+      mockedSend.mockResolvedValue({
+        status: 200,
+        body: { data: { token: "native", ...data } },
+      });
+    const rowText = (testId: string) => {
+      const row = screen.getByTestId(testId);
+      const [label, value] = Array.from(row.children).map((c) => c.textContent);
+      return { label, value };
+    };
+
+    it("renders the global-scope rows in order with the footnote", async () => {
+      respond({
+        marketCapScope: "global",
+        marketCap: 5189304046,
+        fullyDilutedValuation: 11503600000,
+        dailyVolume: 45173.09,
+        weeklyVolume: 6927272.62,
+        allTimeHigh: 0.2564546,
+        allTimeLow: 0.115036,
+        supplyOnStellar: "12",
+        holders: 7,
+      });
+      renderStats();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("TokenStats")).toBeDefined(),
+      );
+      expect(rowText("TokenStats__marketCap")).toEqual({
+        label: "Market cap",
+        value: "$5.19B",
+      });
+      expect(rowText("TokenStats__fdv")).toEqual({
+        label: "Fully diluted value",
+        value: "$11.50B",
+      });
+      expect(rowText("TokenStats__dailyVolume")).toEqual({
+        label: "24h volume",
+        value: "$45.17K",
+      });
+      expect(rowText("TokenStats__weeklyVolume")).toEqual({
+        label: "7d volume",
+        value: "$6.93M",
+      });
+      expect(rowText("TokenStats__allTimeHigh")).toEqual({
+        label: "All-time high",
+        value: formatInspectedPriceLabel("0.2564546"),
+      });
+      expect(rowText("TokenStats__allTimeLow")).toEqual({
+        label: "All-time low",
+        value: formatInspectedPriceLabel("0.115036"),
+      });
+
+      const ids = Array.from(
+        screen.getByTestId("TokenStats").querySelectorAll("[data-testid]"),
+      ).map((el) => el.getAttribute("data-testid"));
+      expect(ids).toEqual([
+        "TokenStats__marketCap",
+        "TokenStats__fdv",
+        "TokenStats__dailyVolume",
+        "TokenStats__weeklyVolume",
+        "TokenStats__allTimeHigh",
+        "TokenStats__allTimeLow",
+        "TokenStats__supply",
+        "TokenStats__holders",
+      ]);
+      expect(screen.getByTestId("TokenStats__athNote")).toHaveTextContent(
+        "All-time high and low use daily volume-weighted prices.",
+      );
+    });
+
+    it("labels a stellar-scope market cap as on Stellar", async () => {
+      respond({ marketCapScope: "stellar", marketCap: 332414995 });
+      renderStats();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("TokenStats__marketCap")).toBeDefined(),
+      );
+      expect(rowText("TokenStats__marketCap")).toEqual({
+        label: "Market cap on Stellar",
+        value: "$332.41M",
+      });
+    });
+
+    it("labels an unknown scope as on Stellar", async () => {
+      respond({ marketCapScope: "chain", marketCap: 1 });
+      renderStats();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("TokenStats__marketCap")).toBeDefined(),
+      );
+      expect(rowText("TokenStats__marketCap").label).toBe(
+        "Market cap on Stellar",
+      );
+    });
+
+    it("labels FDV as on Stellar when the scope is absent", async () => {
+      respond({ fullyDilutedValuation: 50 });
+      renderStats();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("TokenStats__fdv")).toBeDefined(),
+      );
+      expect(rowText("TokenStats__fdv").label).toBe(
+        "Fully diluted value on Stellar",
+      );
+    });
+
+    it("renders a zero volume and no footnote without ATH/ATL", async () => {
+      respond({ dailyVolume: 0 });
+      renderStats();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("TokenStats__dailyVolume")).toBeDefined(),
+      );
+      expect(rowText("TokenStats__dailyVolume").value).toBe("$0.00");
+      expect(screen.queryByTestId("TokenStats__athNote")).toBeNull();
+    });
+
+    it("omits an all-time price that formats to zero", async () => {
+      respond({ allTimeHigh: 4e-9, allTimeLow: 4e-9, holders: 7 });
+      renderStats();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("TokenStats__holders")).toBeDefined(),
+      );
+      expect(screen.queryByTestId("TokenStats__allTimeHigh")).toBeNull();
+      expect(screen.queryByTestId("TokenStats__allTimeLow")).toBeNull();
+      expect(screen.queryByTestId("TokenStats__athNote")).toBeNull();
+    });
+
+    it("keeps the all-time high when only the low formats to zero", async () => {
+      respond({ allTimeHigh: 0.25, allTimeLow: 4e-9 });
+      renderStats();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("TokenStats__allTimeHigh")).toBeDefined(),
+      );
+      expect(screen.queryByTestId("TokenStats__allTimeLow")).toBeNull();
+      expect(screen.getByTestId("TokenStats__athNote")).toBeDefined();
+    });
+
+    it("renders exactly the two old rows for an old payload", async () => {
+      respond({ supplyOnStellar: "12", holders: 7 });
+      renderStats();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("TokenStats")).toBeDefined(),
+      );
+      const ids = Array.from(
+        within(screen.getByTestId("TokenStats")).getAllByTestId(
+          /^TokenStats__/,
+        ),
+      ).map((el) => el.getAttribute("data-testid"));
+      expect(ids).toEqual(["TokenStats__supply", "TokenStats__holders"]);
+    });
   });
 });

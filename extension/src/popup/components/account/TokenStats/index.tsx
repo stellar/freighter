@@ -22,6 +22,10 @@ import {
 } from "popup/ducks/cache";
 import { AppDispatch, AppState } from "popup/App";
 import { InfoRow, InfoRowCard } from "popup/components/account/InfoRowCard";
+import { formatInspectedPriceLabel } from "popup/components/account/TokenPriceChart";
+import { formatCompactUsd } from "popup/components/earn/helpers/formatPoolStats";
+
+import "./styles.scss";
 
 // §N refs: wallet-eng-monorepo/design-docs/token-price-graphs/token-price-graphs-design.md
 
@@ -105,6 +109,68 @@ export const TokenStats = ({ token, networkDetails }: TokenStatsProps) => {
 
   const stats = state.data;
   const rows: InfoRow[] = [];
+  // Anything but exactly "global" (including a scope this client predates) is
+  // labelled as Stellar-only: the narrower claim is the safe one to show.
+  const isGlobal = stats.marketCapScope === "global";
+  if (stats.marketCap !== undefined) {
+    rows.push({
+      label: isGlobal ? t("Market cap") : t("Market cap on Stellar"),
+      value: formatCompactUsd(stats.marketCap),
+      testId: "TokenStats__marketCap",
+    });
+  }
+  if (stats.fullyDilutedValuation !== undefined) {
+    rows.push({
+      label: isGlobal
+        ? t("Fully diluted value")
+        : t("Fully diluted value on Stellar"),
+      value: formatCompactUsd(stats.fullyDilutedValuation),
+      testId: "TokenStats__fdv",
+    });
+  }
+  if (stats.dailyVolume !== undefined) {
+    rows.push({
+      label: t("24h volume"),
+      value: formatCompactUsd(stats.dailyVolume),
+      testId: "TokenStats__dailyVolume",
+    });
+  }
+  if (stats.weeklyVolume !== undefined) {
+    rows.push({
+      label: t("7d volume"),
+      value: formatCompactUsd(stats.weeklyVolume),
+      testId: "TokenStats__weeklyVolume",
+    });
+  }
+  // The chart formatter, not formatCompactUsd: the header's two-decimal format
+  // would show a sub-cent price as $0.00. Its 8-decimal cap can still round
+  // a real price to zero, and that row is omitted rather than shown as $0.
+  const allTimeHigh =
+    stats.allTimeHigh === undefined
+      ? undefined
+      : formatInspectedPriceLabel(String(stats.allTimeHigh));
+  const allTimeLow =
+    stats.allTimeLow === undefined
+      ? undefined
+      : formatInspectedPriceLabel(String(stats.allTimeLow));
+  const showsAllTimeHigh =
+    allTimeHigh !== undefined && /[1-9]/.test(allTimeHigh);
+  const showsAllTimeLow = allTimeLow !== undefined && /[1-9]/.test(allTimeLow);
+  const hasAllTime = showsAllTimeHigh || showsAllTimeLow;
+  if (showsAllTimeHigh) {
+    rows.push({
+      label: t("All-time high"),
+      value: allTimeHigh,
+      testId: "TokenStats__allTimeHigh",
+    });
+  }
+  if (showsAllTimeLow) {
+    rows.push({
+      label: t("All-time low"),
+      value: allTimeLow,
+      testId: "TokenStats__allTimeLow",
+    });
+  }
   if (stats.supplyOnStellar !== undefined) {
     rows.push({
       label: t("Supply on Stellar"),
@@ -130,11 +196,18 @@ export const TokenStats = ({ token, networkDetails }: TokenStatsProps) => {
   }
 
   return (
-    <InfoRowCard
-      testId="TokenStats"
-      icon={<Icon.Coins01 />}
-      title={t("Token Stats")}
-      rows={rows}
-    />
+    <>
+      <InfoRowCard
+        testId="TokenStats"
+        icon={<Icon.Coins01 />}
+        title={t("Token Stats")}
+        rows={rows}
+      />
+      {hasAllTime ? (
+        <div className="TokenStats__athNote" data-testid="TokenStats__athNote">
+          {t("All-time high and low use daily volume-weighted prices.")}
+        </div>
+      ) : null}
+    </>
   );
 };
