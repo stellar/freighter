@@ -16,6 +16,7 @@ import {
 } from "@shared/constants/stellar";
 import { CUSTOM_NETWORK } from "@shared/helpers/stellar";
 import { ActionStatus } from "@shared/api/types";
+import { SwapQuotesResponse } from "@shared/api/types/backend-api";
 import * as ApiInternal from "@shared/api/internal";
 import { makeDummyStore } from "popup/__testHelpers__";
 import { reducer as remoteConfigReducer } from "popup/ducks/remoteConfig";
@@ -118,6 +119,32 @@ const buildResultXdr = (stroops: string): string => {
   }).toXdr("base64");
 };
 
+/** A LI.FI quote split over two paths that share a venue, as the build used it. */
+const SWAP_QUOTES: SwapQuotesResponse = {
+  routes: [
+    {
+      source: "lifi",
+      fromAmount: "100",
+      toAmount: "90",
+      paths: [
+        {
+          share: "0.6",
+          hops: [
+            { venue: "Aquarius", from: "XLM", to: USDC_CANONICAL },
+            { venue: "Soroswap", from: "XLM", to: USDC_CANONICAL },
+          ],
+        },
+        {
+          share: "0.4",
+          hops: [{ venue: "Aquarius", from: "XLM", to: USDC_CANONICAL }],
+        },
+      ],
+      fees: [],
+    },
+  ],
+  unavailable: [],
+};
+
 const makeState = ({
   asset,
   destinationAsset = "",
@@ -125,6 +152,7 @@ const makeState = ({
   destinationAmount = "",
   tokenPrices = {},
   preparedTransaction = buildSwapXdr(),
+  swapQuotes = null,
 }: {
   asset: string;
   destinationAsset?: string;
@@ -133,6 +161,7 @@ const makeState = ({
   tokenPrices?: Record<string, { currentPrice: string }>;
   /** Null for a classic payment — see the regression test below. */
   preparedTransaction?: string | null;
+  swapQuotes?: SwapQuotesResponse | null;
 }) => ({
   auth: {
     // The destination is "self-owned" so the addRecentAddress thunk (and its
@@ -159,6 +188,7 @@ const makeState = ({
       destinationAsset,
       destinationAmount,
       isCollectible: false,
+      swapQuotes,
     },
     transactionSimulation: {
       ...txSubmissionInitialState.transactionSimulation,
@@ -297,6 +327,7 @@ describe("useSubmitTxData terminal-event telemetry", () => {
         asset: "native",
         destinationAsset: USDC_CANONICAL,
         destinationAmount: "90",
+        swapQuotes: SWAP_QUOTES,
       }),
     );
     await act(async () => {
@@ -331,6 +362,8 @@ describe("useSubmitTxData terminal-event telemetry", () => {
       amount_usd_rate: 0.5,
       amount_usd_source: "token_prices_v2",
       amount_usd_price_freshness: "confirmation_fetch",
+      quote_source: "lifi",
+      venues: ["Aquarius", "Soroswap"],
     });
   });
 
@@ -357,6 +390,7 @@ describe("useSubmitTxData terminal-event telemetry", () => {
         asset: "native",
         destinationAsset: USDC_CANONICAL,
         destinationAmount: "90",
+        swapQuotes: SWAP_QUOTES,
       }),
     );
     await act(async () => {
@@ -375,6 +409,8 @@ describe("useSubmitTxData terminal-event telemetry", () => {
         failure_category: "slippage",
         amount_usd_status: "ok",
         amount_usd: 50,
+        quote_source: "lifi",
+        venues: ["Aquarius", "Soroswap"],
       }),
     );
     expect(props).not.toHaveProperty("to_amount");
@@ -674,6 +710,7 @@ describe("useSubmitTxData terminal-event telemetry", () => {
           asset: "native",
           destinationAsset: USDC_CANONICAL,
           destinationAmount: "90",
+          swapQuotes: SWAP_QUOTES,
         }),
       );
       await act(async () => {
@@ -684,6 +721,8 @@ describe("useSubmitTxData terminal-event telemetry", () => {
         from_asset_code: "XLM",
         to_asset_code: "USDC",
         reason_code: "unknown",
+        quote_source: "lifi",
+        venues: ["Aquarius", "Soroswap"],
       });
     });
 
@@ -707,6 +746,29 @@ describe("useSubmitTxData terminal-event telemetry", () => {
       expect(emitted(METRIC_NAMES.swapFailed)).toMatchObject({
         to_asset_code: codeless,
       });
+    });
+
+    it("emits swap.failed without quote properties when no route is in hand", async () => {
+      mockSigningFailure();
+      jest.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
+        native: { currentPrice: "0.5" },
+        [USDC_CANONICAL]: { currentPrice: "1.0" },
+      });
+
+      const { result } = renderSubmitHook(
+        makeState({
+          asset: "native",
+          destinationAsset: USDC_CANONICAL,
+          destinationAmount: "90",
+        }),
+      );
+      await act(async () => {
+        await result.current.fetchData({ isSwap: true });
+      });
+
+      const props = emitted(METRIC_NAMES.swapFailed);
+      expect(props).not.toHaveProperty("quote_source");
+      expect(props).not.toHaveProperty("venues");
     });
 
     it("does not submit a classic payment whose signature failed", async () => {
