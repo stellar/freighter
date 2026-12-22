@@ -53,6 +53,10 @@ import {
 import { SignTitleRow } from "popup/components/stateChanges/SignTitleRow";
 import { TrustNotice } from "popup/components/stateChanges/TrustNotice";
 import { useStateChangeGroups } from "popup/helpers/hooks/useStateChangeGroups";
+import {
+  CallsNotPreviewedBanner,
+  CallsNotPreviewedList,
+} from "popup/components/stateChanges/CallsNotPreviewed";
 
 import "./styles.scss";
 
@@ -75,6 +79,7 @@ export const SignAuthEntry = () => {
   useMarkQueueActive(params.uuid);
 
   const [isOnDetails, setIsOnDetails] = useState(false);
+  const [isOnNotPreviewed, setIsOnNotPreviewed] = useState(false);
 
   const { state: signAuthEntryData, fetchData } = useGetSignAuthEntryData(
     accountToSign,
@@ -107,7 +112,7 @@ export const SignAuthEntry = () => {
         : undefined,
   });
   const hasStateChanges = stateChanges.isEnabled;
-  const { hasWarningsInSection } = stateChanges;
+  const { hasCallsNotPreviewed, hasWarningsInSection } = stateChanges;
 
   useEffect(() => {
     const getData = async () => {
@@ -260,9 +265,9 @@ export const SignAuthEntry = () => {
 
   const invocation = sorobanAuth.invocation;
 
-  const authEntryTitle = hasStateChanges
-    ? t("Confirm authorization")
-    : "Confirm Authorizations";
+  let authEntryTitle = "Confirm Authorizations";
+  if (hasStateChanges) authEntryTitle = t("Confirm authorization");
+  if (hasCallsNotPreviewed) authEntryTitle = t("Unexpected authorization");
 
   // When the changes cannot be shown, the other warnings join the section's.
   const domainWarning = !isDomainListedAllowed ? (
@@ -296,7 +301,13 @@ export const SignAuthEntry = () => {
         >
           <SheetLayout
             header={
-              isOnDetails ? (
+              isOnNotPreviewed ? (
+                <SheetHeader
+                  layout={SheetHeaderLayout.Centered}
+                  title={t("Not previewed")}
+                  onClose={() => setIsOnNotPreviewed(false)}
+                />
+              ) : isOnDetails ? (
                 <SheetHeader
                   layout={SheetHeaderLayout.Centered}
                   title={t("Authorization details")}
@@ -331,7 +342,8 @@ export const SignAuthEntry = () => {
                     isFullWidth
                     isRounded
                     size="lg"
-                    variant="secondary"
+                    // Calls the preview does not cover need a closer look.
+                    variant={hasCallsNotPreviewed ? "destructive" : "secondary"}
                     isLoading={isConfirming}
                     onClick={() => handleApprove()}
                   >
@@ -341,7 +353,9 @@ export const SignAuthEntry = () => {
               </>
             }
           >
-            {isOnDetails ? (
+            {isOnNotPreviewed ? (
+              <CallsNotPreviewedList calls={stateChanges.callsNotPreviewed} />
+            ) : isOnDetails ? (
               // boundAddress is shown in the metadata block, so it is
               // intentionally omitted here to avoid duplication.
               <AuthEntries entries={[{ invocation }]} />
@@ -366,6 +380,12 @@ export const SignAuthEntry = () => {
                     </div>
                   )}
                   {!hasWarningsInSection && domainWarning}
+                  {hasCallsNotPreviewed && (
+                    <CallsNotPreviewedBanner
+                      count={stateChanges.callsNotPreviewed.length}
+                      onClick={() => setIsOnNotPreviewed(true)}
+                    />
+                  )}
                   {hasStateChanges && (
                     <StateChangesSection
                       state={stateChanges.state}

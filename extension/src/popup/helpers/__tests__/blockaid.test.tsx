@@ -657,4 +657,39 @@ describe("scanAssetBulk id filtering", () => {
     expect(scanRequests()).toHaveLength(0);
     expect(result).toEqual({ results: {} });
   });
+
+  describe("when the backend answers a failed scan", () => {
+    const benign = {
+      results: { [`USDC-${ISSUER}`]: { result_type: "Benign" } },
+    };
+
+    beforeEach(() => {
+      fetchSpy.mockResolvedValue(
+        new Response(
+          JSON.stringify({ data: benign, error: "unable to scan" }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+    });
+
+    it("passes the benign results on by default", async () => {
+      const result = await scanAssetBulk(
+        [`USDC-${ISSUER}`],
+        MAINNET_NETWORK_DETAILS,
+      );
+
+      expect(result).toEqual(benign);
+    });
+
+    it("returns nothing for a caller that asks to fail on it", async () => {
+      const result = await scanAssetBulk(
+        [`USDC-${ISSUER}`],
+        MAINNET_NETWORK_DETAILS,
+        undefined,
+        { failOnErrorResponse: true },
+      );
+
+      expect(result).toBeNull();
+    });
+  });
 });

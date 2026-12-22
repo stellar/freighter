@@ -79,6 +79,10 @@ import {
 import { SignTitleRow } from "popup/components/stateChanges/SignTitleRow";
 import { TrustNotice } from "popup/components/stateChanges/TrustNotice";
 import { useStateChangeGroups } from "popup/helpers/hooks/useStateChangeGroups";
+import {
+  CallsNotPreviewedBanner,
+  CallsNotPreviewedList,
+} from "popup/components/stateChanges/CallsNotPreviewed";
 import { AppDataType } from "helpers/hooks/useGetAppData";
 import { useSetupSigningFlow } from "popup/helpers/useSetupSigningFlow";
 import { rejectTransaction, signTransaction } from "popup/ducks/access";
@@ -181,7 +185,8 @@ export const SignTransaction = () => {
     networkDetails: resolvedSignTxData?.networkDetails,
   });
   const hasStateChanges = stateChanges.isEnabled;
-  const { hasWarningsInSection } = stateChanges;
+  const { hasCallsNotPreviewed, hasWarningsInSection } = stateChanges;
+  const [isOnNotPreviewed, setIsOnNotPreviewed] = useState(false);
 
   const siteScanData =
     signTxState.data?.type === AppDataType.RESOLVED
@@ -480,7 +485,9 @@ export const SignTransaction = () => {
    * 2. Blockaid – malicious / suspicious / unable-to-scan result
    * 3. Memo    – required but missing
    */
-  const title = t("Confirm Transaction");
+  const title = hasCallsNotPreviewed
+    ? t("Unexpected authorization")
+    : t("Confirm Transaction");
 
   const renderBanner = () => {
     // 1. Domain: site not in allowlist
@@ -531,7 +538,13 @@ export const SignTransaction = () => {
       >
         <SheetLayout
           header={
-            !isOnBlockaidSheet && activePaneIndex === DETAILS_PANE_INDEX ? (
+            isOnNotPreviewed ? (
+              <SheetHeader
+                layout={SheetHeaderLayout.Centered}
+                title={t("Not previewed")}
+                onClose={() => setIsOnNotPreviewed(false)}
+              />
+            ) : !isOnBlockaidSheet && activePaneIndex === DETAILS_PANE_INDEX ? (
               <SheetHeader
                 layout={SheetHeaderLayout.Centered}
                 title={t("Transaction Details")}
@@ -593,7 +606,10 @@ export const SignTransaction = () => {
                     <Button
                       data-testid="sign-transaction-sign"
                       disabled={isSubmitDisabled}
-                      variant="secondary"
+                      // Calls the preview does not cover need a closer look.
+                      variant={
+                        hasCallsNotPreviewed ? "destructive" : "secondary"
+                      }
                       isFullWidth
                       isRounded
                       size="lg"
@@ -609,7 +625,9 @@ export const SignTransaction = () => {
           }
         >
           <div data-testid="SignTransaction" className="SignTransaction">
-            {isOnBlockaidSheet ? (
+            {isOnNotPreviewed ? (
+              <CallsNotPreviewedList calls={stateChanges.callsNotPreviewed} />
+            ) : isOnBlockaidSheet ? (
               <BlockAidScanExpanded
                 scanResult={scanResult}
                 extraWarnings={blockaidSheetSiteWarnings}
@@ -640,6 +658,12 @@ export const SignTransaction = () => {
                         </div>
                       )}
                       {!hasWarningsInSection && renderBanner()}
+                      {hasCallsNotPreviewed && (
+                        <CallsNotPreviewedBanner
+                          count={stateChanges.callsNotPreviewed.length}
+                          onClick={() => setIsOnNotPreviewed(true)}
+                        />
+                      )}
                       {hasStateChanges ? (
                         <StateChangesSection
                           state={stateChanges.state}
