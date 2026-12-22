@@ -178,7 +178,76 @@ const resolveAccountType = (account: Account): AccountType => {
 // User identity (mirrors mobile's src/services/analytics/user.ts)
 // ---------------------------------------------------------------------------
 
-/** Mirrors mobile's `generateRandomUserId` — a numeric decimal string. */
+/**
+ * The wallet-level analytics user id is the lowercase hex auth public key
+ * (64 chars). Only this id goes to Amplitude as `user_id`.
+ */
+const WALLET_USER_ID_PATTERN = /^[0-9a-f]{64}$/;
+
+/** Tells if an id is the wallet-level (seed-derived) analytics user id. */
+export const isWalletUserId = (id: string | null | undefined): id is string =>
+  !!id && WALLET_USER_ID_PATTERN.test(id);
+
+/**
+ * Pushes the wallet user id to Amplitude, or clears the Amplitude user id
+ * when there is no wallet id. Amplitude merges anonymous (device-only)
+ * events into the first user id it sees, but never merges two user ids.
+ * Thus we must not send a placeholder id before the wallet exists.
+ * This does not change the device id.
+ *
+ * Calls setUserId every time, and does not compare with
+ * amplitude.getUserId(). amplitude.init() is async: before it ends, the
+ * getter returns undefined, and init later restores the saved id. The SDK
+ * queues setUserId until init ends, and the same id again is a no-op.
+ */
+const applyAmplitudeUserId = (walletUserId: string | undefined): void => {
+  amplitude.setUserId(walletUserId);
+};
+
+/**
+ * Tells if the user allows data sharing. The wallet id goes to the Amplitude
+ * SDK only with this consent. setOptOut stops event uploads, but the
+ * Experiment client (initializeWithAmplitudeAnalytics) reads the user id from
+ * the SDK and sends it with each flag fetch.
+ */
+const isDataSharingAllowed = (): boolean =>
+  !!settingsDataSharingSelector(store.getState());
+
+/**
+ * Tells if this page links analytics to the wallet (the seed-derived id).
+ * Always false on Firefox: there, Amplitude and Sentry get only the random
+ * per-install id (see applyAnalyticsIdentity), and this file's wallet id
+ * logic must not change the Amplitude user id.
+ */
+const isWalletLinked = (): boolean => {
+  try {
+    return !!settingsWalletLinkedIdSelector(store.getState());
+  } catch {
+    return false;
+  }
+};
+
+const syncAmplitudeUserId = (walletUserId: string | undefined): void => {
+  if (!hasInitialized || !AMPLITUDE_KEY || !isWalletLinked()) return;
+  applyAmplitudeUserId(isDataSharingAllowed() ? walletUserId : undefined);
+};
+
+/**
+ * Reads the stored analytics user id. Returns null when storage is not
+ * available, so a storage error does not stop Amplitude init.
+ */
+const readStoredUserId = (): string | null => {
+  try {
+    return localStorage.getItem(METRICS_USER_ID);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Sentry-only fallback id. Mirrors mobile's `generateRandomUserId`: a numeric
+ * decimal string. Amplitude never gets this id (see syncAmplitudeUserId).
+ */
 const generateRandomUserId = (): string =>
   crypto.getRandomValues(new BigUint64Array(1))[0].toString();
 
@@ -205,11 +274,43 @@ let hasReconciledUserId = false;
  * `SESSION_LOCKED`).
  */
 export const resetAnalyticsUserIdReconciliation = (): void => {
+  // A lookup that started before the lock drops its result. The next unlock
+  // reconciles again.
+  identityGeneration += 1;
   hasReconciledUserId = false;
 };
 
 /**
- * Gets or creates a persistent analytics user ID.
+ * Follows wallet id changes that another extension page (popup, fullpage,
+ * sidebar) makes in the shared localStorage: a new wallet, a reset, or a
+ * reconcile. Each page has its own module state, so without this a lookup
+ * that is pending in this page could commit after another page changed the
+ * wallet. The change invalidates pending lookups here, and the Amplitude
+ * user id follows the stored id (with consent). A page that commits a stale
+ * id in the short time before the event arrives is corrected by the next
+ * unlock reconcile, which reads the current wallet from the background.
+ */
+const handleStoredUserIdChange = (event: StorageEvent): void => {
+  // A null key means another page cleared all of localStorage.
+  if (event.key !== null && event.key !== METRICS_USER_ID) return;
+  if (event.oldValue === event.newValue && event.key !== null) return;
+
+  identityGeneration += 1;
+  delete sessionUserIds[METRICS_USER_ID];
+  hasReconciledUserId = false;
+  try {
+    const storedUserId = readStoredUserId();
+    syncAmplitudeUserId(
+      isWalletUserId(storedUserId) ? storedUserId : undefined,
+    );
+  } catch {
+    // never throw into the event loop
+  }
+};
+
+/**
+ * Gets or creates a persistent user ID for Sentry "users affected" counts.
+ * Amplitude only gets this id when it is the wallet id (isWalletUserId).
  * Mirrors mobile's `getUserId` from `src/services/analytics/user.ts`:
  * - Reads from localStorage under key `"metrics_user_id"`
  * - Falls back to a session-only ID if storage is unavailable
@@ -246,18 +347,58 @@ export const getUserId = (): string => {
 };
 
 /**
- * Resolves the seed-derived auth user id from the background and, when it
- * differs from the persisted id, adopts it as the canonical analytics/Sentry
- * user id (overwriting the random bootstrap id — this migrates existing
- * users onto a stable, cross-platform-consistent id). Idempotent; no-op
- * when locked (background returns `null`) or already reconciled. Never
+ * The in-flight reconcile that onboarding started (see
+ * `identifyNewWalletForAnalytics`). `whenAnalyticsUserIdReady` waits for it.
+ */
+let pendingWalletIdentification: Promise<void> | null = null;
+
+/**
+ * Goes up each time the wallet changes (new wallet identified, or wallet
+ * reset). A reconcile that started before the change drops its result, so
+ * it cannot write the previous wallet's id back.
+ */
+let identityGeneration = 0;
+
+/**
+ * Forgets the current wallet id: the stored id, the session id, the
+ * reconcile guard and the Amplitude user id. Sentry's getUserId() then
+ * creates a random fallback id when it needs one. Never throws.
+ */
+const forgetWalletUserId = (): void => {
+  identityGeneration += 1;
+  delete sessionUserIds[METRICS_USER_ID];
+  hasReconciledUserId = false;
+  try {
+    localStorage.removeItem(METRICS_USER_ID);
+  } catch {
+    // Storage is not available: nothing is stored to restore later.
+  }
+  try {
+    syncAmplitudeUserId(undefined);
+  } catch {
+    // never throw into callers
+  }
+};
+
+/**
+ * Resolves the seed-derived auth user id from the background and adopts it
+ * as the canonical analytics/Sentry user id (overwriting the random
+ * bootstrap id — this migrates existing users onto a stable,
+ * cross-platform-consistent id). Idempotent; no-op when locked (background
+ * returns `null`) or already reconciled, unless `force` is set. Never
  * throws into callers.
  */
-export const reconcileAnalyticsUserId = async (): Promise<void> => {
+export const reconcileAnalyticsUserId = async ({
+  force = false,
+}: { force?: boolean } = {}): Promise<void> => {
   // Already reconciled this unlocked session — skip the background round-trip
   // (mnemonic decrypt + BIP39 derivation) entirely. The guard is reset on
-  // lock so the next unlocked session reconciles once more.
-  if (hasReconciledUserId) return;
+  // lock so the next unlocked session reconciles once more. Onboarding sets
+  // `force`, because a new wallet can replace the one this session knew.
+  if (hasReconciledUserId && !force) return;
+
+  // A wallet change during the background lookup makes this result stale.
+  const generation = identityGeneration;
 
   // Whole body wrapped in one try/catch — a storage-quota throw from
   // setItem, or anything unexpected from amplitude/Sentry, must never
@@ -268,33 +409,84 @@ export const reconcileAnalyticsUserId = async (): Promise<void> => {
     const res = await getAnalyticsUserId();
     const authUserId = res.analyticsUserId;
 
+    // The wallet changed (reset, or a new wallet was identified) while the
+    // lookup was pending. The result can be the previous wallet's id.
+    if (generation !== identityGeneration) return;
+
     // No id means the wallet is locked/unavailable; leave the guard unset so
     // we retry once the session is actually unlocked.
     if (!authUserId) return;
     // A real id resolved — this session is reconciled. Mark it before the
     // already-matching early return so routine reloads short-circuit above.
     hasReconciledUserId = true;
+
+    // syncAmplitudeUserId sends the id only with data-sharing consent. Send
+    // it even when storage already holds the id: the SDK value can lag the
+    // stored id (e.g. another extension page stored the id first).
+    syncAmplitudeUserId(authUserId);
+
     if (localStorage.getItem(METRICS_USER_ID) === authUserId) return;
 
     localStorage.setItem(METRICS_USER_ID, authUserId);
     sessionUserIds[METRICS_USER_ID] = authUserId;
-    // Not local-only: the Experiment client sends this id with every flag
-    // fetch, even when data-sharing is off. The wallet-link gate above is
-    // what keeps it off Firefox.
-    if (hasInitialized && AMPLITUDE_KEY) {
-      amplitude.setUserId(authUserId);
-    }
 
     // Consent-gate the Sentry write: when data-sharing is off, ErrorTracking
     // owns the opted-out identity (setUser(null) + close()) — don't
     // re-identify the user behind its back.
-    const isDataSharingAllowed = settingsDataSharingSelector(store.getState());
-    if (isDataSharingAllowed) {
+    if (isDataSharingAllowed()) {
       Sentry.setUser({ id: authUserId });
     }
   } catch {
     return; // never throw into callers
   }
+};
+
+/**
+ * Sets the new wallet's id as the Amplitude user id as soon as the wallet
+ * exists (create or recover). Call it when the background has stored the new
+ * mnemonic in the session. `onboarding.completed` waits for it (see
+ * `whenAnalyticsUserIdReady`), so onboarding and post-onboarding events share
+ * one Amplitude user, and Amplitude merges the earlier anonymous events into
+ * it. Never throws.
+ */
+export const identifyNewWalletForAnalytics = (): Promise<void> => {
+  // A previous wallet's id can still be stored or in the SDK (for example,
+  // an isOverwritingAccount recover, which does not run resetWallet). Forget
+  // it first: if the new id cannot be resolved, the completion event is
+  // anonymous, and a later page load does not restore the previous wallet's
+  // id. This also makes any older in-flight reconcile drop its result. The
+  // next unlock reconcile then sets the id.
+  forgetWalletUserId();
+  const pending = reconcileAnalyticsUserId({ force: true }).finally(() => {
+    if (pendingWalletIdentification === pending) {
+      pendingWalletIdentification = null;
+    }
+  });
+  pendingWalletIdentification = pending;
+  return pending;
+};
+
+/**
+ * Forgets the wallet id when the wallet is erased, so the next wallet's
+ * onboarding is not sent under the erased wallet's Amplitude user. Clears
+ * only the user id. It does not call amplitude.reset(), so the device id
+ * stays the same. Any in-flight reconcile drops its result.
+ */
+export const clearWalletUserIdForAnalytics = (): void => {
+  forgetWalletUserId();
+};
+
+/**
+ * Runs `callback` after any in-flight new-wallet identification. Runs it
+ * synchronously when nothing is in flight, so event order stays the same in
+ * the usual case.
+ */
+export const whenAnalyticsUserIdReady = (callback: () => void): void => {
+  if (!pendingWalletIdentification) {
+    callback();
+    return;
+  }
+  void pendingWalletIdentification.then(callback, callback);
 };
 
 /**
@@ -323,8 +515,8 @@ const loadDataCollectionGrants = async () => {
 };
 
 /**
- * Sets the Amplitude user id. Without the wallet link (Firefox), first drops
- * the device id once per profile: an earlier build joined it to the
+ * Sets the Amplitude user id when there is no wallet link (Firefox). First
+ * drops the device id once per profile: an earlier build joined it to the
  * seed-derived id, so keeping it would keep linking events to the wallet.
  */
 const applyAnalyticsIdentity = () => {
@@ -386,7 +578,28 @@ const initAmplitudeOnce = async () => {
       optOut: grants.status === "supported" ? !grants.technical : undefined,
     });
 
-    applyAnalyticsIdentity();
+    // Chrome: send a user id only when it is the wallet id and the user
+    // allows data sharing. Before the wallet exists (welcome and onboarding
+    // screens), events stay anonymous (device id only). This also clears a
+    // numeric placeholder id that older versions persisted in the SDK
+    // storage. Do NOT call amplitude.reset() here: the device id must stay
+    // the same, so Amplitude can merge the anonymous events into the
+    // wallet's user when the wallet id arrives. syncDataSharing below updates
+    // the id when the consent changes (the consent hydrates after init).
+    // Firefox (no wallet link) always uses the random per-install id.
+    const walletLinked = isWalletLinked();
+    const getConsentedStoredWalletId = (): string | undefined => {
+      const storedUserId = readStoredUserId();
+      return isDataSharingAllowed() && isWalletUserId(storedUserId)
+        ? storedUserId
+        : undefined;
+    };
+    let userIdConsent = isDataSharingAllowed();
+    if (walletLinked) {
+      applyAmplitudeUserId(getConsentedStoredWalletId());
+    } else {
+      applyAnalyticsIdentity();
+    }
 
     // Set persistent user properties (mirrors mobile's setAmplitudeUserProperties)
     const identify = new amplitude.Identify();
@@ -394,6 +607,12 @@ const initAmplitudeOnce = async () => {
     amplitude.identify(identify);
 
     hasInitialized = true;
+
+    // Follow wallet id changes from other extension pages. Register it
+    // early, so an error later in init cannot skip it.
+    if (typeof window !== "undefined") {
+      window.addEventListener("storage", handleStoredUserIdChange);
+    }
 
     // Initialize Experiment client now that analytics is ready.
     // initializeWithAmplitudeAnalytics requires the analytics SDK to be started first.
@@ -430,6 +649,12 @@ const initAmplitudeOnce = async () => {
     let lastDataSharingAllowed: boolean | null = null;
     const syncDataSharing = () => {
       const allowed = settingsDataSharingSelector(store.getState());
+      // Set the wallet id when consent is given, and clear it when consent
+      // is withdrawn. Do this before app.opened, so app.opened has the id.
+      if (walletLinked && !!allowed !== userIdConsent) {
+        userIdConsent = !!allowed;
+        applyAmplitudeUserId(getConsentedStoredWalletId());
+      }
       if (allowed !== lastDataSharingAllowed) {
         lastDataSharingAllowed = allowed;
         amplitude.setOptOut(!allowed);

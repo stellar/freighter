@@ -52,7 +52,9 @@ jest.mock("popup/helpers/dataCollectionConsent", () => ({
   watchDataCollectionGrants: jest.fn(),
 }));
 
-const SEED_ID = "a1b2c3seedderivedpubkeyhex";
+// The seed-derived id is the 64-char lowercase hex auth public key. Chrome
+// sends only an id of this form to Amplitude (see isWalletUserId).
+const SEED_ID = "a1b2c3".padEnd(64, "0");
 const G_ADDRESS = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
 /* eslint-disable @typescript-eslint/no-var-requires */
@@ -160,6 +162,21 @@ describe("analytics identity under Firefox data consent", () => {
     expect(amplitude.reset).not.toHaveBeenCalled();
     expect(amplitude.setUserId).toHaveBeenCalledWith(SEED_ID);
     expect(localStorage.getItem(METRICS_ID_MODE)).toBeNull();
+  });
+
+  it("keeps the random id on Firefox through onboarding and reset", async () => {
+    const { metrics, amplitude, internal } = load({ walletLinked: false });
+    await metrics.initAmplitude();
+    amplitude.setUserId.mockClear();
+    internal.getAnalyticsUserId.mockResolvedValue({ analyticsUserId: SEED_ID });
+
+    await metrics.identifyNewWalletForAnalytics();
+    metrics.clearWalletUserIdForAnalytics();
+
+    // Neither the seed-derived id nor a clear reaches the SDK: Firefox keeps
+    // the random per-install id that applyAnalyticsIdentity set.
+    expect(amplitude.setUserId).not.toHaveBeenCalled();
+    expect(internal.getAnalyticsUserId).not.toHaveBeenCalled();
   });
 
   it("rotates this page's ids at wallet reset, so it can't write the erased wallet's back", async () => {

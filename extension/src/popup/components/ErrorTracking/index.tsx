@@ -132,8 +132,12 @@ export const ErrorTracking = () => {
       },
     });
 
-    // Same id as Amplitude (helpers/metrics getUserId): seed-derived once
-    // reconciled, except on Firefox, which always gets the random id.
+    // Attach a stable anonymous user ID so Sentry can report "users
+    // affected" counts (helpers/metrics getUserId). On Chrome, after the
+    // wallet is unlocked, this is the same wallet id that Amplitude uses.
+    // Before the wallet exists, it is a random per-install id that only
+    // Sentry gets: Amplitude stays anonymous until the wallet id exists.
+    // Firefox always gets the random id. No PII / wallet address.
     // Mirrors freighter-mobile's Sentry.setUser in src/components/App.tsx.
     Sentry.setUser({ id: getUserId() });
   }
