@@ -272,6 +272,14 @@ export const Send = () => {
   // This is used to pre-populate the destination, asset and/or collectible data if they are provided in the query params.
   useSendQueryParams();
 
+  // The steps copy store values into their forms when they mount, so they
+  // render only after the effects above have reset the store and applied the
+  // query params. Keep this effect below them.
+  const [isReady, setIsReady] = useState(false);
+  useEffect(() => {
+    setIsReady(true);
+  }, []);
+
   const renderStep = (step: STEPS) => {
     switch (step) {
       case STEPS.PAYMENT_CONFIRM: {
@@ -376,7 +384,7 @@ export const Send = () => {
   return (
     <div className="Send">
       {(Object.values(STEPS) as STEPS[]).map((step) => {
-        if (!visitedSteps[step]) {
+        if (!isReady || !visitedSteps[step]) {
           return null;
         }
 
