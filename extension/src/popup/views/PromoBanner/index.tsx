@@ -3,6 +3,7 @@ import { useSelector } from "react-redux";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { BannerAction } from "@shared/helpers/promoBanner/types";
+import { flushMetrics } from "helpers/metrics";
 import { BannerPage } from "popup/components/promoBanner/BannerPage";
 import { ROUTES } from "popup/constants/routes";
 import { isRemoteConfigInitializedSelector } from "popup/ducks/remoteConfig";
@@ -74,10 +75,15 @@ export const PromoBanner = () => {
         durationMs: Date.now() - openedAt,
       });
     };
-    // The popup closing unloads the document without unmounting anything.
-    window.addEventListener("pagehide", close);
+    // The popup closing unloads the document without unmounting anything,
+    // and before the SDK's timer can upload the event, so it is flushed.
+    const closeOnPageHide = () => {
+      close();
+      flushMetrics();
+    };
+    window.addEventListener("pagehide", closeOnPageHide);
     return () => {
-      window.removeEventListener("pagehide", close);
+      window.removeEventListener("pagehide", closeOnPageHide);
       close();
     };
   }, [openedBannerId]);

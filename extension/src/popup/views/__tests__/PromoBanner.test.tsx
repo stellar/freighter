@@ -13,7 +13,7 @@ import {
 } from "@shared/helpers/promoBanner/fixtures";
 import { PromoBannerPayload } from "@shared/helpers/promoBanner/types";
 import { validateBannerPayload } from "@shared/helpers/promoBanner/validate";
-import { emitMetric } from "helpers/metrics";
+import { emitMetric, flushMetrics } from "helpers/metrics";
 import { ROUTES } from "popup/constants/routes";
 import { Wrapper } from "popup/__testHelpers__";
 import { PromoBanner } from "popup/views/PromoBanner";
@@ -26,9 +26,11 @@ jest.mock("popup/helpers/navigate", () => ({
 jest.mock("helpers/metrics", () => ({
   ...jest.requireActual("helpers/metrics"),
   emitMetric: jest.fn(),
+  flushMetrics: jest.fn(),
 }));
 
 const mockEmitMetric = emitMetric as jest.Mock;
+const mockFlushMetrics = flushMetrics as jest.Mock;
 
 // The calls that reported the named event, each as [name, properties].
 const eventsNamed = (name: string) =>
@@ -552,12 +554,23 @@ describe("PromoBanner page", () => {
     expect(eventsNamed("promo_banner.page_closed")).toHaveLength(1);
     cleanup();
     expect(eventsNamed("promo_banner.page_closed")).toHaveLength(1);
+    // Leaving inside the app needs no flush: the document lives on.
+    expect(mockFlushMetrics).not.toHaveBeenCalled();
     jest.clearAllMocks();
 
-    // The popup closing, which unloads the page without unmounting it.
+    // The popup closing, which unloads the page without unmounting it. The
+    // event is flushed after it is queued, or it dies with the document.
     renderPage();
     fireEvent(window, new Event("pagehide"));
     expect(eventsNamed("promo_banner.page_closed")).toHaveLength(1);
+    expect(mockFlushMetrics).toHaveBeenCalledTimes(1);
+    expect(mockFlushMetrics.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mockEmitMetric.mock.invocationCallOrder[
+        mockEmitMetric.mock.calls.findIndex(
+          ([name]) => name === "promo_banner.page_closed",
+        )
+      ],
+    );
     cleanup();
     expect(eventsNamed("promo_banner.page_closed")).toHaveLength(1);
   });

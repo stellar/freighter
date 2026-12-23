@@ -376,9 +376,7 @@ export const initAmplitude = async () => {
 
     // Flush any queued events before the popup window closes so they aren't lost.
     if (typeof window !== "undefined") {
-      window.addEventListener("beforeunload", () => {
-        amplitude.flush();
-      });
+      window.addEventListener("beforeunload", flushMetrics);
     }
   } catch (e) {
     console.error(
@@ -660,6 +658,20 @@ export const emitMetric = (
 
   amplitude.track(name, eventProperties);
   return true;
+};
+
+/**
+ * Sends the queued events now. The SDK only queues on `track` and uploads on
+ * a timer, which never fires in a document that is unloading. An event sent
+ * from a `pagehide` handler is queued after the `beforeunload` flush above,
+ * so its sender calls this after it. If the upload does not finish, the SDK
+ * has saved the event and sends it when the popup next opens.
+ */
+export const flushMetrics = () => {
+  if (!AMPLITUDE_KEY || !hasInitialized) {
+    return;
+  }
+  amplitude.flush();
 };
 
 // ---------------------------------------------------------------------------
