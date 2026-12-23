@@ -121,14 +121,6 @@ export function useSendQueryParams() {
       }
     }
 
-    // Pre-populate the amount if provided and well formed: a decimal above
-    // zero with up to seven places. It only fills the amount field. Once the
-    // balances load, SendAmount clears an amount with more decimals than the
-    // token has, and checks it against the balance.
-    if (amountParam && AMOUNT_PATTERN.test(amountParam)) {
-      dispatch(saveAmount(amountParam));
-    }
-
     // Pre-populate asset if provided and valid, otherwise default to native
     if (assetParam) {
       try {
@@ -136,6 +128,15 @@ export function useSendQueryParams() {
         dispatch(saveAsset(assetParam));
         dispatch(saveIsCollectible(false));
         dispatch(saveIsToken(isContractId(asset.issuer)));
+
+        // Pre-populate the amount if well formed: a decimal above zero with up
+        // to seven places. It is in this asset's units, so it is dropped when
+        // the asset is missing or invalid. It only fills the amount field. Once
+        // the balances load, SendAmount clears an amount with more decimals
+        // than the token has, and checks it against the balance.
+        if (amountParam && AMOUNT_PATTERN.test(amountParam)) {
+          dispatch(saveAmount(amountParam));
+        }
       } catch {
         // Invalid asset param: keep current asset/flags when already selected.
         if (!currentAssetRef.current) {

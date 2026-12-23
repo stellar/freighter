@@ -2,7 +2,7 @@ import React from "react";
 import { Provider } from "react-redux";
 import { useLocation } from "react-router-dom";
 import { renderHook, act } from "@testing-library/react";
-import { StrKey } from "stellar-sdk";
+import { Asset, StrKey } from "stellar-sdk";
 import {
   makeDummyStore,
   TEST_PUBLIC_KEY,
@@ -95,6 +95,9 @@ describe("useSendQueryParams", () => {
             code: "USDC",
             issuer: "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM",
           };
+        }
+        if (canonical === "native") {
+          return Asset.native();
         }
         throw new Error("Invalid asset");
       },
@@ -330,7 +333,7 @@ describe("useSendQueryParams", () => {
     it("should save a well-formed amount", () => {
       mockUseLocation.mockReturnValue({
         pathname: "/send",
-        search: "?amount=10.5",
+        search: `?asset=${validAsset}&amount=10.5`,
         state: null,
       });
 
@@ -344,7 +347,7 @@ describe("useSendQueryParams", () => {
       (amount) => {
         mockUseLocation.mockReturnValue({
           pathname: "/send",
-          search: `?amount=${encodeURIComponent(amount)}`,
+          search: `?asset=${validAsset}&amount=${encodeURIComponent(amount)}`,
           state: null,
         });
 
@@ -355,6 +358,50 @@ describe("useSendQueryParams", () => {
         );
       },
     );
+
+    it.each([
+      ["no asset selected", undefined],
+      ["an asset already selected", validAsset],
+    ])(
+      "should ignore the amount when its asset is invalid, with %s",
+      (_, selectedAsset) => {
+        mockUseLocation.mockReturnValue({
+          pathname: "/send",
+          search: "?asset=USDC:INVALID&amount=500",
+          state: null,
+        });
+
+        const { store } = renderHookWithStore({
+          ...defaultState,
+          transactionSubmission: {
+            ...transactionSubmissionInitialState,
+            transactionData: {
+              ...transactionSubmissionInitialState.transactionData,
+              asset: selectedAsset,
+            },
+          },
+        } as any);
+
+        const { transactionData } = (store.getState() as any)
+          .transactionSubmission;
+        expect(transactionData.asset).toBe(selectedAsset ?? "native");
+        expect(transactionData.amount).toBe(
+          transactionSubmissionInitialState.transactionData.amount,
+        );
+      },
+    );
+
+    it("should ignore an amount with no asset", () => {
+      mockUseLocation.mockReturnValue({
+        pathname: "/send",
+        search: "?amount=10.5",
+        state: null,
+      });
+
+      const { dispatchSpy } = renderHookWithStore();
+
+      expect(dispatchSpy).not.toHaveBeenCalledWith(saveAmount("10.5"));
+    });
 
     it("should save an amount beside a destination and an asset", () => {
       mockUseLocation.mockReturnValue({
