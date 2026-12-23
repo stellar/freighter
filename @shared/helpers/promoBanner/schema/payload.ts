@@ -29,7 +29,7 @@ export const card = object({
 export const payload = object({
   schema_version: literal(1),
   priority: optional(
-    describe(number(), "Order in the carousel, highest first. Default 0."),
+    describe(number(), "The highest of the live banners shows. Default 0."),
   ),
   networks: optional(
     describe(

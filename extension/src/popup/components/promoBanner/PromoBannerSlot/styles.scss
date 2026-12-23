@@ -1,0 +1,8 @@
+.PromoBannerSlot {
+  display: flex;
+  width: 100%;
+  // The popup has no viewport: Chrome sizes the window to its content, so a
+  // wide card would widen the popup itself. Containment keeps the card out
+  // of the document's min-content width, as on the account header.
+  contain: inline-size;
+}

@@ -92,8 +92,6 @@ import { modifyAssetsList } from "./handlers/modifyAssetsList";
 import { getIsAccountMismatch } from "./handlers/getIsAccountMismatch";
 import { changeAssetVisibility } from "./handlers/changeAssetVisibility";
 import { getHiddenAssets } from "./handlers/getHiddenAssets";
-import { getEthenaLaunchBannerDismissed } from "./handlers/getEthenaLaunchBannerDismissed";
-import { dismissEthenaLaunchBanner } from "./handlers/dismissEthenaLaunchBanner";
 import {
   dismissPromoBanner,
   getDismissedPromoBanners,
@@ -604,16 +602,6 @@ export const popupMessageListener = (
         request,
         localStore,
         sessionStore,
-      });
-    }
-    case SERVICE_TYPES.GET_ETHENA_LAUNCH_BANNER_DISMISSED: {
-      return getEthenaLaunchBannerDismissed({
-        localStore,
-      });
-    }
-    case SERVICE_TYPES.DISMISS_ETHENA_LAUNCH_BANNER: {
-      return dismissEthenaLaunchBanner({
-        localStore,
       });
     }
     case SERVICE_TYPES.GET_DISMISSED_PROMO_BANNERS: {
