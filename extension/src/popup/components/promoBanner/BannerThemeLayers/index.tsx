@@ -21,7 +21,9 @@ export const BannerThemeLayers = ({
   size,
   hideImage = false,
 }: BannerThemeLayersProps) => {
-  const [hasImageFailed, setHasImageFailed] = useState(false);
+  // The URL that failed to load. A banner with a different image URL can
+  // take over this same component, and its image should still be tried.
+  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
 
   if (theme.textTone === null) {
     return null;
@@ -36,12 +38,12 @@ export const BannerThemeLayers = ({
       style={theme.style}
       aria-hidden="true"
     >
-      {theme.imageUrl && !hideImage && !hasImageFailed ? (
+      {theme.imageUrl && !hideImage && failedImageUrl !== theme.imageUrl ? (
         <img
           className="BannerThemeLayers__image"
           src={theme.imageUrl}
           alt=""
-          onError={() => setHasImageFailed(true)}
+          onError={() => setFailedImageUrl(theme.imageUrl)}
         />
       ) : null}
       {theme.modifiers.includes("glow") ? (

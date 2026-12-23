@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { captureException } from "@sentry/browser";
@@ -143,6 +143,45 @@ describe("PromoBanners", () => {
     ).toBeInTheDocument();
     expect(dismiss).toHaveBeenCalledWith("high");
     expect(screen.queryByTestId("promo-banner-card-high")).toBeNull();
+  });
+
+  it("draws the next banner's image after the closed banner's image failed", async () => {
+    jest.spyOn(ApiInternal, "dismissPromoBanner").mockResolvedValue(["high"]);
+    const imageCard = (imageUrl: string) => ({
+      title: "Image card",
+      theme: {
+        type: "image" as const,
+        image_url: imageUrl,
+        background_color: "#070908",
+      },
+    });
+    const lowImageUrl = "https://banners.example.org/low.png";
+    renderBanners([
+      makeBanner("high", {
+        priority: 9,
+        card: imageCard("https://banners.example.org/high.png"),
+        translations: undefined,
+      }),
+      makeBanner("low", {
+        priority: 1,
+        card: imageCard(lowImageUrl),
+        translations: undefined,
+      }),
+    ]);
+
+    const high = await screen.findByTestId("promo-banner-card-high");
+    fireEvent.error(
+      high.querySelector(".BannerThemeLayers__image") as HTMLElement,
+    );
+    expect(high.querySelector(".BannerThemeLayers__image")).toBeNull();
+
+    await userEvent.click(screen.getByTestId("promo-banner-dismiss-high"));
+
+    const low = await screen.findByTestId("promo-banner-card-low");
+    expect(low.querySelector(".BannerThemeLayers__image")).toHaveAttribute(
+      "src",
+      lowImageUrl,
+    );
   });
 
   it("leaves the slot empty once the only banner is dismissed", async () => {
