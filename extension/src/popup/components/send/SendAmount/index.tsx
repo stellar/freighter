@@ -464,6 +464,22 @@ export const SendAmount = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asset, destinationAsset]);
 
+  // The amount field limits decimals only while the user types, so an amount
+  // prefilled from the URL can have more than the token allows. The token's
+  // decimals are known once the balances load.
+  const hasTooManyDecimals =
+    !isCollectible &&
+    sendAmountData.state === RequestState.SUCCESS &&
+    sendAmountData.data?.type === AppDataType.RESOLVED &&
+    (getValidBigNumber(amount)?.decimalPlaces() ?? 0) >
+      getAssetDecimals(asset, sendAmountData.data.userBalances, isToken);
+
+  useEffect(() => {
+    if (hasTooManyDecimals) {
+      dispatch(saveAmount(DEFAULT_AMOUNT));
+    }
+  }, [dispatch, hasTooManyDecimals]);
+
   // Soroban: re-simulate whenever destination or asset changes (and on first
   // mount if both are ready). simulationDataRef tracks what was last simulated so
   // we detect genuine changes without watching simulationState.data.
@@ -474,6 +490,10 @@ export const SendAmount = ({
     if (!(isToken || isCollectible)) return;
     if (!destination) return;
     if (isRecipientUnsupported) return;
+    // Wait until the amount has been checked against the token's decimals.
+    // The simulation fails on one with too many, and clearing the amount
+    // afterwards would not run it again.
+    if (isLoading || hasTooManyDecimals) return;
     // Don't stack concurrent simulations.
     if (simulationState.state === RequestState.LOADING) return;
 
@@ -503,6 +523,8 @@ export const SendAmount = ({
     isToken,
     isCollectible,
     isRecipientUnsupported,
+    isLoading,
+    hasTooManyDecimals,
     simulationState.state,
   ]);
 

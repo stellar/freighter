@@ -122,8 +122,9 @@ export function useSendQueryParams() {
     }
 
     // Pre-populate the amount if provided and well formed: a decimal above
-    // zero with up to seven places. It only fills the amount field, which
-    // still checks it against the balance before the user can continue.
+    // zero with up to seven places. It only fills the amount field. Once the
+    // balances load, SendAmount clears an amount with more decimals than the
+    // token has, and checks it against the balance.
     if (amountParam && AMOUNT_PATTERN.test(amountParam)) {
       dispatch(saveAmount(amountParam));
     }
