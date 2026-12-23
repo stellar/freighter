@@ -10,11 +10,10 @@ import { SorobanTokenInterface } from "@shared/constants/soroban/token";
 
 describe("HistoryItem", () => {
   afterAll(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
-  jest
-    .spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp")
-    .mockImplementation(() => {
+  vi.spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp").mockImplementation(
+    () => {
       return {
         to: "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF",
         from: "GCGORBD5DB4JDIKVIA536CJE3EWMWZ6KBUBWZWRQM7Y3NHFRCLOKYVAL",
@@ -22,8 +21,9 @@ describe("HistoryItem", () => {
         fnName: SorobanTokenInterface.transfer,
         amount: 100000000,
       };
-    });
-  jest.spyOn(internalApi, "getTokenDetails").mockImplementation(() => {
+    },
+  );
+  vi.spyOn(internalApi, "getTokenDetails").mockImplementation(() => {
     return Promise.resolve({
       decimals: 7,
       name: "native",
@@ -127,7 +127,7 @@ describe("HistoryItem", () => {
       screen.getByTestId("history-item-amount-component"),
     ).toHaveTextContent("10");
   });
-  it.only("renders failed transactions with payment details", async () => {
+  it("renders failed transactions with payment details", async () => {
     const props = {
       accountBalances: {
         balances: {

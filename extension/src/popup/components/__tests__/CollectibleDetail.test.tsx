@@ -1,3 +1,4 @@
+import type { Mock, MockInstance } from "vitest";
 import React from "react";
 import {
   render,
@@ -27,19 +28,21 @@ import {
 } from "../../__testHelpers__";
 import { Collection } from "@shared/api/types/types";
 
-jest.mock("webextension-polyfill", () => ({
-  tabs: {
-    create: jest.fn(),
+vi.mock("webextension-polyfill", () => ({
+  default: {
+    tabs: {
+      create: vi.fn(),
+    },
   },
 }));
 
-const newTabSpy = jest
+const newTabSpy = vi
   .spyOn(browser.tabs, "create")
   // @ts-ignore
   .mockImplementation(() => Promise.resolve());
 
 /** The props of the Notification the latest toast would render. */
-const lastToastProps = (spy: jest.SpyInstance) => {
+const lastToastProps = (spy: MockInstance) => {
   const renderToast = spy.mock.calls[spy.mock.calls.length - 1][0] as (
     id: string,
   ) => React.ReactElement<{ variant: string; title: string }>;
@@ -638,7 +641,7 @@ describe("CollectibleDetail", () => {
   });
 
   describe("hide outcome", () => {
-    const renderDetail = (handleItemClose: jest.Mock) =>
+    const renderDetail = (handleItemClose: Mock) =>
       render(
         <Wrapper
           routes={[ROUTES.account]}
@@ -690,15 +693,15 @@ describe("CollectibleDetail", () => {
     };
 
     it("closes the detail and confirms when the hide is saved", async () => {
-      const changeVisibility = jest
+      const changeVisibility = vi
         .spyOn(ApiInternal, "changeCollectibleVisibility")
         .mockImplementation(() =>
           Promise.resolve({ hiddenCollectibles: {}, error: "" } as any),
         );
-      const toastSpy = jest
+      const toastSpy = vi
         .spyOn(toast, "custom")
         .mockImplementation(() => "toast");
-      const handleItemClose = jest.fn();
+      const handleItemClose = vi.fn();
 
       renderDetail(handleItemClose);
       await clickHide();
@@ -715,7 +718,7 @@ describe("CollectibleDetail", () => {
     });
 
     it("keeps the detail open and reports the failure when the hide is rejected", async () => {
-      const changeVisibility = jest
+      const changeVisibility = vi
         .spyOn(ApiInternal, "changeCollectibleVisibility")
         .mockImplementation(() =>
           Promise.resolve({
@@ -723,10 +726,10 @@ describe("CollectibleDetail", () => {
             error: "storage failed",
           } as any),
         );
-      const toastSpy = jest
+      const toastSpy = vi
         .spyOn(toast, "custom")
         .mockImplementation(() => "toast");
-      const handleItemClose = jest.fn();
+      const handleItemClose = vi.fn();
 
       renderDetail(handleItemClose);
       await clickHide();

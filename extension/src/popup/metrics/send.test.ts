@@ -1,17 +1,18 @@
+import type { MockedFunction } from "vitest";
 import { emitMetric } from "helpers/metrics";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
 
 import { trackSendFeeBreakdownOpened } from "./send";
 
-jest.mock("helpers/metrics", () => ({
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", () => ({
+  emitMetric: vi.fn(),
 }));
 
-const mockEmitMetric = emitMetric as jest.MockedFunction<typeof emitMetric>;
+const mockEmitMetric = emitMetric as MockedFunction<typeof emitMetric>;
 
 describe("trackSendFeeBreakdownOpened", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("emits the settings entry-point metric", () => {

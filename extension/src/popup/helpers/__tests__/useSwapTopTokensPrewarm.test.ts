@@ -11,17 +11,17 @@ const tokens = [
 ] as any;
 
 describe("prewarmTopTokens", () => {
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("fetches + persists + caches on mainnet when the disk cache is cold", async () => {
-    jest.spyOn(Cache, "getPersistedPopularTokens").mockResolvedValue(null);
-    const setSpy = jest
+    vi.spyOn(Cache, "getPersistedPopularTokens").mockResolvedValue(null);
+    const setSpy = vi
       .spyOn(Cache, "setPersistedPopularTokens")
       .mockResolvedValue();
-    const fetchSpy = jest
+    const fetchSpy = vi
       .spyOn(Trending, "fetchTrendingAssets")
       .mockResolvedValue(tokens);
-    const dispatch = jest.fn();
+    const dispatch = vi.fn();
 
     await prewarmTopTokens({
       networkDetails: MAINNET_NETWORK_DETAILS,
@@ -37,8 +37,8 @@ describe("prewarmTopTokens", () => {
   });
 
   it("does nothing on testnet", async () => {
-    const fetchSpy = jest.spyOn(Trending, "fetchTrendingAssets");
-    const dispatch = jest.fn();
+    const fetchSpy = vi.spyOn(Trending, "fetchTrendingAssets");
+    const dispatch = vi.fn();
 
     await prewarmTopTokens({
       networkDetails: TESTNET_NETWORK_DETAILS,
@@ -50,9 +50,9 @@ describe("prewarmTopTokens", () => {
   });
 
   it("skips the network when the disk cache is already fresh", async () => {
-    jest.spyOn(Cache, "getPersistedPopularTokens").mockResolvedValue(tokens);
-    const fetchSpy = jest.spyOn(Trending, "fetchTrendingAssets");
-    const dispatch = jest.fn();
+    vi.spyOn(Cache, "getPersistedPopularTokens").mockResolvedValue(tokens);
+    const fetchSpy = vi.spyOn(Trending, "fetchTrendingAssets");
+    const dispatch = vi.fn();
 
     await prewarmTopTokens({
       networkDetails: MAINNET_NETWORK_DETAILS,
@@ -64,12 +64,12 @@ describe("prewarmTopTokens", () => {
   });
 
   it("does not persist when the fetch returns nothing", async () => {
-    jest.spyOn(Cache, "getPersistedPopularTokens").mockResolvedValue(null);
-    const setSpy = jest
+    vi.spyOn(Cache, "getPersistedPopularTokens").mockResolvedValue(null);
+    const setSpy = vi
       .spyOn(Cache, "setPersistedPopularTokens")
       .mockResolvedValue();
-    jest.spyOn(Trending, "fetchTrendingAssets").mockResolvedValue([]);
-    const dispatch = jest.fn();
+    vi.spyOn(Trending, "fetchTrendingAssets").mockResolvedValue([]);
+    const dispatch = vi.fn();
 
     await prewarmTopTokens({
       networkDetails: MAINNET_NETWORK_DETAILS,
@@ -81,11 +81,11 @@ describe("prewarmTopTokens", () => {
   });
 
   it("swallows fetch errors (best-effort)", async () => {
-    jest.spyOn(Cache, "getPersistedPopularTokens").mockResolvedValue(null);
-    jest
-      .spyOn(Trending, "fetchTrendingAssets")
-      .mockRejectedValue(new Error("network down"));
-    const dispatch = jest.fn();
+    vi.spyOn(Cache, "getPersistedPopularTokens").mockResolvedValue(null);
+    vi.spyOn(Trending, "fetchTrendingAssets").mockRejectedValue(
+      new Error("network down"),
+    );
+    const dispatch = vi.fn();
 
     await expect(
       prewarmTopTokens({

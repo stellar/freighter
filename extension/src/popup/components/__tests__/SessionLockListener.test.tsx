@@ -1,3 +1,4 @@
+import type { Mock, MockedFunction } from "vitest";
 import React from "react";
 import { render, act } from "@testing-library/react";
 import { Provider } from "react-redux";
@@ -9,31 +10,33 @@ import { loadAccount } from "@shared/api/internal";
 import { SERVICE_TYPES } from "@shared/constants/services";
 import { ROUTES } from "popup/constants/routes";
 import { reducer as authReducer } from "popup/ducks/accountServices";
-// helpers/metrics is globally auto-mocked in config/jest/setupTests.tsx, so
+// helpers/metrics is globally auto-mocked in config/vitest/setup.tsx, so
 // this import resolves to the mocked export.
 import { resetAnalyticsUserIdReconciliation } from "helpers/metrics";
 import { SessionLockListener } from "../SessionLockListener";
 
 type RuntimeHandler = (message: unknown) => void | Promise<void>;
 
-const listeners: RuntimeHandler[] = [];
-const mockLoadAccount = loadAccount as jest.MockedFunction<typeof loadAccount>;
-const mockResetReconciliation = resetAnalyticsUserIdReconciliation as jest.Mock;
+const listeners: RuntimeHandler[] = vi.hoisted(() => []);
+const mockLoadAccount = loadAccount as MockedFunction<typeof loadAccount>;
+const mockResetReconciliation = resetAnalyticsUserIdReconciliation as Mock;
 
-jest.mock("webextension-polyfill", () => ({
-  runtime: {
-    onMessage: {
-      addListener: jest.fn((h: RuntimeHandler) => listeners.push(h)),
-      removeListener: jest.fn((h: RuntimeHandler) => {
-        const idx = listeners.indexOf(h);
-        if (idx >= 0) listeners.splice(idx, 1);
-      }),
+vi.mock("webextension-polyfill", () => ({
+  default: {
+    runtime: {
+      onMessage: {
+        addListener: vi.fn((h: RuntimeHandler) => listeners.push(h)),
+        removeListener: vi.fn((h: RuntimeHandler) => {
+          const idx = listeners.indexOf(h);
+          if (idx >= 0) listeners.splice(idx, 1);
+        }),
+      },
     },
   },
 }));
 
-jest.mock("@shared/api/internal", () => ({
-  loadAccount: jest.fn(),
+vi.mock("@shared/api/internal", () => ({
+  loadAccount: vi.fn(),
 }));
 
 const makeStore = () =>
@@ -97,7 +100,7 @@ describe("SessionLockListener", () => {
   beforeEach(() => {
     listeners.length = 0;
     lastLocation = null;
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockLoadAccount.mockResolvedValue(loadedAccount);
   });
 
@@ -239,7 +242,7 @@ describe("SessionLockListener", () => {
   // that could crash the surface in production.
   it("does not throw when loadAccount rejects on SESSION_UNLOCKED", async () => {
     const store = makeStore();
-    const consoleSpy = jest
+    const consoleSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
     mockLoadAccount.mockRejectedValueOnce(new Error("network down"));

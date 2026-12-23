@@ -1,4 +1,7 @@
-import * as publicInterface from "@stellar/varial-sdk";
+import { createRequire } from "node:module";
+
+// Loads the built package the way a Node server would.
+const publicInterface = createRequire(import.meta.url)("@stellar/varial-sdk");
 
 describe.each(Object.keys(publicInterface.default))("%s", (fn) => {
   test("exits gracefully in node", async () => {

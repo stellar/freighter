@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { emitMetric } from "helpers/metrics";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
 import {
@@ -8,9 +9,11 @@ import {
   trackPositionsEmptyCtaSelected,
 } from "popup/metrics/positions";
 
-jest.mock("helpers/metrics", () => ({ emitMetric: jest.fn() }));
-const mocked = emitMetric as jest.Mock;
-beforeEach(() => mocked.mockReset());
+vi.mock("helpers/metrics", () => ({ emitMetric: vi.fn() }));
+const mocked = emitMetric as Mock;
+beforeEach(() => {
+  mocked.mockReset();
+});
 
 describe("positions metrics", () => {
   it("reports a pool card tap", () => {

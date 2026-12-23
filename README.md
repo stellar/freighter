@@ -130,18 +130,15 @@ from the `@shared/constants` workspace as if it were a published npm package.
 
 ### Dependencies
 
-Many dev dependencies (such as Typescript, linters, Webpack, etc.) have been
-moved to the root `package.json` to allow devs to upgrade these libraries all in
-one place.
+Many dev dependencies (such as Typescript, linters, Vite, etc.) have been moved
+to the root `package.json` to allow devs to upgrade these libraries all in one
+place.
 
 ### Pushing to repo
 
-This repo will run a pre-push hook before pushing. This hook will run the cmd
-`yarn build:extension:translations` to check if any strings in the extension
-need to be added to the translations JSON. If there is no need to update the
-translations JSON, the push will go through. If there is a need to update, the
-changes will be automatically committed to your branch and the push will be
-aborted. You will need to run `git push` again.
+A pre-commit hook runs `yarn translations:extract`, which adds any new strings
+in the extension to the translations JSON and stages the result with your
+commit.
 
 NOTE: If you're using nvm and run into an error where the git hook is using an
 incompatible version of node, create a file `~/.huskryc` on your system and

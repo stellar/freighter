@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import {
   act,
@@ -37,38 +38,45 @@ const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
 const HW_SIGNED_XDR = "AAAA-signed-by-device";
 const SOFTWARE_SIGNED_XDR = "AAAA-signed-in-page";
 
-const mockSignSoroban = jest.fn();
-const mockGetTokenPrices = jest.fn();
-const mockFetchBalances = jest.fn().mockResolvedValue({ balances: {} });
+const mockSignSoroban = vi.hoisted(() => vi.fn());
+const mockGetTokenPrices = vi.hoisted(() => vi.fn());
+const mockFetchBalances = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ balances: {} }),
+);
 
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
   signFreighterSorobanTransaction: (...args: unknown[]) =>
     mockSignSoroban(...args),
   getTokenPrices: (...args: unknown[]) => mockGetTokenPrices(...args),
 }));
 
-jest.mock("helpers/hooks/useGetBalances", () => ({
-  ...jest.requireActual("helpers/hooks/useGetBalances"),
+vi.mock("helpers/hooks/useGetBalances", async () => ({
+  ...(await vi.importActual<typeof import("helpers/hooks/useGetBalances")>(
+    "helpers/hooks/useGetBalances",
+  )),
   useGetBalances: () => ({ fetchData: mockFetchBalances }),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
-const mockFetch = jest.fn();
+const mockFetch = vi.fn();
 
-const { emitMetric, emitScreenViewed } =
-  jest.requireMock<typeof import("helpers/metrics")>("helpers/metrics");
+const { emitMetric, emitScreenViewed } = await import("helpers/metrics");
 
 const emittedMetricNames = () =>
-  (emitMetric as jest.Mock).mock.calls.map(([name]) => name);
+  (emitMetric as Mock).mock.calls.map(([name]) => name);
 
 const emittedProps = (eventName: string): Record<string, unknown> => {
-  const call = (emitMetric as jest.Mock).mock.calls.find(
+  const call = (emitMetric as Mock).mock.calls.find(
     ([name]) => name === eventName,
   );
   expect(call).toBeDefined();
@@ -176,7 +184,7 @@ const renderSubmit = ({
 }) =>
   render(
     <Wrapper routes={["/"]} state={makeState({ xdr, ...stateOverrides })}>
-      <EarnSubmit xdr={xdrProp} onExit={jest.fn()} />
+      <EarnSubmit xdr={xdrProp} onExit={vi.fn()} />
     </Wrapper>,
   );
 
@@ -189,7 +197,7 @@ describe("EarnSubmit", () => {
   const originalFetch = global.fetch;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockGetTokenPrices.mockResolvedValue({});
     mockSignSoroban.mockResolvedValue({
       signedTransaction: SOFTWARE_SIGNED_XDR,
@@ -367,11 +375,11 @@ describe("EarnSubmit", () => {
   it("reports the transaction's details each time the record opens them, and not the record itself", async () => {
     const DETAILS_VIEW = ["earn_deposit_transaction_details", { flow: "earn" }];
     const detailsViews = () =>
-      (emitScreenViewed as jest.Mock).mock.calls.filter(
+      (emitScreenViewed as Mock).mock.calls.filter(
         ([name]) => name === "earn_deposit_transaction_details",
       );
     // Horizon's read stays in flight; the record has the envelope already.
-    const horizon = jest
+    const horizon = vi
       .spyOn(StellarSdkServer, "stellarSdkServer")
       .mockReturnValue({
         transactions: () => ({
@@ -419,7 +427,7 @@ describe("EarnSubmit", () => {
 
       expect(detailsViews()).toEqual([DETAILS_VIEW, DETAILS_VIEW]);
       expect(
-        (emitScreenViewed as jest.Mock).mock.calls.filter(
+        (emitScreenViewed as Mock).mock.calls.filter(
           ([name]) => name === "earn_withdraw_transaction_details",
         ),
       ).toEqual([]);
@@ -453,7 +461,7 @@ describe("useSubmitEarnTxData", () => {
   const originalFetch = global.fetch;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockGetTokenPrices.mockResolvedValue({});
     mockSignSoroban.mockResolvedValue({
       signedTransaction: SOFTWARE_SIGNED_XDR,
@@ -524,7 +532,7 @@ describe("useSubmitEarnTxData", () => {
   // rather than reading them itself: the position before it (100) plus half
   // the 0.5 deposited.
   it("tells Home which deposit to wait for once it lands", async () => {
-    const saveAwaitedPositionChange = jest.spyOn(
+    const saveAwaitedPositionChange = vi.spyOn(
       EarnDuck,
       "saveAwaitedPositionChange",
     );
@@ -553,7 +561,7 @@ describe("useSubmitEarnTxData", () => {
   it("sets no bar for Home when the balance before the deposit is unknown", async () => {
     // Its read failed. A bar from 0 would pass on the old balance at Home's
     // first read, so Home re-reads until the wait runs out instead.
-    const saveAwaitedPositionChange = jest.spyOn(
+    const saveAwaitedPositionChange = vi.spyOn(
       EarnDuck,
       "saveAwaitedPositionChange",
     );
@@ -575,7 +583,7 @@ describe("useSubmitEarnTxData", () => {
   });
 
   it("leaves Home nothing to wait for when the network rejects the deposit", async () => {
-    const saveAwaitedPositionChange = jest.spyOn(
+    const saveAwaitedPositionChange = vi.spyOn(
       EarnDuck,
       "saveAwaitedPositionChange",
     );

@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import {
   getBlendEarnOptions,
   getBlendPools,
@@ -15,10 +16,10 @@ import {
 import { PUBLIC_SACS } from "@shared/api/__tests__/fixtures/sac";
 import { NETWORKS } from "@shared/constants/stellar";
 
-jest.mock("../extensionMessaging");
-jest.mock("@sentry/browser", () => ({ captureException: jest.fn() }));
+vi.mock("../extensionMessaging");
+vi.mock("@sentry/browser", () => ({ captureException: vi.fn() }));
 
-const mockedSend = sendMessageToBackground as jest.Mock;
+const mockedSend = sendMessageToBackground as Mock;
 const networkDetails = { network: "PUBLIC" } as never;
 const testnetDetails = { network: "TESTNET" } as never;
 
@@ -878,7 +879,7 @@ describe("getBlendPositions", () => {
 
 describe("Blend error reporting", () => {
   beforeEach(() => {
-    (captureException as jest.Mock).mockClear();
+    (captureException as Mock).mockClear();
   });
 
   // Same as the other v2 clients: the Sentry message goes through
@@ -896,7 +897,7 @@ describe("Blend error reporting", () => {
       }),
     ).rejects.toThrow(JSON.stringify(body));
 
-    const [message] = (captureException as jest.Mock).mock.calls[0];
+    const [message] = (captureException as Mock).mock.calls[0];
     expect(message).toContain("Failed to fetch Blend positions - 500");
     expect(message).not.toContain(PUBLIC_KEY);
   });
@@ -944,12 +945,12 @@ describe("a supplied token's decimals", () => {
     return positions[0].blend!.supply[0].decimals;
   };
 
-  it.each([0, 18, 70])("keeps a reported scale of %p", async (decimals) => {
+  it.each([0, 18, 70])("keeps a reported scale of %s", async (decimals) => {
     expect(await supplyRowDecimals(decimals)).toBe(decimals);
   });
 
   it.each([100000, -1, 71, 7.5])(
-    "reads a reported scale of %p as unknown",
+    "reads a reported scale of %s as unknown",
     async (decimals) => {
       expect(await supplyRowDecimals(decimals)).toBeNull();
     },

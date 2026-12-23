@@ -290,14 +290,11 @@ jobs:
         # BUILD_TYPE=beta: previews get extension.beta's flag targeting and
         # analytics cohort ("Bundle Id" user property), not production's.
         env:
+          BUILD_TYPE: beta
           AMPLITUDE_KEY: ${{ secrets.AMPLITUDE_KEY }}
           AMPLITUDE_EXPERIMENT_DEPLOYMENT_KEY:
             ${{ secrets.AMPLITUDE_EXPERIMENT_DEPLOYMENT_KEY }}
-        run: >
-          yarn && yarn build:freighter-api && yarn build:extension:production
-          --env AMPLITUDE_KEY="$AMPLITUDE_KEY"
-          AMPLITUDE_EXPERIMENT_DEPLOYMENT_KEY="$AMPLITUDE_EXPERIMENT_DEPLOYMENT_KEY"
-          BUILD_TYPE="beta"
+        run: yarn && yarn build:freighter-api && yarn build:extension:production
 
       - name: Use BETA icons
         run: |
@@ -306,7 +303,7 @@ jobs:
 
       - name: Assert built manifest has no top-level `key` field
         # The source-manifest assertion above catches a hand-edited `key`,
-        # but a webpack plugin / postinstall script / transitive dep could
+        # but a Vite plugin / postinstall script / transitive dep could
         # still inject one into the built output. Re-check post-build,
         # pre-zip, so the shipping artifact is what we asserted on.
         run: |

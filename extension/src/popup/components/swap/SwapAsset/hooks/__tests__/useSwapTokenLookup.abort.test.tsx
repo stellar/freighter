@@ -1,10 +1,11 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import { renderHook, act, waitFor } from "@testing-library/react";
 
 // The hook reads the App store singleton directly for the token-list / popular
 // caches; stub it with empty (but well-shaped) cache slices.
-jest.mock("popup/App", () => ({
+vi.mock("popup/App", () => ({
   store: {
     getState: () => ({
       cache: { tokenLists: [], popularTokens: {}, icons: {} },
@@ -13,32 +14,36 @@ jest.mock("popup/App", () => ({
 }));
 // No verified lists cached -> the hook fetches them; return empty so it proceeds
 // straight to the search request.
-jest.mock("@shared/api/helpers/token-list", () => ({
-  getCombinedAssetListData: jest.fn().mockResolvedValue([]),
+vi.mock("@shared/api/helpers/token-list", () => ({
+  getCombinedAssetListData: vi.fn().mockResolvedValue([]),
 }));
-jest.mock("popup/helpers/searchAsset", () => ({
-  searchAsset: jest.fn().mockResolvedValue({ _embedded: { records: [] } }),
+vi.mock("popup/helpers/searchAsset", () => ({
+  searchAsset: vi.fn().mockResolvedValue({ _embedded: { records: [] } }),
 }));
-jest.mock("popup/helpers/assetList", () => ({
-  splitVerifiedAssetCurrency: jest.fn(),
+vi.mock("popup/helpers/assetList", () => ({
+  splitVerifiedAssetCurrency: vi.fn(),
 }));
-jest.mock("popup/helpers/trendingAssets", () => ({
-  ...jest.requireActual("popup/helpers/trendingAssets"),
-  fetchTrendingAssets: jest.fn().mockResolvedValue([]),
+vi.mock("popup/helpers/trendingAssets", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/trendingAssets")>(
+    "popup/helpers/trendingAssets",
+  )),
+  fetchTrendingAssets: vi.fn().mockResolvedValue([]),
 }));
 // The disk cache lives in the background; nothing is persisted.
-jest.mock("popup/helpers/swapPopularTokensCache", () => ({
-  getPersistedPopularTokens: jest.fn().mockResolvedValue(null),
-  setPersistedPopularTokens: jest.fn().mockResolvedValue(undefined),
+vi.mock("popup/helpers/swapPopularTokensCache", () => ({
+  getPersistedPopularTokens: vi.fn().mockResolvedValue(null),
+  setPersistedPopularTokens: vi.fn().mockResolvedValue(undefined),
 }));
-jest.mock("@sentry/browser", () => ({
-  ...jest.requireActual("@sentry/browser"),
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", async () => ({
+  ...(await vi.importActual<typeof import("@sentry/browser")>(
+    "@sentry/browser",
+  )),
+  captureException: vi.fn(),
 }));
 // The real read goes to the background, which tests don't run. Nothing is
 // hidden unless a test says otherwise.
-const mockReadHiddenAssets = jest.fn().mockResolvedValue({});
-jest.mock("popup/helpers/useHiddenAssets", () => ({
+const mockReadHiddenAssets = vi.hoisted(() => vi.fn().mockResolvedValue({}));
+vi.mock("popup/helpers/useHiddenAssets", () => ({
   readHiddenAssets: (...args: unknown[]) => mockReadHiddenAssets(...args),
 }));
 
@@ -70,7 +75,7 @@ const deferred = () => {
 
 describe("useSwapTokenLookup fetchData — abort race (§ batch4 task 7)", () => {
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockReadHiddenAssets.mockResolvedValue({});
     resetSwapIdleCacheForTests();
   });
@@ -89,7 +94,7 @@ describe("useSwapTokenLookup fetchData — abort race (§ batch4 task 7)", () =>
     };
 
     // First lookup succeeds and caches USDC under this term
-    (splitVerifiedAssetCurrency as jest.Mock).mockResolvedValueOnce({
+    (splitVerifiedAssetCurrency as Mock).mockResolvedValueOnce({
       verifiedAssets: [{ code: "USDC", issuer: "GUSD", domain: null }],
       unverifiedAssets: [],
     });
@@ -103,7 +108,7 @@ describe("useSwapTokenLookup fetchData — abort race (§ batch4 task 7)", () =>
     // USDC is hidden, then the discovery request fails, so the hook falls
     // back to the cached result. It must not bring USDC back.
     mockReadHiddenAssets.mockResolvedValue({ "USDC:GUSD": "hidden" });
-    (splitVerifiedAssetCurrency as jest.Mock).mockRejectedValueOnce(
+    (splitVerifiedAssetCurrency as Mock).mockRejectedValueOnce(
       new Error("stellar.expert down"),
     );
     await act(async () => {
@@ -133,7 +138,7 @@ describe("useSwapTokenLookup fetchData — abort race (§ batch4 task 7)", () =>
       searchTerm: "",
     };
 
-    (splitVerifiedAssetCurrency as jest.Mock).mockResolvedValueOnce({
+    (splitVerifiedAssetCurrency as Mock).mockResolvedValueOnce({
       verifiedAssets: [],
       unverifiedAssets: [],
     });
@@ -145,7 +150,7 @@ describe("useSwapTokenLookup fetchData — abort race (§ batch4 task 7)", () =>
     ).toEqual(["USDC"]);
 
     // Revalidation never settles, so what is on screen is the cached repaint.
-    (splitVerifiedAssetCurrency as jest.Mock).mockReturnValueOnce(
+    (splitVerifiedAssetCurrency as Mock).mockReturnValueOnce(
       new Promise(() => {}),
     );
     await act(async () => {
@@ -179,8 +184,8 @@ describe("useSwapTokenLookup fetchData — abort race (§ batch4 task 7)", () =>
         <Provider store={store}>{children}</Provider>
       );
       const { result } = renderHook(() => useSwapTokenLookup(), { wrapper });
-      (fetchTrendingAssets as jest.Mock).mockResolvedValue([popularUsdc]);
-      (splitVerifiedAssetCurrency as jest.Mock).mockResolvedValueOnce({
+      (fetchTrendingAssets as Mock).mockResolvedValue([popularUsdc]);
+      (splitVerifiedAssetCurrency as Mock).mockResolvedValueOnce({
         verifiedAssets: [{ code: "USDC", issuer: "GUSD", domain: null }],
         unverifiedAssets: [],
       });
@@ -194,13 +199,13 @@ describe("useSwapTokenLookup fetchData — abort race (§ batch4 task 7)", () =>
     };
 
     afterEach(() => {
-      (fetchTrendingAssets as jest.Mock).mockResolvedValue([]);
+      (fetchTrendingAssets as Mock).mockResolvedValue([]);
     });
 
     it("leaves Popular on the cached repaint", async () => {
       const result = await fillIdleCache();
 
-      (splitVerifiedAssetCurrency as jest.Mock).mockReturnValueOnce(
+      (splitVerifiedAssetCurrency as Mock).mockReturnValueOnce(
         new Promise(() => {}),
       );
       await act(async () => {
@@ -216,7 +221,7 @@ describe("useSwapTokenLookup fetchData — abort race (§ batch4 task 7)", () =>
     it("leaves Popular when the refresh fails and the cache is served", async () => {
       const result = await fillIdleCache();
 
-      (splitVerifiedAssetCurrency as jest.Mock).mockRejectedValueOnce(
+      (splitVerifiedAssetCurrency as Mock).mockRejectedValueOnce(
         new Error("stellar.expert down"),
       );
       await act(async () => {
@@ -247,7 +252,7 @@ describe("useSwapTokenLookup fetchData — abort race (§ batch4 task 7)", () =>
       searchTerm: "usd",
     };
 
-    (splitVerifiedAssetCurrency as jest.Mock).mockResolvedValueOnce({
+    (splitVerifiedAssetCurrency as Mock).mockResolvedValueOnce({
       verifiedAssets: [],
       unverifiedAssets: [],
     });
@@ -258,7 +263,7 @@ describe("useSwapTokenLookup fetchData — abort race (§ batch4 task 7)", () =>
       result.current.state.data?.sections.yourTokens.map((r) => r.code),
     ).toEqual(["USDC"]);
 
-    (splitVerifiedAssetCurrency as jest.Mock).mockReturnValueOnce(
+    (splitVerifiedAssetCurrency as Mock).mockReturnValueOnce(
       new Promise(() => {}),
     );
     await act(async () => {
@@ -280,7 +285,7 @@ describe("useSwapTokenLookup fetchData — abort race (§ batch4 task 7)", () =>
     // to the current ("fresh") one (FIFO: the stale call is invoked first).
     const staleSplit = deferred();
     const freshSplit = deferred();
-    (splitVerifiedAssetCurrency as jest.Mock)
+    (splitVerifiedAssetCurrency as Mock)
       .mockReturnValueOnce(staleSplit.promise)
       .mockReturnValueOnce(freshSplit.promise);
 
@@ -341,7 +346,7 @@ describe("useSwapTokenLookup fetchData — abort race (§ batch4 task 7)", () =>
 
 describe("useSwapTokenLookup fetchData — failure reporting", () => {
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     resetSwapIdleCacheForTests();
   });
 
@@ -358,7 +363,7 @@ describe("useSwapTokenLookup fetchData — failure reporting", () => {
       );
       const failingCall =
         lookup === "search" ? searchAsset : fetchTrendingAssets;
-      (failingCall as jest.Mock).mockRejectedValueOnce(failure);
+      (failingCall as Mock).mockRejectedValueOnce(failure);
       const store = makeDummyStore({ settings: { assetsLists: {} } });
       const wrapper = ({ children }: { children: React.ReactNode }) => (
         <Provider store={store}>{children}</Provider>

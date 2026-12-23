@@ -14,7 +14,7 @@ import { mockAccounts, mockCollectibles, Wrapper } from "../../__testHelpers__";
 // The real detail sheet fetches metadata and owns its own sub-sheets; none of
 // that is what this file exercises. The stub reports which collectible it was
 // handed, which is exactly the state the close timer can corrupt.
-jest.mock("popup/components/account/CollectibleDetail", () => ({
+vi.mock("popup/components/account/CollectibleDetail", () => ({
   CollectibleDetail: ({
     selectedCollectible,
     handleItemClose,
@@ -37,8 +37,8 @@ jest.mock("popup/components/account/CollectibleDetail", () => ({
   ),
 }));
 
-const mockRefreshHiddenCollectibles = jest.fn().mockResolvedValue(undefined);
-const mockIsCollectibleHidden = jest.fn().mockReturnValue(false);
+const mockRefreshHiddenCollectibles = vi.fn().mockResolvedValue(undefined);
+const mockIsCollectibleHidden = vi.fn().mockReturnValue(false);
 
 const renderCollectibles = () =>
   render(
@@ -81,13 +81,13 @@ const renderCollectibles = () =>
 
 describe("AccountCollectibles detail sheet", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    jest.useFakeTimers();
+    vi.clearAllMocks();
+    vi.useFakeTimers();
   });
 
   afterEach(() => {
-    jest.runOnlyPendingTimers();
-    jest.useRealTimers();
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
   });
 
   it("keeps a collectible reopened during the close animation", () => {
@@ -112,7 +112,7 @@ describe("AccountCollectibles detail sheet", () => {
 
     // The cleanup queued by the close must not land on the reopened sheet.
     act(() => {
-      jest.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS * 2);
+      vi.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS * 2);
     });
 
     expect(screen.getByTestId("collectible-detail-stub")).toBeDefined();

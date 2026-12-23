@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import {
   Account,
   Address,
@@ -35,12 +36,14 @@ import {
   isExpectedWithdrawTransaction,
 } from "../blendWithdraw";
 
-jest.mock("@shared/api/helpers/getAccountSequence", () => ({
-  getAccountSequence: jest.fn(),
+vi.mock("@shared/api/helpers/getAccountSequence", () => ({
+  getAccountSequence: vi.fn(),
 }));
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  simulateTransaction: jest.fn(),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  simulateTransaction: vi.fn(),
 }));
 
 const PASSPHRASE = Networks.PUBLIC;
@@ -488,9 +491,9 @@ describe("buildAndSimulateBlendWithdraw", () => {
   };
 
   beforeEach(() => {
-    (getAccountSequence as jest.Mock).mockResolvedValue("1");
+    (getAccountSequence as Mock).mockResolvedValue("1");
   });
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => vi.clearAllMocks());
 
   // What a simulation declared for a mainnet Blend withdrawal that then ran
   // out of instructions on-chain.
@@ -539,12 +542,12 @@ describe("buildAndSimulateBlendWithdraw", () => {
   ];
 
   it("simulates submit(user, user, user, requests) on the picked pool", async () => {
-    (simulateTransaction as jest.Mock).mockImplementation(answerWith(oneEntry));
+    (simulateTransaction as Mock).mockImplementation(answerWith(oneEntry));
 
     await buildAndSimulateBlendWithdraw(params);
 
     const sent = TransactionBuilder.fromXDR(
-      (simulateTransaction as jest.Mock).mock.calls[0][0].xdr,
+      (simulateTransaction as Mock).mock.calls[0][0].xdr,
       PASSPHRASE,
     ) as Transaction;
     const call = callOf(sent);
@@ -568,7 +571,7 @@ describe("buildAndSimulateBlendWithdraw", () => {
   });
 
   it("returns the prepared envelope, with the instruction margin, once the guard passes", async () => {
-    (simulateTransaction as jest.Mock).mockImplementation(answerWith(oneEntry));
+    (simulateTransaction as Mock).mockImplementation(answerWith(oneEntry));
 
     const result = await buildAndSimulateBlendWithdraw(params);
 
@@ -590,7 +593,7 @@ describe("buildAndSimulateBlendWithdraw", () => {
     // The backend's 100 stroops of inclusion fee, plus the resource fee.
     expect(prepared.fee).toBe("20771");
     // The guard holds for the envelope that is signed, margin and all.
-    const sentXdr = (simulateTransaction as jest.Mock).mock.calls[0][0].xdr;
+    const sentXdr = (simulateTransaction as Mock).mock.calls[0][0].xdr;
     expect(
       isExpectedWithdrawTransaction({
         preparedXdr: result.preparedTransaction,
@@ -604,7 +607,7 @@ describe("buildAndSimulateBlendWithdraw", () => {
     const reply = `Error: BadRequest - simulation incorrect: ${JSON.stringify({
       error: "HostError: Error(Contract, #1207)\nEvent log (newest first):",
     })}\n    at stack`;
-    (simulateTransaction as jest.Mock).mockResolvedValue({
+    (simulateTransaction as Mock).mockResolvedValue({
       ok: false,
       response: reply,
     });
@@ -615,7 +618,7 @@ describe("buildAndSimulateBlendWithdraw", () => {
   });
 
   it("refuses an envelope with two auth entries", async () => {
-    (simulateTransaction as jest.Mock).mockImplementation(
+    (simulateTransaction as Mock).mockImplementation(
       answerWith((sent) => [
         entry(contractFnInvocation(callOf(sent))),
         entry(contractFnInvocation(callOf(sent))),

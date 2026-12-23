@@ -5,13 +5,11 @@ import { useDiscoverWelcome } from "../useDiscoverWelcome";
 
 describe("useDiscoverWelcome", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("shows the welcome modal when the user has never seen it", async () => {
-    jest
-      .spyOn(ApiInternal, "getHasSeenDiscoverWelcome")
-      .mockResolvedValue(false);
+    vi.spyOn(ApiInternal, "getHasSeenDiscoverWelcome").mockResolvedValue(false);
 
     const { result } = renderHook(() => useDiscoverWelcome());
 
@@ -19,9 +17,7 @@ describe("useDiscoverWelcome", () => {
   });
 
   it("stays hidden when the flag is already set", async () => {
-    jest
-      .spyOn(ApiInternal, "getHasSeenDiscoverWelcome")
-      .mockResolvedValue(true);
+    vi.spyOn(ApiInternal, "getHasSeenDiscoverWelcome").mockResolvedValue(true);
 
     const { result } = renderHook(() => useDiscoverWelcome());
 
@@ -32,9 +28,9 @@ describe("useDiscoverWelcome", () => {
   });
 
   it("keeps the modal hidden when the flag lookup rejects", async () => {
-    jest
-      .spyOn(ApiInternal, "getHasSeenDiscoverWelcome")
-      .mockRejectedValue(new Error("messaging failure"));
+    vi.spyOn(ApiInternal, "getHasSeenDiscoverWelcome").mockRejectedValue(
+      new Error("messaging failure"),
+    );
 
     const { result } = renderHook(() => useDiscoverWelcome());
 
@@ -45,10 +41,8 @@ describe("useDiscoverWelcome", () => {
   });
 
   it("dismisses optimistically and persists the flag", async () => {
-    jest
-      .spyOn(ApiInternal, "getHasSeenDiscoverWelcome")
-      .mockResolvedValue(false);
-    const dismissSpy = jest
+    vi.spyOn(ApiInternal, "getHasSeenDiscoverWelcome").mockResolvedValue(false);
+    const dismissSpy = vi
       .spyOn(ApiInternal, "dismissDiscoverWelcome")
       .mockResolvedValue(true);
 
@@ -64,12 +58,10 @@ describe("useDiscoverWelcome", () => {
   });
 
   it("still hides the modal locally if the persistence call rejects", async () => {
-    jest
-      .spyOn(ApiInternal, "getHasSeenDiscoverWelcome")
-      .mockResolvedValue(false);
-    jest
-      .spyOn(ApiInternal, "dismissDiscoverWelcome")
-      .mockRejectedValue(new Error("network"));
+    vi.spyOn(ApiInternal, "getHasSeenDiscoverWelcome").mockResolvedValue(false);
+    vi.spyOn(ApiInternal, "dismissDiscoverWelcome").mockRejectedValue(
+      new Error("network"),
+    );
 
     const { result } = renderHook(() => useDiscoverWelcome());
     await waitFor(() => expect(result.current.showWelcome).toBe(true));

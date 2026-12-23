@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { SERVICE_TYPES } from "@shared/constants/services";
 import {
   TransactionQueue,
@@ -11,40 +12,40 @@ const MOCK_PUBLIC_KEY =
   "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF";
 const MOCK_SECRET = "SCZANGBA5YHTNYVVV3C7CAZMCLXPILHSE6PGYIGE2QHKDXUSUONTLHSK";
 
-const mockSign = jest.fn();
-const mockToXDR = jest.fn().mockReturnValue("signed-xdr");
+const mockSign = vi.fn();
+const mockToXDR = vi.fn().mockReturnValue("signed-xdr");
 
-jest.mock("background/helpers/session", () => ({
-  getEncryptedTemporaryData: jest.fn(),
+vi.mock("background/helpers/session", () => ({
+  getEncryptedTemporaryData: vi.fn(),
 }));
 
-jest.mock("background/helpers/account", () => ({
-  getNetworkDetails: jest.fn().mockResolvedValue({
+vi.mock("background/helpers/account", () => ({
+  getNetworkDetails: vi.fn().mockResolvedValue({
     networkPassphrase: "Test SDF Network ; September 2015",
   }),
 }));
 
-jest.mock("@shared/helpers/stellar", () => ({
-  getSdk: jest.fn().mockReturnValue({
+vi.mock("@shared/helpers/stellar", () => ({
+  getSdk: vi.fn().mockReturnValue({
     Keypair: {
       fromSecret: () => ({
         publicKey: () =>
           "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF",
-        sign: jest.fn(),
+        sign: vi.fn(),
       }),
     },
   }),
 }));
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
 const mockLocalStore = {
-  getItem: jest.fn().mockResolvedValue("mock-key-id"),
-  setItem: jest.fn(),
-  remove: jest.fn(),
-  clear: jest.fn(),
+  getItem: vi.fn().mockResolvedValue("mock-key-id"),
+  setItem: vi.fn(),
+  remove: vi.fn(),
+  clear: vi.fn(),
 } as any;
 
 const mockSessionStore = {} as any;
@@ -52,16 +53,18 @@ const mockSessionStore = {} as any;
 describe("signTransaction handler", () => {
   let transactionQueue: TransactionQueue;
   let responseQueue: ResponseQueue<SignTransactionResponse>;
-  let mockResponseFn: jest.Mock;
+  let mockResponseFn: Mock;
 
-  beforeEach(() => {
-    jest.clearAllMocks();
+  beforeEach(async () => {
+    vi.clearAllMocks();
     transactionQueue = [];
     responseQueue = [];
-    mockResponseFn = jest.fn();
+    mockResponseFn = vi.fn();
 
-    const sessionModule = require("background/helpers/session");
-    sessionModule.getEncryptedTemporaryData.mockResolvedValue(MOCK_SECRET);
+    const sessionModule = await import("background/helpers/session");
+    vi.mocked(sessionModule.getEncryptedTemporaryData).mockResolvedValue(
+      MOCK_SECRET,
+    );
   });
 
   it("finds the correct transaction by uuid and signs it", async () => {
@@ -72,13 +75,13 @@ describe("signTransaction handler", () => {
 
     transactionQueue.push(
       {
-        transaction: { sign: jest.fn(), toXdr: jest.fn() } as any,
+        transaction: { sign: vi.fn(), toXdr: vi.fn() } as any,
         uuid: "uuid-1",
         createdAt: Date.now(),
       },
       { transaction: mockTransaction, uuid: "uuid-2", createdAt: Date.now() },
       {
-        transaction: { sign: jest.fn(), toXdr: jest.fn() } as any,
+        transaction: { sign: vi.fn(), toXdr: vi.fn() } as any,
         uuid: "uuid-3",
         createdAt: Date.now(),
       },
@@ -185,16 +188,16 @@ describe("signTransaction handler", () => {
 
   it("removes only the matched item from a multi-item queue", async () => {
     const tx1 = {
-      sign: jest.fn(),
-      toXdr: jest.fn().mockReturnValue("xdr-1"),
+      sign: vi.fn(),
+      toXdr: vi.fn().mockReturnValue("xdr-1"),
     } as any;
     const tx2 = {
-      sign: jest.fn(),
-      toXdr: jest.fn().mockReturnValue("xdr-2"),
+      sign: vi.fn(),
+      toXdr: vi.fn().mockReturnValue("xdr-2"),
     } as any;
     const tx3 = {
-      sign: jest.fn(),
-      toXdr: jest.fn().mockReturnValue("xdr-3"),
+      sign: vi.fn(),
+      toXdr: vi.fn().mockReturnValue("xdr-3"),
     } as any;
 
     transactionQueue.push(
@@ -231,8 +234,10 @@ describe("signTransaction handler", () => {
   });
 
   it("returns session timeout error when no private key", async () => {
-    const sessionModule = require("background/helpers/session");
-    sessionModule.getEncryptedTemporaryData.mockResolvedValueOnce("");
+    const sessionModule = await import("background/helpers/session");
+    vi.mocked(sessionModule.getEncryptedTemporaryData).mockResolvedValueOnce(
+      "",
+    );
 
     const request: SignTransactionMessage = {
       type: SERVICE_TYPES.SIGN_TRANSACTION,

@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Route, Routes, useLocation } from "react-router-dom";
@@ -44,8 +45,8 @@ const LIQUIDITY_SENTENCE =
 // Counts mounts, which is the point: the terminal submits from a mount
 // effect, so its mounts are its submissions, and a remounted amount screen
 // would have lost what the user typed.
-const mockAmountMounts = jest.fn();
-const mockSubmitMounts = jest.fn();
+const mockAmountMounts = vi.hoisted(() => vi.fn());
+const mockSubmitMounts = vi.hoisted(() => vi.fn());
 // The latest terminal's failure callback, so a test can settle a withdrawal
 // after the flow that started it is gone.
 const mockTerminal: {
@@ -54,95 +55,100 @@ const mockTerminal: {
   onFailed: () => undefined,
 };
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
-jest.mock("popup/components/earn/EarnWithdrawAmount", () => ({
-  EarnWithdrawAmount: ({
-    failureMessage,
-    liquidityUpdate,
-    onClearFailure,
-    onClose,
-    onConfirm,
-  }: {
-    failureMessage: string | null;
-    liquidityUpdate: { available: bigint; key: number } | null;
-    onClearFailure: () => void;
-    onClose: () => void;
-    onConfirm: (confirmed: {
+vi.mock("popup/components/earn/EarnWithdrawAmount", async () => {
+  const { useEffect } = await vi.importActual<typeof import("react")>("react");
+  return {
+    EarnWithdrawAmount: ({
+      failureMessage,
+      liquidityUpdate,
+      onClearFailure,
+      onClose,
+      onConfirm,
+    }: {
+      failureMessage: string | null;
+      liquidityUpdate: { available: bigint; key: number } | null;
+      onClearFailure: () => void;
+      onClose: () => void;
+      onConfirm: (confirmed: {
+        xdr: string;
+        amount: string;
+        fee: string;
+      }) => void;
+    }) => {
+      useEffect(() => {
+        mockAmountMounts();
+      }, []);
+      return (
+        <div data-testid="stub-withdraw-amount">
+          <div data-testid="stub-failure">{failureMessage ?? ""}</div>
+          <div data-testid="stub-liquidity">
+            {liquidityUpdate
+              ? `${liquidityUpdate.available} #${liquidityUpdate.key}`
+              : ""}
+          </div>
+          <button
+            data-testid="stub-confirm"
+            // BUILT_FEE: a mock factory can't reach the module's constants.
+            onClick={() =>
+              onConfirm({ xdr: "AAAA-built", amount: "500", fee: "0.00001" })
+            }
+          >
+            confirm
+          </button>
+          <button data-testid="stub-edit" onClick={onClearFailure}>
+            edit
+          </button>
+          <button data-testid="stub-close" onClick={onClose}>
+            close
+          </button>
+        </div>
+      );
+    },
+  };
+});
+
+vi.mock("popup/components/earn/EarnWithdrawSubmit", async () => {
+  const { useEffect } = await vi.importActual<typeof import("react")>("react");
+  return {
+    EarnWithdrawSubmit: ({
+      xdr,
+      amount,
+      fee,
+      onExit,
+      onFailed,
+    }: {
       xdr: string;
       amount: string;
       fee: string;
-    }) => void;
-  }) => {
-    // Required inside the factory: hoisting puts this above the react import.
-    const { useEffect } = require("react");
-    useEffect(() => {
-      mockAmountMounts();
-    }, []);
-    return (
-      <div data-testid="stub-withdraw-amount">
-        <div data-testid="stub-failure">{failureMessage ?? ""}</div>
-        <div data-testid="stub-liquidity">
-          {liquidityUpdate
-            ? `${liquidityUpdate.available} #${liquidityUpdate.key}`
-            : ""}
+      onExit: () => void;
+      onFailed: (isLiquidityFailure: boolean, available?: bigint) => void;
+    }) => {
+      useEffect(() => {
+        mockSubmitMounts({ xdr, amount, fee });
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount, as the real terminal submits
+      }, []);
+      mockTerminal.onFailed = onFailed;
+      return (
+        <div data-testid="stub-withdraw-submit">
+          <button data-testid="stub-fail" onClick={() => onFailed(false)}>
+            fail
+          </button>
+          <button data-testid="stub-exit" onClick={onExit}>
+            exit
+          </button>
         </div>
-        <button
-          data-testid="stub-confirm"
-          // BUILT_FEE: a mock factory can't reach the module's constants.
-          onClick={() =>
-            onConfirm({ xdr: "AAAA-built", amount: "500", fee: "0.00001" })
-          }
-        >
-          confirm
-        </button>
-        <button data-testid="stub-edit" onClick={onClearFailure}>
-          edit
-        </button>
-        <button data-testid="stub-close" onClick={onClose}>
-          close
-        </button>
-      </div>
-    );
-  },
-}));
-
-jest.mock("popup/components/earn/EarnWithdrawSubmit", () => ({
-  EarnWithdrawSubmit: ({
-    xdr,
-    amount,
-    fee,
-    onExit,
-    onFailed,
-  }: {
-    xdr: string;
-    amount: string;
-    fee: string;
-    onExit: () => void;
-    onFailed: (isLiquidityFailure: boolean, available?: bigint) => void;
-  }) => {
-    const { useEffect } = require("react");
-    useEffect(() => {
-      mockSubmitMounts({ xdr, amount, fee });
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount, as the real terminal submits
-    }, []);
-    mockTerminal.onFailed = onFailed;
-    return (
-      <div data-testid="stub-withdraw-submit">
-        <button data-testid="stub-fail" onClick={() => onFailed(false)}>
-          fail
-        </button>
-        <button data-testid="stub-exit" onClick={onExit}>
-          exit
-        </button>
-      </div>
-    );
-  },
-}));
+      );
+    },
+  };
+});
 
 const LocationProbe = () => (
   <div data-testid="location-probe">{useLocation().pathname}</div>
@@ -212,7 +218,7 @@ const expectHomeAndReset = () => {
 
 describe("EarnWithdraw", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("moves to processing on Confirm, with the transaction and amount Review confirmed", () => {
@@ -361,7 +367,7 @@ describe("EarnWithdraw", () => {
 
   describe("screen views", () => {
     const AMOUNT_VIEW = ["earn_withdraw_amount", { flow: "earn" }];
-    const screenViews = () => (emitScreenViewed as jest.Mock).mock.calls;
+    const screenViews = () => (emitScreenViewed as Mock).mock.calls;
 
     it("reports the amount screen once as it opens, not again as it re-renders", () => {
       const { rerender } = renderView();

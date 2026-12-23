@@ -69,7 +69,7 @@ const ZERO_POSITIONS: AccountPositions = {
   backstop: [],
 };
 
-jest.spyOn(GetAppDataHooks, "useGetAppData").mockReturnValue({
+vi.spyOn(GetAppDataHooks, "useGetAppData").mockReturnValue({
   state: {} as any,
   fetchData: () =>
     Promise.resolve({
@@ -95,29 +95,29 @@ const fetchBalancesByScan = (
   _useCache?: boolean,
   shouldSkipScan?: boolean,
 ) => Promise.resolve(shouldSkipScan ? UNSCANNED_BALANCES : SCANNED_BALANCES);
-const mockFetchBalances = jest.fn(fetchBalancesByScan);
-jest.spyOn(GetBalancesHooks, "useGetBalances").mockReturnValue({
+const mockFetchBalances = vi.fn(fetchBalancesByScan);
+vi.spyOn(GetBalancesHooks, "useGetBalances").mockReturnValue({
   state: {} as any,
   fetchData: mockFetchBalances,
 } as any);
 
 const fetchNoCollectibles = () => Promise.resolve({ collections: [] });
-const mockFetchCollectibles = jest.fn(fetchNoCollectibles);
-jest.spyOn(GetCollectiblesHooks, "useGetCollectibles").mockReturnValue({
+const mockFetchCollectibles = vi.fn(fetchNoCollectibles);
+vi.spyOn(GetCollectiblesHooks, "useGetCollectibles").mockReturnValue({
   state: {} as any,
   fetchData: mockFetchCollectibles,
 } as any);
 
 // Zero positions (not an error) by default: the Positions tab's empty state.
-const mockFetchPositions = jest.fn(() => Promise.resolve(ZERO_POSITIONS));
-jest.spyOn(GetPositionsHooks, "useGetPositions").mockReturnValue({
+const mockFetchPositions = vi.fn(() => Promise.resolve(ZERO_POSITIONS));
+vi.spyOn(GetPositionsHooks, "useGetPositions").mockReturnValue({
   state: {} as any,
   fetchData: mockFetchPositions,
 } as any);
 
 const fetchNoPrices = () => Promise.resolve({ tokenPrices: {} }) as any;
-const mockFetchTokenPrices = jest.fn(fetchNoPrices);
-jest.spyOn(GetTokenPricesHooks, "useGetTokenPrices").mockReturnValue({
+const mockFetchTokenPrices = vi.fn(fetchNoPrices);
+vi.spyOn(GetTokenPricesHooks, "useGetTokenPrices").mockReturnValue({
   state: {} as any,
   fetchData: mockFetchTokenPrices,
 } as any);
@@ -126,20 +126,20 @@ const REFRESHED_PRICES = { refreshed: "marker" } as any;
 // History, re-read with positions when a token's position screen opens: its
 // cache is what the screen's Activity reads.
 const fetchNoHistory = () => Promise.resolve([] as any);
-const mockFetchHistory = jest.fn(fetchNoHistory);
-jest.spyOn(GetHistoryHooks, "useGetHistory").mockReturnValue({
+const mockFetchHistory = vi.fn(fetchNoHistory);
+vi.spyOn(GetHistoryHooks, "useGetHistory").mockReturnValue({
   state: {} as any,
   fetchData: mockFetchHistory,
 } as any);
 
-const getPoolsSpy = jest
+const getPoolsSpy = vi
   .spyOn(BlendHelpers, "getBlendPools")
   .mockResolvedValue([]);
-const getEarnOptionsSpy = jest
+const getEarnOptionsSpy = vi
   .spyOn(BlendHelpers, "getBlendEarnOptions")
   .mockResolvedValue([]);
 
-jest.spyOn(ApiInternal, "loadBackendSettings").mockResolvedValue({
+vi.spyOn(ApiInternal, "loadBackendSettings").mockResolvedValue({
   isSorobanPublicEnabled: true,
   isRpcHealthy: true,
   userNotification: { enabled: false, message: "" },
@@ -300,8 +300,8 @@ const storeWithCachedPositions = (
 
 describe("useGetAccountData", () => {
   afterEach(() => {
-    jest.clearAllMocks();
-    jest.useRealTimers();
+    vi.clearAllMocks();
+    vi.useRealTimers();
     // Back to the default mocks: an override would leak into later tests.
     mockFetchPositions.mockReset();
     mockFetchPositions.mockImplementation(() =>
@@ -530,7 +530,7 @@ describe("useGetAccountData", () => {
     // Home's load can read the positions before the indexer has the deposit;
     // it catches up a few seconds later.
     it("re-reads Positions until the deposit shows, then stops", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       mockFetchPositions
         .mockResolvedValueOnce(holding("1000000000")) // load: 100
         .mockResolvedValueOnce(holding("1000000000")) // not indexed yet
@@ -544,7 +544,7 @@ describe("useGetAccountData", () => {
       await waitFor(() => expect(mockFetchPositions).toHaveBeenCalledTimes(2));
 
       await act(async () => {
-        await jest.advanceTimersByTimeAsync(AWAITED_POSITION_CHANGE_POLL_MS);
+        await vi.advanceTimersByTimeAsync(AWAITED_POSITION_CHANGE_POLL_MS);
       });
 
       await waitFor(() =>
@@ -560,9 +560,7 @@ describe("useGetAccountData", () => {
       );
 
       await act(async () => {
-        await jest.advanceTimersByTimeAsync(
-          AWAITED_POSITION_CHANGE_POLL_MS * 3,
-        );
+        await vi.advanceTimersByTimeAsync(AWAITED_POSITION_CHANGE_POLL_MS * 3);
       });
       expect(mockFetchPositions).toHaveBeenCalledTimes(3);
     });
@@ -647,7 +645,7 @@ describe("useGetAccountData", () => {
     // A token's Activity is built from History, which has the deposit's
     // record by the time Positions show it.
     it("re-reads History once when the deposit shows", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       mockFetchPositions
         .mockResolvedValueOnce(holding("1000000000")) // load: 100
         .mockResolvedValueOnce(holding("1500000000")); // 150: it shows
@@ -661,9 +659,7 @@ describe("useGetAccountData", () => {
         expect(store.getState().earn.awaitedPositionChange).toBeNull(),
       );
       await act(async () => {
-        await jest.advanceTimersByTimeAsync(
-          AWAITED_POSITION_CHANGE_POLL_MS * 3,
-        );
+        await vi.advanceTimersByTimeAsync(AWAITED_POSITION_CHANGE_POLL_MS * 3);
       });
 
       expectHistoryReadOnce();
@@ -694,11 +690,11 @@ describe("useGetAccountData", () => {
 
     const advanceBy = (ms: number) =>
       act(async () => {
-        await jest.advanceTimersByTimeAsync(ms);
+        await vi.advanceTimersByTimeAsync(ms);
       });
 
     it("re-reads Positions every 3 s until the withdrawal shows, then stops", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       mockFetchPositions
         .mockResolvedValueOnce(holding("5000000000")) // load: 500
         .mockResolvedValueOnce(holding("5000000000")) // not indexed yet
@@ -724,7 +720,7 @@ describe("useGetAccountData", () => {
 
     // So the token's Activity shows the withdrawal's record.
     it("re-reads History once when the withdrawal shows", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       mockFetchPositions
         .mockResolvedValueOnce(holding("5000000000")) // load: 500
         .mockResolvedValueOnce(holding("5000000000")) // not indexed yet
@@ -742,7 +738,7 @@ describe("useGetAccountData", () => {
     });
 
     it("stops when the wait expires, and leaves History alone", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       mockFetchPositions.mockResolvedValue(holding("5000000000"));
       const store = storeAwaiting({
         ...WITHDRAWAL,
@@ -775,7 +771,7 @@ describe("useGetAccountData", () => {
           ),
       ],
     ])("keeps waiting through a read that %s", async (_, answerFirstPoll) => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       mockFetchPositions.mockResolvedValueOnce(holding("5000000000")); // load
       answerFirstPoll();
       // The next read shows it.
@@ -992,7 +988,7 @@ describe("useGetAccountData", () => {
 
   // The 30s refreshes write onto the data on screen when their reads land too.
   it("keeps collectibles that land while the 30s refreshes are in flight", async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     let finishCollectibles: () => void = () => undefined;
     mockFetchCollectibles.mockImplementation(
       () =>
@@ -1024,7 +1020,7 @@ describe("useGetAccountData", () => {
         }),
     );
     await act(async () => {
-      await jest.advanceTimersByTimeAsync(30_000);
+      await vi.advanceTimersByTimeAsync(30_000);
     });
 
     await act(async () => {
@@ -1159,7 +1155,7 @@ describe("useGetAccountData", () => {
     });
 
     it("re-reads it every 30 seconds", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       getPoolsSpy.mockResolvedValueOnce(POOLS).mockResolvedValueOnce(NEW_POOLS);
       getEarnOptionsSpy
         .mockResolvedValueOnce(OPTIONS)
@@ -1173,7 +1169,7 @@ describe("useGetAccountData", () => {
       await waitFor(() => expect(data().pools).toEqual(POOLS));
 
       await act(async () => {
-        await jest.advanceTimersByTimeAsync(30_000);
+        await vi.advanceTimersByTimeAsync(30_000);
       });
 
       await waitFor(() => expect(data().pools).toEqual(NEW_POOLS));
@@ -1184,7 +1180,7 @@ describe("useGetAccountData", () => {
     });
 
     it("keeps it on screen when a 30-second re-read fails", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       getPoolsSpy
         .mockResolvedValueOnce(POOLS)
         .mockRejectedValueOnce(new Error("offline"));
@@ -1204,7 +1200,7 @@ describe("useGetAccountData", () => {
         Promise.resolve(REFRESHED_BALANCES),
       );
       await act(async () => {
-        await jest.advanceTimersByTimeAsync(30_000);
+        await vi.advanceTimersByTimeAsync(30_000);
       });
 
       await waitFor(() => expect(data().balances).toEqual(REFRESHED_BALANCES));
@@ -1215,7 +1211,7 @@ describe("useGetAccountData", () => {
 
     // A slow Earn backend doesn't hold up Home's balances.
     it("refreshes the balances every 30 seconds without waiting for its re-read", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       getPoolsSpy
         .mockResolvedValueOnce(POOLS)
         .mockImplementationOnce(() => new Promise(() => undefined));
@@ -1234,7 +1230,7 @@ describe("useGetAccountData", () => {
         Promise.resolve(REFRESHED_BALANCES),
       );
       await act(async () => {
-        await jest.advanceTimersByTimeAsync(30_000);
+        await vi.advanceTimersByTimeAsync(30_000);
       });
 
       await waitFor(() => expect(data().balances).toEqual(REFRESHED_BALANCES));
@@ -1243,7 +1239,7 @@ describe("useGetAccountData", () => {
     });
 
     it("lands its 30-second re-read onto the refreshed balances", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       let finishPools: () => void = () => undefined;
       getPoolsSpy.mockResolvedValueOnce(POOLS).mockImplementationOnce(
         () =>
@@ -1266,7 +1262,7 @@ describe("useGetAccountData", () => {
         Promise.resolve(REFRESHED_BALANCES),
       );
       await act(async () => {
-        await jest.advanceTimersByTimeAsync(30_000);
+        await vi.advanceTimersByTimeAsync(30_000);
       });
       await waitFor(() => expect(data().balances).toEqual(REFRESHED_BALANCES));
       await act(async () => {

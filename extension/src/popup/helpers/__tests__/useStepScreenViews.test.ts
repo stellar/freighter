@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { renderHook } from "@testing-library/react";
 
 import { emitScreenViewed } from "helpers/metrics";
@@ -6,9 +7,11 @@ import {
   useStepScreenViews,
 } from "popup/helpers/useStepScreenViews";
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitScreenViewed: vi.fn(),
 }));
 
 type Step = "amount" | "review" | "submitting";
@@ -18,7 +21,7 @@ const screens: ScreenByStep<Step> = {
 };
 
 describe("useStepScreenViews", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => vi.clearAllMocks());
 
   it("emits each step once, with the extra props", () => {
     const { rerender } = renderHook(
@@ -29,7 +32,7 @@ describe("useStepScreenViews", () => {
     rerender({ step: "amount" });
     rerender({ step: "review" });
 
-    expect((emitScreenViewed as jest.Mock).mock.calls).toEqual([
+    expect((emitScreenViewed as Mock).mock.calls).toEqual([
       ["x_amount", { flow: "swap", source: "earn" }],
       ["x_review", { flow: "swap", source: "earn" }],
     ]);
@@ -50,7 +53,7 @@ describe("useStepScreenViews", () => {
 
     rerender({ step: "review" });
 
-    expect((emitScreenViewed as jest.Mock).mock.calls).toEqual([
+    expect((emitScreenViewed as Mock).mock.calls).toEqual([
       ["x_review", { flow: "swap" }],
     ]);
   });

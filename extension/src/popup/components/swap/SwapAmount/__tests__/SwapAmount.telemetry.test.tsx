@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import {
   render,
@@ -21,21 +22,23 @@ import * as UseNetworkFees from "popup/helpers/useNetworkFees";
 import * as XlmReserve from "popup/helpers/xlmReserve";
 import * as SwapQuote from "popup/helpers/swapQuote";
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
   // Opening the review modal emits the `confirm` screen view. The real
   // emitScreenViewed runs buildCommonContext, which reads Redux slices this
   // suite's minimal store does not provide, so stub it too.
-  emitScreenViewed: jest.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
 // The quote-expired notice is a sonner toast; assert it fires rather than
 // rendering the portal (the test Wrapper doesn't mount a Toaster).
-jest.mock("sonner", () => ({ toast: { custom: jest.fn() } }));
+vi.mock("sonner", () => ({ toast: { custom: vi.fn() } }));
 
-const emitMetricMock = emitMetric as jest.Mock;
-const toastCustomMock = toast.custom as jest.Mock;
+const emitMetricMock = emitMetric as Mock;
+const toastCustomMock = toast.custom as Mock;
 
 const nativeBalance = {
   token: { type: "native", code: "XLM" },
@@ -55,7 +58,7 @@ const swapData = {
 
 const renderSwapAmount = (
   transactionData: Record<string, unknown>,
-  goToNext = jest.fn(),
+  goToNext = vi.fn(),
 ) =>
   render(
     <Wrapper
@@ -88,52 +91,50 @@ const renderSwapAmount = (
     >
       <SwapAmount
         inputType="crypto"
-        setInputType={jest.fn()}
-        goBack={jest.fn()}
+        setInputType={vi.fn()}
+        goBack={vi.fn()}
         goToNext={goToNext}
-        goToEditSrc={jest.fn()}
-        goToEditDst={jest.fn()}
+        goToEditSrc={vi.fn()}
+        goToEditDst={vi.fn()}
       />
     </Wrapper>,
   );
 
 describe("SwapAmount telemetry + quote-expired surfacing", () => {
   beforeEach(() => {
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+    vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
       state: { state: RequestState.SUCCESS, data: swapData, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest
-      .spyOn(XlmReserve, "shouldShowXlmReservePreflight")
-      .mockReturnValue(false);
-    jest
-      .spyOn(SwapQuote, "getSwapQuote")
-      .mockImplementation(async (params) => ({
-        route: {
-          sourceAmount: params.amount,
-          destinationAmount: "10",
-          path: [],
-        },
-        quotes: null,
-        key: SwapQuote.getSwapQuoteKey(params),
-      }));
+    vi.spyOn(XlmReserve, "shouldShowXlmReservePreflight").mockReturnValue(
+      false,
+    );
+    vi.spyOn(SwapQuote, "getSwapQuote").mockImplementation(async (params) => ({
+      route: {
+        sourceAmount: params.amount,
+        destinationAmount: "10",
+        path: [],
+      },
+      quotes: null,
+      key: SwapQuote.getSwapQuoteKey(params),
+    }));
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
     emitMetricMock.mockClear();
     toastCustomMock.mockClear();
   });
 
   it("shows the quote-expired notice and emits swapQuoteExpired when flagged", async () => {
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: { state: RequestState.ERROR, data: null, error: "No path found" },
       isQuoteExpired: true,
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
 
     renderSwapAmount({});
@@ -158,10 +159,10 @@ describe("SwapAmount telemetry + quote-expired surfacing", () => {
   });
 
   it("names a code-less contract destination by its full contract id in swapQuoteExpired", async () => {
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: { state: RequestState.ERROR, data: null, error: "No path found" },
       isQuoteExpired: true,
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
     const codeless = "CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV";
 
@@ -177,14 +178,14 @@ describe("SwapAmount telemetry + quote-expired surfacing", () => {
   });
 
   it("does NOT show the quote-expired notice when not flagged", async () => {
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: { transactionXdr: "AAAA", scanResult: null },
         error: null,
       },
       isQuoteExpired: false,
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
 
     renderSwapAmount({});
@@ -201,14 +202,14 @@ describe("SwapAmount telemetry + quote-expired surfacing", () => {
   });
 
   it("emits the shared set-max action event (not a screen view) only on the Max tap (D5)", async () => {
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: { transactionXdr: "AAAA", scanResult: null },
         error: null,
       },
       isQuoteExpired: false,
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
 
     renderSwapAmount({});
@@ -245,17 +246,17 @@ describe("SwapAmount telemetry + quote-expired surfacing", () => {
   });
 
   it("does NOT emit swapTrustlineAdded at review time — it fires post-confirmation", async () => {
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: { transactionXdr: "AAAA", scanResult: null },
         error: null,
       },
       isQuoteExpired: false,
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
 
-    const goToNext = jest.fn();
+    const goToNext = vi.fn();
     renderSwapAmount(
       {
         destinationTokenDetails: {

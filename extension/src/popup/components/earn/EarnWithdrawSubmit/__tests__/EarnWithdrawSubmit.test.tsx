@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import {
   act,
@@ -56,41 +57,51 @@ const SEED: EarnWithdrawSeed = {
   priceUsd: 1,
 };
 
-const mockSignSoroban = jest.fn();
-const mockGetTokenPrices = jest.fn();
-const mockFetchBalances = jest.fn();
-const mockFetch = jest.fn();
+const mockSignSoroban = vi.hoisted(() => vi.fn());
+const mockGetTokenPrices = vi.hoisted(() => vi.fn());
+const mockFetchBalances = vi.hoisted(() => vi.fn());
+const mockFetch = vi.fn();
 
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
   signFreighterSorobanTransaction: (...args: unknown[]) =>
     mockSignSoroban(...args),
   getTokenPrices: (...args: unknown[]) => mockGetTokenPrices(...args),
 }));
-jest.mock("helpers/hooks/useGetBalances", () => ({
-  ...jest.requireActual("helpers/hooks/useGetBalances"),
+vi.mock("helpers/hooks/useGetBalances", async () => ({
+  ...(await vi.importActual<typeof import("helpers/hooks/useGetBalances")>(
+    "helpers/hooks/useGetBalances",
+  )),
   useGetBalances: () => ({ fetchData: mockFetchBalances }),
 }));
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 // The details sheet reads the date and fee from Horizon; nothing answers here.
-jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
-  stellarSdkServer: jest.fn(),
+vi.mock("@shared/api/helpers/stellarSdkServer", () => ({
+  stellarSdkServer: vi.fn(),
 }));
-jest.mock("popup/helpers/blendLiquidity", () => ({
-  ...jest.requireActual("popup/helpers/blendLiquidity"),
-  readBlendReserveLiquidity: jest.fn(),
+vi.mock("popup/helpers/blendLiquidity", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/blendLiquidity")>(
+    "popup/helpers/blendLiquidity",
+  )),
+  readBlendReserveLiquidity: vi.fn(),
 }));
-jest.mock("popup/helpers/blendWithdraw", () => ({
-  ...jest.requireActual("popup/helpers/blendWithdraw"),
-  buildAndSimulateBlendWithdraw: jest.fn(),
+vi.mock("popup/helpers/blendWithdraw", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/blendWithdraw")>(
+    "popup/helpers/blendWithdraw",
+  )),
+  buildAndSimulateBlendWithdraw: vi.fn(),
 }));
 // The global mock returns keys as is, which would hide the caption's figures.
-jest.mock("react-i18next", () => ({
-  ...jest.requireActual("react-i18next"),
+vi.mock("react-i18next", async () => ({
+  ...(await vi.importActual<typeof import("react-i18next")>("react-i18next")),
   useTranslation: () => ({
     t: (key: string, values: Record<string, unknown> = {}) =>
       Object.entries(values).reduce(
@@ -101,11 +112,11 @@ jest.mock("react-i18next", () => ({
   }),
 }));
 
-// The caption's Trans needs an i18next instance, which the jest setup
+// The caption's Trans needs an i18next instance, which the test setup
 // replaces with an identity mock. This real one runs over the shipped
 // bundles, so the caption reads as it ships, in en and in pt.
 const { createInstance } =
-  jest.requireActual<typeof import("i18next")>("i18next");
+  await vi.importActual<typeof import("i18next")>("i18next");
 const captionI18n = createInstance();
 
 const submittedXdrs = () =>
@@ -187,8 +198,8 @@ const renderSubmit = ({
   hardwareWalletType = WalletType.NONE,
   preparedTransaction = UNSIGNED_XDR,
   lastSubmitFailed = false,
-  onExit = jest.fn(),
-  onFailed = jest.fn(),
+  onExit = vi.fn(),
+  onFailed = vi.fn(),
   isStrict = false,
 }: RenderParams = {}) => {
   const screenUnderTest = (
@@ -250,13 +261,13 @@ describe("EarnWithdrawSubmit", () => {
   });
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockGetTokenPrices.mockResolvedValue({});
     mockSignSoroban.mockResolvedValue({
       signedTransaction: SOFTWARE_SIGNED_XDR,
     });
     mockFetchBalances.mockResolvedValue({ balances: {} });
-    (stellarSdkServer as jest.Mock).mockReturnValue({
+    (stellarSdkServer as Mock).mockReturnValue({
       transactions: () => ({
         transaction: () => ({ call: () => new Promise(() => undefined) }),
       }),
@@ -368,7 +379,7 @@ describe("EarnWithdrawSubmit", () => {
 
   it("leaves with Close while in flight and with Done once complete", async () => {
     const submission = holdSubmission();
-    const onExit = jest.fn();
+    const onExit = vi.fn();
     renderSubmit({ onExit });
 
     fireEvent.click(await screen.findByTestId("earn-withdraw-submit-close"));
@@ -385,7 +396,7 @@ describe("EarnWithdrawSubmit", () => {
   // which takes Confirm's place under the pointer.
   it("stays open for the second click of a double click", async () => {
     const submission = holdSubmission();
-    const onExit = jest.fn();
+    const onExit = vi.fn();
     renderSubmit({ onExit });
     const close = await screen.findByTestId("earn-withdraw-submit-close");
 
@@ -393,7 +404,7 @@ describe("EarnWithdrawSubmit", () => {
 
     expect(onExit).not.toHaveBeenCalled();
     expect(
-      (emitMetric as jest.Mock).mock.calls.filter(
+      (emitMetric as Mock).mock.calls.filter(
         ([name]) => name === "earn.withdraw_processing_dismissed",
       ),
     ).toEqual([]);
@@ -406,7 +417,7 @@ describe("EarnWithdrawSubmit", () => {
 
     expect(onExit).toHaveBeenCalledTimes(1);
     expect(
-      (emitMetric as jest.Mock).mock.calls.filter(
+      (emitMetric as Mock).mock.calls.filter(
         ([name]) => name === "earn.withdraw_processing_dismissed",
       ),
     ).toHaveLength(1);
@@ -441,7 +452,7 @@ describe("EarnWithdrawSubmit", () => {
 
   it("hands a failure back to the flow, not as a liquidity one", async () => {
     answerSubmit(false);
-    const onFailed = jest.fn();
+    const onFailed = vi.fn();
     renderSubmit({ onFailed });
 
     await waitFor(() =>
@@ -456,7 +467,7 @@ describe("EarnWithdrawSubmit", () => {
   it("hands back a failure that lands after the screen is gone", async () => {
     // Close leaves the screen, not the withdrawal: it was already submitted.
     const submission = holdSubmission();
-    const onFailed = jest.fn();
+    const onFailed = vi.fn();
     const { unmount } = renderSubmit({ onFailed });
 
     await waitFor(() => expect(submittedXdrs()).toHaveLength(1));
@@ -472,8 +483,8 @@ describe("EarnWithdrawSubmit", () => {
 
   it("hands a liquidity failure back with what the pool's fresh read offers", async () => {
     refuseSubmit(TRAPPED);
-    (readBlendReserveLiquidity as jest.Mock).mockResolvedValue(SHORT);
-    const onFailed = jest.fn();
+    (readBlendReserveLiquidity as Mock).mockResolvedValue(SHORT);
+    const onFailed = vi.fn();
     renderSubmit({ onFailed });
 
     await waitFor(() =>
@@ -484,11 +495,11 @@ describe("EarnWithdrawSubmit", () => {
 
   it("asks the pool again with the fee the withdrawal was confirmed with", async () => {
     refuseSubmit(TRAPPED);
-    (readBlendReserveLiquidity as jest.Mock).mockResolvedValue(null);
-    (buildAndSimulateBlendWithdraw as jest.Mock).mockRejectedValue(
+    (readBlendReserveLiquidity as Mock).mockResolvedValue(null);
+    (buildAndSimulateBlendWithdraw as Mock).mockRejectedValue(
       new Error("HostError: Error(Contract, #1207)"),
     );
-    const onFailed = jest.fn();
+    const onFailed = vi.fn();
     renderSubmit({ onFailed });
 
     await waitFor(() => expect(onFailed).toHaveBeenCalledWith(true, undefined));
@@ -515,13 +526,11 @@ describe("EarnWithdrawSubmit", () => {
       "earn_withdraw_success",
       { flow: "earn", step: "success" },
     ];
-    const screenViews = () => (emitScreenViewed as jest.Mock).mock.calls;
+    const screenViews = () => (emitScreenViewed as Mock).mock.calls;
     const viewsOf = (screenName: string) =>
       screenViews().filter(([name]) => name === screenName);
     const eventsNamed = (eventName: string) =>
-      (emitMetric as jest.Mock).mock.calls.filter(
-        ([name]) => name === eventName,
-      );
+      (emitMetric as Mock).mock.calls.filter(([name]) => name === eventName);
 
     it("reports in progress once per mount, even when effects run twice, then complete once", async () => {
       const submission = holdSubmission();
@@ -601,7 +610,7 @@ describe("EarnWithdrawSubmit", () => {
 
     it("reports Close while in flight as a dismissal, and the outcome still once", async () => {
       const submission = holdSubmission();
-      const onExit = jest.fn();
+      const onExit = vi.fn();
       renderSubmit({ onExit });
 
       fireEvent.click(await screen.findByTestId("earn-withdraw-submit-close"));

@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import {
   act,
@@ -34,25 +35,29 @@ import {
   Wrapper,
 } from "popup/__testHelpers__";
 
-jest.mock("@shared/api/helpers/blend", () => ({
-  getBlendSuppliedTokens: jest.fn(),
+vi.mock("@shared/api/helpers/blend", () => ({
+  getBlendSuppliedTokens: vi.fn(),
 }));
 
 // The deposit is built and simulated for real; only the account load and the
 // backend's simulation endpoint are stubbed.
-jest.mock("@shared/api/helpers/getAccountSequence", () => ({
-  getAccountSequence: jest.fn(),
+vi.mock("@shared/api/helpers/getAccountSequence", () => ({
+  getAccountSequence: vi.fn(),
 }));
 
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  simulateTransaction: jest.fn(),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  simulateTransaction: vi.fn(),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
 const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
@@ -111,11 +116,7 @@ const renderAmount = () =>
       }
       routes={["/"]}
     >
-      <EarnAmount
-        goBack={jest.fn()}
-        onClose={jest.fn()}
-        onConfirm={jest.fn()}
-      />
+      <EarnAmount goBack={vi.fn()} onClose={vi.fn()} onConfirm={vi.fn()} />
     </Wrapper>,
   );
 
@@ -136,23 +137,23 @@ const builtRequestAmount = (txXdr: string) => {
 
 describe("EarnAmount typed amount", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.clearAllMocks();
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
+    vi.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: earnAmountData,
         error: null,
       },
-      fetchData: jest.fn().mockResolvedValue(earnAmountData),
-      loadCachedThenFresh: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(earnAmountData),
+      loadCachedThenFresh: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest.spyOn(BlendDeposit, "buildAndSimulateBlendDeposit");
-    (getAccountSequence as jest.Mock).mockResolvedValue("1");
-    (simulateTransaction as jest.Mock).mockImplementation(
+    vi.spyOn(BlendDeposit, "buildAndSimulateBlendDeposit");
+    (getAccountSequence as Mock).mockResolvedValue("1");
+    (simulateTransaction as Mock).mockImplementation(
       async ({
         xdr,
         networkDetails,
@@ -171,9 +172,9 @@ describe("EarnAmount typed amount", () => {
         },
       }),
     );
-    (getBlendSuppliedTokens as jest.Mock).mockResolvedValue(RAW_POSITION);
+    (getBlendSuppliedTokens as Mock).mockResolvedValue(RAW_POSITION);
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   // A typed amount reaches redux with its thousands separators, as the input
   // shows it.
@@ -226,8 +227,7 @@ describe("EarnAmount typed amount", () => {
       expect(BlendDeposit.buildAndSimulateBlendDeposit).toHaveBeenCalledWith(
         expect.objectContaining({ amount: typed }),
       );
-      const [{ xdr: builtXdr }] = (simulateTransaction as jest.Mock).mock
-        .calls[0];
+      const [{ xdr: builtXdr }] = (simulateTransaction as Mock).mock.calls[0];
       expect(builtRequestAmount(builtXdr)).toBe(stroops);
 
       const review = screen.getByTestId("earn-review");

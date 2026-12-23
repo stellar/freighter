@@ -36,8 +36,8 @@ const renderReview = (allAccounts: { publicKey: string; name: string }[]) =>
         }
         title="You are swapping"
         sheetTitle="Review swap"
-        onConfirm={jest.fn()}
-        onCancel={jest.fn()}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
         simulationState={
           {
             state: RequestState.SUCCESS,

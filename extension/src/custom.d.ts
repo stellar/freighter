@@ -4,7 +4,7 @@ declare module "*.svg" {
 }
 
 // TypeScript 6 requires side-effect imports (e.g. `import "./styles.scss"`)
-// to resolve to a declared module; these are handled by webpack loaders.
+// to resolve to a declared module; these are handled by Vite.
 declare module "*.scss";
 
 declare module "*.css";

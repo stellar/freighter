@@ -53,7 +53,7 @@ describe("deriveAuthKeypair", () => {
   // Acceptance #2: cryptographically independent from the wallet keypair.
   // Wallet account-0 public key for AUTH_KEYPAIR_VECTORS[0]'s mnemonic, hex.
   // Hardcoded verified constant — StellarHDWallet (the normal way to derive it)
-  // cannot run under jest/jsdom (compiled bip39 import breaks). This shows the
+  // cannot run under vitest/jsdom (compiled bip39 import breaks). This shows the
   // auth key differs from the wallet key derived from the same seed.
   it("differs from the wallet account-0 public key for the same mnemonic", async () => {
     const WALLET_ACCOUNT_0_HEX =
@@ -69,7 +69,7 @@ describe("deriveAuthKeypair", () => {
   // messaging/keyManager/storage paths. This spy is a lightweight tripwire
   // that would catch a future regression which started sending messages.
   it("never sends an extension message during derivation", async () => {
-    const sendMessage = jest.fn();
+    const sendMessage = vi.fn();
     (globalThis as unknown as { browser?: unknown }).browser = {
       runtime: { sendMessage },
     };

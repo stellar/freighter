@@ -15,23 +15,24 @@ import { AddCollectibles } from "../AddCollectibles";
 import { RequestState } from "../AddCollectibles/hooks/useGetAddCollectiblesData";
 
 describe("AddCollectibles", () => {
-  jest
-    .spyOn(UseGetAddCollectiblesData, "useGetAddCollectiblesData")
-    .mockImplementation(
-      () =>
-        ({
-          state: { collections: [] },
-          fetchData: () =>
-            Promise.resolve({
-              state: RequestState.SUCCESS,
-              collections: [],
-              publicKey:
-                "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF",
-              networkDetails: TESTNET_NETWORK_DETAILS,
-              applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
-            }),
-        }) as any,
-    );
+  vi.spyOn(
+    UseGetAddCollectiblesData,
+    "useGetAddCollectiblesData",
+  ).mockImplementation(
+    () =>
+      ({
+        state: { collections: [] },
+        fetchData: () =>
+          Promise.resolve({
+            state: RequestState.SUCCESS,
+            collections: [],
+            publicKey:
+              "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF",
+            networkDetails: TESTNET_NETWORK_DETAILS,
+            applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
+          }),
+      }) as any,
+  );
   it("renders", async () => {
     render(
       <Wrapper
@@ -204,12 +205,12 @@ describe("AddCollectibles", () => {
   // -- SlideupModal has no portal -- so a control in it without an explicit
   // type submits the form. Dismissing the sheet would add the collectible.
   it("does not submit the form when the hidden sheet is dismissed", async () => {
-    const fetchCollectibles = jest
+    const fetchCollectibles = vi
       .spyOn(fetchCollectiblesModule, "fetchCollectibles")
       .mockResolvedValue([] as any);
 
-    jest.spyOn(useGetCollectiblesModule, "useGetCollectibles").mockReturnValue({
-      fetchData: jest.fn().mockResolvedValue({}),
+    vi.spyOn(useGetCollectiblesModule, "useGetCollectibles").mockReturnValue({
+      fetchData: vi.fn().mockResolvedValue({}),
     } as any);
 
     render(
@@ -263,7 +264,7 @@ describe("AddCollectibles", () => {
   });
 
   it("shows 'Collectible not found' error when fetchedCollectibles returns an error", async () => {
-    jest.spyOn(fetchCollectiblesModule, "fetchCollectibles").mockResolvedValue([
+    vi.spyOn(fetchCollectiblesModule, "fetchCollectibles").mockResolvedValue([
       {
         error: "Error 1",
         collectionAddress:
@@ -279,8 +280,8 @@ describe("AddCollectibles", () => {
       },
     ] as any);
 
-    jest.spyOn(useGetCollectiblesModule, "useGetCollectibles").mockReturnValue({
-      fetchData: jest.fn().mockResolvedValue({}),
+    vi.spyOn(useGetCollectiblesModule, "useGetCollectibles").mockReturnValue({
+      fetchData: vi.fn().mockResolvedValue({}),
     } as any);
 
     render(
@@ -333,7 +334,7 @@ describe("AddCollectibles", () => {
     });
   });
   it("shows 'Collectible not found' error when token ID is not found in collection.collectibles", async () => {
-    jest.spyOn(fetchCollectiblesModule, "fetchCollectibles").mockResolvedValue([
+    vi.spyOn(fetchCollectiblesModule, "fetchCollectibles").mockResolvedValue([
       {
         collection: {
           address: "CCTYMI5ME6NFJC675P2CHNVG467YQJQ5E4TWP5RAPYYNKWK7DIUUDENN",
@@ -342,8 +343,8 @@ describe("AddCollectibles", () => {
       },
     ] as any);
 
-    jest.spyOn(useGetCollectiblesModule, "useGetCollectibles").mockReturnValue({
-      fetchData: jest.fn().mockResolvedValue({}),
+    vi.spyOn(useGetCollectiblesModule, "useGetCollectibles").mockReturnValue({
+      fetchData: vi.fn().mockResolvedValue({}),
     } as any);
 
     render(
@@ -396,7 +397,7 @@ describe("AddCollectibles", () => {
     });
   });
   it("shows 'Collectible not found' error when contract address does not match any collection", async () => {
-    jest.spyOn(fetchCollectiblesModule, "fetchCollectibles").mockResolvedValue([
+    vi.spyOn(fetchCollectiblesModule, "fetchCollectibles").mockResolvedValue([
       {
         collection: {
           address: "CCTYMI5ME6NFJC675P2CHNVG467YQJQ5E4TWP5RAPYYNKWK7DIUUDENN",
@@ -405,8 +406,8 @@ describe("AddCollectibles", () => {
       },
     ] as any);
 
-    jest.spyOn(useGetCollectiblesModule, "useGetCollectibles").mockReturnValue({
-      fetchData: jest.fn().mockResolvedValue({}),
+    vi.spyOn(useGetCollectiblesModule, "useGetCollectibles").mockReturnValue({
+      fetchData: vi.fn().mockResolvedValue({}),
     } as any);
 
     render(

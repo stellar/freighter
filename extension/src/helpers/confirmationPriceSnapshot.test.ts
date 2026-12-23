@@ -11,13 +11,13 @@ const flushMicrotasks = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("startConfirmationPriceSnapshot", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("uses the freshly fetched prices once the fetch has settled (confirmation_fetch)", async () => {
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockResolvedValue({ native: { currentPrice: "0.5" } });
+    vi.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
+      native: { currentPrice: "0.5" },
+    });
 
     const handle = startConfirmationPriceSnapshot({
       canonicalIds: ["native"],
@@ -38,9 +38,9 @@ describe("startConfirmationPriceSnapshot", () => {
     // A 200 that omits the swap destination (e.g. a non-held token
     // /token-prices has no entry for) - a partial result isn't trusted even
     // for the ids it does cover.
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockResolvedValue({ native: { currentPrice: "0.5" } });
+    vi.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
+      native: { currentPrice: "0.5" },
+    });
 
     const handle = startConfirmationPriceSnapshot({
       canonicalIds: ["native", "USDC:ISSUER"],
@@ -59,9 +59,9 @@ describe("startConfirmationPriceSnapshot", () => {
 
   it("falls back to the cached display prices when the fetch hasn't settled yet (cached_display)", () => {
     // Never resolves within this test — resolve() is called before any await.
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockImplementation(() => new Promise(() => {}));
+    vi.spyOn(ApiInternal, "getTokenPrices").mockImplementation(
+      () => new Promise(() => {}),
+    );
 
     const handle = startConfirmationPriceSnapshot({
       canonicalIds: ["native"],
@@ -77,9 +77,9 @@ describe("startConfirmationPriceSnapshot", () => {
   });
 
   it("falls back to the cached display prices when the fetch rejects", async () => {
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockRejectedValue(new Error("network down"));
+    vi.spyOn(ApiInternal, "getTokenPrices").mockRejectedValue(
+      new Error("network down"),
+    );
 
     const handle = startConfirmationPriceSnapshot({
       canonicalIds: ["native"],
@@ -100,9 +100,9 @@ describe("startConfirmationPriceSnapshot", () => {
   });
 
   it("degrades to a null snapshot (not a throw) when the fetch rejects and no display price is cached", async () => {
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockRejectedValue(new Error("network down"));
+    vi.spyOn(ApiInternal, "getTokenPrices").mockRejectedValue(
+      new Error("network down"),
+    );
 
     const handle = startConfirmationPriceSnapshot({
       canonicalIds: ["native"],
@@ -121,12 +121,12 @@ describe("startConfirmationPriceSnapshot", () => {
 
   it("aborts a still-pending fetch at resolve() so the request cannot outlive the flow", () => {
     let capturedSignal: AbortSignal | undefined;
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockImplementation((_tokens, _network, signal) => {
+    vi.spyOn(ApiInternal, "getTokenPrices").mockImplementation(
+      (_tokens, _network, signal) => {
         capturedSignal = signal;
         return new Promise(() => {});
-      });
+      },
+    );
 
     const handle = startConfirmationPriceSnapshot({
       canonicalIds: ["native"],
@@ -141,12 +141,12 @@ describe("startConfirmationPriceSnapshot", () => {
 
   it("cancel() aborts the fetch without producing a snapshot (pre-submission failure)", () => {
     let capturedSignal: AbortSignal | undefined;
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockImplementation((_tokens, _network, signal) => {
+    vi.spyOn(ApiInternal, "getTokenPrices").mockImplementation(
+      (_tokens, _network, signal) => {
         capturedSignal = signal;
         return new Promise(() => {});
-      });
+      },
+    );
 
     const handle = startConfirmationPriceSnapshot({
       canonicalIds: ["native"],
@@ -163,7 +163,7 @@ describe("startConfirmationPriceSnapshot", () => {
 
   it("never consults a late-arriving result after resolve() already ran", async () => {
     let resolveFetch!: (value: ApiTokenPrices) => void;
-    jest.spyOn(ApiInternal, "getTokenPrices").mockImplementation(
+    vi.spyOn(ApiInternal, "getTokenPrices").mockImplementation(
       () =>
         new Promise((resolve) => {
           resolveFetch = resolve;

@@ -16,7 +16,7 @@ const TEST_PUBLIC_KEY =
   "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF";
 const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
 
-// jest.mock factories are hoisted and may only reach `mock`-prefixed bindings.
+// vi.mock factories are hoisted and may only reach `mock`-prefixed bindings.
 const mockPickerSelection = {
   option: {
     code: "XLM",
@@ -33,11 +33,11 @@ const mockPickerSelection = {
   },
 };
 
-jest.mock("popup/components/earn/EarnIntro/hooks/useEarnIntroSeen", () => ({
-  useEarnIntroSeen: () => ({ hasSeenIntro: true, dismissIntro: jest.fn() }),
+vi.mock("popup/components/earn/EarnIntro/hooks/useEarnIntroSeen", () => ({
+  useEarnIntroSeen: () => ({ hasSeenIntro: true, dismissIntro: vi.fn() }),
 }));
 
-jest.mock(
+vi.mock(
   "popup/components/earn/EarnTokenPicker/helpers/resolveSwapDestination",
   () => ({
     resolveSwapDestination: () =>
@@ -45,7 +45,7 @@ jest.mock(
   }),
 );
 
-jest.mock("popup/components/earn/EarnTokenPicker", () => ({
+vi.mock("popup/components/earn/EarnTokenPicker", () => ({
   EarnTokenPicker: ({
     onSelect,
     onSwapRequested,
@@ -77,7 +77,7 @@ jest.mock("popup/components/earn/EarnTokenPicker", () => ({
   ),
 }));
 
-jest.mock("popup/components/earn/EarnAmount", () => ({
+vi.mock("popup/components/earn/EarnAmount", () => ({
   EarnAmount: ({
     goBack,
     refreshKey,
@@ -95,7 +95,7 @@ jest.mock("popup/components/earn/EarnAmount", () => ({
   ),
 }));
 
-jest.mock("popup/components/earn/EarnSwap", () => ({
+vi.mock("popup/components/earn/EarnSwap", () => ({
   EarnSwap: ({
     onCancel,
     onDone,
@@ -123,14 +123,16 @@ jest.mock("popup/components/earn/EarnSwap", () => ({
   ),
 }));
 
-jest.mock("popup/basics/shadcn/Toast", () => ({
-  showToast: jest.fn(),
+vi.mock("popup/basics/shadcn/Toast", () => ({
+  showToast: vi.fn(),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
 const renderEarn = () =>
@@ -169,7 +171,7 @@ const swapSubmitArgs = {
 // token the swap bought reads as 0 available on its deposit screen.
 describe("Earn balances after a swap", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("refreshes the deposit screen when a swap completes", async () => {

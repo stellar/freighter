@@ -48,35 +48,33 @@ const swapData = {
 
 describe("SwapAmount CTA gate", () => {
   beforeEach(() => {
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: { transactionXdr: "AAAA", scanResult: null },
         error: null,
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+    vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
       state: { state: RequestState.SUCCESS, data: swapData, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest
-      .spyOn(SwapQuote, "getSwapQuote")
-      .mockImplementation(async (params) => ({
-        route: {
-          sourceAmount: params.amount,
-          destinationAmount: "10",
-          path: [],
-        },
-        quotes: null,
-        key: SwapQuote.getSwapQuoteKey(params),
-      }));
+    vi.spyOn(SwapQuote, "getSwapQuote").mockImplementation(async (params) => ({
+      route: {
+        sourceAmount: params.amount,
+        destinationAmount: "10",
+        path: [],
+      },
+      quotes: null,
+      key: SwapQuote.getSwapQuoteKey(params),
+    }));
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   const waitForQuote = () =>
     waitFor(() =>
@@ -84,7 +82,7 @@ describe("SwapAmount CTA gate", () => {
     );
 
   it("opens the XLM-reserve sheet instead of review when pre-flight gates", async () => {
-    const spyReserve = jest
+    const spyReserve = vi
       .spyOn(XlmReserve, "shouldShowXlmReservePreflight")
       .mockReturnValue(true);
     render(
@@ -119,11 +117,11 @@ describe("SwapAmount CTA gate", () => {
       >
         <SwapAmount
           inputType="crypto"
-          setInputType={jest.fn()}
-          goBack={jest.fn()}
-          goToNext={jest.fn()}
-          goToEditSrc={jest.fn()}
-          goToEditDst={jest.fn()}
+          setInputType={vi.fn()}
+          goBack={vi.fn()}
+          goToNext={vi.fn()}
+          goToEditSrc={vi.fn()}
+          goToEditDst={vi.fn()}
         />
       </Wrapper>,
     );
@@ -138,10 +136,10 @@ describe("SwapAmount CTA gate", () => {
   });
 
   it("enables the 'Enter an amount' CTA and focuses the sell input on tap, without opening review", () => {
-    jest
-      .spyOn(XlmReserve, "shouldShowXlmReservePreflight")
-      .mockReturnValue(false);
-    const goToNext = jest.fn();
+    vi.spyOn(XlmReserve, "shouldShowXlmReservePreflight").mockReturnValue(
+      false,
+    );
+    const goToNext = vi.fn();
     render(
       <Wrapper
         state={
@@ -174,11 +172,11 @@ describe("SwapAmount CTA gate", () => {
       >
         <SwapAmount
           inputType="crypto"
-          setInputType={jest.fn()}
-          goBack={jest.fn()}
+          setInputType={vi.fn()}
+          goBack={vi.fn()}
           goToNext={goToNext}
-          goToEditSrc={jest.fn()}
-          goToEditDst={jest.fn()}
+          goToEditSrc={vi.fn()}
+          goToEditDst={vi.fn()}
         />
       </Wrapper>,
     );
@@ -205,9 +203,9 @@ describe("SwapAmount CTA gate", () => {
   });
 
   it("disables the 'Enter an amount' CTA while the sell input is focused and re-enables it on blur", () => {
-    jest
-      .spyOn(XlmReserve, "shouldShowXlmReservePreflight")
-      .mockReturnValue(false);
+    vi.spyOn(XlmReserve, "shouldShowXlmReservePreflight").mockReturnValue(
+      false,
+    );
     render(
       <Wrapper
         state={
@@ -236,11 +234,11 @@ describe("SwapAmount CTA gate", () => {
       >
         <SwapAmount
           inputType="crypto"
-          setInputType={jest.fn()}
-          goBack={jest.fn()}
-          goToNext={jest.fn()}
-          goToEditSrc={jest.fn()}
-          goToEditDst={jest.fn()}
+          setInputType={vi.fn()}
+          goBack={vi.fn()}
+          goToNext={vi.fn()}
+          goToEditSrc={vi.fn()}
+          goToEditDst={vi.fn()}
         />
       </Wrapper>,
     );
@@ -260,17 +258,17 @@ describe("SwapAmount CTA gate", () => {
   });
 
   it("disables the CTA with a fee warning when a non-XLM swap lacks XLM for fees", async () => {
-    jest
-      .spyOn(XlmReserve, "shouldShowXlmReservePreflight")
-      .mockReturnValue(false);
+    vi.spyOn(XlmReserve, "shouldShowXlmReservePreflight").mockReturnValue(
+      false,
+    );
     // Hold USDC but no XLM, so the network fee can't be paid.
-    jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+    vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: { ...swapData, userBalances: { balances: [usdcBalance] } },
         error: null,
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
     render(
       <Wrapper
@@ -294,11 +292,11 @@ describe("SwapAmount CTA gate", () => {
       >
         <SwapAmount
           inputType="crypto"
-          setInputType={jest.fn()}
-          goBack={jest.fn()}
-          goToNext={jest.fn()}
-          goToEditSrc={jest.fn()}
-          goToEditDst={jest.fn()}
+          setInputType={vi.fn()}
+          goBack={vi.fn()}
+          goToNext={vi.fn()}
+          goToEditSrc={vi.fn()}
+          goToEditDst={vi.fn()}
         />
       </Wrapper>,
     );
@@ -308,9 +306,9 @@ describe("SwapAmount CTA gate", () => {
   });
 
   it("does NOT open the reserve sheet when shouldShowXlmReservePreflight returns false", async () => {
-    jest
-      .spyOn(XlmReserve, "shouldShowXlmReservePreflight")
-      .mockReturnValue(false);
+    vi.spyOn(XlmReserve, "shouldShowXlmReservePreflight").mockReturnValue(
+      false,
+    );
     render(
       <Wrapper
         state={
@@ -338,11 +336,11 @@ describe("SwapAmount CTA gate", () => {
       >
         <SwapAmount
           inputType="crypto"
-          setInputType={jest.fn()}
-          goBack={jest.fn()}
-          goToNext={jest.fn()}
-          goToEditSrc={jest.fn()}
-          goToEditDst={jest.fn()}
+          setInputType={vi.fn()}
+          goBack={vi.fn()}
+          goToNext={vi.fn()}
+          goToEditSrc={vi.fn()}
+          goToEditDst={vi.fn()}
         />
       </Wrapper>,
     );

@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
+  },
+  "files": [
+    "vitest.config.mts",
+    "extension/vite.config.mts",
+    "extension/build-config/scripts.mts",
+    "@stellar/freighter-api/vite.config.mts"
+  ]
+}

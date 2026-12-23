@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { act, renderHook } from "@testing-library/react";
 
@@ -11,11 +12,11 @@ import { useScanTx } from "popup/helpers/blockaid";
 
 import { useSimulateEarnDeposit } from "../useSimulateEarnDeposit";
 
-jest.mock("popup/helpers/blendDeposit", () => ({
-  buildAndSimulateBlendDeposit: jest.fn(),
+vi.mock("popup/helpers/blendDeposit", () => ({
+  buildAndSimulateBlendDeposit: vi.fn(),
 }));
-jest.mock("popup/helpers/blockaid", () => ({
-  useScanTx: jest.fn(),
+vi.mock("popup/helpers/blockaid", () => ({
+  useScanTx: vi.fn(),
 }));
 
 const PARAMS = {
@@ -40,8 +41,8 @@ const renderSimulate = () =>
 
 describe("useSimulateEarnDeposit", () => {
   beforeEach(() => {
-    jest.useFakeTimers();
-    (buildAndSimulateBlendDeposit as jest.Mock).mockResolvedValue({
+    vi.useFakeTimers();
+    (buildAndSimulateBlendDeposit as Mock).mockResolvedValue({
       preparedTransaction: "PREPARED",
       // The envelope's resource fee, 15% above the simulation's.
       resourceFee: "1150",
@@ -49,13 +50,13 @@ describe("useSimulateEarnDeposit", () => {
     });
   });
   afterEach(() => {
-    jest.useRealTimers();
-    jest.clearAllMocks();
+    vi.useRealTimers();
+    vi.clearAllMocks();
   });
 
   it("reports the envelope's resource fee, the one signed, not the simulation's", async () => {
-    (useScanTx as jest.Mock).mockReturnValue({
-      scanTx: jest.fn().mockResolvedValue(null),
+    (useScanTx as Mock).mockReturnValue({
+      scanTx: vi.fn().mockResolvedValue(null),
     });
     const { result } = renderSimulate();
 
@@ -70,8 +71,8 @@ describe("useSimulateEarnDeposit", () => {
 
   it("keeps a scan that answers in time", async () => {
     const scan = { simulation: { status: "Success" } };
-    (useScanTx as jest.Mock).mockReturnValue({
-      scanTx: jest.fn().mockResolvedValue(scan),
+    (useScanTx as Mock).mockReturnValue({
+      scanTx: vi.fn().mockResolvedValue(scan),
     });
     const { result } = renderSimulate();
 
@@ -86,15 +87,15 @@ describe("useSimulateEarnDeposit", () => {
   // A Blockaid scan that never answers would otherwise hold the amount screen
   // on its loading state forever.
   it("goes on without a scan that never answers, as an unscanned deposit", async () => {
-    (useScanTx as jest.Mock).mockReturnValue({
-      scanTx: jest.fn(() => new Promise(() => undefined)),
+    (useScanTx as Mock).mockReturnValue({
+      scanTx: vi.fn(() => new Promise(() => undefined)),
     });
     const { result } = renderSimulate();
 
     let payload: SimulateTxData | undefined;
     await act(async () => {
       const pending = result.current.simulate(PARAMS);
-      await jest.advanceTimersByTimeAsync(EARN_REQUEST_TIMEOUT_MS);
+      await vi.advanceTimersByTimeAsync(EARN_REQUEST_TIMEOUT_MS);
       payload = await pending;
     });
 

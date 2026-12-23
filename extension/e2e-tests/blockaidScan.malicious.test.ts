@@ -93,9 +93,6 @@ test.describe("BlockAid Scan - Malicious States", () => {
     // Click on the warning banner to view blockaid details
     await page.getByText("This token was flagged as malicious").click();
 
-    // Wait for pane animation to finish
-    await page.waitForTimeout(1000);
-
     // Should show expanded view with malicious details
     await expect(page.getByText("Do not proceed")).toBeVisible();
 
@@ -224,9 +221,6 @@ test.describe("BlockAid Scan - Malicious States", () => {
     // Click on the warning banner to view blockaid details
     await page.getByText("This transaction was flagged as malicious").click();
 
-    // Wait for pane animation to finish
-    await page.waitForTimeout(1000);
-
     // Should show expanded view with malicious details
     await expect(page.getByText("Do not proceed")).toBeVisible();
 
@@ -348,9 +342,6 @@ test.describe("BlockAid Scan - Malicious States", () => {
     // Click on the warning banner to view blockaid details
     await page.getByText("This transaction was flagged as malicious").click();
 
-    // Wait for pane animation to finish
-    await page.waitForTimeout(1000);
-
     // Should show expanded view with malicious details
     await expect(page.getByText("Do not proceed")).toBeVisible();
 
@@ -418,9 +409,6 @@ test.describe("BlockAid Scan - Malicious States", () => {
     // Click on the warning banner to view blockaid details
     await page.getByText("This transaction was flagged as malicious").click();
 
-    // Wait for pane animation to finish
-    await page.waitForTimeout(1000);
-
     // Should show malicious details
     await expect(page.getByText("Do not proceed")).toBeVisible();
   });
@@ -468,7 +456,6 @@ test.describe("BlockAid Scan - Malicious Site", () => {
 
     // Expand blockaid details pane
     await popup.getByTestId("domain-scan-blockaid-banner").click();
-    await popup.waitForTimeout(1000);
 
     // Expanded pane shows "Do not proceed" and attack type description
     await expect(popup.getByText("Do not proceed")).toBeVisible();
@@ -519,7 +506,6 @@ test.describe("BlockAid Scan - Malicious Site", () => {
 
     // Expand blockaid details pane
     await popup.getByTestId("sign-message-blockaid-banner").click();
-    await popup.waitForTimeout(1000);
 
     // Expanded pane shows "Do not proceed" and site-specific subtitle
     await expect(popup.getByText("Do not proceed")).toBeVisible();

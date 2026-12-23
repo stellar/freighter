@@ -7,8 +7,8 @@ import { TrustlineInfoSheet } from "../TrustlineInfoSheet";
 // Local i18n mock that interpolates {{vars}} and renders <Trans> with its named
 // components, so the inline-bold body copy can be asserted (the global setup
 // mock renders <Trans> as empty for non-string children).
-jest.mock("react-i18next", () => {
-  const ReactLib = require("react");
+vi.mock("react-i18next", async () => {
+  const ReactLib = await import("react");
   const interpolate = (str: string, values: Record<string, unknown> = {}) =>
     Object.keys(values).reduce(
       (acc, key) => acc.split(`{{${key}}}`).join(String(values[key])),
@@ -47,7 +47,7 @@ jest.mock("react-i18next", () => {
 
 describe("TrustlineInfoSheet", () => {
   it("renders the info sheet", () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     render(
       <Wrapper state={{}} routes={["/"]}>
         <TrustlineInfoSheet tokenCode="USDC" onClose={onClose} />
@@ -60,7 +60,7 @@ describe("TrustlineInfoSheet", () => {
   });
 
   it("renders the reserve explanation with the reserve amount emphasized", () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     render(
       <Wrapper state={{}} routes={["/"]}>
         <TrustlineInfoSheet tokenCode="USDC" onClose={onClose} />
@@ -73,7 +73,7 @@ describe("TrustlineInfoSheet", () => {
   });
 
   it("fires onClose when the close button is clicked", () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     render(
       <Wrapper state={{}} routes={["/"]}>
         <TrustlineInfoSheet tokenCode="USDC" onClose={onClose} />
@@ -84,7 +84,7 @@ describe("TrustlineInfoSheet", () => {
   });
 
   it("renders the 'Got it' CTA as a real SDS secondary button (not bare text)", () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     render(
       <Wrapper state={{}} routes={["/"]}>
         <TrustlineInfoSheet tokenCode="USDC" onClose={onClose} />

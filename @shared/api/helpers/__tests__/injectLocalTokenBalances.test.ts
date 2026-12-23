@@ -40,7 +40,7 @@ const sep41Details: LocalTokenDetails = {
 
 describe("injectLocalTokenBalances", () => {
   it("injects a locally saved token the backend did not return", async () => {
-    const fetchTokenDetails = jest.fn().mockResolvedValue(sep41Details);
+    const fetchTokenDetails = vi.fn().mockResolvedValue(sep41Details);
 
     const result = await injectLocalTokenBalances({
       accountBalances: makeBalances(),
@@ -76,7 +76,7 @@ describe("injectLocalTokenBalances", () => {
       backendTokenIds: new Set(["native"]),
       localTokenIds: [SEP41_CONTRACT],
       networkPassphrase: NETWORK_PASSPHRASE,
-      fetchTokenDetails: jest
+      fetchTokenDetails: vi
         .fn()
         .mockResolvedValue({ ...sep41Details, balance: undefined }),
     });
@@ -86,7 +86,7 @@ describe("injectLocalTokenBalances", () => {
   });
 
   it("makes no requests and injects nothing when the backend covers every local id", async () => {
-    const fetchTokenDetails = jest.fn();
+    const fetchTokenDetails = vi.fn();
 
     const result = await injectLocalTokenBalances({
       accountBalances: makeBalances({
@@ -123,7 +123,7 @@ describe("injectLocalTokenBalances", () => {
       backendTokenIds: new Set(["native", SAC_CANONICAL]),
       localTokenIds: [SAC_CONTRACT],
       networkPassphrase: NETWORK_PASSPHRASE,
-      fetchTokenDetails: jest.fn().mockResolvedValue({
+      fetchTokenDetails: vi.fn().mockResolvedValue({
         name: SAC_CANONICAL,
         symbol: "USDC",
         decimals: 7,
@@ -141,7 +141,7 @@ describe("injectLocalTokenBalances", () => {
       backendTokenIds: new Set(["native"]),
       localTokenIds: [SAC_CONTRACT],
       networkPassphrase: NETWORK_PASSPHRASE,
-      fetchTokenDetails: jest.fn().mockResolvedValue({
+      fetchTokenDetails: vi.fn().mockResolvedValue({
         name: SAC_CANONICAL,
         symbol: "USDC",
         decimals: 7,
@@ -159,7 +159,7 @@ describe("injectLocalTokenBalances", () => {
       backendTokenIds: new Set(["native"]),
       localTokenIds: [SEP41_CONTRACT],
       networkPassphrase: NETWORK_PASSPHRASE,
-      fetchTokenDetails: jest.fn().mockResolvedValue(null),
+      fetchTokenDetails: vi.fn().mockResolvedValue(null),
     });
 
     expect(result.localOnlyTokenIds).toEqual([]);
@@ -169,7 +169,7 @@ describe("injectLocalTokenBalances", () => {
   it("resolves one token even when another fails, keeping ids in order", async () => {
     const otherContract =
       "CBRVEWMKQUYHYCLWCXSGWEUSYUFXQFWQGRD7NWJ5EBHXWZEQ6SGKX3AL";
-    const fetchTokenDetails = jest
+    const fetchTokenDetails = vi
       .fn()
       .mockImplementation(async (contractId: string) =>
         contractId === SEP41_CONTRACT ? sep41Details : null,
@@ -193,7 +193,7 @@ describe("injectLocalTokenBalances", () => {
       backendTokenIds: new Set(["native"]),
       localTokenIds: undefined,
       networkPassphrase: NETWORK_PASSPHRASE,
-      fetchTokenDetails: jest.fn(),
+      fetchTokenDetails: vi.fn(),
     });
 
     expect(result.localOnlyTokenIds).toEqual([]);
@@ -206,7 +206,7 @@ describe("injectLocalTokenBalances", () => {
       backendTokenIds: new Set(["native"]),
       localTokenIds: [SEP41_CONTRACT],
       networkPassphrase: NETWORK_PASSPHRASE,
-      fetchTokenDetails: jest
+      fetchTokenDetails: vi
         .fn()
         .mockResolvedValue({ name: "", symbol: "", decimals: 7 }),
     });

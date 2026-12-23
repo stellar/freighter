@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import { render, screen, act } from "@testing-library/react";
@@ -25,18 +26,18 @@ import { emitMetric } from "helpers/metrics";
 
 // §N refs: wallet-eng-monorepo/design-docs/token-price-graphs/token-price-graphs-design.md
 
-jest.mock("@shared/api/helpers/extensionMessaging");
-const mockedSend = sendMessageToBackground as jest.Mock;
+vi.mock("@shared/api/helpers/extensionMessaging");
+const mockedSend = sendMessageToBackground as Mock;
 
-jest.mock("helpers/metrics", () => ({
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", () => ({
+  emitMetric: vi.fn(),
 }));
-const mockedEmitMetric = emitMetric as jest.Mock;
+const mockedEmitMetric = emitMetric as Mock;
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
-const mockedCapture = captureException as jest.Mock;
+const mockedCapture = captureException as Mock;
 
 /** A distinct §6.1 series per range, so a warm result landing under the wrong
  * range would be visible rather than indistinguishable. */
@@ -556,7 +557,7 @@ describe("TokenPriceChart deferred range warming", () => {
     switchToken(OTHER_TOKEN);
     await waitOutDebounce();
     const realNow = Date.now();
-    const clock = jest
+    const clock = vi
       .spyOn(Date, "now")
       .mockReturnValue(realNow + 6 * 60 * 1000);
     try {

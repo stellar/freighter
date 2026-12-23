@@ -1,43 +1,47 @@
-// config/jest/setupTests.tsx globally auto-mocks "helpers/metrics" (so
+// config/vitest/setup.tsx globally auto-mocks "helpers/metrics" (so
 // unrelated component/reducer tests don't have to deal with Amplitude etc.).
 // This file tests the real implementation, so opt back out of that stub.
-jest.unmock("helpers/metrics");
+import type { Mock } from "vitest";
+vi.unmock("helpers/metrics");
 
 // Shared mocks — metrics.ts couples to the store, the SDK, and selectors at
 // module load, so isolate all of them here. Individual tests set behavior.
-jest.mock("@amplitude/analytics-browser");
-jest.mock("popup/App", () => ({
+vi.mock("@amplitude/analytics-browser");
+vi.mock("popup/App", () => ({
   store: {
-    getState: jest.fn(() => ({})),
-    subscribe: jest.fn(),
-    dispatch: jest.fn(),
+    getState: vi.fn(() => ({})),
+    subscribe: vi.fn(),
+    dispatch: vi.fn(),
   },
 }));
-jest.mock("popup/ducks/accountServices", () => ({
-  publicKeySelector: jest.fn(),
-  allAccountsSelector: jest.fn(() => []),
+vi.mock("popup/ducks/accountServices", () => ({
+  publicKeySelector: vi.fn(),
+  allAccountsSelector: vi.fn(() => []),
 }));
-jest.mock("popup/ducks/settings", () => ({
-  settingsDataSharingSelector: jest.fn(() => true),
-  settingsWalletLinkedIdSelector: jest.fn(() => true),
-  settingsPersonalDataSelector: jest.fn(() => true),
-  settingsNetworkDetailsSelector: jest.fn(() => ({ network: "TESTNET" })),
-  setDataCollectionGrants: jest.fn(() => ({ type: "grants" })),
+vi.mock("popup/ducks/settings", () => ({
+  settingsDataSharingSelector: vi.fn(() => true),
+  settingsWalletLinkedIdSelector: vi.fn(() => true),
+  settingsPersonalDataSelector: vi.fn(() => true),
+  settingsNetworkDetailsSelector: vi.fn(() => ({ network: "TESTNET" })),
+  setDataCollectionGrants: vi.fn(() => ({ type: "grants" })),
 }));
-jest.mock("helpers/experimentClient", () => ({
-  initExperimentClient: jest.fn(),
+vi.mock("helpers/experimentClient", () => ({
+  initExperimentClient: vi.fn(),
 }));
-jest.mock("constants/env", () => ({
+vi.mock("constants/env", () => ({
   AMPLITUDE_KEY: "test-key",
   APP_VERSION: "9.9.9",
+  BUILD_TYPE: "development",
   METRICS_PLATFORM: "WEB",
 }));
-jest.mock("popup/helpers/isSidebarMode", () => ({
-  isSidebarMode: jest.fn(() => false),
+vi.mock("popup/helpers/isSidebarMode", () => ({
+  isSidebarMode: vi.fn(() => false),
 }));
-jest.mock("webextension-polyfill", () => ({
-  tabs: { getCurrent: jest.fn() },
-  runtime: { getManifest: jest.fn(() => ({ version: "9.9.9" })) },
+vi.mock("webextension-polyfill", () => ({
+  default: {
+    tabs: { getCurrent: vi.fn() },
+    runtime: { getManifest: vi.fn(() => ({ version: "9.9.9" })) },
+  },
 }));
 
 import * as amplitude from "@amplitude/analytics-browser";
@@ -90,31 +94,31 @@ describe("getAccountIdHash", () => {
 });
 
 describe("getSurface", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => vi.clearAllMocks());
 
   it("returns 'sidebar' when in sidebar mode", async () => {
-    (isSidebarMode as jest.Mock).mockReturnValue(true);
+    (isSidebarMode as Mock).mockReturnValue(true);
     await resolveSurface();
     expect(getSurface()).toBe("sidebar");
   });
 
   it("returns 'fullpage' when opened in a tab", async () => {
-    (isSidebarMode as jest.Mock).mockReturnValue(false);
-    (browser.tabs.getCurrent as jest.Mock).mockResolvedValue({ id: 1 });
+    (isSidebarMode as Mock).mockReturnValue(false);
+    (browser.tabs.getCurrent as Mock).mockResolvedValue({ id: 1 });
     await resolveSurface();
     expect(getSurface()).toBe("fullpage");
   });
 
   it("returns 'popup' when not a tab", async () => {
-    (isSidebarMode as jest.Mock).mockReturnValue(false);
-    (browser.tabs.getCurrent as jest.Mock).mockResolvedValue(undefined);
+    (isSidebarMode as Mock).mockReturnValue(false);
+    (browser.tabs.getCurrent as Mock).mockResolvedValue(undefined);
     await resolveSurface();
     expect(getSurface()).toBe("popup");
   });
 
   it("defaults to 'popup' if getCurrent throws", async () => {
-    (isSidebarMode as jest.Mock).mockReturnValue(false);
-    (browser.tabs.getCurrent as jest.Mock).mockRejectedValue(new Error("x"));
+    (isSidebarMode as Mock).mockReturnValue(false);
+    (browser.tabs.getCurrent as Mock).mockRejectedValue(new Error("x"));
     await resolveSurface();
     expect(getSurface()).toBe("popup");
   });
@@ -124,15 +128,15 @@ describe("buildCommonContext (four-bucket property model)", () => {
   const PUBLIC_KEY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     localStorage.clear();
-    (settingsNetworkDetailsSelector as unknown as jest.Mock).mockReturnValue({
+    (settingsNetworkDetailsSelector as unknown as Mock).mockReturnValue({
       network: "TESTNET",
     });
-    (publicKeySelector as unknown as jest.Mock).mockReturnValue(PUBLIC_KEY);
+    (publicKeySelector as unknown as Mock).mockReturnValue(PUBLIC_KEY);
     // account_type/is_hardware_account are resolved LIVE from the Redux
     // account list keyed on the active key — not from the localStorage cache.
-    (allAccountsSelector as unknown as jest.Mock).mockReturnValue([
+    (allAccountsSelector as unknown as Mock).mockReturnValue([
       { publicKey: PUBLIC_KEY, name: "Imported", imported: true },
     ]);
     // A deliberately *stale* metricsData cache (wrong type) — proves the
@@ -180,7 +184,7 @@ describe("buildCommonContext (four-bucket property model)", () => {
   });
 
   it("omits all account fields when there is no active key (pre-unlock)", () => {
-    (publicKeySelector as unknown as jest.Mock).mockReturnValue("");
+    (publicKeySelector as unknown as Mock).mockReturnValue("");
     const ctx = buildCommonContext({} as never);
     expect(ctx).not.toHaveProperty("account_id_hash");
     expect(ctx).not.toHaveProperty("account_type");
@@ -191,7 +195,7 @@ describe("buildCommonContext (four-bucket property model)", () => {
   });
 
   it("marks hardware active account", () => {
-    (allAccountsSelector as unknown as jest.Mock).mockReturnValue([
+    (allAccountsSelector as unknown as Mock).mockReturnValue([
       {
         publicKey: PUBLIC_KEY,
         name: "Ledger",
@@ -223,7 +227,7 @@ describe("buildCommonContext (four-bucket property model)", () => {
     // Auth-store update race: the active public key is set, but the account
     // list hasn't caught up (or doesn't contain it). Fail safe by OMITTING the
     // type fields rather than guessing "freighter" — parity with mobile.
-    (allAccountsSelector as unknown as jest.Mock).mockReturnValue([
+    (allAccountsSelector as unknown as Mock).mockReturnValue([
       { publicKey: "GSOMEOTHERKEY", name: "Other", imported: false },
     ]);
     const ctx = buildCommonContext({} as never);
@@ -265,12 +269,13 @@ describe("deriveIdentifyTraits", () => {
     ] as never;
 
     let mod: typeof import("helpers/metrics");
-    jest.isolateModules(() => {
-      mod = require("helpers/metrics");
-    });
+    vi.resetModules();
+    {
+      mod = await import("helpers/metrics");
+    }
     const identify = (
-      require("@amplitude/analytics-browser") as typeof amplitude
-    ).identify as jest.Mock;
+      (await import("@amplitude/analytics-browser")) as typeof amplitude
+    ).identify as Mock;
     identify.mockClear();
 
     // Pre-init call: the init/consent guard short-circuits before any Identify
@@ -295,7 +300,7 @@ describe("funding records", () => {
   const KEY_A = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     localStorage.clear();
   });
 
@@ -354,15 +359,14 @@ describe("funding records", () => {
 
 describe("emitMetric return value", () => {
   beforeEach(async () => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     await initAmplitude();
   });
 
-  it("returns true when it sends the event", () => {
-    const { settingsDataSharingSelector } = jest.requireMock(
-      "popup/ducks/settings",
-    );
-    settingsDataSharingSelector.mockReturnValue(true);
+  it("returns true when it sends the event", async () => {
+    const { settingsDataSharingSelector } =
+      await import("popup/ducks/settings");
+    vi.mocked(settingsDataSharingSelector).mockReturnValue(true);
     expect(emitMetric(METRIC_NAMES.accountFunded)).toBe(true);
     expect(amplitude.track).toHaveBeenCalledWith(
       "account.funded",
@@ -370,31 +374,31 @@ describe("emitMetric return value", () => {
     );
   });
 
-  it("returns false when data sharing is off", () => {
-    const { settingsDataSharingSelector } = jest.requireMock(
-      "popup/ducks/settings",
-    );
-    settingsDataSharingSelector.mockReturnValue(false);
+  it("returns false when data sharing is off", async () => {
+    const { settingsDataSharingSelector } =
+      await import("popup/ducks/settings");
+    vi.mocked(settingsDataSharingSelector).mockReturnValue(false);
     expect(emitMetric(METRIC_NAMES.accountFunded)).toBe(false);
     expect(amplitude.track).not.toHaveBeenCalled();
-    settingsDataSharingSelector.mockReturnValue(true);
+    vi.mocked(settingsDataSharingSelector).mockReturnValue(true);
   });
 });
 
 describe("initAmplitude SDK config", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => vi.clearAllMocks());
 
   it("passes appVersion so the SDK attaches app_version, with autocapture off", async () => {
     // initAmplitude guards on a module-level `hasInitialized` flag, so isolate
     // the module here to ensure this test is independent of init having
     // already run in another describe block.
     let mod: typeof import("helpers/metrics");
-    jest.isolateModules(() => {
-      mod = require("helpers/metrics");
-    });
+    vi.resetModules();
+    {
+      mod = await import("helpers/metrics");
+    }
     await mod!.initAmplitude();
     expect(
-      (require("@amplitude/analytics-browser") as typeof amplitude).init,
+      ((await import("@amplitude/analytics-browser")) as typeof amplitude).init,
     ).toHaveBeenCalledWith(
       "test-key",
       undefined,
@@ -405,7 +409,7 @@ describe("initAmplitude SDK config", () => {
 
 describe("privacy guard", () => {
   it("buildCommonContext never includes a raw or truncated public key", () => {
-    (publicKeySelector as unknown as jest.Mock).mockReturnValue(
+    (publicKeySelector as unknown as Mock).mockReturnValue(
       "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
     );
     const ctx = buildCommonContext({} as never);
@@ -418,16 +422,22 @@ describe("privacy guard", () => {
 describe("consent hydration (startup)", () => {
   it("defers app.opened while data-sharing is disallowed, then emits exactly once when it becomes allowed", async () => {
     let mod: typeof import("helpers/metrics");
-    let store: { subscribe: jest.Mock };
-    let settingsMod: { settingsDataSharingSelector: jest.Mock };
-    let track: jest.Mock;
-    jest.isolateModules(() => {
-      mod = require("helpers/metrics");
-      store = require("popup/App").store;
-      settingsMod = require("popup/ducks/settings");
-      track = (require("@amplitude/analytics-browser") as typeof amplitude)
-        .track as jest.Mock;
-    });
+    let store: { subscribe: Mock };
+    let settingsMod: { settingsDataSharingSelector: Mock };
+    let track: Mock;
+    vi.resetModules();
+    {
+      mod = await import("helpers/metrics");
+      store = (await import("popup/App")).store as unknown as {
+        subscribe: Mock;
+      };
+      settingsMod = (await import("popup/ducks/settings")) as unknown as {
+        settingsDataSharingSelector: Mock;
+      };
+      track = (
+        (await import("@amplitude/analytics-browser")) as typeof amplitude
+      ).track as Mock;
+    }
 
     // Persisted preference hasn't hydrated yet → disallowed at init.
     settingsMod!.settingsDataSharingSelector.mockReturnValue(false);
@@ -460,17 +470,24 @@ describe("consent hydration (startup)", () => {
 
   it("sends preferred_extension_theme once consent hydrates to allowed", async () => {
     let mod: typeof import("helpers/metrics");
-    let store: { subscribe: jest.Mock };
-    let settingsMod: { settingsDataSharingSelector: jest.Mock };
+    let store: { subscribe: Mock };
+    let settingsMod: { settingsDataSharingSelector: Mock };
     let sdk: typeof amplitude;
-    jest.isolateModules(() => {
-      mod = require("helpers/metrics");
-      store = require("popup/App").store;
-      settingsMod = require("popup/ducks/settings");
-      sdk = require("@amplitude/analytics-browser");
+    vi.resetModules();
+    {
+      mod = await import("helpers/metrics");
+      store = (await import("popup/App")).store as unknown as {
+        subscribe: Mock;
+      };
+      settingsMod = (await import("popup/ducks/settings")) as unknown as {
+        settingsDataSharingSelector: Mock;
+      };
+      sdk = await import("@amplitude/analytics-browser");
+    }
+    const set = vi.fn();
+    (sdk!.Identify as unknown as Mock).mockImplementation(function () {
+      return { set };
     });
-    const set = jest.fn();
-    (sdk!.Identify as unknown as jest.Mock).mockImplementation(() => ({ set }));
 
     settingsMod!.settingsDataSharingSelector.mockReturnValue(false);
     store!.subscribe.mockClear();
@@ -490,14 +507,18 @@ describe("consent hydration (startup)", () => {
 
   it("does not send or cache Identify while data-sharing is disallowed, then sends once allowed", async () => {
     let mod: typeof import("helpers/metrics");
-    let settingsMod: { settingsDataSharingSelector: jest.Mock };
-    let identify: jest.Mock;
-    jest.isolateModules(() => {
-      mod = require("helpers/metrics");
-      settingsMod = require("popup/ducks/settings");
-      identify = (require("@amplitude/analytics-browser") as typeof amplitude)
-        .identify as jest.Mock;
-    });
+    let settingsMod: { settingsDataSharingSelector: Mock };
+    let identify: Mock;
+    vi.resetModules();
+    {
+      mod = await import("helpers/metrics");
+      settingsMod = (await import("popup/ducks/settings")) as unknown as {
+        settingsDataSharingSelector: Mock;
+      };
+      identify = (
+        (await import("@amplitude/analytics-browser")) as typeof amplitude
+      ).identify as Mock;
+    }
     const accounts = [
       { publicKey: "G1", hardwareWalletType: "", imported: false },
     ] as never;
@@ -520,14 +541,18 @@ describe("consent hydration (startup)", () => {
 
   it("does not cache the fingerprint if identify() throws, so the next call retries", async () => {
     let mod: typeof import("helpers/metrics");
-    let settingsMod: { settingsDataSharingSelector: jest.Mock };
-    let identify: jest.Mock;
-    jest.isolateModules(() => {
-      mod = require("helpers/metrics");
-      settingsMod = require("popup/ducks/settings");
-      identify = (require("@amplitude/analytics-browser") as typeof amplitude)
-        .identify as jest.Mock;
-    });
+    let settingsMod: { settingsDataSharingSelector: Mock };
+    let identify: Mock;
+    vi.resetModules();
+    {
+      mod = await import("helpers/metrics");
+      settingsMod = (await import("popup/ducks/settings")) as unknown as {
+        settingsDataSharingSelector: Mock;
+      };
+      identify = (
+        (await import("@amplitude/analytics-browser")) as typeof amplitude
+      ).identify as Mock;
+    }
     const accounts = [
       { publicKey: "G1", hardwareWalletType: "", imported: false },
     ] as never;
@@ -552,10 +577,10 @@ describe("consent hydration (startup)", () => {
 
 describe("emitScreenViewed (screen.viewed consolidation)", () => {
   beforeEach(async () => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     // emitMetric only reaches amplitude.track once the SDK has initialized.
     await initAmplitude();
-    (amplitude.track as jest.Mock).mockClear();
+    (amplitude.track as Mock).mockClear();
   });
 
   it("exposes the canonical screenViewed event name", () => {
@@ -566,7 +591,7 @@ describe("emitScreenViewed (screen.viewed consolidation)", () => {
     emitScreenViewed("send_payment_amount", { flow: "send" });
 
     expect(amplitude.track).toHaveBeenCalledTimes(1);
-    const [name, body] = (amplitude.track as jest.Mock).mock.calls[0];
+    const [name, body] = (amplitude.track as Mock).mock.calls[0];
     expect(name).toBe("screen.viewed");
     expect(body).toMatchObject({
       screen_name: "send_payment_amount",
@@ -586,7 +611,7 @@ describe("emitScreenViewed (screen.viewed consolidation)", () => {
       operationTypes: ["payment"],
     });
 
-    const [, body] = (amplitude.track as jest.Mock).mock.calls[0];
+    const [, body] = (amplitude.track as Mock).mock.calls[0];
     expect(body).toMatchObject({
       screen_name: "sign_transaction",
       flow: "signing",
@@ -603,7 +628,7 @@ describe("emitScreenViewed (screen.viewed consolidation)", () => {
       step: "success",
     });
 
-    const [, body] = (amplitude.track as jest.Mock).mock.calls[0];
+    const [, body] = (amplitude.track as Mock).mock.calls[0];
     expect(body).toMatchObject({
       screen_name: "recover_account_success",
       step: "success",
@@ -613,7 +638,7 @@ describe("emitScreenViewed (screen.viewed consolidation)", () => {
   it("omits flow and step when not provided", () => {
     emitScreenViewed("account");
 
-    const [, body] = (amplitude.track as jest.Mock).mock.calls[0];
+    const [, body] = (amplitude.track as Mock).mock.calls[0];
     expect(body.screen_name).toBe("account");
     expect(body).not.toHaveProperty("flow");
     expect(body).not.toHaveProperty("step");
@@ -622,7 +647,7 @@ describe("emitScreenViewed (screen.viewed consolidation)", () => {
   it("never emits a legacy 'loaded screen:' event name", () => {
     emitScreenViewed("welcome", { flow: "onboarding" });
 
-    const names = (amplitude.track as jest.Mock).mock.calls.map((c) => c[0]);
+    const names = (amplitude.track as Mock).mock.calls.map((c) => c[0]);
     expect(names).not.toHaveLength(0);
     expect(names.every((n: string) => !n.startsWith("loaded screen:"))).toBe(
       true,
@@ -642,12 +667,13 @@ describe("app.opened", () => {
       { value: { type: "wifi", effectiveType: "4g" }, configurable: true },
     );
     let mod: typeof import("helpers/metrics");
-    jest.isolateModules(() => {
-      mod = require("helpers/metrics");
-    });
+    vi.resetModules();
+    {
+      mod = await import("helpers/metrics");
+    }
     const track = (
-      require("@amplitude/analytics-browser") as typeof import("@amplitude/analytics-browser")
-    ).track as jest.Mock;
+      (await import("@amplitude/analytics-browser")) as typeof import("@amplitude/analytics-browser")
+    ).track as Mock;
     track.mockClear();
 
     await mod!.initAmplitude();
@@ -683,25 +709,25 @@ describe("color_scheme common property (#18)", () => {
 });
 
 describe("syncPreferredThemeTrait", () => {
-  const load = () => {
-    let mod: typeof import("helpers/metrics");
-    let settingsMod: { settingsDataSharingSelector: jest.Mock };
-    let sdk: typeof amplitude;
-    jest.isolateModules(() => {
-      mod = require("helpers/metrics");
-      settingsMod = require("popup/ducks/settings");
-      sdk = require("@amplitude/analytics-browser");
-    });
-    return { mod: mod!, settingsMod: settingsMod!, sdk: sdk! };
+  const load = async () => {
+    vi.resetModules();
+    const mod = await import("helpers/metrics");
+    const settingsMod = (await import("popup/ducks/settings")) as unknown as {
+      settingsDataSharingSelector: Mock;
+    };
+    const sdk = await import("@amplitude/analytics-browser");
+    return { mod, settingsMod, sdk };
   };
 
   it("sets preferred_extension_theme once per change", async () => {
-    const { mod, settingsMod, sdk } = load();
+    const { mod, settingsMod, sdk } = await load();
     settingsMod.settingsDataSharingSelector.mockReturnValue(true);
     await mod.initAmplitude();
-    (sdk.identify as jest.Mock).mockClear();
-    const set = jest.fn();
-    (sdk.Identify as unknown as jest.Mock).mockImplementation(() => ({ set }));
+    (sdk.identify as Mock).mockClear();
+    const set = vi.fn();
+    (sdk.Identify as unknown as Mock).mockImplementation(function () {
+      return { set };
+    });
 
     mod.syncPreferredThemeTrait("dark");
     mod.syncPreferredThemeTrait("dark");
@@ -713,12 +739,14 @@ describe("syncPreferredThemeTrait", () => {
   });
 
   it("re-sends a value this page already sent when forced, since another page may have changed the shared profile", async () => {
-    const { mod, settingsMod, sdk } = load();
+    const { mod, settingsMod, sdk } = await load();
     settingsMod.settingsDataSharingSelector.mockReturnValue(true);
     await mod.initAmplitude();
-    (sdk.identify as jest.Mock).mockClear();
-    const set = jest.fn();
-    (sdk.Identify as unknown as jest.Mock).mockImplementation(() => ({ set }));
+    (sdk.identify as Mock).mockClear();
+    const set = vi.fn();
+    (sdk.Identify as unknown as Mock).mockImplementation(function () {
+      return { set };
+    });
 
     // initAmplitude already sent "system". Suppose another page then sent
     // "dark", which this page can't see: an unforced repeat is skipped...
@@ -732,10 +760,10 @@ describe("syncPreferredThemeTrait", () => {
   });
 
   it("still respects consent when forced", async () => {
-    const { mod, settingsMod, sdk } = load();
+    const { mod, settingsMod, sdk } = await load();
     settingsMod.settingsDataSharingSelector.mockReturnValue(true);
     await mod.initAmplitude();
-    (sdk.identify as jest.Mock).mockClear();
+    (sdk.identify as Mock).mockClear();
 
     settingsMod.settingsDataSharingSelector.mockReturnValue(false);
     mod.syncPreferredThemeTrait("dark", { force: true });
@@ -743,10 +771,10 @@ describe("syncPreferredThemeTrait", () => {
   });
 
   it("sends nothing while data sharing is off, then sends once allowed", async () => {
-    const { mod, settingsMod, sdk } = load();
+    const { mod, settingsMod, sdk } = await load();
     settingsMod.settingsDataSharingSelector.mockReturnValue(true);
     await mod.initAmplitude();
-    (sdk.identify as jest.Mock).mockClear();
+    (sdk.identify as Mock).mockClear();
 
     settingsMod.settingsDataSharingSelector.mockReturnValue(false);
     mod.syncPreferredThemeTrait("light");

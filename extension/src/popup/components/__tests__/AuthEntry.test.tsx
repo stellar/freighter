@@ -33,10 +33,10 @@ const wrapperState = {
 
 describe("AuthEntry", () => {
   afterAll(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
-  const getContractSpecSpy = jest
+  const getContractSpecSpy = vi
     .spyOn(internalApi, "getContractSpec")
     .mockImplementation(() => {
       return Promise.resolve({

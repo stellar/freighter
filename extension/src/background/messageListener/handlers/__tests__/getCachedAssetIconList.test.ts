@@ -5,10 +5,10 @@ const USDC_ICON = "https://centre.io/usdc.png";
 
 const makeLocalStore = (assetIconCache: unknown) =>
   ({
-    getItem: jest.fn(async () => assetIconCache),
-    setItem: jest.fn(async () => undefined),
-    remove: jest.fn(),
-    clear: jest.fn(),
+    getItem: vi.fn(async () => assetIconCache),
+    setItem: vi.fn(async () => undefined),
+    remove: vi.fn(),
+    clear: vi.fn(),
   }) as any;
 
 describe("getCachedAssetIconList", () => {

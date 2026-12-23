@@ -9,7 +9,7 @@ import {
 } from "background/ducks/session";
 import { decodeString } from "helpers/urls";
 
-console.error = jest.fn((e) => console.log(e));
+console.error = vi.fn((e) => console.log(e));
 
 let store = {};
 

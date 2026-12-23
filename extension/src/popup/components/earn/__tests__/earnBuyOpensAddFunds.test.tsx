@@ -11,9 +11,11 @@ import { ROUTES } from "popup/constants/routes";
 import { trackEarnFundingActionSelected } from "popup/metrics/earn";
 import { Wrapper } from "popup/__testHelpers__";
 
-jest.mock("popup/metrics/earn", () => ({
-  ...jest.requireActual("popup/metrics/earn"),
-  trackEarnFundingActionSelected: jest.fn(),
+vi.mock("popup/metrics/earn", async () => ({
+  ...(await vi.importActual<typeof import("popup/metrics/earn")>(
+    "popup/metrics/earn",
+  )),
+  trackEarnFundingActionSelected: vi.fn(),
 }));
 
 /** Renders where the router is, so a test can read where Buy went. */
@@ -49,7 +51,7 @@ const usdc = {
 // that can't be opened is reported, and where receiving is offered too.
 describe("Earn's Buy buttons", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("open Add Funds on the token from the Not enough sheet", async () => {
@@ -57,8 +59,8 @@ describe("Earn's Buy buttons", () => {
       <NotEnoughTokenSheet
         option={usdc}
         variant={NotEnoughVariant.BUY_OR_TRANSFER}
-        onClose={jest.fn()}
-        onSwap={jest.fn()}
+        onClose={vi.fn()}
+        onSwap={vi.fn()}
       />,
     );
 
@@ -74,7 +76,7 @@ describe("Earn's Buy buttons", () => {
   });
 
   it("open Add Funds on XLM from the network fee sheet", async () => {
-    renderAt(<NetworkFeeSheet onClose={jest.fn()} canBuyXlm />);
+    renderAt(<NetworkFeeSheet onClose={vi.fn()} canBuyXlm />);
 
     await userEvent.click(screen.getByTestId("earn-network-fee-buy"));
 

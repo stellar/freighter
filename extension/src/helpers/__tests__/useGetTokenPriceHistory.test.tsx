@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import { renderHook, act } from "@testing-library/react";
@@ -18,15 +19,15 @@ import { TokenChartSource } from "popup/components/account/TokenPriceChart/const
 
 // The v2 calls go through the FETCH_BACKEND_V2 background chokepoint, so the
 // messaging layer (not fetch) is what gets mocked.
-jest.mock("@shared/api/helpers/extensionMessaging");
-const mockedSend = sendMessageToBackground as jest.Mock;
+vi.mock("@shared/api/helpers/extensionMessaging");
+const mockedSend = sendMessageToBackground as Mock;
 
 // Keep amplitude/store side effects out of these tests; the emitted payloads
 // have their own dedicated fixture test.
-jest.mock("helpers/metrics", () => ({
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", () => ({
+  emitMetric: vi.fn(),
 }));
-const mockedEmitMetric = emitMetric as jest.Mock;
+const mockedEmitMetric = emitMetric as Mock;
 
 const HISTORY_1D = makeHistory();
 const HISTORY_1W = makeHistory({ range: "1W", points: [{ t: 5, p: "0.9" }] });
@@ -52,7 +53,7 @@ const cachedEntry = (store: ReturnType<typeof makeDummyStore>, range: string) =>
 
 describe("useGetTokenPriceHistory", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
     mockedSend.mockReset();
     mockedEmitMetric.mockReset();
   });
@@ -116,7 +117,7 @@ describe("useGetTokenPriceHistory", () => {
   it("refetches a range past the 5-minute validity window", async () => {
     // Fake clock — no real timers. The entry is stamped just past the window.
     const now = 1_800_000_000_000;
-    jest.spyOn(Date, "now").mockReturnValue(now);
+    vi.spyOn(Date, "now").mockReturnValue(now);
     mockedSend.mockResolvedValue(okResponse(HISTORY_1D));
 
     const { rendered } = renderTestHook({
@@ -147,7 +148,7 @@ describe("useGetTokenPriceHistory", () => {
 
   it("never serves one network's cache to another network", async () => {
     const now = 1_800_000_000_000;
-    jest.spyOn(Date, "now").mockReturnValue(now);
+    vi.spyOn(Date, "now").mockReturnValue(now);
     mockedSend.mockResolvedValue(
       okResponse({ ...HISTORY_1D, points: [{ t: 2, p: "0.5" }] }),
     );
@@ -335,7 +336,7 @@ describe("useGetTokenPriceHistory", () => {
 
     it("skips a range already valid in the cache", async () => {
       const now = 1_800_000_000_000;
-      jest.spyOn(Date, "now").mockReturnValue(now);
+      vi.spyOn(Date, "now").mockReturnValue(now);
       mockedSend.mockResolvedValue(okResponse(HISTORY_1W));
 
       const { rendered } = renderTestHook({

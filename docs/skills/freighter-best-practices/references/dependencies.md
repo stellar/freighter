@@ -26,13 +26,13 @@ The root `package.json` defines 6 workspaces:
 
 ## Dependency Placement
 
-| Dependency Type            | Where to Add                          | Example                                   |
-| -------------------------- | ------------------------------------- | ----------------------------------------- |
-| Extension runtime deps     | `extension/package.json`              | `react`, `redux`, `stellar-sdk`           |
-| freighter-api runtime deps | `@stellar/freighter-api/package.json` | Minimal, SDK-only deps                    |
-| Shared module deps         | `@shared/*/package.json`              | Shared utilities                          |
-| Dev tooling (shared)       | Root `package.json`                   | `typescript`, `eslint`, `webpack`, `jest` |
-| Docs                       | `docs/package.json`                   | Documentation tooling                     |
+| Dependency Type            | Where to Add                          | Example                                  |
+| -------------------------- | ------------------------------------- | ---------------------------------------- |
+| Extension runtime deps     | `extension/package.json`              | `react`, `redux`, `stellar-sdk`          |
+| freighter-api runtime deps | `@stellar/freighter-api/package.json` | Minimal, SDK-only deps                   |
+| Shared module deps         | `@shared/*/package.json`              | Shared utilities                         |
+| Dev tooling (shared)       | Root `package.json`                   | `typescript`, `eslint`, `vite`, `vitest` |
+| Docs                       | `docs/package.json`                   | Documentation tooling                    |
 
 ## @shared Modules
 
@@ -113,4 +113,4 @@ yarn test:e2e
 ```
 
 5. Check for breaking changes in changelogs, especially for `stellar-sdk`,
-   `react`, and `webpack`
+   `react`, and `vite`

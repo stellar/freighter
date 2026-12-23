@@ -1,3 +1,4 @@
+import type { MockInstance } from "vitest";
 import React from "react";
 import { act, render, screen, fireEvent, within } from "@testing-library/react";
 import { Icon } from "@stellar/design-system";
@@ -32,10 +33,10 @@ const baseProps = {
   fiatLineText: "",
   isAmountTooHigh: false,
   cryptoDecimals: 7,
-  onAmountChange: jest.fn(),
-  onAmountUsdChange: jest.fn(),
-  onToggleInputType: jest.fn(),
-  onSelectAsset: jest.fn(),
+  onAmountChange: vi.fn(),
+  onAmountUsdChange: vi.fn(),
+  onToggleInputType: vi.fn(),
+  onSelectAsset: vi.fn(),
 };
 
 describe("AmountCard", () => {
@@ -51,7 +52,7 @@ describe("AmountCard", () => {
   });
 
   it("fires onAmountChange when the crypto input changes", () => {
-    const onAmountChange = jest.fn();
+    const onAmountChange = vi.fn();
     render(
       <Wrapper state={{}} routes={["/"]}>
         <AmountCard {...baseProps} amount="" onAmountChange={onAmountChange} />
@@ -141,7 +142,7 @@ describe("AmountCard", () => {
   });
 
   it("renders a '+ Select' affordance (no asset code) and still fires onSelectAsset", () => {
-    const onSelectAsset = jest.fn();
+    const onSelectAsset = vi.fn();
     render(
       <Wrapper state={{}} routes={["/"]}>
         <AmountCard {...baseProps} assetCode="" onSelectAsset={onSelectAsset} />
@@ -175,8 +176,8 @@ describe("AmountCard", () => {
   });
 
   it("fires onInputFocus/onInputBlur when the amount input gains/loses focus", () => {
-    const onInputFocus = jest.fn();
-    const onInputBlur = jest.fn();
+    const onInputFocus = vi.fn();
+    const onInputBlur = vi.fn();
     render(
       <Wrapper state={{}} routes={["/"]}>
         <AmountCard
@@ -208,7 +209,7 @@ describe("AmountCard", () => {
   });
 
   it("fires onSelectAsset when asset selector is clicked even with isReadOnly", () => {
-    const onSelectAsset = jest.fn();
+    const onSelectAsset = vi.fn();
     render(
       <Wrapper state={{}} routes={["/"]}>
         <AmountCard {...baseProps} isReadOnly onSelectAsset={onSelectAsset} />
@@ -236,7 +237,7 @@ describe("AmountCard", () => {
     });
 
     it("makes the available balance a button that explains it, behind a warning (i)", () => {
-      const onAvailableBalanceClick = jest.fn();
+      const onAvailableBalanceClick = vi.fn();
       render(
         <Wrapper state={{}} routes={["/"]}>
           <AmountCard
@@ -346,7 +347,7 @@ describe("AmountCard", () => {
     const OriginalResizeObserver = global.ResizeObserver;
     let resizeCallbacks: ResizeObserverCallback[];
     let mirrorWidth: number;
-    let offsetWidthSpy: jest.SpyInstance;
+    let offsetWidthSpy: MockInstance;
 
     beforeEach(() => {
       resizeCallbacks = [];
@@ -362,7 +363,7 @@ describe("AmountCard", () => {
         disconnect() {}
       } as unknown as typeof ResizeObserver;
       mirrorWidth = 0;
-      offsetWidthSpy = jest
+      offsetWidthSpy = vi
         .spyOn(HTMLElement.prototype, "offsetWidth", "get")
         .mockImplementation(() => mirrorWidth);
     });

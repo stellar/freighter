@@ -93,12 +93,13 @@ describe("splitVerifiedAssetCurrency", () => {
   };
 
   beforeEach(() => {
-    jest
-      .spyOn(TokenListHelpers, "schemaValidatedAssetList")
-      .mockResolvedValue({ assets: [], errors: null });
+    vi.spyOn(TokenListHelpers, "schemaValidatedAssetList").mockResolvedValue({
+      assets: [],
+      errors: null,
+    });
   });
 
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("files the native asset's search row as verified", async () => {
     const nativeRow = mapStellarExpertRecord({ asset: "XLM" }, MAINNET);
@@ -141,7 +142,7 @@ describe("splitVerifiedAssetCurrency", () => {
       { asset: `USDe-${ISSUER}-1` },
       MAINNET,
     );
-    jest.spyOn(TokenListHelpers, "schemaValidatedAssetList").mockResolvedValue({
+    vi.spyOn(TokenListHelpers, "schemaValidatedAssetList").mockResolvedValue({
       assets: [
         {
           code: "USDE",
@@ -172,7 +173,7 @@ describe("splitVerifiedAssetCurrency", () => {
       { asset: CONTRACT, code: "TKN" },
       MAINNET,
     );
-    jest.spyOn(TokenListHelpers, "schemaValidatedAssetList").mockResolvedValue({
+    vi.spyOn(TokenListHelpers, "schemaValidatedAssetList").mockResolvedValue({
       assets: [
         {
           code: "TKN",

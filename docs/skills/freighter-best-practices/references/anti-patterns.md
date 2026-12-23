@@ -218,14 +218,9 @@ The local plugin at `config/eslint-plugin-asset-identity/` enforces this:
   soon as it lands. Comparing a contract id against
   `Asset.native().contractId(passphrase)` is _not_ reported: in contract space
   that is the sound check.
-- **Enforcement scope:** `yarn build:extension` runs ESLint via
-  `eslint-webpack-plugin`, whose lint glob is derived from the webpack context.
-  That context is `<repo>/extension` under `yarn workspace extension build`, so
-  the build gate only covers `extension/` -- a violation there fails the build.
-  `@shared/`, the tree the predicates themselves live in, is not covered by that
-  gate: today it's only checked when ESLint is run directly from the repo root,
-  and there is no root `lint` script that does that automatically. Closing that
-  gap is a follow-up, not something the current setup already provides.
+- **Enforcement scope:** `yarn lint` covers `extension/src`, `@shared/` and
+  `@stellar/freighter-api/src`, and CI runs it on every PR.
+  `yarn build:extension` does not run ESLint.
 - **What it can't do:**
   - It cannot tell which predicate a given shape needs, so choosing the wrong
     one still passes lint.

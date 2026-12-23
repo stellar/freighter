@@ -4,25 +4,25 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { XlmReserveSheet } from "../index";
 import { openTab } from "popup/helpers/navigate";
 
-jest.mock("popup/helpers/navigate", () => ({
-  openTab: jest.fn(),
+vi.mock("popup/helpers/navigate", () => ({
+  openTab: vi.fn(),
 }));
 
 const PUBLIC_KEY = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const HELP_URL = "https://example.test/why-xlm";
 
 describe("XlmReserveSheet", () => {
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => vi.clearAllMocks());
 
   it("renders the Swap-for-0.5-XLM action when a source qualifies", () => {
-    const onSwapForReserve = jest.fn();
+    const onSwapForReserve = vi.fn();
     render(
       <XlmReserveSheet
         canSwapForReserve
         onSwapForReserve={onSwapForReserve}
         publicKey={PUBLIC_KEY}
         helpUrl={HELP_URL}
-        onClose={jest.fn()}
+        onClose={vi.fn()}
       />,
     );
     const btn = screen.getByTestId("XlmReserveSheet__swap-for-reserve");
@@ -36,7 +36,7 @@ describe("XlmReserveSheet", () => {
         canSwapForReserve={false}
         publicKey={PUBLIC_KEY}
         helpUrl={HELP_URL}
-        onClose={jest.fn()}
+        onClose={vi.fn()}
       />,
     );
     expect(
@@ -50,7 +50,7 @@ describe("XlmReserveSheet", () => {
         canSwapForReserve={false}
         publicKey={PUBLIC_KEY}
         helpUrl={HELP_URL}
-        onClose={jest.fn()}
+        onClose={vi.fn()}
       />,
     );
     fireEvent.click(screen.getByTestId("XlmReserveSheet__why-xlm"));
@@ -58,7 +58,7 @@ describe("XlmReserveSheet", () => {
   });
 
   it("dismisses via the close button", () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     render(
       <XlmReserveSheet
         canSwapForReserve={false}
@@ -78,7 +78,7 @@ describe("XlmReserveSheet", () => {
         publicKey={PUBLIC_KEY}
         helpUrl={HELP_URL}
         tokenCode="AQUA"
-        onClose={jest.fn()}
+        onClose={vi.fn()}
       />,
     );
     expect(screen.getByText("0.5 XLM required")).toBeInTheDocument();

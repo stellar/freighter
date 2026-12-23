@@ -1,3 +1,4 @@
+import type { MockedFunction } from "vitest";
 import {
   deriveKeyFromString,
   encryptHashString,
@@ -14,8 +15,8 @@ import { DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES } from "@shared/constants/autoLock";
 import { buildHasPrivateKeySelector } from "background/ducks/session";
 import { getIsHardwareWalletActive } from "background/helpers/account";
 
-jest.mock("background/helpers/account", () => ({
-  getIsHardwareWalletActive: jest.fn(),
+vi.mock("background/helpers/account", () => ({
+  getIsHardwareWalletActive: vi.fn(),
 }));
 
 describe("session", () => {
@@ -101,8 +102,8 @@ describe("session", () => {
 });
 
 describe("SessionTimer", () => {
-  const createMock = jest.fn().mockResolvedValue(undefined);
-  const clearMock = jest.fn().mockResolvedValue(undefined);
+  const createMock = vi.fn().mockResolvedValue(undefined);
+  const clearMock = vi.fn().mockResolvedValue(undefined);
 
   beforeEach(() => {
     createMock.mockClear();
@@ -112,13 +113,13 @@ describe("SessionTimer", () => {
 
   const makeLocalStore = (stored: unknown) =>
     ({
-      getItem: jest.fn().mockImplementation((key: string) => {
+      getItem: vi.fn().mockImplementation((key: string) => {
         if (key === AUTO_LOCK_TIMEOUT_MINUTES_ID)
           return Promise.resolve(stored);
         return Promise.resolve(null);
       }),
-      setItem: jest.fn(),
-      remove: jest.fn(),
+      setItem: vi.fn(),
+      remove: vi.fn(),
     }) as any;
 
   it("resetSession arms the alarm using the stored timeout", async () => {
@@ -155,9 +156,9 @@ describe("SessionTimer", () => {
 
   it("re-reads the persisted timeout on every reset", async () => {
     const localStore = {
-      getItem: jest.fn().mockResolvedValueOnce(15).mockResolvedValueOnce(60),
-      setItem: jest.fn(),
-      remove: jest.fn(),
+      getItem: vi.fn().mockResolvedValueOnce(15).mockResolvedValueOnce(60),
+      setItem: vi.fn(),
+      remove: vi.fn(),
     } as any;
     const timer = new SessionTimer(localStore);
     await timer.resetSession();
@@ -179,7 +180,7 @@ describe("SessionTimer", () => {
 
 describe("buildHasPrivateKeySelector", () => {
   const mockGetIsHardwareWalletActive =
-    getIsHardwareWalletActive as jest.MockedFunction<
+    getIsHardwareWalletActive as MockedFunction<
       typeof getIsHardwareWalletActive
     >;
 
@@ -189,7 +190,7 @@ describe("buildHasPrivateKeySelector", () => {
 
   it("returns true when the hash key exists and the temporary store is populated", async () => {
     const selector = buildHasPrivateKeySelector({
-      getItem: jest.fn().mockImplementation((key: string) => {
+      getItem: vi.fn().mockImplementation((key: string) => {
         if (key === TEMPORARY_STORE_ID) {
           return Promise.resolve({ "key-id-0": "encrypted-blob" });
         }
@@ -204,7 +205,7 @@ describe("buildHasPrivateKeySelector", () => {
 
   it("returns false when the hash key exists but the temporary store is empty", async () => {
     const selector = buildHasPrivateKeySelector({
-      getItem: jest.fn().mockResolvedValue({}),
+      getItem: vi.fn().mockResolvedValue({}),
     } as any);
 
     await expect(
@@ -215,7 +216,7 @@ describe("buildHasPrivateKeySelector", () => {
   it("returns true for unlocked hardware-wallet sessions", async () => {
     mockGetIsHardwareWalletActive.mockResolvedValue(true);
     const selector = buildHasPrivateKeySelector({
-      getItem: jest.fn().mockResolvedValue(null),
+      getItem: vi.fn().mockResolvedValue(null),
     } as any);
 
     await expect(
@@ -228,7 +229,7 @@ describe("buildHasPrivateKeySelector", () => {
   it("returns false for idle-locked hardware-wallet sessions", async () => {
     mockGetIsHardwareWalletActive.mockResolvedValue(true);
     const selector = buildHasPrivateKeySelector({
-      getItem: jest.fn().mockResolvedValue(null),
+      getItem: vi.fn().mockResolvedValue(null),
     } as any);
 
     await expect(
@@ -245,7 +246,7 @@ describe("buildHasPrivateKeySelector", () => {
   it("returns false for a wiped hardware-wallet session with no public key", async () => {
     mockGetIsHardwareWalletActive.mockResolvedValue(true);
     const selector = buildHasPrivateKeySelector({
-      getItem: jest.fn().mockResolvedValue(null),
+      getItem: vi.fn().mockResolvedValue(null),
     } as any);
 
     await expect(

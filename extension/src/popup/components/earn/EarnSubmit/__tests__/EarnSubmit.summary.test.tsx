@@ -16,8 +16,8 @@ import {
 
 // The global mock returns keys as is, which would hide the interpolated amount
 // this checks.
-jest.mock("react-i18next", () => ({
-  ...jest.requireActual("react-i18next"),
+vi.mock("react-i18next", async () => ({
+  ...(await vi.importActual<typeof import("react-i18next")>("react-i18next")),
   useTranslation: () => ({
     t: (key: string, values: Record<string, unknown> = {}) =>
       Object.entries(values).reduce(
@@ -28,10 +28,12 @@ jest.mock("react-i18next", () => ({
   }),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
 const renderSubmit = (amount: string, reviewedAmount: string | null = null) =>
@@ -57,7 +59,7 @@ const renderSubmit = (amount: string, reviewedAmount: string | null = null) =>
         earn: { ...earnInitialState, pool: null, reviewedAmount },
       }}
     >
-      <EarnSubmit xdr="AAAA" onExit={jest.fn()} />
+      <EarnSubmit xdr="AAAA" onExit={vi.fn()} />
     </Wrapper>,
   );
 
@@ -65,12 +67,12 @@ describe("EarnSubmit summary", () => {
   beforeEach(() => {
     // Held in flight: the summary is the same in both states, and nothing is
     // submitted.
-    jest.spyOn(UseSubmitEarnTxData, "useSubmitEarnTxData").mockReturnValue({
+    vi.spyOn(UseSubmitEarnTxData, "useSubmitEarnTxData").mockReturnValue({
       state: { state: RequestState.LOADING, data: null, error: null },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as any);
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("shows an amount of 1,000 or more as the input showed it", () => {
     // Redux holds the amount as typed, with its thousands separator.

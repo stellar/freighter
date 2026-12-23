@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { SERVICE_TYPES } from "@shared/constants/services";
 import {
   TokenQueue,
@@ -13,30 +14,30 @@ const MOCK_PUBLIC_KEY =
 const MOCK_CONTRACT_ID =
   "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 
-jest.mock("background/helpers/account", () => ({
-  getNetworkDetails: jest.fn().mockResolvedValue({
+vi.mock("background/helpers/account", () => ({
+  getNetworkDetails: vi.fn().mockResolvedValue({
     network: "TESTNET",
     networkPassphrase: "Test SDF Network ; September 2015",
   }),
 }));
 
-jest.mock("../helpers/add-token-contract-id", () => ({
-  addTokenWithContractId: jest.fn(),
+vi.mock("../helpers/add-token-contract-id", () => ({
+  addTokenWithContractId: vi.fn(),
 }));
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
 const mockLocalStore = {
-  getItem: jest.fn().mockResolvedValue("mock-key-id"),
-  setItem: jest.fn(),
-  remove: jest.fn(),
-  clear: jest.fn(),
+  getItem: vi.fn().mockResolvedValue("mock-key-id"),
+  setItem: vi.fn(),
+  remove: vi.fn(),
+  clear: vi.fn(),
 } as any;
 
 const mockSessionStore = {
-  getState: jest.fn().mockReturnValue({
+  getState: vi.fn().mockReturnValue({
     session: {
       publicKey: MOCK_PUBLIC_KEY,
     },
@@ -60,16 +61,16 @@ const makeTokenQueueItem = (
 describe("addToken handler", () => {
   let tokenQueue: TokenQueue;
   let responseQueue: ResponseQueue<AddTokenResponse>;
-  let mockResponseFn: jest.Mock;
+  let mockResponseFn: Mock;
 
-  beforeEach(() => {
-    jest.clearAllMocks();
+  beforeEach(async () => {
+    vi.clearAllMocks();
     tokenQueue = [];
     responseQueue = [];
-    mockResponseFn = jest.fn();
+    mockResponseFn = vi.fn();
 
-    const addTokenModule = require("../helpers/add-token-contract-id");
-    addTokenModule.addTokenWithContractId.mockResolvedValue({
+    const addTokenModule = await import("../helpers/add-token-contract-id");
+    vi.mocked(addTokenModule.addTokenWithContractId).mockResolvedValue({
       accountTokenIdList: [MOCK_CONTRACT_ID],
     });
   });
@@ -224,7 +225,7 @@ describe("addToken handler", () => {
 
   it("returns session timeout error when no publicKey", async () => {
     const mockSessionStoreNoPublicKey = {
-      getState: jest.fn().mockReturnValue({
+      getState: vi.fn().mockReturnValue({
         session: {
           publicKey: "",
         },
@@ -256,8 +257,8 @@ describe("addToken handler", () => {
   });
 
   it("surfaces the error to the dApp (response false) when a SEP-41 add fails to persist", async () => {
-    const addTokenModule = require("../helpers/add-token-contract-id");
-    addTokenModule.addTokenWithContractId.mockResolvedValueOnce({
+    const addTokenModule = await import("../helpers/add-token-contract-id");
+    vi.mocked(addTokenModule.addTokenWithContractId).mockResolvedValueOnce({
       accountTokenIdList: [],
       error: "Failed to add token",
     });
@@ -289,8 +290,8 @@ describe("addToken handler", () => {
   });
 
   it("still reports success to the dApp when a SAC add fails to persist (trustline already succeeded)", async () => {
-    const addTokenModule = require("../helpers/add-token-contract-id");
-    addTokenModule.addTokenWithContractId.mockResolvedValueOnce({
+    const addTokenModule = await import("../helpers/add-token-contract-id");
+    vi.mocked(addTokenModule.addTokenWithContractId).mockResolvedValueOnce({
       accountTokenIdList: [],
       error: "Failed to add token",
     });
@@ -322,8 +323,8 @@ describe("addToken handler", () => {
   });
 
   it("surfaces the error to the dApp (response false) when isTrustlineBacked is omitted (defaults to SEP-41 behavior)", async () => {
-    const addTokenModule = require("../helpers/add-token-contract-id");
-    addTokenModule.addTokenWithContractId.mockResolvedValueOnce({
+    const addTokenModule = await import("../helpers/add-token-contract-id");
+    vi.mocked(addTokenModule.addTokenWithContractId).mockResolvedValueOnce({
       accountTokenIdList: [],
       error: "Failed to add token",
     });

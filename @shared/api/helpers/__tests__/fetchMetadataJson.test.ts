@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import {
   fetchMetadataJson,
   MAX_METADATA_BYTES,
@@ -5,14 +6,14 @@ import {
 } from "../fetchMetadataJson";
 
 type FakeReader = {
-  read: jest.Mock;
-  cancel: jest.Mock;
+  read: Mock;
+  cancel: Mock;
 };
 
 const makeReader = (chunks: Uint8Array[]): FakeReader => {
   let i = 0;
   return {
-    read: jest.fn().mockImplementation(() => {
+    read: vi.fn().mockImplementation(() => {
       if (i >= chunks.length) {
         return Promise.resolve({ done: true, value: undefined });
       }
@@ -20,7 +21,7 @@ const makeReader = (chunks: Uint8Array[]): FakeReader => {
       i += 1;
       return Promise.resolve({ done: false, value });
     }),
-    cancel: jest.fn().mockResolvedValue(undefined),
+    cancel: vi.fn().mockResolvedValue(undefined),
   };
 };
 
@@ -34,7 +35,7 @@ const makeResponse = ({
   contentLength = null,
   reader = null,
   text = "",
-  bodyCancel = jest.fn().mockResolvedValue(undefined),
+  bodyCancel = vi.fn().mockResolvedValue(undefined),
 }: {
   ok?: boolean;
   status?: number;
@@ -43,7 +44,7 @@ const makeResponse = ({
   contentLength?: string | null;
   reader?: FakeReader | null;
   text?: string;
-  bodyCancel?: jest.Mock;
+  bodyCancel?: Mock;
 } = {}): Response =>
   ({
     ok,
@@ -57,18 +58,18 @@ const makeResponse = ({
     body: reader
       ? { getReader: () => reader, cancel: bodyCancel }
       : { cancel: bodyCancel },
-    text: jest.fn().mockResolvedValue(text),
+    text: vi.fn().mockResolvedValue(text),
   }) as unknown as Response;
 
 describe("fetchMetadataJson", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    jest.useFakeTimers();
-    global.fetch = jest.fn();
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    global.fetch = vi.fn();
   });
 
   afterEach(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   describe("URL validation", () => {
@@ -133,7 +134,7 @@ describe("fetchMetadataJson", () => {
 
     it("accepts https:// URLs", async () => {
       const body = '{"name":"ok"}';
-      (global.fetch as jest.Mock).mockResolvedValue(
+      (global.fetch as Mock).mockResolvedValue(
         makeResponse({ reader: makeReader([encode(body)]) }),
       );
 
@@ -150,7 +151,7 @@ describe("fetchMetadataJson", () => {
 
     it("accepts mixed-case HTTPS:// URLs (scheme check is case-insensitive)", async () => {
       const body = '{"name":"ok"}';
-      (global.fetch as jest.Mock).mockResolvedValue(
+      (global.fetch as Mock).mockResolvedValue(
         makeResponse({ reader: makeReader([encode(body)]) }),
       );
 
@@ -171,7 +172,7 @@ describe("fetchMetadataJson", () => {
 
   describe("response handling", () => {
     it("throws when response.ok is false", async () => {
-      (global.fetch as jest.Mock).mockResolvedValue(
+      (global.fetch as Mock).mockResolvedValue(
         makeResponse({ ok: false, status: 404, statusText: "Not Found" }),
       );
 
@@ -181,8 +182,8 @@ describe("fetchMetadataJson", () => {
     });
 
     it("cancels the response body on a non-OK status", async () => {
-      const bodyCancel = jest.fn().mockResolvedValue(undefined);
-      (global.fetch as jest.Mock).mockResolvedValue(
+      const bodyCancel = vi.fn().mockResolvedValue(undefined);
+      (global.fetch as Mock).mockResolvedValue(
         makeResponse({
           ok: false,
           status: 500,
@@ -198,8 +199,8 @@ describe("fetchMetadataJson", () => {
     });
 
     it("rejects when the final response.url has a non-https scheme (redirect bypass)", async () => {
-      const bodyCancel = jest.fn().mockResolvedValue(undefined);
-      (global.fetch as jest.Mock).mockResolvedValue(
+      const bodyCancel = vi.fn().mockResolvedValue(undefined);
+      (global.fetch as Mock).mockResolvedValue(
         makeResponse({
           url: "http://evil.example.com/metadata.json",
           reader: makeReader([encode('{"name":"x"}')]),
@@ -214,8 +215,8 @@ describe("fetchMetadataJson", () => {
     });
 
     it("rejects when the final response.url cannot be parsed (fail closed)", async () => {
-      const bodyCancel = jest.fn().mockResolvedValue(undefined);
-      (global.fetch as jest.Mock).mockResolvedValue(
+      const bodyCancel = vi.fn().mockResolvedValue(undefined);
+      (global.fetch as Mock).mockResolvedValue(
         makeResponse({
           url: "not a url",
           reader: makeReader([encode('{"name":"x"}')]),
@@ -230,7 +231,7 @@ describe("fetchMetadataJson", () => {
     });
 
     it("accepts https→https redirects", async () => {
-      (global.fetch as jest.Mock).mockResolvedValue(
+      (global.fetch as Mock).mockResolvedValue(
         makeResponse({
           url: "https://cdn.example.com/metadata.json",
           reader: makeReader([encode('{"name":"ok"}')]),
@@ -245,7 +246,7 @@ describe("fetchMetadataJson", () => {
 
     it("parses valid JSON from streamed body", async () => {
       const body = '{"name":"Test NFT","image":"https://example.com/img.png"}';
-      (global.fetch as jest.Mock).mockResolvedValue(
+      (global.fetch as Mock).mockResolvedValue(
         makeResponse({ reader: makeReader([encode(body)]) }),
       );
 
@@ -261,7 +262,7 @@ describe("fetchMetadataJson", () => {
     });
 
     it("throws on invalid JSON", async () => {
-      (global.fetch as jest.Mock).mockResolvedValue(
+      (global.fetch as Mock).mockResolvedValue(
         makeResponse({ reader: makeReader([encode("not json")]) }),
       );
 
@@ -272,7 +273,7 @@ describe("fetchMetadataJson", () => {
 
     it("assembles JSON across multiple chunks", async () => {
       const chunks = [encode('{"name":"Tes'), encode('t NFT","x":1}')];
-      (global.fetch as jest.Mock).mockResolvedValue(
+      (global.fetch as Mock).mockResolvedValue(
         makeResponse({ reader: makeReader(chunks) }),
       );
 
@@ -286,7 +287,7 @@ describe("fetchMetadataJson", () => {
 
   describe("size limits", () => {
     it("rejects early when Content-Length exceeds MAX_METADATA_BYTES", async () => {
-      (global.fetch as jest.Mock).mockResolvedValue(
+      (global.fetch as Mock).mockResolvedValue(
         makeResponse({
           contentLength: String(MAX_METADATA_BYTES + 1),
           reader: makeReader([encode("{}")]),
@@ -299,8 +300,8 @@ describe("fetchMetadataJson", () => {
     });
 
     it("cancels the response body when Content-Length pre-check rejects", async () => {
-      const bodyCancel = jest.fn().mockResolvedValue(undefined);
-      (global.fetch as jest.Mock).mockResolvedValue(
+      const bodyCancel = vi.fn().mockResolvedValue(undefined);
+      (global.fetch as Mock).mockResolvedValue(
         makeResponse({
           contentLength: String(MAX_METADATA_BYTES + 1),
           reader: makeReader([encode("{}")]),
@@ -316,7 +317,7 @@ describe("fetchMetadataJson", () => {
 
     it("accepts when Content-Length equals MAX_METADATA_BYTES", async () => {
       const body = "{}";
-      (global.fetch as jest.Mock).mockResolvedValue(
+      (global.fetch as Mock).mockResolvedValue(
         makeResponse({
           contentLength: String(MAX_METADATA_BYTES),
           reader: makeReader([encode(body)]),
@@ -334,7 +335,7 @@ describe("fetchMetadataJson", () => {
       bigChunk.fill(0x61); // 'a'
       const chunks = [bigChunk, bigChunk, bigChunk]; // 1.5 * MAX
       const reader = makeReader(chunks);
-      (global.fetch as jest.Mock).mockResolvedValue(makeResponse({ reader }));
+      (global.fetch as Mock).mockResolvedValue(makeResponse({ reader }));
 
       await expect(
         fetchMetadataJson("https://example.com/streaming-huge.json"),
@@ -344,7 +345,7 @@ describe("fetchMetadataJson", () => {
     });
 
     it("falls back to response.text() when getReader is unavailable", async () => {
-      (global.fetch as jest.Mock).mockResolvedValue(
+      (global.fetch as Mock).mockResolvedValue(
         makeResponse({ text: '{"name":"Fallback"}' }),
       );
 
@@ -356,9 +357,7 @@ describe("fetchMetadataJson", () => {
 
     it("rejects in fallback path when byte length exceeds MAX_METADATA_BYTES", async () => {
       const huge = "a".repeat(MAX_METADATA_BYTES + 10);
-      (global.fetch as jest.Mock).mockResolvedValue(
-        makeResponse({ text: huge }),
-      );
+      (global.fetch as Mock).mockResolvedValue(makeResponse({ text: huge }));
 
       await expect(
         fetchMetadataJson("https://example.com/huge-fallback.json"),
@@ -369,7 +368,7 @@ describe("fetchMetadataJson", () => {
   describe("timeout", () => {
     it("aborts fetch after METADATA_FETCH_TIMEOUT_MS", async () => {
       let capturedSignal: AbortSignal | undefined;
-      (global.fetch as jest.Mock).mockImplementation(
+      (global.fetch as Mock).mockImplementation(
         (_url: string, init: RequestInit) => {
           capturedSignal = init.signal as AbortSignal;
           return new Promise((_, reject) => {
@@ -387,7 +386,7 @@ describe("fetchMetadataJson", () => {
 
       const promise = fetchMetadataJson("https://example.com/slow.json");
 
-      jest.advanceTimersByTime(METADATA_FETCH_TIMEOUT_MS);
+      vi.advanceTimersByTime(METADATA_FETCH_TIMEOUT_MS);
 
       await expect(promise).rejects.toThrow();
       expect(capturedSignal?.aborted).toBe(true);
@@ -395,7 +394,7 @@ describe("fetchMetadataJson", () => {
 
     it("does not abort when fetch resolves before the timeout", async () => {
       const body = '{"ok":true}';
-      (global.fetch as jest.Mock).mockResolvedValue(
+      (global.fetch as Mock).mockResolvedValue(
         makeResponse({ reader: makeReader([encode(body)]) }),
       );
 

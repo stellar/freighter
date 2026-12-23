@@ -6,43 +6,47 @@ let alarmHandler:
   | ((alarm: { name: string }) => void | Promise<void>)
   | undefined;
 
-const mockSendMessage = jest.fn().mockResolvedValue(undefined);
+const mockSendMessage = vi.fn().mockResolvedValue(undefined);
 
-jest.mock("webextension-polyfill", () => ({
-  alarms: {
-    onAlarm: {
-      addListener: jest.fn((handler) => {
-        alarmHandler = handler;
-      }),
+vi.mock("webextension-polyfill", () => ({
+  default: {
+    alarms: {
+      onAlarm: {
+        addListener: vi.fn((handler) => {
+          alarmHandler = handler;
+        }),
+      },
     },
-  },
-  runtime: {
-    sendMessage: (...args: any[]) => mockSendMessage(...args),
+    runtime: {
+      sendMessage: (...args: any[]) => mockSendMessage(...args),
+    },
   },
 }));
 
-const mockClearSession = jest.fn().mockResolvedValue(undefined);
-jest.mock("background/helpers/session", () => {
-  const actual = jest.requireActual("background/helpers/session");
+const mockClearSession = vi.fn().mockResolvedValue(undefined);
+vi.mock("background/helpers/session", async () => {
+  const actual = await vi.importActual<
+    typeof import("background/helpers/session")
+  >("background/helpers/session");
   return {
     ...actual,
     clearSession: (...args: any[]) => mockClearSession(...args),
   };
 });
 
-jest.mock("background/store", () => ({
-  buildStore: jest.fn().mockResolvedValue({}),
+vi.mock("background/store", () => ({
+  buildStore: vi.fn().mockResolvedValue({}),
 }));
 
-jest.mock("background/helpers/dataStorageAccess", () => ({
-  dataStorageAccess: jest.fn().mockReturnValue({}),
+vi.mock("background/helpers/dataStorageAccess", () => ({
+  dataStorageAccess: vi.fn().mockReturnValue({}),
   browserLocalStorage: {},
 }));
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { initAlarmListener } = require("background/index");
+const { initAlarmListener } = await import("background/index");
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { SESSION_ALARM_NAME } = require("background/helpers/session");
+const { SESSION_ALARM_NAME } = await import("background/helpers/session");
 
 describe("initAlarmListener", () => {
   beforeEach(() => {
@@ -67,7 +71,9 @@ describe("initAlarmListener", () => {
 
   it("swallows sendMessage errors when no UI is open to receive the broadcast", async () => {
     mockSendMessage.mockRejectedValueOnce(
-      new Error("Could not establish connection. Receiving end does not exist."),
+      new Error(
+        "Could not establish connection. Receiving end does not exist.",
+      ),
     );
 
     await expect(

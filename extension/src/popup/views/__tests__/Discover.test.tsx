@@ -1,3 +1,4 @@
+import type { Mock, MockInstance } from "vitest";
 import React from "react";
 import { render, waitFor, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -45,22 +46,20 @@ const mockProtocols: DiscoverData = [
 ];
 
 describe("Discover", () => {
-  let openTabSpy: jest.SpyInstance;
+  let openTabSpy: MockInstance;
 
   beforeEach(() => {
-    jest.spyOn(ApiInternal, "getDiscoverData").mockResolvedValue(mockProtocols);
-    jest.spyOn(ApiInternal, "getRecentProtocols").mockResolvedValue([]);
-    jest.spyOn(ApiInternal, "addRecentProtocol").mockResolvedValue([]);
-    jest.spyOn(ApiInternal, "clearRecentProtocols").mockResolvedValue([]);
-    jest
-      .spyOn(ApiInternal, "getHasSeenDiscoverWelcome")
-      .mockResolvedValue(false);
-    jest.spyOn(ApiInternal, "dismissDiscoverWelcome").mockResolvedValue(true);
-    openTabSpy = jest.spyOn(Navigate, "openTab").mockResolvedValue({} as any);
+    vi.spyOn(ApiInternal, "getDiscoverData").mockResolvedValue(mockProtocols);
+    vi.spyOn(ApiInternal, "getRecentProtocols").mockResolvedValue([]);
+    vi.spyOn(ApiInternal, "addRecentProtocol").mockResolvedValue([]);
+    vi.spyOn(ApiInternal, "clearRecentProtocols").mockResolvedValue([]);
+    vi.spyOn(ApiInternal, "getHasSeenDiscoverWelcome").mockResolvedValue(false);
+    vi.spyOn(ApiInternal, "dismissDiscoverWelcome").mockResolvedValue(true);
+    openTabSpy = vi.spyOn(Navigate, "openTab").mockResolvedValue({} as any);
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   const renderDiscover = () =>
@@ -128,11 +127,9 @@ describe("Discover", () => {
     });
 
     it("shows recent section when recent protocols exist", async () => {
-      jest
-        .spyOn(ApiInternal, "getRecentProtocols")
-        .mockResolvedValue([
-          { websiteUrl: "https://blend.capital", lastAccessed: Date.now() },
-        ]);
+      vi.spyOn(ApiInternal, "getRecentProtocols").mockResolvedValue([
+        { websiteUrl: "https://blend.capital", lastAccessed: Date.now() },
+      ]);
 
       renderDiscover();
 
@@ -159,9 +156,9 @@ describe("Discover", () => {
 
   describe("error state", () => {
     it("shows error screen with retry when API fails", async () => {
-      jest
-        .spyOn(ApiInternal, "getDiscoverData")
-        .mockRejectedValue(new Error("Network error"));
+      vi.spyOn(ApiInternal, "getDiscoverData").mockRejectedValue(
+        new Error("Network error"),
+      );
 
       renderDiscover();
 
@@ -173,7 +170,7 @@ describe("Discover", () => {
     });
 
     it("retries fetching data when Refresh is clicked", async () => {
-      const getDiscoverSpy = jest
+      const getDiscoverSpy = vi
         .spyOn(ApiInternal, "getDiscoverData")
         .mockRejectedValueOnce(new Error("Network error"))
         .mockResolvedValueOnce(mockProtocols);
@@ -213,14 +210,14 @@ describe("Discover", () => {
       expect(openTabSpy).toHaveBeenCalledWith("https://blend.capital");
 
       // Verify order: addRecentProtocol called before openTab
-      const addCall = (ApiInternal.addRecentProtocol as jest.Mock).mock
+      const addCall = (ApiInternal.addRecentProtocol as Mock).mock
         .invocationCallOrder[0];
       const openCall = openTabSpy.mock.invocationCallOrder[0];
       expect(addCall).toBeLessThan(openCall);
     });
 
     it("blocks protocols with non-https URLs", async () => {
-      jest.spyOn(ApiInternal, "getDiscoverData").mockResolvedValue([
+      vi.spyOn(ApiInternal, "getDiscoverData").mockResolvedValue([
         {
           description: "Malicious protocol",
           name: "Evil",
@@ -277,9 +274,9 @@ describe("Discover", () => {
 
   describe("welcome modal", () => {
     it("shows welcome modal on first visit", async () => {
-      jest
-        .spyOn(ApiInternal, "getHasSeenDiscoverWelcome")
-        .mockResolvedValue(false);
+      vi.spyOn(ApiInternal, "getHasSeenDiscoverWelcome").mockResolvedValue(
+        false,
+      );
 
       renderDiscover();
 
@@ -289,9 +286,9 @@ describe("Discover", () => {
     });
 
     it("hides welcome modal when already dismissed", async () => {
-      jest
-        .spyOn(ApiInternal, "getHasSeenDiscoverWelcome")
-        .mockResolvedValue(true);
+      vi.spyOn(ApiInternal, "getHasSeenDiscoverWelcome").mockResolvedValue(
+        true,
+      );
 
       renderDiscover();
 
@@ -307,9 +304,9 @@ describe("Discover", () => {
     });
 
     it("dismisses welcome modal and persists to storage", async () => {
-      jest
-        .spyOn(ApiInternal, "getHasSeenDiscoverWelcome")
-        .mockResolvedValue(false);
+      vi.spyOn(ApiInternal, "getHasSeenDiscoverWelcome").mockResolvedValue(
+        false,
+      );
 
       renderDiscover();
 
@@ -350,11 +347,9 @@ describe("Discover", () => {
     });
 
     it("navigates to expanded recent view and back", async () => {
-      jest
-        .spyOn(ApiInternal, "getRecentProtocols")
-        .mockResolvedValue([
-          { websiteUrl: "https://blend.capital", lastAccessed: Date.now() },
-        ]);
+      vi.spyOn(ApiInternal, "getRecentProtocols").mockResolvedValue([
+        { websiteUrl: "https://blend.capital", lastAccessed: Date.now() },
+      ]);
 
       renderDiscover();
 
@@ -376,8 +371,7 @@ describe("Discover", () => {
 
   describe("clear recents", () => {
     it("clears recent protocols and returns to main view", async () => {
-      jest
-        .spyOn(ApiInternal, "getRecentProtocols")
+      vi.spyOn(ApiInternal, "getRecentProtocols")
         .mockResolvedValueOnce([
           { websiteUrl: "https://blend.capital", lastAccessed: Date.now() },
         ])
@@ -421,7 +415,7 @@ describe("Discover", () => {
   describe("error toasts", () => {
     it("notifies the user when openTab fails", async () => {
       openTabSpy.mockRejectedValueOnce(new Error("tab creation blocked"));
-      const toastCustomSpy = jest
+      const toastCustomSpy = vi
         .spyOn(toast, "custom")
         .mockImplementation(() => "toast-id");
 
@@ -451,15 +445,13 @@ describe("Discover", () => {
     });
 
     it("notifies the user when clearing recents fails", async () => {
-      jest
-        .spyOn(ApiInternal, "getRecentProtocols")
-        .mockResolvedValue([
-          { websiteUrl: "https://blend.capital", lastAccessed: Date.now() },
-        ]);
-      jest
-        .spyOn(ApiInternal, "clearRecentProtocols")
-        .mockRejectedValueOnce(new Error("storage write failed"));
-      const toastCustomSpy = jest
+      vi.spyOn(ApiInternal, "getRecentProtocols").mockResolvedValue([
+        { websiteUrl: "https://blend.capital", lastAccessed: Date.now() },
+      ]);
+      vi.spyOn(ApiInternal, "clearRecentProtocols").mockRejectedValueOnce(
+        new Error("storage write failed"),
+      );
+      const toastCustomSpy = vi
         .spyOn(toast, "custom")
         .mockImplementation(() => "toast-id");
 

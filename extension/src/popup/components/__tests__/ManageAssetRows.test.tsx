@@ -47,8 +47,9 @@ const TEST_TX = {
   ],
 };
 
-jest.mock("stellar-sdk", () => {
-  const original = jest.requireActual("stellar-sdk");
+vi.mock("stellar-sdk", async () => {
+  const original =
+    await vi.importActual<typeof import("stellar-sdk")>("stellar-sdk");
   return {
     Asset: original.Asset,
     BASE_FEE: original.BASE_FEE,
@@ -80,37 +81,43 @@ jest.mock("stellar-sdk", () => {
   };
 });
 
-jest.mock("@ledgerhq/hw-transport-webhid", () => {
-  const original = jest.requireActual("@ledgerhq/hw-transport-webhid");
+vi.mock("@ledgerhq/hw-transport-webhid", async () => {
+  const original = await vi.importActual<
+    typeof import("@ledgerhq/hw-transport-webhid")
+  >("@ledgerhq/hw-transport-webhid");
 
   return {
-    ...original,
-    create: () => Promise.resolve({ close: () => Promise.resolve() }),
-    list: () => Promise.resolve([{ close: () => Promise.resolve() }]),
-    request: () => Promise.resolve({ close: () => Promise.resolve() }),
+    default: {
+      ...original,
+      create: () => Promise.resolve({ close: () => Promise.resolve() }),
+      list: () => Promise.resolve([{ close: () => Promise.resolve() }]),
+      request: () => Promise.resolve({ close: () => Promise.resolve() }),
+    },
   };
 });
 
-jest.mock("@ledgerhq/hw-app-str", () => {
-  return jest.fn().mockImplementation(() => {
-    return {
-      getPublicKey: () =>
-        Promise.resolve({
-          rawPublicKey: jest.fn(),
-        }),
-      // v17: xdr.Signature validates its input too, so hand back bytes.
-      signTransaction: () =>
-        Promise.resolve({ signature: new Uint8Array(64).fill(1) }),
-    };
-  });
+vi.mock("@ledgerhq/hw-app-str", () => {
+  return {
+    default: vi.fn().mockImplementation(function () {
+      return {
+        getPublicKey: () =>
+          Promise.resolve({
+            rawPublicKey: vi.fn(),
+          }),
+        // v17: xdr.Signature validates its input too, so hand back bytes.
+        signTransaction: () =>
+          Promise.resolve({ signature: new Uint8Array(64).fill(1) }),
+      };
+    }),
+  };
 });
 
 describe("ManageAssetRows", () => {
-  jest
-    .spyOn(ApiInternal, "getAccountBalances")
-    .mockImplementation(() => Promise.resolve(mockBalances));
+  vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+    Promise.resolve(mockBalances),
+  );
 
-  jest.spyOn(StellarSdkServer, "stellarSdkServer").mockImplementation(
+  vi.spyOn(StellarSdkServer, "stellarSdkServer").mockImplementation(
     () =>
       ({
         accounts: {
@@ -121,13 +128,14 @@ describe("ManageAssetRows", () => {
       }) as any,
   );
 
-  jest
-    .spyOn(CheckForSuspiciousAsset, "checkForSuspiciousAsset")
-    .mockImplementation(() =>
-      Promise.resolve({ isRevocable: false, isInvalidDomain: false }),
-    );
+  vi.spyOn(
+    CheckForSuspiciousAsset,
+    "checkForSuspiciousAsset",
+  ).mockImplementation(() =>
+    Promise.resolve({ isRevocable: false, isInvalidDomain: false }),
+  );
 
-  jest.spyOn(BlockaidHelpers, "scanAsset").mockImplementation(() =>
+  vi.spyOn(BlockaidHelpers, "scanAsset").mockImplementation(() =>
     Promise.resolve({
       result_type: "Benign",
       address: "",
@@ -137,19 +145,17 @@ describe("ManageAssetRows", () => {
     } as any),
   );
 
-  jest
-    .spyOn(GetManageAssetXDR, "getManageAssetXDR")
-    .mockImplementation(() =>
-      Promise.resolve(
-        "AAAAAgAAAABVZkfzT8IUCc68cala6hWfNx8vR5j+La0nQf3V+7AGYwAAAGQACLrWAAAAIQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAABgAAAAFVU0RDAAAAAEI+fQXy7K+/7BkrIVo/G+lq7bjY5wJUq+NBPgIH3layf/////////8AAAAAAAAAAA==",
-      ),
-    );
+  vi.spyOn(GetManageAssetXDR, "getManageAssetXDR").mockImplementation(() =>
+    Promise.resolve(
+      "AAAAAgAAAABVZkfzT8IUCc68cala6hWfNx8vR5j+La0nQf3V+7AGYwAAAGQACLrWAAAAIQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAABgAAAAFVU0RDAAAAAEI+fQXy7K+/7BkrIVo/G+lq7bjY5wJUq+NBPgIH3layf/////////8AAAAAAAAAAA==",
+    ),
+  );
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
   it("offers Unhide for a held asset the account hid", async () => {
-    const onUnhideAsset = jest.fn();
+    const onUnhideAsset = vi.fn();
     const usdcIssuer =
       "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
 
@@ -296,9 +302,9 @@ describe("ManageAssetRows", () => {
   });
   it("renders change trust internal with hardware wallet flow and shows detect state", async () => {
     // we'll hang on detecting the device to allow us to assert on the detect state
-    jest
-      .spyOn(TransportWebHID, "list")
-      .mockImplementationOnce(() => new Promise(() => {}));
+    vi.spyOn(TransportWebHID, "list").mockImplementationOnce(
+      () => new Promise(() => {}),
+    );
 
     render(
       <Wrapper
@@ -399,7 +405,7 @@ describe("ManageAssetRows", () => {
       return {
         getPublicKey: () =>
           Promise.resolve({
-            rawPublicKey: jest.fn(),
+            rawPublicKey: vi.fn(),
           }),
         signTransaction: new Promise(() => {}),
       };
@@ -496,9 +502,9 @@ describe("ManageAssetRows", () => {
   });
   it("renders change trust internal with hardware wallet flow and shows submitting state", async () => {
     // we'll hang on the /submit-tx endpoint to allow us to assert on the submitting state
-    jest
-      .spyOn(global, "fetch")
-      .mockImplementation(() => Promise.resolve({} as any));
+    vi.spyOn(global, "fetch").mockImplementation(() =>
+      Promise.resolve({} as any),
+    );
 
     render(
       <Wrapper
@@ -590,7 +596,7 @@ describe("ManageAssetRows", () => {
     });
   });
   it("renders change trust internal with hardware wallet flow and submits trustline change successfully", async () => {
-    jest.spyOn(global, "fetch").mockImplementation(() =>
+    vi.spyOn(global, "fetch").mockImplementation(() =>
       Promise.resolve({
         ok: true,
         json: async () => ({
@@ -602,16 +608,16 @@ describe("ManageAssetRows", () => {
       } as any),
     );
 
-    const getAccountBalancesSpy = jest
+    const getAccountBalancesSpy = vi
       .spyOn(ApiInternal, "getAccountBalances")
       .mockImplementation(() => Promise.resolve(mockBalances));
 
-    const resetSubmissionSpy = jest.spyOn(
+    const resetSubmissionSpy = vi.spyOn(
       TransactionSubmission,
       "resetSubmission",
     );
 
-    jest.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() => {
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() => {
       return Promise.resolve({
         hiddenAssets: {},
         networkName: "",
@@ -724,23 +730,23 @@ describe("ManageAssetRows", () => {
     });
   });
   it("renders change trust internal with hardware wallet flow and fails to submit", async () => {
-    jest.spyOn(global, "fetch").mockImplementation(() =>
+    vi.spyOn(global, "fetch").mockImplementation(() =>
       Promise.resolve({
         ok: false,
         json: async () => ({}),
       } as any),
     );
 
-    const resetSubmissionSpy = jest.spyOn(
+    const resetSubmissionSpy = vi.spyOn(
       TransactionSubmission,
       "resetSubmission",
     );
 
-    const getAccountBalancesSpy = jest
+    const getAccountBalancesSpy = vi
       .spyOn(ApiInternal, "getAccountBalances")
       .mockImplementation(() => Promise.resolve(mockBalances));
 
-    jest.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() => {
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() => {
       return Promise.resolve({
         hiddenAssets: {},
         networkName: "",
@@ -846,10 +852,10 @@ describe("ManageAssetRows", () => {
   });
 
   it("renders change trust internal for SAC assets (searched by contract ID)", async () => {
-    jest.spyOn(SorobanHelpers, "isAssetSac").mockImplementation(() => true);
-    const addTokenIdSpy = jest.spyOn(AccountServices, "addTokenId");
+    vi.spyOn(SorobanHelpers, "isAssetSac").mockImplementation(() => true);
+    const addTokenIdSpy = vi.spyOn(AccountServices, "addTokenId");
 
-    jest.spyOn(global, "fetch").mockImplementation(() =>
+    vi.spyOn(global, "fetch").mockImplementation(() =>
       Promise.resolve(
         new Response(
           JSON.stringify({
@@ -950,7 +956,7 @@ describe("ManageAssetRows", () => {
   });
 
   it("shows 'unable to scan' warning on mainnet when scan returns null", async () => {
-    jest.spyOn(BlockaidHelpers, "scanAsset").mockResolvedValueOnce(null);
+    vi.spyOn(BlockaidHelpers, "scanAsset").mockResolvedValueOnce(null);
 
     render(
       <Wrapper
@@ -1019,7 +1025,7 @@ describe("ManageAssetRows", () => {
   });
 
   it("does not show 'unable to scan' warning on testnet when scan returns null", async () => {
-    jest.spyOn(BlockaidHelpers, "scanAsset").mockResolvedValueOnce(null);
+    vi.spyOn(BlockaidHelpers, "scanAsset").mockResolvedValueOnce(null);
 
     render(
       <Wrapper
@@ -1106,7 +1112,7 @@ describe("ManageAssetRows", () => {
     } as unknown as AssetType;
 
     const renderTokenRow = (localOnlyTokenIds?: string[]) => {
-      jest.spyOn(SorobanHelpers, "isAssetSac").mockImplementation(() => false);
+      vi.spyOn(SorobanHelpers, "isAssetSac").mockImplementation(() => false);
 
       render(
         <Wrapper

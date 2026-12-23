@@ -58,7 +58,7 @@ const renderSheet = (kind: WithdrawInfoSheetKind) => {
       kind={kind}
       totalText="500.1223 USDC"
       availableText="280.00 USDC"
-      onClose={jest.fn()}
+      onClose={vi.fn()}
     />,
   );
   return screen.getByTestId(`withdraw-info-sheet-${kind}`);
@@ -109,7 +109,7 @@ describe("WithdrawInfoSheetContent", () => {
   );
 
   it("reads an unknown figure as the placeholder", () => {
-    renderIn(<WithdrawInfoSheetContent kind="limited" onClose={jest.fn()} />);
+    renderIn(<WithdrawInfoSheetContent kind="limited" onClose={vi.fn()} />);
 
     expect(screen.getByTestId("withdraw-info-sheet-total")).toHaveTextContent(
       "--",
@@ -120,7 +120,7 @@ describe("WithdrawInfoSheetContent", () => {
   });
 
   it("closes from Got it, a md button like a position's Deposit", () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     renderIn(<WithdrawInfoSheetContent kind="limited" onClose={onClose} />);
 
     const action = screen.getByTestId("withdraw-info-sheet-action");
@@ -133,11 +133,7 @@ describe("WithdrawInfoSheetContent", () => {
 
   it("renders in flow, without a SlideupModal, when inline", () => {
     renderIn(
-      <WithdrawInfoSheetContent
-        kind="restricted"
-        onClose={jest.fn()}
-        isInline
-      />,
+      <WithdrawInfoSheetContent kind="restricted" onClose={vi.fn()} isInline />,
     );
 
     const sheet = screen.getByTestId("withdraw-info-sheet-restricted");
@@ -192,7 +188,7 @@ describe("WithdrawAlert", () => {
     "Deposits are temporarily unavailable. Only partial withdrawals are available.";
 
   it("shows its title, body and link, and opens from a tap on its words", () => {
-    const onOpen = jest.fn();
+    const onOpen = vi.fn();
     renderIn(
       <WithdrawAlert
         title={TITLE}
@@ -225,7 +221,7 @@ describe("WithdrawAlert", () => {
         title={TITLE}
         body={BODY}
         linkLabel="Why is my withdrawal limited?"
-        onOpen={jest.fn()}
+        onOpen={vi.fn()}
         testId="alert"
         isLinkBelow
       />,
@@ -239,7 +235,7 @@ describe("WithdrawAlert", () => {
   });
 
   it("shows no link without one, and still opens from a tap", () => {
-    const onOpen = jest.fn();
+    const onOpen = vi.fn();
     renderIn(
       <WithdrawAlert
         title={TITLE}

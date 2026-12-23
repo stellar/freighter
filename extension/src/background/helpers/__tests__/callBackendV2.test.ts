@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { Buffer } from "buffer";
 import { Keypair, xdr } from "stellar-sdk";
 
@@ -7,8 +8,8 @@ import { callBackendV2 } from "../callBackendV2";
 import * as deriveMod from "@shared/api/helpers/deriveAuthKeypair";
 import * as sessionMod from "background/helpers/session";
 
-jest.mock("@sentry/browser");
-jest.mock("@shared/constants/mercury", () => ({
+vi.mock("@sentry/browser");
+vi.mock("@shared/constants/mercury", () => ({
   INDEXER_V2_URL: "https://be.example.test/api/v1",
 }));
 
@@ -23,18 +24,18 @@ const okResponse = (bodyObj: unknown): Response =>
   new Response(JSON.stringify(bodyObj), { status: 200 });
 
 describe("callBackendV2", () => {
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("when unlocked, signs the full server path and attaches a Bearer token", async () => {
-    jest
-      .spyOn(sessionMod, "getEncryptedTemporaryData")
-      .mockResolvedValue(VECTOR_MNEMONIC);
-    jest.spyOn(deriveMod, "deriveAuthKeypair").mockResolvedValue({
+    vi.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue(
+      VECTOR_MNEMONIC,
+    );
+    vi.spyOn(deriveMod, "deriveAuthKeypair").mockResolvedValue({
       userId: xdr.encodeBytes(KP.rawPublicKey(), "hex"),
       keypair: KP,
     });
 
-    const fetchImpl = jest
+    const fetchImpl = vi
       .fn()
       .mockResolvedValue(okResponse({ data: { ok: true } }));
 
@@ -66,8 +67,8 @@ describe("callBackendV2", () => {
   });
 
   it("when locked, sends no Authorization header", async () => {
-    jest.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue("");
-    const fetchImpl = jest.fn().mockResolvedValue(okResponse({ data: 1 }));
+    vi.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue("");
+    const fetchImpl = vi.fn().mockResolvedValue(okResponse({ data: 1 }));
 
     await callBackendV2({
       method: "GET",
@@ -83,17 +84,15 @@ describe("callBackendV2", () => {
   });
 
   it("with skipAuth, sends anonymously and never derives a keypair even when unlocked", async () => {
-    const getMnemonic = jest
+    const getMnemonic = vi
       .spyOn(sessionMod, "getEncryptedTemporaryData")
       .mockResolvedValue(VECTOR_MNEMONIC);
     // Mocked so a skipAuth regression fails fast instead of running real PBKDF2.
-    const derive = jest
-      .spyOn(deriveMod, "deriveAuthKeypair")
-      .mockResolvedValue({
-        userId: xdr.encodeBytes(KP.rawPublicKey(), "hex"),
-        keypair: KP,
-      });
-    const fetchImpl = jest
+    const derive = vi.spyOn(deriveMod, "deriveAuthKeypair").mockResolvedValue({
+      userId: xdr.encodeBytes(KP.rawPublicKey(), "hex"),
+      keypair: KP,
+    });
+    const fetchImpl = vi
       .fn()
       .mockResolvedValue(okResponse({ status: "healthy" }));
 
@@ -117,8 +116,8 @@ describe("callBackendV2", () => {
   });
 
   it("forwards a POST body and sets Content-Type", async () => {
-    jest.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue("");
-    const fetchImpl = jest.fn().mockResolvedValue(okResponse({ data: [] }));
+    vi.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue("");
+    const fetchImpl = vi.fn().mockResolvedValue(okResponse({ data: [] }));
 
     await callBackendV2({
       method: "POST",
@@ -138,15 +137,15 @@ describe("callBackendV2", () => {
   });
 
   it("when unlocked, authed POST carries Bearer token, Content-Type, and signs the query path", async () => {
-    jest
-      .spyOn(sessionMod, "getEncryptedTemporaryData")
-      .mockResolvedValue(VECTOR_MNEMONIC);
-    jest.spyOn(deriveMod, "deriveAuthKeypair").mockResolvedValue({
+    vi.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue(
+      VECTOR_MNEMONIC,
+    );
+    vi.spyOn(deriveMod, "deriveAuthKeypair").mockResolvedValue({
       userId: xdr.encodeBytes(KP.rawPublicKey(), "hex"),
       keypair: KP,
     });
 
-    const fetchImpl = jest
+    const fetchImpl = vi
       .fn()
       .mockResolvedValue(okResponse({ data: { ok: true } }));
 
@@ -183,7 +182,7 @@ describe("callBackendV2", () => {
   describe("timeoutMs", () => {
     /** A fetch that never answers, and rejects as fetch does once aborted. */
     const hangingFetch = () =>
-      jest.fn(
+      vi.fn(
         (_url: RequestInfo | URL, init?: RequestInit) =>
           new Promise<Response>((_resolve, reject) => {
             init?.signal?.addEventListener("abort", () =>
@@ -193,7 +192,7 @@ describe("callBackendV2", () => {
       );
 
     it("aborts a request that outlasts it, and rejects saying so", async () => {
-      jest.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue("");
+      vi.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue("");
       const fetchImpl = hangingFetch();
 
       await expect(
@@ -213,10 +212,10 @@ describe("callBackendV2", () => {
     });
 
     it("aborts the authed request too", async () => {
-      jest
-        .spyOn(sessionMod, "getEncryptedTemporaryData")
-        .mockResolvedValue(VECTOR_MNEMONIC);
-      jest.spyOn(deriveMod, "deriveAuthKeypair").mockResolvedValue({
+      vi.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue(
+        VECTOR_MNEMONIC,
+      );
+      vi.spyOn(deriveMod, "deriveAuthKeypair").mockResolvedValue({
         userId: xdr.encodeBytes(KP.rawPublicKey(), "hex"),
         keypair: KP,
       });
@@ -240,8 +239,8 @@ describe("callBackendV2", () => {
     });
 
     it("leaves a request that answers in time alone", async () => {
-      jest.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue("");
-      const fetchImpl = jest.fn().mockResolvedValue(okResponse({ data: 1 }));
+      vi.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue("");
+      const fetchImpl = vi.fn().mockResolvedValue(okResponse({ data: 1 }));
 
       const result = await callBackendV2({
         method: "GET",
@@ -261,12 +260,10 @@ describe("callBackendV2", () => {
     });
 
     it.each([undefined, 0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
-      "sets no limit for a timeout of %p",
+      "sets no limit for a timeout of %s",
       async (timeoutMs) => {
-        jest
-          .spyOn(sessionMod, "getEncryptedTemporaryData")
-          .mockResolvedValue("");
-        const fetchImpl = jest.fn().mockResolvedValue(okResponse({ data: 1 }));
+        vi.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue("");
+        const fetchImpl = vi.fn().mockResolvedValue(okResponse({ data: 1 }));
 
         await callBackendV2({
           method: "GET",
@@ -285,8 +282,8 @@ describe("callBackendV2", () => {
   });
 
   it("returns { status, body: null } on a non-2xx response", async () => {
-    jest.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue("");
-    const fetchImpl = jest
+    vi.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue("");
+    const fetchImpl = vi
       .fn()
       .mockResolvedValue(new Response("nope", { status: 500 }));
 
@@ -302,8 +299,8 @@ describe("callBackendV2", () => {
   });
 
   it("preserves a JSON error body on a non-2xx response (for Sentry detail)", async () => {
-    jest.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue("");
-    const fetchImpl = jest.fn().mockResolvedValue(
+    vi.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue("");
+    const fetchImpl = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ error: "boom", code: 42 }), {
         status: 500,
       }),
@@ -323,13 +320,13 @@ describe("callBackendV2", () => {
   });
 
   it("captures and falls back to anonymous when key derivation throws unexpectedly", async () => {
-    (Sentry.captureException as jest.Mock).mockClear();
-    jest
-      .spyOn(sessionMod, "getEncryptedTemporaryData")
-      .mockResolvedValue(VECTOR_MNEMONIC);
+    (Sentry.captureException as Mock).mockClear();
+    vi.spyOn(sessionMod, "getEncryptedTemporaryData").mockResolvedValue(
+      VECTOR_MNEMONIC,
+    );
     const deriveError = new Error("corrupted temporaryStoreExtra");
-    jest.spyOn(deriveMod, "deriveAuthKeypair").mockRejectedValue(deriveError);
-    const fetchImpl = jest.fn().mockResolvedValue(okResponse({ data: 1 }));
+    vi.spyOn(deriveMod, "deriveAuthKeypair").mockRejectedValue(deriveError);
+    const fetchImpl = vi.fn().mockResolvedValue(okResponse({ data: 1 }));
 
     const result = await callBackendV2({
       method: "GET",

@@ -19,8 +19,8 @@ const baseProps = {
   } as any,
   title: "You are swapping",
   sheetTitle: "Review swap",
-  onConfirm: jest.fn(),
-  onCancel: jest.fn(),
+  onConfirm: vi.fn(),
+  onCancel: vi.fn(),
   simulationState: {
     state: RequestState.SUCCESS,
     data: {

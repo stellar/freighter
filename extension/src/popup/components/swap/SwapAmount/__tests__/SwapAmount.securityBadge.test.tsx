@@ -65,35 +65,35 @@ const renderWithDestination = (
     >
       <SwapAmount
         inputType="crypto"
-        setInputType={jest.fn()}
-        goBack={jest.fn()}
-        goToNext={jest.fn()}
-        goToEditSrc={jest.fn()}
-        goToEditDst={jest.fn()}
+        setInputType={vi.fn()}
+        goBack={vi.fn()}
+        goToNext={vi.fn()}
+        goToEditSrc={vi.fn()}
+        goToEditDst={vi.fn()}
       />
     </Wrapper>,
   );
 
 describe("SwapAmount destination security badge", () => {
   beforeEach(() => {
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: { transactionXdr: "AAAA", scanResult: null },
         error: null,
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+    vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
       state: { state: RequestState.SUCCESS, data: swapData, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("shows the warning badge on the receive card for a malicious destination", () => {
     renderWithDestination(SecurityLevel.MALICIOUS);
@@ -115,7 +115,7 @@ describe("SwapAmount destination security badge", () => {
     // Regression: the fullscreen spinner must NOT be gated on the (untimed-out)
     // feeStats request — a slow Horizon was hanging the screen >15s.
     // With swap data ready, the form renders regardless of useNetworkFees isLoading.
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
       isLoading: true,
@@ -128,8 +128,8 @@ describe("SwapAmount destination security badge", () => {
     // Token picked before its scan landed: securityLevel is undefined. The
     // scan-on-select effect resolves the verdict and persists it, so the badge
     // appears.
-    jest.spyOn(Blockaid, "isBlockaidEnabled").mockReturnValue(true);
-    const scanSpy = jest.spyOn(Blockaid, "scanAssetBulk").mockResolvedValue({
+    vi.spyOn(Blockaid, "isBlockaidEnabled").mockReturnValue(true);
+    const scanSpy = vi.spyOn(Blockaid, "scanAssetBulk").mockResolvedValue({
       results: { [`AQUA-${AQUA_ISSUER}`]: { result_type: "Malicious" } },
     } as any);
 

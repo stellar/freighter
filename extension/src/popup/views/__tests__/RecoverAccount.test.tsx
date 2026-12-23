@@ -32,7 +32,7 @@ const WORDS = [
 
 describe("Recover Account View", () => {
   beforeEach(() => {
-    jest.spyOn(ApiInternal, "loadAccount").mockResolvedValue({
+    vi.spyOn(ApiInternal, "loadAccount").mockResolvedValue({
       hasPrivateKey: false,
       publicKey: "",
       applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
@@ -40,7 +40,7 @@ describe("Recover Account View", () => {
       bipPath: "",
       tokenIdList: [],
     } as any);
-    jest.spyOn(ApiInternal, "loadSettings").mockResolvedValue({
+    vi.spyOn(ApiInternal, "loadSettings").mockResolvedValue({
       networkDetails: TESTNET_NETWORK_DETAILS,
       networksList: DEFAULT_NETWORKS,
       hiddenAssets: {},
@@ -64,11 +64,11 @@ describe("Recover Account View", () => {
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("warns before replacing an existing wallet", async () => {
-    const recoverSpy = jest
+    const recoverSpy = vi
       .spyOn(ApiInternal, "recoverAccount")
       .mockResolvedValue({
         allAccounts: [],

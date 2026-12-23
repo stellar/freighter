@@ -13,10 +13,9 @@ concurrency:
 cache-mode: none
 
 jobs:
-  test-ci:
-    name: test
-    timeout-minutes: 45
-    runs-on: macos-latest-xlarge
+  static:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
@@ -26,15 +25,97 @@ jobs:
         with:
           node-version: 22
       - run: yarn
-      - run: npx playwright install --with-deps chromium
       - run: yarn setup
+      - run: yarn typecheck
+      - run: yarn lint
+      - name: Check that translation files are up to date
+        run: |
+          yarn translations:extract
+          git diff --exit-code -- extension/src/popup/locales
+
+  unit:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          fetch-depth: 1
+      - run: corepack enable
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
+        with:
+          node-version: 22
+      - run: yarn
+      - run: yarn setup
+      # testNodeCompat.js loads the built package.
       - run: yarn build:freighter-api
-      - run: yarn build:extension
       - run: yarn test:ci
-      - run: yarn test:e2e
+
+  build:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          fetch-depth: 1
+      - run: corepack enable
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
+        with:
+          node-version: 22
+      - run: yarn
+      - run: yarn setup
+      - run: yarn build:extension
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: extension-build
+          path: extension/build/
+          if-no-files-found: error
+          retention-days: 1
+
+  e2e:
+    needs: build
+    timeout-minutes: 30
+    # The screenshot baselines were taken on macOS.
+    runs-on: macos-latest-xlarge
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          fetch-depth: 1
+      - run: corepack enable
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6
+        with:
+          node-version: 22
+      - run: yarn
+      - run: yarn setup
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: extension-build
+          path: extension/build/
+      - run: yarn test:e2e --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: extension/test-results/
           retention-days: 5
+
+  # The repository ruleset requires a check with this name. It runs even when a
+  # job above fails or is skipped, because a skipped check counts as passed.
+  test:
+    if: ${{ always() }}
+    needs: [static, unit, build, e2e]
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every job to have succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = "success" ] || exit 1
+          done

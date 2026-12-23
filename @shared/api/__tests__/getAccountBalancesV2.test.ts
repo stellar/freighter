@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { getAccountBalances, getAccountBalancesV2 } from "../internal";
 import {
   FUTURENET_NETWORK_DETAILS,
@@ -9,16 +10,16 @@ import { captureException } from "@sentry/browser";
 
 import { sendMessageToBackground } from "../helpers/extensionMessaging";
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
 // The v2 path routes through the FETCH_BACKEND_V2 background chokepoint
 // (#2879) via sendMessageToBackground; the v1 path (getAccountIndexerBalances)
 // also messages the background for getTokenIds. Mock the messaging layer and
 // branch on message type so both paths run outside the extension.
-jest.mock("../helpers/extensionMessaging");
-const mockedSend = sendMessageToBackground as jest.Mock;
+vi.mock("../helpers/extensionMessaging");
+const mockedSend = sendMessageToBackground as Mock;
 
 const PUBLIC_KEY = "GACCOUNTPUBLICKEY";
 // Real keys for scanned assets: the bulk scan leaves out an id whose issuer
@@ -117,9 +118,9 @@ const backendV2Message = () =>
     .find((msg) => msg.type === SERVICE_TYPES.FETCH_BACKEND_V2);
 
 // The Blockaid bulk scan (v1 indexer) is still a direct fetch.
-const mockFetch = jest.fn();
+const mockFetch = vi.fn();
 
-const mockedCapture = captureException as jest.Mock;
+const mockedCapture = captureException as Mock;
 const capturedMessages = () => mockedCapture.mock.calls.map(([msg]) => msg);
 
 describe("getAccountBalancesV2", () => {

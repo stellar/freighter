@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import {
   act,
@@ -20,7 +21,7 @@ import {
   PriceDirection,
 } from "../constants";
 
-// jest-fixed-jsdom has no PointerEvent; without this, fireEvent.pointerDown/
+// jsdom has no PointerEvent; without this, fireEvent.pointerDown/
 // pointerMove below would silently drop clientX/pointerId. Installed once at
 // module scope, before any render.
 installPointerEventPolyfill();
@@ -258,12 +259,12 @@ describe("drag to inspect", () => {
   beforeEach(() => {
     mockChartRect();
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("pointerdown reports the snapped index (viewBox space, not client px), moves report on every pointermove, up ends", () => {
-    const onInspectStart = jest.fn();
-    const onInspectMove = jest.fn();
-    const onInspectEnd = jest.fn();
+    const onInspectStart = vi.fn();
+    const onInspectMove = vi.fn();
+    const onInspectEnd = vi.fn();
     const { rerender } = renderInspectable({
       onInspectStart,
       onInspectMove,
@@ -303,7 +304,7 @@ describe("drag to inspect", () => {
   });
 
   it("ignores pointermove while idle", () => {
-    const onInspectMove = jest.fn();
+    const onInspectMove = vi.fn();
     renderInspectable({ onInspectMove });
     fireEvent.pointerMove(screen.getByTestId("TokenPriceChart__svg"), {
       pointerType: "touch",
@@ -316,7 +317,7 @@ describe("drag to inspect", () => {
   it("does not prevent the pointerdown default, so the compatibility mousedown still fires", () => {
     // Click-outside handlers and the activity ping listen for `mousedown`;
     // preventing pointerdown would suppress it.
-    renderInspectable({ onInspectStart: jest.fn() });
+    renderInspectable({ onInspectStart: vi.fn() });
     const svg = screen.getByTestId("TokenPriceChart__svg");
     const event = createEvent.pointerDown(svg, {
       pointerType: "touch",
@@ -328,8 +329,8 @@ describe("drag to inspect", () => {
   });
 
   it("treats a move under the tap threshold as a tap, not a drag", () => {
-    const onInspectMove = jest.fn();
-    renderInspectable({ onInspectStart: jest.fn(), onInspectMove });
+    const onInspectMove = vi.fn();
+    renderInspectable({ onInspectStart: vi.fn(), onInspectMove });
     const svg = screen.getByTestId("TokenPriceChart__svg");
     fireEvent.pointerDown(svg, {
       pointerType: "touch",
@@ -345,8 +346,8 @@ describe("drag to inspect", () => {
   });
 
   it("reports a move once it crosses the tap threshold, and every move after", () => {
-    const onInspectMove = jest.fn();
-    renderInspectable({ onInspectStart: jest.fn(), onInspectMove });
+    const onInspectMove = vi.fn();
+    renderInspectable({ onInspectStart: vi.fn(), onInspectMove });
     const svg = screen.getByTestId("TokenPriceChart__svg");
     fireEvent.pointerDown(svg, {
       pointerType: "touch",
@@ -371,13 +372,13 @@ describe("drag to inspect", () => {
   it("captures the pointer, so moves keep arriving once it leaves the svg", () => {
     // jsdom has no pointer capture at all; define it for this test only, or
     // the component's `typeof … === "function"` guard skips it silently.
-    const setPointerCapture = jest.fn();
+    const setPointerCapture = vi.fn();
     (
-      SVGElement.prototype as unknown as { setPointerCapture: jest.Mock }
+      SVGElement.prototype as unknown as { setPointerCapture: Mock }
     ).setPointerCapture = setPointerCapture;
 
     try {
-      renderInspectable({ onInspectStart: jest.fn() });
+      renderInspectable({ onInspectStart: vi.fn() });
       fireEvent.pointerDown(screen.getByTestId("TokenPriceChart__svg"), {
         pointerType: "touch",
         clientX: 200,
@@ -395,9 +396,9 @@ describe("drag to inspect", () => {
     // A second finger (or a pen landing beside a thumb) must not restart the
     // activation — that would emit a second `brushed` — and releasing it must
     // not end a drag it never owned.
-    const onInspectStart = jest.fn();
-    const onInspectMove = jest.fn();
-    const onInspectEnd = jest.fn();
+    const onInspectStart = vi.fn();
+    const onInspectMove = vi.fn();
+    const onInspectEnd = vi.fn();
     renderInspectable({ onInspectStart, onInspectMove, onInspectEnd });
     const svg = screen.getByTestId("TokenPriceChart__svg");
 
@@ -429,13 +430,13 @@ describe("drag to inspect", () => {
   });
 
   it("a non-primary-button press neither arms nor locks the inspection", () => {
-    const setPointerCapture = jest.fn();
+    const setPointerCapture = vi.fn();
     (
-      SVGElement.prototype as unknown as { setPointerCapture: jest.Mock }
+      SVGElement.prototype as unknown as { setPointerCapture: Mock }
     ).setPointerCapture = setPointerCapture;
 
     try {
-      const onInspectStart = jest.fn();
+      const onInspectStart = vi.fn();
       renderInspectable({ onInspectStart });
       const svg = screen.getByTestId("TokenPriceChart__svg");
 
@@ -464,9 +465,9 @@ describe("drag to inspect", () => {
   });
 
   it("unmounting mid-drag ends the inspection exactly once", () => {
-    const onInspectEnd = jest.fn();
+    const onInspectEnd = vi.fn();
     const { unmount } = renderInspectable({
-      onInspectStart: jest.fn(),
+      onInspectStart: vi.fn(),
       onInspectEnd,
     });
     fireEvent.pointerDown(screen.getByTestId("TokenPriceChart__svg"), {
@@ -481,9 +482,9 @@ describe("drag to inspect", () => {
   });
 
   it("unmounting after a release does not end the inspection again", () => {
-    const onInspectEnd = jest.fn();
+    const onInspectEnd = vi.fn();
     const { unmount } = renderInspectable({
-      onInspectStart: jest.fn(),
+      onInspectStart: vi.fn(),
       onInspectEnd,
     });
     const svg = screen.getByTestId("TokenPriceChart__svg");
@@ -503,9 +504,9 @@ describe("drag to inspect", () => {
     // A series change mid-drag (a range switch, a refetch landing) makes the
     // parent drop the index. The drag is still under the finger, so the next
     // move has to re-snap into the new series rather than going dead.
-    const onInspectMove = jest.fn();
+    const onInspectMove = vi.fn();
     const { rerender } = renderInspectable({
-      onInspectStart: jest.fn(),
+      onInspectStart: vi.fn(),
       onInspectMove,
       inspectedIndex: 1,
     });
@@ -524,7 +525,7 @@ describe("drag to inspect", () => {
         direction={PriceDirection.Positive}
         label="Price chart"
         inspectedIndex={null}
-        onInspectStart={jest.fn()}
+        onInspectStart={vi.fn()}
         onInspectMove={onInspectMove}
       />,
     );
@@ -541,8 +542,8 @@ describe("drag to inspect", () => {
     // The browser can take capture away mid-drag (a context menu, a claimed
     // scroll). Without this the pointer is gone and the inspection would stay
     // frozen on screen.
-    const onInspectEnd = jest.fn();
-    renderInspectable({ onInspectStart: jest.fn(), onInspectEnd });
+    const onInspectEnd = vi.fn();
+    renderInspectable({ onInspectStart: vi.fn(), onInspectEnd });
     const svg = screen.getByTestId("TokenPriceChart__svg");
     fireEvent.pointerDown(svg, {
       pointerType: "touch",
@@ -554,7 +555,7 @@ describe("drag to inspect", () => {
   });
 
   it("pointercancel ends the inspection", () => {
-    const onInspectEnd = jest.fn();
+    const onInspectEnd = vi.fn();
     renderInspectable({ inspectedIndex: 1, onInspectEnd });
     fireEvent.pointerCancel(screen.getByTestId("TokenPriceChart__svg"), {
       pointerType: "touch",
@@ -646,9 +647,9 @@ describe("hover to inspect (mouse)", () => {
     { t: 2700, p: "1.20" },
   ];
   const callbacks = () => ({
-    onInspectStart: jest.fn(),
-    onInspectMove: jest.fn(),
-    onInspectEnd: jest.fn(),
+    onInspectStart: vi.fn(),
+    onInspectMove: vi.fn(),
+    onInspectEnd: vi.fn(),
   });
   const renderHoverable = (cbs: ReturnType<typeof callbacks>) =>
     render(
@@ -670,7 +671,7 @@ describe("hover to inspect (mouse)", () => {
   beforeEach(() => {
     mockChartRect();
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("inspects on hover with no button pressed, follows the pointer, and ends on leave", () => {
     const cbs = callbacks();
@@ -843,7 +844,7 @@ describe("LineChart timeframe morph", () => {
 
   let pendingFrames: Map<number, FrameRequestCallback>;
   let nextFrameId: number;
-  let cancelSpy: jest.Mock;
+  let cancelSpy: Mock;
   let originalRaf: typeof window.requestAnimationFrame;
   let originalCancelRaf: typeof window.cancelAnimationFrame;
   let originalMatchMedia: typeof window.matchMedia;
@@ -858,11 +859,11 @@ describe("LineChart timeframe morph", () => {
   };
 
   const setPrefersReducedMotion = (reduce: boolean) => {
-    window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
       matches: query.includes("prefers-reduced-motion") ? reduce : false,
       media: query,
-      addEventListener: jest.fn(),
-      removeEventListener: jest.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
     })) as unknown as typeof window.matchMedia;
   };
 
@@ -877,7 +878,7 @@ describe("LineChart timeframe morph", () => {
       pendingFrames.set(nextFrameId, callback);
       return nextFrameId;
     }) as typeof window.requestAnimationFrame;
-    cancelSpy = jest.fn((id: number) => {
+    cancelSpy = vi.fn((id: number) => {
       pendingFrames.delete(id);
     });
     window.cancelAnimationFrame =

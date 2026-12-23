@@ -5,7 +5,7 @@ import {
   FederationMemoType,
 } from "../federationMemo";
 
-jest.mock("@sentry/browser", () => ({ captureException: jest.fn() }));
+vi.mock("@sentry/browser", () => ({ captureException: vi.fn() }));
 
 // --- validateFederationMemo ---
 

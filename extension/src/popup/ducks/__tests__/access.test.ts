@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { combineReducers, configureStore } from "@reduxjs/toolkit";
 
 import { captureException } from "@sentry/browser";
@@ -12,14 +13,16 @@ import { reducer as authReducer } from "../accountServices";
 import { reducer as settingsReducer } from "../settings";
 import { grantAccess } from "../access";
 
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  grantAccess: jest.fn(),
-  loadSettings: jest.fn(),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  grantAccess: vi.fn(),
+  loadSettings: vi.fn(),
 }));
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
 const TESTNET = {
@@ -56,7 +59,7 @@ const flushPromises = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("grantAccess thunk", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   // Regression: in sidebar mode the popup React tree (and its redux
@@ -67,8 +70,8 @@ describe("grantAccess thunk", () => {
   // popup-side allowList and renders "not connected" even though the
   // backend just wrote the new domain to localStore.
   it("refreshes popup-side settings (and allowList) after a successful grantAccess", async () => {
-    (internalGrantAccess as jest.Mock).mockResolvedValueOnce(undefined);
-    (internalLoadSettings as jest.Mock).mockResolvedValueOnce({
+    (internalGrantAccess as Mock).mockResolvedValueOnce(undefined);
+    (internalLoadSettings as Mock).mockResolvedValueOnce({
       allowList: { Testnet: { GBTEST: ["dapp.example"] } },
       isDataSharingAllowed: true,
       isMemoValidationEnabled: true,
@@ -107,10 +110,8 @@ describe("grantAccess thunk", () => {
     });
     // Order: backend grant runs before settings refresh, so the
     // refreshed allowList in redux reflects the just-granted domain.
-    const grantCall = (internalGrantAccess as jest.Mock).mock
-      .invocationCallOrder[0];
-    const loadCall = (internalLoadSettings as jest.Mock).mock
-      .invocationCallOrder[0];
+    const grantCall = (internalGrantAccess as Mock).mock.invocationCallOrder[0];
+    const loadCall = (internalLoadSettings as Mock).mock.invocationCallOrder[0];
     expect(grantCall).toBeLessThan(loadCall);
   });
 
@@ -119,9 +120,9 @@ describe("grantAccess thunk", () => {
   // thunk, since the backend grant has already succeeded and a stale
   // popup allowList is a strictly better state than failing the grant.
   it("swallows a loadSettings error so the grant still fulfills", async () => {
-    (internalGrantAccess as jest.Mock).mockResolvedValueOnce(undefined);
+    (internalGrantAccess as Mock).mockResolvedValueOnce(undefined);
     const loadError = new Error("transient SW restart");
-    (internalLoadSettings as jest.Mock).mockRejectedValueOnce(loadError);
+    (internalLoadSettings as Mock).mockRejectedValueOnce(loadError);
 
     const store = makeStore();
     const action = await (store.dispatch as any)(

@@ -26,9 +26,9 @@ const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
 // Counts mounts, which is the whole point: the deposit terminal submits from a
 // mount effect, so "how many times was it mounted" is "how many times did it
 // post to the network".
-const mockDepositMounts = jest.fn();
+const mockDepositMounts = vi.hoisted(() => vi.fn());
 
-// jest.mock factories are hoisted and may only reach `mock`-prefixed bindings,
+// vi.mock factories are hoisted and may only reach `mock`-prefixed bindings,
 // so the picker's payload lives here rather than inline in the factory.
 const mockPickerSelection = {
   option: {
@@ -46,15 +46,15 @@ const mockPickerSelection = {
   },
 };
 
-jest.mock("popup/components/earn/EarnIntro/hooks/useEarnIntroSeen", () => ({
-  useEarnIntroSeen: () => ({ hasSeenIntro: true, dismissIntro: jest.fn() }),
+vi.mock("popup/components/earn/EarnIntro/hooks/useEarnIntroSeen", () => ({
+  useEarnIntroSeen: () => ({ hasSeenIntro: true, dismissIntro: vi.fn() }),
 }));
 
-jest.mock("popup/components/earn/EarnIntro", () => ({
+vi.mock("popup/components/earn/EarnIntro", () => ({
   EarnIntro: () => <div data-testid="stub-intro" />,
 }));
 
-jest.mock("popup/components/earn/EarnSwap", () => ({
+vi.mock("popup/components/earn/EarnSwap", () => ({
   EarnSwap: ({ onCancel }: { onCancel: () => void }) => (
     <div data-testid="stub-swap">
       <button data-testid="stub-swap-cancel" onClick={onCancel}>
@@ -64,7 +64,7 @@ jest.mock("popup/components/earn/EarnSwap", () => ({
   ),
 }));
 
-jest.mock(
+vi.mock(
   "popup/components/earn/EarnTokenPicker/helpers/resolveSwapDestination",
   () => ({
     resolveSwapDestination: () =>
@@ -72,7 +72,7 @@ jest.mock(
   }),
 );
 
-jest.mock("popup/components/earn/EarnTokenPicker", () => ({
+vi.mock("popup/components/earn/EarnTokenPicker", () => ({
   EarnTokenPicker: ({
     onSelect,
     onSwapRequested,
@@ -104,7 +104,7 @@ jest.mock("popup/components/earn/EarnTokenPicker", () => ({
   ),
 }));
 
-jest.mock("popup/components/earn/EarnAmount", () => ({
+vi.mock("popup/components/earn/EarnAmount", () => ({
   EarnAmount: ({ onConfirm }: { onConfirm: () => void }) => (
     <button data-testid="stub-confirm-amount" onClick={onConfirm}>
       confirm
@@ -112,31 +112,35 @@ jest.mock("popup/components/earn/EarnAmount", () => ({
   ),
 }));
 
-jest.mock("popup/components/earn/EarnSubmit", () => ({
-  EarnSubmit: () => {
-    // Required inside the factory: hoisting puts this above the react import.
-    const { useEffect } = require("react");
-    useEffect(() => {
-      mockDepositMounts();
-    }, []);
-    return <div data-testid="stub-deposit-terminal" />;
-  },
+vi.mock("popup/components/earn/EarnSubmit", async () => {
+  const { useEffect } = await vi.importActual<typeof import("react")>("react");
+  return {
+    EarnSubmit: () => {
+      useEffect(() => {
+        mockDepositMounts();
+      }, []);
+      return <div data-testid="stub-deposit-terminal" />;
+    },
+  };
+});
+
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("popup/metrics/earn", async () => ({
+  ...(await vi.importActual<typeof import("popup/metrics/earn")>(
+    "popup/metrics/earn",
+  )),
+  trackEarnDepositFailed: vi.fn(),
+  trackEarnTokenSelected: vi.fn(),
 }));
 
-jest.mock("popup/metrics/earn", () => ({
-  ...jest.requireActual("popup/metrics/earn"),
-  trackEarnDepositFailed: jest.fn(),
-  trackEarnTokenSelected: jest.fn(),
-}));
-
-const { trackEarnDepositFailed } =
-  jest.requireMock<typeof import("popup/metrics/earn")>("popup/metrics/earn");
+const { trackEarnDepositFailed } = await import("popup/metrics/earn");
 
 const renderEarn = () =>
   render(
@@ -168,7 +172,7 @@ const reachDepositTerminal = async () => {
 
 describe("Earn deposit failure", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("does not remount the deposit terminal after a failed submission", async () => {
@@ -376,7 +380,7 @@ describe("Earn swap failure", () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("leaves a failed swap to the swap sheet", async () => {

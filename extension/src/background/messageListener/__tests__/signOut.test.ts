@@ -3,36 +3,36 @@ import { SERVICE_TYPES } from "@shared/constants/services";
 import { lockHardwareWallet, logOut } from "background/ducks/session";
 import { signOut } from "../handlers/signOut";
 
-const mockFlushSessionStore = jest.fn().mockResolvedValue(undefined);
-const mockBroadcastSessionState = jest.fn().mockResolvedValue(undefined);
+const mockFlushSessionStore = vi.fn().mockResolvedValue(undefined);
+const mockBroadcastSessionState = vi.fn().mockResolvedValue(undefined);
 
-jest.mock("background/store", () => ({
+vi.mock("background/store", () => ({
   flushSessionStore: (...args: unknown[]) => mockFlushSessionStore(...args),
 }));
 
-jest.mock("background/messageListener/helpers/broadcast-session-state", () => ({
+vi.mock("background/messageListener/helpers/broadcast-session-state", () => ({
   broadcastSessionState: (...args: unknown[]) =>
     mockBroadcastSessionState(...args),
 }));
 
 describe("signOut handler", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("stops the alarm before mutating session state and broadcasts the lock", async () => {
     const localStore = {
-      getItem: jest.fn().mockResolvedValue("MNEMONIC_PHRASE_CONFIRMED"),
-      remove: jest.fn().mockResolvedValue(undefined),
+      getItem: vi.fn().mockResolvedValue("MNEMONIC_PHRASE_CONFIRMED"),
+      remove: vi.fn().mockResolvedValue(undefined),
     } as any;
     const sessionStore = {
-      dispatch: jest.fn(),
-      getState: jest.fn().mockReturnValue({
+      dispatch: vi.fn(),
+      getState: vi.fn().mockReturnValue({
         session: { publicKey: "" },
       }),
     } as any;
     const sessionTimer = {
-      stopSession: jest.fn().mockResolvedValue(undefined),
+      stopSession: vi.fn().mockResolvedValue(undefined),
     } as any;
 
     await signOut({ localStore, sessionStore, sessionTimer });
@@ -47,18 +47,18 @@ describe("signOut handler", () => {
     // stopSession must run before any state mutation so a pending
     // alarm can't fire `clearSession` (and emit a duplicate
     // SESSION_LOCKED broadcast) between the dispatch and the clear.
-    expect(
-      sessionTimer.stopSession.mock.invocationCallOrder[0],
-    ).toBeLessThan(sessionStore.dispatch.mock.invocationCallOrder[0]);
-    expect(
+    expect(sessionTimer.stopSession.mock.invocationCallOrder[0]).toBeLessThan(
       sessionStore.dispatch.mock.invocationCallOrder[0],
-    ).toBeLessThan(mockFlushSessionStore.mock.invocationCallOrder[0]);
-    expect(
+    );
+    expect(sessionStore.dispatch.mock.invocationCallOrder[0]).toBeLessThan(
       mockFlushSessionStore.mock.invocationCallOrder[0],
-    ).toBeLessThan(localStore.remove.mock.invocationCallOrder[0]);
-    expect(
+    );
+    expect(mockFlushSessionStore.mock.invocationCallOrder[0]).toBeLessThan(
       localStore.remove.mock.invocationCallOrder[0],
-    ).toBeLessThan(mockBroadcastSessionState.mock.invocationCallOrder[0]);
+    );
+    expect(localStore.remove.mock.invocationCallOrder[0]).toBeLessThan(
+      mockBroadcastSessionState.mock.invocationCallOrder[0],
+    );
   });
 
   // Regression: `logOut` resets session state to `initialState`, which
@@ -70,17 +70,17 @@ describe("signOut handler", () => {
   // sign-out. The handler must also dispatch `lockHardwareWallet()`.
   it("dispatches lockHardwareWallet alongside logOut so HW sessions are locked on sign-out", async () => {
     const localStore = {
-      getItem: jest.fn().mockResolvedValue("MNEMONIC_PHRASE_CONFIRMED"),
-      remove: jest.fn().mockResolvedValue(undefined),
+      getItem: vi.fn().mockResolvedValue("MNEMONIC_PHRASE_CONFIRMED"),
+      remove: vi.fn().mockResolvedValue(undefined),
     } as any;
     const sessionStore = {
-      dispatch: jest.fn(),
-      getState: jest.fn().mockReturnValue({
+      dispatch: vi.fn(),
+      getState: vi.fn().mockReturnValue({
         session: { publicKey: "" },
       }),
     } as any;
     const sessionTimer = {
-      stopSession: jest.fn().mockResolvedValue(undefined),
+      stopSession: vi.fn().mockResolvedValue(undefined),
     } as any;
 
     await signOut({ localStore, sessionStore, sessionTimer });

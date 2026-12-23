@@ -1,3 +1,4 @@
+import type { MockInstance } from "vitest";
 import { renderHook } from "@testing-library/react";
 
 import { useCloseWhileShown } from "popup/helpers/useCloseWhileShown";
@@ -7,38 +8,38 @@ import { useSetupSigningFlow } from "popup/helpers/useSetupSigningFlow";
 // awaits signing. Its late window.close() must not close the sidebar (which
 // rejects the newer request) or leave the newer request's screen.
 
-let mockIsSidebarMode = true;
-jest.mock("popup/helpers/isSidebarMode", () => ({
+let mockIsSidebarMode = vi.hoisted(() => true);
+vi.mock("popup/helpers/isSidebarMode", () => ({
   isSidebarMode: () => mockIsSidebarMode,
 }));
 
-const mockDispatch = jest.fn();
-jest.mock("react-redux", () => ({
+const mockDispatch = vi.hoisted(() => vi.fn());
+vi.mock("react-redux", () => ({
   useDispatch: () => mockDispatch,
   useSelector: (selector: any) => selector(),
 }));
 
-jest.mock("popup/ducks/accountServices", () => ({
-  confirmPassword: jest.fn(),
+vi.mock("popup/ducks/accountServices", () => ({
+  confirmPassword: vi.fn(),
   hardwareWalletTypeSelector: () => "",
   hasPrivateKeySelector: () => true,
 }));
 
-jest.mock("popup/ducks/transactionSubmission", () => ({
+vi.mock("popup/ducks/transactionSubmission", () => ({
   ShowOverlayStatus: { IDLE: "IDLE" },
-  startHwSign: jest.fn(),
+  startHwSign: vi.fn(),
   transactionSubmissionSelector: () => ({
     hardwareWalletData: { status: "IDLE" },
   }),
 }));
 
 describe("useCloseWhileShown", () => {
-  let closeSpy: jest.SpyInstance;
+  let closeSpy: MockInstance;
 
   beforeEach(() => {
     mockIsSidebarMode = true;
     mockDispatch.mockReset();
-    closeSpy = jest.spyOn(window, "close").mockImplementation(() => undefined);
+    closeSpy = vi.spyOn(window, "close").mockImplementation(() => undefined);
   });
 
   afterEach(() => {
@@ -78,8 +79,8 @@ describe("useCloseWhileShown", () => {
     const setup = () =>
       renderHook(() =>
         useSetupSigningFlow(
-          jest.fn() as any,
-          jest.fn(() => ({ type: "sign" })) as any,
+          vi.fn() as any,
+          vi.fn(() => ({ type: "sign" })) as any,
           "xdr",
           "uuid-a",
         ),

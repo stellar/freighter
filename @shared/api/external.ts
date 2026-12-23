@@ -77,6 +77,7 @@ export const submitTransaction = async (
   signerAddress: string;
   error?: FreighterApiError;
 }> => {
+  // eslint-disable-next-line no-unassigned-vars -- sent as undefined
   let network;
 
   const _accountToSign = opts?.address;

@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import browser from "webextension-polyfill";
 import {
   DARK_SCHEME_QUERY,
@@ -11,14 +12,16 @@ import {
   trackUnsavedPick,
 } from "popup/helpers/systemTheme";
 
-jest.mock("webextension-polyfill", () => {
+vi.mock("webextension-polyfill", () => {
   const listeners: Array<(changes: object, areaName: string) => void> = [];
   return {
-    storage: {
-      onChanged: {
-        addListener: (l: (typeof listeners)[number]) => listeners.push(l),
-        emit: (changes: object, areaName: string) =>
-          listeners.forEach((l) => l(changes, areaName)),
+    default: {
+      storage: {
+        onChanged: {
+          addListener: (l: (typeof listeners)[number]) => listeners.push(l),
+          emit: (changes: object, areaName: string) =>
+            listeners.forEach((l) => l(changes, areaName)),
+        },
       },
     },
   };
@@ -35,9 +38,9 @@ const mockMatchMedia = ({ prefersDark }: { prefersDark: boolean }) => {
     addEventListener: (_: string, handler: ChangeHandler) => {
       listeners.push(handler);
     },
-    removeEventListener: jest.fn(),
+    removeEventListener: vi.fn(),
   };
-  window.matchMedia = jest.fn().mockImplementation(() => mql);
+  window.matchMedia = vi.fn().mockImplementation(() => mql);
   return {
     emitChange: ({ prefersDark: next }: { prefersDark: boolean }) => {
       mql.matches = next;
@@ -84,11 +87,11 @@ describe("systemTheme", () => {
       // An unparsed query reports matches=false — not an explicit dark
       // preference, so it must resolve light: Varial is light-first, like
       // mobile's DEFAULT_COLOR_SCHEME and the index.html fallback.
-      window.matchMedia = jest.fn().mockImplementation(() => ({
+      window.matchMedia = vi.fn().mockImplementation(() => ({
         matches: false,
         media: "not all",
-        addEventListener: jest.fn(),
-        removeEventListener: jest.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
       }));
       expect(getSystemColorScheme()).toBe("light");
     });
@@ -223,7 +226,7 @@ describe("systemTheme", () => {
 
     beforeEach(() => {
       runUpdate = () => {};
-      document.startViewTransition = jest.fn((update) => {
+      document.startViewTransition = vi.fn((update) => {
         runUpdate = update as () => void;
         return { ready: Promise.resolve() } as ViewTransition;
       });
@@ -249,8 +252,8 @@ describe("systemTheme", () => {
 
     it("handles the rejected ready promise of a skipped fade", async () => {
       const ready = Promise.reject(new DOMException("Skipped", "AbortError"));
-      const catchSpy = jest.spyOn(ready, "catch");
-      (document.startViewTransition as jest.Mock).mockReturnValueOnce({
+      const catchSpy = vi.spyOn(ready, "catch");
+      (document.startViewTransition as Mock).mockReturnValueOnce({
         ready,
       });
       mockMatchMedia({ prefersDark: false });
@@ -296,7 +299,7 @@ describe("systemTheme", () => {
     it("notifies on local changes and changes from another page", () => {
       mockMatchMedia({ prefersDark: false });
       initColorScheme();
-      const listener = jest.fn();
+      const listener = vi.fn();
       const unsubscribe = subscribeToThemePreference(listener);
 
       setThemePreference("dark");

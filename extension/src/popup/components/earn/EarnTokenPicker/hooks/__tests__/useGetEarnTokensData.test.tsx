@@ -15,39 +15,47 @@ import {
   useGetEarnTokensData,
 } from "popup/components/earn/EarnTokenPicker/hooks/useGetEarnTokensData";
 
-const mockFetchAppData = jest.fn();
-const mockFetchBalances = jest.fn();
-const mockGetBlendEarnOptions = jest.fn();
-const mockGetBlendPools = jest.fn();
-const mockResolveEarnAssetIcons = jest.fn();
+const mockFetchAppData = vi.hoisted(() => vi.fn());
+const mockFetchBalances = vi.hoisted(() => vi.fn());
+const mockGetBlendEarnOptions = vi.hoisted(() => vi.fn());
+const mockGetBlendPools = vi.hoisted(() => vi.fn());
+const mockResolveEarnAssetIcons = vi.hoisted(() => vi.fn());
 
-jest.mock("helpers/hooks/useGetAppData", () => ({
-  ...jest.requireActual("helpers/hooks/useGetAppData"),
+vi.mock("helpers/hooks/useGetAppData", async () => ({
+  ...(await vi.importActual<typeof import("helpers/hooks/useGetAppData")>(
+    "helpers/hooks/useGetAppData",
+  )),
   useGetAppData: () => ({ fetchData: mockFetchAppData }),
 }));
 
-const mockUseGetBalancesOptions = jest.fn();
-jest.mock("helpers/hooks/useGetBalances", () => ({
-  ...jest.requireActual("helpers/hooks/useGetBalances"),
+const mockUseGetBalancesOptions = vi.hoisted(() => vi.fn());
+vi.mock("helpers/hooks/useGetBalances", async () => ({
+  ...(await vi.importActual<typeof import("helpers/hooks/useGetBalances")>(
+    "helpers/hooks/useGetBalances",
+  )),
   useGetBalances: (options: unknown) => {
     mockUseGetBalancesOptions(options);
     return { fetchData: mockFetchBalances };
   },
 }));
 
-const mockFetchTokenPrices = jest.fn();
-jest.mock("helpers/hooks/useGetTokenPrices", () => ({
-  ...jest.requireActual("helpers/hooks/useGetTokenPrices"),
+const mockFetchTokenPrices = vi.hoisted(() => vi.fn());
+vi.mock("helpers/hooks/useGetTokenPrices", async () => ({
+  ...(await vi.importActual<typeof import("helpers/hooks/useGetTokenPrices")>(
+    "helpers/hooks/useGetTokenPrices",
+  )),
   useGetTokenPrices: () => ({ fetchData: mockFetchTokenPrices }),
 }));
 
-jest.mock("@shared/api/helpers/blend", () => ({
+vi.mock("@shared/api/helpers/blend", () => ({
   getBlendEarnOptions: (...args: unknown[]) => mockGetBlendEarnOptions(...args),
   getBlendPools: (...args: unknown[]) => mockGetBlendPools(...args),
 }));
 
-jest.mock("popup/components/earn/helpers/earnAssetIcons", () => ({
-  ...jest.requireActual("popup/components/earn/helpers/earnAssetIcons"),
+vi.mock("popup/components/earn/helpers/earnAssetIcons", async () => ({
+  ...(await vi.importActual<
+    typeof import("popup/components/earn/helpers/earnAssetIcons")
+  >("popup/components/earn/helpers/earnAssetIcons")),
   resolveEarnAssetIcons: (...args: unknown[]) =>
     mockResolveEarnAssetIcons(...args),
 }));
@@ -142,7 +150,7 @@ const resolvedData = (result: { current: { state: { data: unknown } } }) =>
 
 describe("useGetEarnTokensData", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockFetchAppData.mockResolvedValue(appData);
     mockFetchBalances.mockResolvedValue(balancesOf(xlmBalance));
     mockGetBlendEarnOptions.mockResolvedValue(earnOptions);

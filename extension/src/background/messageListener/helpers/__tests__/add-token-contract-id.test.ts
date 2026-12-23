@@ -1,10 +1,10 @@
 import { KEY_ID, TOKEN_ID_LIST } from "constants/localStorageTypes";
 import { addTokenWithContractId } from "../add-token-contract-id";
 
-const mockSubscribeTokenBalance = jest.fn();
-const mockSubscribeTokenHistory = jest.fn();
+const mockSubscribeTokenBalance = vi.hoisted(() => vi.fn());
+const mockSubscribeTokenHistory = vi.hoisted(() => vi.fn());
 
-jest.mock("background/helpers/account", () => ({
+vi.mock("background/helpers/account", () => ({
   subscribeTokenBalance: (...args: unknown[]) =>
     mockSubscribeTokenBalance(...args),
   subscribeTokenHistory: (...args: unknown[]) =>
@@ -22,18 +22,18 @@ const makeLocalStore = (tokenIdList: Record<string, unknown> = {}) => {
     [KEY_ID]: KEY,
   };
   return {
-    getItem: jest.fn(async (key: string) => store[key]),
-    setItem: jest.fn(async (key: string, value: unknown) => {
+    getItem: vi.fn(async (key: string) => store[key]),
+    setItem: vi.fn(async (key: string, value: unknown) => {
       store[key] = value;
     }),
-    remove: jest.fn(),
-    clear: jest.fn(),
+    remove: vi.fn(),
+    clear: vi.fn(),
   } as any;
 };
 
 describe("addTokenWithContractId", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockSubscribeTokenBalance.mockResolvedValue(undefined);
     mockSubscribeTokenHistory.mockResolvedValue(undefined);
   });
@@ -81,7 +81,7 @@ describe("addTokenWithContractId", () => {
     // swallow it (trustline-backed SAC) or report it to the dApp (SEP-41).
     const localStore = makeLocalStore();
     localStore.setItem.mockRejectedValueOnce(new Error("storage boom"));
-    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const result = await addTokenWithContractId({
       args: { contractId: CONTRACT, network: NETWORK, publicKey: PUBLIC_KEY },

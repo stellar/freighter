@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import { renderHook, act } from "@testing-library/react";
@@ -32,31 +33,35 @@ import { useSubmitTxData } from "../useSubmitTxData";
 
 // The emit site is the unit under test — emitMetric itself is mocked so no
 // event ever reaches Amplitude, and every network dependency is mocked below.
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
 }));
 
 // The signing events are a separate contract with their own suite
 // (popup/metrics/__tests__/signing.test.ts). Mock the helpers so they do not
 // reach emitMetric — this suite asserts on the terminal event and counts
 // calls, and a signing event landing in the same mock would break that.
-jest.mock("popup/metrics/signing", () => ({
-  ...jest.requireActual("popup/metrics/signing"),
-  emitSigningApproved: jest.fn(),
-  emitSigningFailed: jest.fn(),
+vi.mock("popup/metrics/signing", async () => ({
+  ...(await vi.importActual<typeof import("popup/metrics/signing")>(
+    "popup/metrics/signing",
+  )),
+  emitSigningApproved: vi.fn(),
+  emitSigningFailed: vi.fn(),
 }));
 
 // Post-success refetches are outside the telemetry contract; stub them so the
 // test never touches the balance/collectible backends.
-jest.mock("helpers/hooks/useGetBalances", () => ({
+vi.mock("helpers/hooks/useGetBalances", () => ({
   useGetBalances: () => ({
-    fetchData: jest.fn().mockResolvedValue({ balances: [] }),
+    fetchData: vi.fn().mockResolvedValue({ balances: [] }),
   }),
 }));
-jest.mock("helpers/hooks/useGetCollectibles", () => ({
+vi.mock("helpers/hooks/useGetCollectibles", () => ({
   useGetCollectibles: () => ({
-    fetchData: jest.fn().mockResolvedValue({}),
+    fetchData: vi.fn().mockResolvedValue({}),
   }),
 }));
 
@@ -192,7 +197,7 @@ const renderSubmitHook = (
 };
 
 const mockSubmitOk = (resultXdr: string) => {
-  global.fetch = jest.fn().mockResolvedValue({
+  global.fetch = vi.fn().mockResolvedValue({
     ok: true,
     json: async () => ({
       successful: true,
@@ -203,14 +208,14 @@ const mockSubmitOk = (resultXdr: string) => {
 };
 
 const mockSubmitRejected = (problemJson: Record<string, unknown>) => {
-  global.fetch = jest.fn().mockResolvedValue({
+  global.fetch = vi.fn().mockResolvedValue({
     ok: false,
     json: async () => problemJson,
   }) as unknown as typeof fetch;
 };
 
 const emitted = (eventName: string): Record<string, unknown> => {
-  const call = (emitMetric as jest.Mock).mock.calls.find(
+  const call = (emitMetric as Mock).mock.calls.find(
     ([name]) => name === eventName,
   );
   expect(call).toBeDefined();
@@ -219,22 +224,22 @@ const emitted = (eventName: string): Record<string, unknown> => {
 
 describe("useSubmitTxData terminal-event telemetry", () => {
   beforeEach(() => {
-    jest
-      .spyOn(ApiInternal, "signFreighterTransaction")
-      .mockResolvedValue({ signedTransaction: buildSwapXdr() });
+    vi.spyOn(ApiInternal, "signFreighterTransaction").mockResolvedValue({
+      signedTransaction: buildSwapXdr(),
+    });
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
-    (emitMetric as jest.Mock).mockClear();
-    (emitSigningApproved as jest.Mock).mockClear();
-    (emitSigningFailed as jest.Mock).mockClear();
+    vi.restoreAllMocks();
+    (emitMetric as Mock).mockClear();
+    (emitSigningApproved as Mock).mockClear();
+    (emitSigningFailed as Mock).mockClear();
   });
 
   it("payment.completed carries identity, token amount, and the source-leg USD family (confirmation_fetch)", async () => {
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockResolvedValue({ native: { currentPrice: "0.5" } });
+    vi.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
+      native: { currentPrice: "0.5" },
+    });
     mockSubmitOk(buildResultXdr("880000000"));
 
     const { result } = renderSubmitHook(makeState({ asset: "native" }));
@@ -257,9 +262,9 @@ describe("useSubmitTxData terminal-event telemetry", () => {
   });
 
   it("falls back to the display-cache price when the confirmation fetch is still pending (cached_display)", async () => {
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockImplementation(() => new Promise(() => {}));
+    vi.spyOn(ApiInternal, "getTokenPrices").mockImplementation(
+      () => new Promise(() => {}),
+    );
     mockSubmitOk(buildResultXdr("880000000"));
 
     const { result } = renderSubmitHook(
@@ -283,7 +288,7 @@ describe("useSubmitTxData terminal-event telemetry", () => {
   });
 
   it("swap.completed carries both legs: settled destination from the result XDR, quote, and both slippage figures", async () => {
-    const getTokenPricesSpy = jest
+    const getTokenPricesSpy = vi
       .spyOn(ApiInternal, "getTokenPrices")
       .mockResolvedValue({
         native: { currentPrice: "0.5" },
@@ -337,7 +342,7 @@ describe("useSubmitTxData terminal-event telemetry", () => {
   it("swap.failed carries from_amount, failure_category: slippage for a submit-time quote expiry, and no destination amounts", async () => {
     // Both legs priced (not the partial-fetch case, which has its own
     // coverage) - this test is about reason_code/failure_category.
-    jest.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
+    vi.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
       native: { currentPrice: "0.5" },
       [USDC_CANONICAL]: { currentPrice: "1.0" },
     });
@@ -383,9 +388,9 @@ describe("useSubmitTxData terminal-event telemetry", () => {
   });
 
   it("payment.failed falls back to the transaction-level code when no operation ran (tx_bad_seq)", async () => {
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockResolvedValue({ native: { currentPrice: "0.5" } });
+    vi.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
+      native: { currentPrice: "0.5" },
+    });
     mockSubmitRejected({
       status: 400,
       title: "Transaction Failed",
@@ -411,9 +416,9 @@ describe("useSubmitTxData terminal-event telemetry", () => {
   });
 
   it("payment.failed classifies an answered-without-a-verdict 5xx as transport", async () => {
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockResolvedValue({ native: { currentPrice: "0.5" } });
+    vi.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
+      native: { currentPrice: "0.5" },
+    });
     mockSubmitRejected({ status: 503, title: "Service Unavailable" });
 
     const { result } = renderSubmitHook(makeState({ asset: "native" }));
@@ -433,7 +438,7 @@ describe("useSubmitTxData terminal-event telemetry", () => {
   });
 
   it("emits no_price (never 0) when the snapshot holds no price for the leg", async () => {
-    jest.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({});
+    vi.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({});
     mockSubmitOk(buildResultXdr("880000000"));
 
     const { result } = renderSubmitHook(makeState({ asset: "native" }));
@@ -453,9 +458,9 @@ describe("useSubmitTxData terminal-event telemetry", () => {
     // payment — the built XDR reaches the hook via the `xdr` prop and the
     // signing step supplies signedXDR. Guarding on preparedTransaction here
     // threw before signing and broke the whole classic send flow.
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockResolvedValue({ native: { currentPrice: "0.5" } });
+    vi.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
+      native: { currentPrice: "0.5" },
+    });
     mockSubmitOk(buildResultXdr("880000000"));
 
     const { result } = renderSubmitHook(
@@ -477,9 +482,9 @@ describe("useSubmitTxData terminal-event telemetry", () => {
   });
 
   it("emits no volume telemetry for a payment on a custom network", async () => {
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockResolvedValue({ native: { currentPrice: "0.5" } });
+    vi.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
+      native: { currentPrice: "0.5" },
+    });
     mockSubmitOk(buildResultXdr("880000000"));
 
     const { result } = renderSubmitHook(
@@ -494,9 +499,9 @@ describe("useSubmitTxData terminal-event telemetry", () => {
   });
 
   it("emits no volume telemetry for a failed payment on a custom network", async () => {
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockResolvedValue({ native: { currentPrice: "0.5" } });
+    vi.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
+      native: { currentPrice: "0.5" },
+    });
     mockSubmitRejected({
       status: 400,
       title: "Transaction Failed",
@@ -517,7 +522,7 @@ describe("useSubmitTxData terminal-event telemetry", () => {
   });
 
   it("emits no volume telemetry for a swap on a custom network", async () => {
-    jest.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
+    vi.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
       native: { currentPrice: "0.5" },
       [USDC_CANONICAL]: { currentPrice: "0.55" },
     });
@@ -539,7 +544,7 @@ describe("useSubmitTxData terminal-event telemetry", () => {
   });
 
   it("emits no volume telemetry for a failed swap on a custom network", async () => {
-    jest.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
+    vi.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
       native: { currentPrice: "0.5" },
       [USDC_CANONICAL]: { currentPrice: "1.0" },
     });
@@ -573,7 +578,7 @@ describe("useSubmitTxData terminal-event telemetry", () => {
     // request uses; `source` separates the two. Without these, a wallet-
     // composed transaction reported nothing for the signing action.
     const mockSigningFailure = () =>
-      jest
+      vi
         .spyOn(ApiInternal, "signFreighterTransaction")
         .mockRejectedValue(new Error("Incorrect password"));
 
@@ -632,15 +637,15 @@ describe("useSubmitTxData terminal-event telemetry", () => {
 
   describe("pre-submission (signing) failure", () => {
     const mockSigningFailure = () =>
-      jest
+      vi
         .spyOn(ApiInternal, "signFreighterTransaction")
         .mockRejectedValue(new Error("Incorrect password"));
 
     it("emits payment.failed with its failure properties and no volume data", async () => {
       mockSigningFailure();
-      jest
-        .spyOn(ApiInternal, "getTokenPrices")
-        .mockResolvedValue({ native: { currentPrice: "0.5" } });
+      vi.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
+        native: { currentPrice: "0.5" },
+      });
 
       const { result } = renderSubmitHook(makeState({ asset: "native" }));
       await act(async () => {
@@ -664,7 +669,7 @@ describe("useSubmitTxData terminal-event telemetry", () => {
 
     it("emits swap.failed with both asset codes and no volume data", async () => {
       mockSigningFailure();
-      jest.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
+      vi.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({
         native: { currentPrice: "0.5" },
         [USDC_CANONICAL]: { currentPrice: "1.0" },
       });
@@ -689,7 +694,7 @@ describe("useSubmitTxData terminal-event telemetry", () => {
 
     it("names a code-less contract destination by its full contract id", async () => {
       mockSigningFailure();
-      jest.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({});
+      vi.spyOn(ApiInternal, "getTokenPrices").mockResolvedValue({});
       const codeless =
         "CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV";
 
@@ -711,7 +716,7 @@ describe("useSubmitTxData terminal-event telemetry", () => {
 
     it("does not submit a classic payment whose signature failed", async () => {
       mockSigningFailure();
-      const fetchSpy = jest.fn();
+      const fetchSpy = vi.fn();
       global.fetch = fetchSpy as unknown as typeof fetch;
 
       const { result } = renderSubmitHook(
@@ -728,7 +733,7 @@ describe("useSubmitTxData terminal-event telemetry", () => {
 
     it("does not submit the UNSIGNED prepared XDR when a token transfer's signature failed", async () => {
       mockSigningFailure();
-      const fetchSpy = jest.fn();
+      const fetchSpy = vi.fn();
       global.fetch = fetchSpy as unknown as typeof fetch;
 
       const { result } = renderSubmitHook(
@@ -765,10 +770,10 @@ describe("useSubmitTxData terminal-event telemetry", () => {
       // No rejected action is dispatched on this path, so the reducer never
       // sets the status — without setSubmitError the view would sit on
       // PENDING and strand the user on the sending spinner.
-      jest
-        .spyOn(ApiInternal, "signFreighterTransaction")
-        .mockResolvedValue({ signedTransaction: "" });
-      const fetchSpy = jest.fn();
+      vi.spyOn(ApiInternal, "signFreighterTransaction").mockResolvedValue({
+        signedTransaction: "",
+      });
+      const fetchSpy = vi.fn();
       global.fetch = fetchSpy as unknown as typeof fetch;
 
       const { result, store } = renderSubmitHook(
@@ -793,7 +798,7 @@ describe("useSubmitTxData terminal-event telemetry", () => {
       // Hardware skips the signing dispatch entirely (HardwareSign stores the
       // signed XDR in preparedTransaction), so nothing sets the status here
       // either.
-      const fetchSpy = jest.fn();
+      const fetchSpy = vi.fn();
       global.fetch = fetchSpy as unknown as typeof fetch;
 
       const { result, store } = renderSubmitHook(
@@ -813,7 +818,7 @@ describe("useSubmitTxData terminal-event telemetry", () => {
 
     it("issues no confirmation price fetch when signing fails", async () => {
       mockSigningFailure();
-      const pricesSpy = jest
+      const pricesSpy = vi
         .spyOn(ApiInternal, "getTokenPrices")
         .mockResolvedValue({ native: { currentPrice: "0.5" } });
 

@@ -207,7 +207,7 @@ describe("seedEarnWithdraw", () => {
   };
 
   it("starts from a fresh submission and a fresh Earn, then keeps the withdrawal", () => {
-    const dispatch = jest.fn();
+    const dispatch = vi.fn();
 
     seedEarnWithdraw(dispatch, SEED);
 

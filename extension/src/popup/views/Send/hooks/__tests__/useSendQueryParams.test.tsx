@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import { useLocation } from "react-router-dom";
@@ -26,23 +27,29 @@ import { saveCollections } from "popup/ducks/cache";
 import * as StellarHelpers from "@shared/helpers/stellar";
 import * as SorobanHelpers from "@shared/api/helpers/soroban";
 
-jest.mock("react-router-dom", () => ({
-  ...jest.requireActual("react-router-dom"),
-  useLocation: jest.fn(),
+vi.mock("react-router-dom", async () => ({
+  ...(await vi.importActual<typeof import("react-router-dom")>(
+    "react-router-dom",
+  )),
+  useLocation: vi.fn(),
 }));
 
-jest.mock("@shared/helpers/stellar", () => ({
-  ...jest.requireActual("@shared/helpers/stellar"),
-  getAssetFromCanonical: jest.fn(),
+vi.mock("@shared/helpers/stellar", async () => ({
+  ...(await vi.importActual<typeof import("@shared/helpers/stellar")>(
+    "@shared/helpers/stellar",
+  )),
+  getAssetFromCanonical: vi.fn(),
 }));
 
-jest.mock("@shared/api/helpers/soroban", () => ({
-  ...jest.requireActual("@shared/api/helpers/soroban"),
-  isContractId: jest.fn(),
+vi.mock("@shared/api/helpers/soroban", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/helpers/soroban")>(
+    "@shared/api/helpers/soroban",
+  )),
+  isContractId: vi.fn(),
 }));
 
 describe("useSendQueryParams", () => {
-  const mockUseLocation = useLocation as jest.Mock;
+  const mockUseLocation = useLocation as Mock;
 
   const validEd25519PublicKey =
     "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF";
@@ -75,19 +82,19 @@ describe("useSendQueryParams", () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockUseLocation.mockReturnValue({
       pathname: "/send",
       search: "",
       state: null,
     });
-    jest.spyOn(StrKey, "isValidEd25519PublicKey").mockImplementation((key) => {
+    vi.spyOn(StrKey, "isValidEd25519PublicKey").mockImplementation((key) => {
       return key === validEd25519PublicKey;
     });
-    (SorobanHelpers.isContractId as jest.Mock).mockImplementation((id) => {
+    (SorobanHelpers.isContractId as Mock).mockImplementation((id) => {
       return id === validContractId;
     });
-    (StellarHelpers.getAssetFromCanonical as jest.Mock).mockImplementation(
+    (StellarHelpers.getAssetFromCanonical as Mock).mockImplementation(
       (canonical) => {
         if (canonical === validAsset) {
           return {
@@ -101,12 +108,12 @@ describe("useSendQueryParams", () => {
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   const renderHookWithStore = (state = defaultState) => {
     const store = makeDummyStore(state);
-    const dispatchSpy = jest.spyOn(store, "dispatch");
+    const dispatchSpy = vi.spyOn(store, "dispatch");
     const Wrapper = ({ children }: { children: React.ReactNode }) => (
       <Provider store={store}>{children}</Provider>
     );
@@ -342,11 +349,9 @@ describe("useSendQueryParams", () => {
         state: null,
       });
 
-      (StellarHelpers.getAssetFromCanonical as jest.Mock).mockImplementation(
-        () => {
-          throw new Error("Invalid asset");
-        },
-      );
+      (StellarHelpers.getAssetFromCanonical as Mock).mockImplementation(() => {
+        throw new Error("Invalid asset");
+      });
 
       const { dispatchSpy } = renderHookWithStore(state as any);
 
@@ -395,11 +400,9 @@ describe("useSendQueryParams", () => {
         state: null,
       });
 
-      (StellarHelpers.getAssetFromCanonical as jest.Mock).mockImplementation(
-        () => {
-          throw new Error("Invalid asset");
-        },
-      );
+      (StellarHelpers.getAssetFromCanonical as Mock).mockImplementation(() => {
+        throw new Error("Invalid asset");
+      });
 
       const { dispatchSpy } = renderHookWithStore(state);
 
@@ -487,11 +490,9 @@ describe("useSendQueryParams", () => {
         state: null,
       });
 
-      (StellarHelpers.getAssetFromCanonical as jest.Mock).mockImplementation(
-        () => {
-          throw new Error("Invalid asset");
-        },
-      );
+      (StellarHelpers.getAssetFromCanonical as Mock).mockImplementation(() => {
+        throw new Error("Invalid asset");
+      });
 
       const { dispatchSpy } = renderHookWithStore(state as any);
 

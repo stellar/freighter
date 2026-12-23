@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { Networks } from "stellar-sdk";
 
 import {
@@ -16,8 +17,8 @@ import {
   DEFAULT_ASSETS_LISTS,
 } from "@shared/constants/soroban/asset-list";
 
-jest.mock("@shared/api/helpers/extensionMessaging");
-const mockedSend = sendMessageToBackground as jest.Mock;
+vi.mock("@shared/api/helpers/extensionMessaging");
+const mockedSend = sendMessageToBackground as Mock;
 
 const MAINNET: NetworkDetails = {
   network: "PUBLIC",
@@ -29,12 +30,12 @@ const MAINNET: NetworkDetails = {
 
 describe("searchAsset", () => {
   afterEach(() => {
-    jest.clearAllMocks();
-    jest.restoreAllMocks();
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("searches through freighter-backend-v2, never StellarExpert directly", async () => {
-    const fetchSpy = jest
+    const fetchSpy = vi
       .spyOn(global, "fetch")
       .mockRejectedValue(new Error("direct fetch"));
     const body = { _embedded: { records: [{ asset: "USDC-GUSD" }] } };

@@ -3,14 +3,16 @@ import { render, screen, fireEvent } from "@testing-library/react";
 
 import { AssetListRow } from "popup/components/AssetListRow";
 
-jest.mock("popup/components/account/AccountAssets", () => ({
+vi.mock("popup/components/account/AccountAssets", () => ({
   AssetIcon: () => null,
 }));
 
 describe("AssetListRow", () => {
   it("makes a clickable body reachable and operable from the keyboard", () => {
-    const onClick = jest.fn();
-    render(<AssetListRow code="USDC" bodyTestId="row-body" onClick={onClick} />);
+    const onClick = vi.fn();
+    render(
+      <AssetListRow code="USDC" bodyTestId="row-body" onClick={onClick} />,
+    );
 
     const body = screen.getByTestId("row-body");
     expect(body.getAttribute("role")).toBe("button");

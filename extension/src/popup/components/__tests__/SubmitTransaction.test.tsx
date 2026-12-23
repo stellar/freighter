@@ -16,18 +16,16 @@ const mockHasPrivateKeyAccount = {
   hasPrivateKey: true,
 } as any;
 
-jest
-  .spyOn(ApiInternal, "loadAccount")
-  .mockImplementation(() => Promise.resolve(mockHasPrivateKeyAccount));
+vi.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
+  Promise.resolve(mockHasPrivateKeyAccount),
+);
 
-jest
-  .spyOn(ApiInternal, "signFreighterTransaction")
-  .mockImplementation(() =>
-    Promise.resolve({ signedTransaction: "signedTransaction" }),
-  );
-jest
-  .spyOn(ApiInternal, "submitFreighterTransaction")
-  .mockImplementation(() => Promise.resolve({ successful: true }));
+vi.spyOn(ApiInternal, "signFreighterTransaction").mockImplementation(() =>
+  Promise.resolve({ signedTransaction: "signedTransaction" }),
+);
+vi.spyOn(ApiInternal, "submitFreighterTransaction").mockImplementation(() =>
+  Promise.resolve({ successful: true }),
+);
 
 describe("SubmitTransaction", () => {
   it("renders submit transaction", () => {
@@ -103,11 +101,9 @@ describe("SubmitTransaction", () => {
       </Wrapper>,
     );
 
-    jest
-      .spyOn(ApiInternal, "confirmPassword")
-      .mockImplementation(() =>
-        Promise.resolve({ error: "Incorrect password" } as any),
-      );
+    vi.spyOn(ApiInternal, "confirmPassword").mockImplementation(() =>
+      Promise.resolve({ error: "Incorrect password" } as any),
+    );
 
     await waitFor(() => {
       expect(screen.getByTestId("enter-password")).toBeInTheDocument();
@@ -120,9 +116,9 @@ describe("SubmitTransaction", () => {
       );
     });
 
-    jest
-      .spyOn(ApiInternal, "confirmPassword")
-      .mockImplementation(() => Promise.resolve(mockHasPrivateKeyAccount));
+    vi.spyOn(ApiInternal, "confirmPassword").mockImplementation(() =>
+      Promise.resolve(mockHasPrivateKeyAccount),
+    );
 
     await waitFor(() => {
       expect(screen.getByTestId("enter-password")).toBeInTheDocument();
@@ -191,11 +187,9 @@ describe("SubmitTransaction", () => {
 
   it("asks for password if session has expired mid flow", async () => {
     // when we make a fresh request to load account, we don't have the private key
-    jest
-      .spyOn(ApiInternal, "loadAccount")
-      .mockImplementation(() =>
-        Promise.resolve({ ...mockHasPrivateKeyAccount, hasPrivateKey: false }),
-      );
+    vi.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
+      Promise.resolve({ ...mockHasPrivateKeyAccount, hasPrivateKey: false }),
+    );
 
     render(
       <Wrapper

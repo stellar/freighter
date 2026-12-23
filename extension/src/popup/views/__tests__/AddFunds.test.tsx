@@ -21,13 +21,15 @@ import { DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES } from "@shared/constants/autoLock";
 
 const token = "foo";
 
-jest.mock("webextension-polyfill", () => ({
-  tabs: {
-    create: jest.fn(),
+vi.mock("webextension-polyfill", () => ({
+  default: {
+    tabs: {
+      create: vi.fn(),
+    },
   },
 }));
 
-jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
+vi.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
   Promise.resolve({
     hasPrivateKey: true,
     publicKey: "G1",
@@ -38,7 +40,7 @@ jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
   }),
 );
 
-jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
   Promise.resolve({
     networkDetails: TESTNET_NETWORK_DETAILS,
     networksList: DEFAULT_NETWORKS,
@@ -65,13 +67,13 @@ jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
   }),
 );
 
-const newTabSpy = jest
+const newTabSpy = vi
   .spyOn(browser.tabs, "create")
   // @ts-ignore
   .mockImplementation(() => Promise.resolve());
 
 // @ts-ignore
-const mockFetch = jest.spyOn(global, "fetch").mockResolvedValue({
+const mockFetch = vi.spyOn(global, "fetch").mockResolvedValue({
   json: () => Promise.resolve({ data: { token } }),
   ok: true,
 });

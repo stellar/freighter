@@ -18,18 +18,22 @@ import { Wrapper } from "../../__testHelpers__";
 
 const MNEMONIC = "dummy mnemonic";
 
-jest.mock("react-router-dom", () => {
-  const ReactRouter = jest.requireActual("react-router-dom");
+vi.mock("react-router-dom", async () => {
+  const ReactRouter =
+    await vi.importActual<typeof import("react-router-dom")>(
+      "react-router-dom",
+    );
   return {
     ...ReactRouter,
     Redirect: ({ to }: any) => <div>redirect {to}</div>,
   };
 });
-jest.mock("@shared/api/internal", () => {
-  const { APPLICATION_STATE } = jest.requireActual(
-    "@shared/constants/applicationState",
-  );
+vi.mock("@shared/api/internal", async () => {
+  const { APPLICATION_STATE } = await vi.importActual<
+    typeof import("@shared/constants/applicationState")
+  >("@shared/constants/applicationState");
   return {
+    DEFAULT_ALLOW_LIST: {},
     confirmMnemonicPhrase: () =>
       Promise.resolve({
         isCorrectPhrase: true,
@@ -40,7 +44,7 @@ jest.mock("@shared/api/internal", () => {
 
 describe.skip("MnemonicPhrase", () => {
   afterAll(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("renders", async () => {

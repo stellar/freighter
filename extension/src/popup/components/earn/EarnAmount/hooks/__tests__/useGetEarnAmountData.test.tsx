@@ -11,26 +11,32 @@ import {
   useGetEarnAmountData,
 } from "popup/components/earn/EarnAmount/hooks/useGetEarnAmountData";
 
-const mockFetchAppData = jest.fn();
-const mockFetchBalances = jest.fn();
-const mockFetchTokenPrices = jest.fn();
+const mockFetchAppData = vi.hoisted(() => vi.fn());
+const mockFetchBalances = vi.hoisted(() => vi.fn());
+const mockFetchTokenPrices = vi.hoisted(() => vi.fn());
 
-jest.mock("helpers/hooks/useGetAppData", () => ({
-  ...jest.requireActual("helpers/hooks/useGetAppData"),
+vi.mock("helpers/hooks/useGetAppData", async () => ({
+  ...(await vi.importActual<typeof import("helpers/hooks/useGetAppData")>(
+    "helpers/hooks/useGetAppData",
+  )),
   useGetAppData: () => ({ fetchData: mockFetchAppData }),
 }));
 
-const mockUseGetBalancesOptions = jest.fn();
-jest.mock("helpers/hooks/useGetBalances", () => ({
-  ...jest.requireActual("helpers/hooks/useGetBalances"),
+const mockUseGetBalancesOptions = vi.hoisted(() => vi.fn());
+vi.mock("helpers/hooks/useGetBalances", async () => ({
+  ...(await vi.importActual<typeof import("helpers/hooks/useGetBalances")>(
+    "helpers/hooks/useGetBalances",
+  )),
   useGetBalances: (options: unknown) => {
     mockUseGetBalancesOptions(options);
     return { fetchData: mockFetchBalances };
   },
 }));
 
-jest.mock("helpers/hooks/useGetTokenPrices", () => ({
-  ...jest.requireActual("helpers/hooks/useGetTokenPrices"),
+vi.mock("helpers/hooks/useGetTokenPrices", async () => ({
+  ...(await vi.importActual<typeof import("helpers/hooks/useGetTokenPrices")>(
+    "helpers/hooks/useGetTokenPrices",
+  )),
   useGetTokenPrices: () => ({ fetchData: mockFetchTokenPrices }),
 }));
 
@@ -66,7 +72,7 @@ const renderData = () =>
 
 describe("useGetEarnAmountData", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockFetchAppData.mockResolvedValue({
       type: AppDataType.RESOLVED,
       account: { publicKey: "G123" },

@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import {
   Account,
@@ -47,7 +48,7 @@ const defaultSettingsState = {
   },
 };
 
-jest.spyOn(GetAppDataHooks, "useGetAppData").mockReturnValue({
+vi.spyOn(GetAppDataHooks, "useGetAppData").mockReturnValue({
   fetchData: () =>
     Promise.resolve({
       type: AppDataType.RESOLVED,
@@ -61,7 +62,7 @@ jest.spyOn(GetAppDataHooks, "useGetAppData").mockReturnValue({
       settings: defaultSettingsState,
     }),
 } as any);
-jest.spyOn(GetBalancesHooks, "useGetBalances").mockReturnValue({
+vi.spyOn(GetBalancesHooks, "useGetBalances").mockReturnValue({
   fetchData: () =>
     Promise.resolve({
       balances: mockBalances.balances,
@@ -71,11 +72,12 @@ jest.spyOn(GetBalancesHooks, "useGetBalances").mockReturnValue({
 } as any);
 // The signing account is the active account, as when `accountToSign` is not
 // in the wallet.
-jest
-  .spyOn(AccountHelpers, "signFlowAccountSelector")
-  .mockReturnValue({ ...mockAccounts[0], publicKey: TEST_PUBLIC_KEY });
+vi.spyOn(AccountHelpers, "signFlowAccountSelector").mockReturnValue({
+  ...mockAccounts[0],
+  publicKey: TEST_PUBLIC_KEY,
+});
 
-jest.spyOn(TokenListHelpers, "getCombinedAssetListData").mockResolvedValue([
+vi.spyOn(TokenListHelpers, "getCombinedAssetListData").mockResolvedValue([
   {
     name: "Test Asset List",
     description: "Test description",
@@ -86,13 +88,15 @@ jest.spyOn(TokenListHelpers, "getCombinedAssetListData").mockResolvedValue([
   },
 ]);
 
-jest.mock("react-router-dom", () => ({
-  ...jest.requireActual("react-router-dom"),
-  useLocation: jest.fn(),
+vi.mock("react-router-dom", async () => ({
+  ...(await vi.importActual<typeof import("react-router-dom")>(
+    "react-router-dom",
+  )),
+  useLocation: vi.fn(),
 }));
 
 describe("useGetSignTxData", () => {
-  (useLocation as jest.Mock).mockReturnValue({
+  (useLocation as Mock).mockReturnValue({
     pathname: "/test-path",
     search: "?query=test",
     state: { from: "test" },
@@ -146,7 +150,7 @@ describe("useGetSignTxData", () => {
   };
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   const store = makeDummyStore(preloadedState);
@@ -161,7 +165,7 @@ describe("useGetSignTxData", () => {
   const setOptionsTx =
     "AAAAAgAAAABngBTmbmUycqG2cAMHcomSR80dRzGtKzxM6gb3yySD5AAAAGQCjnUGAAABUQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
   it("serves sign tx data and fetches asset lists", async () => {
-    jest.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
+    vi.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
       scanTx: () =>
         Promise.resolve({
           simulation: {
@@ -182,16 +186,15 @@ describe("useGetSignTxData", () => {
         }),
     } as any);
 
-    jest
-      .spyOn(GetIconUrlFromIssuerHelpers, "getIconUrlFromIssuer")
-      .mockResolvedValue("");
+    vi.spyOn(
+      GetIconUrlFromIssuerHelpers,
+      "getIconUrlFromIssuer",
+    ).mockResolvedValue("");
 
-    jest
-      .spyOn(GetIconFromTokenListHelpers, "findTokenListIcon")
-      .mockReturnValue({
-        icon: "https://example.com/icon.png",
-        canonicalAsset: TEST_CANONICAL,
-      });
+    vi.spyOn(GetIconFromTokenListHelpers, "findTokenListIcon").mockReturnValue({
+      icon: "https://example.com/icon.png",
+      canonicalAsset: TEST_CANONICAL,
+    });
 
     const { result } = renderHook(
       () =>
@@ -228,7 +231,7 @@ describe("useGetSignTxData", () => {
   });
 
   it("serves sign tx data and skips fetching asset lists if simulation is null", async () => {
-    jest.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
+    vi.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
       scanTx: () =>
         Promise.resolve({
           simulation: null,
@@ -268,7 +271,7 @@ describe("useGetSignTxData", () => {
     expect(result.current.state.state).toBe<RequestState>(RequestState.SUCCESS);
   });
   it("serves sign tx data and skips fetching asset lists if simulation is null but fetches for changeTrust operations", async () => {
-    jest.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
+    vi.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
       scanTx: () =>
         Promise.resolve({
           simulation: null,
@@ -292,16 +295,15 @@ describe("useGetSignTxData", () => {
       { wrapper: Wrapper(store) },
     );
 
-    jest
-      .spyOn(GetIconUrlFromIssuerHelpers, "getIconUrlFromIssuer")
-      .mockResolvedValue("");
+    vi.spyOn(
+      GetIconUrlFromIssuerHelpers,
+      "getIconUrlFromIssuer",
+    ).mockResolvedValue("");
 
-    jest
-      .spyOn(GetIconFromTokenListHelpers, "findTokenListIcon")
-      .mockReturnValue({
-        icon: "https://example.com/icon.png",
-        canonicalAsset: TEST_CANONICAL,
-      });
+    vi.spyOn(GetIconFromTokenListHelpers, "findTokenListIcon").mockReturnValue({
+      icon: "https://example.com/icon.png",
+      canonicalAsset: TEST_CANONICAL,
+    });
 
     await act(async () => {
       await result.current.fetchData();
@@ -322,7 +324,7 @@ describe("useGetSignTxData", () => {
   });
 
   it("looks up a changeTrust icon without persisting it to the background cache", async () => {
-    jest.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
+    vi.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
       scanTx: () =>
         Promise.resolve({
           simulation: null,
@@ -330,12 +332,13 @@ describe("useGetSignTxData", () => {
           request_id: "1",
         }),
     } as any);
-    const getIconUrlFromIssuer = jest
+    const getIconUrlFromIssuer = vi
       .spyOn(GetIconUrlFromIssuerHelpers, "getIconUrlFromIssuer")
       .mockResolvedValue("https://issuer.example/icon.png");
-    jest
-      .spyOn(GetIconFromTokenListHelpers, "findTokenListIcon")
-      .mockReturnValue({ icon: undefined, canonicalAsset: undefined });
+    vi.spyOn(GetIconFromTokenListHelpers, "findTokenListIcon").mockReturnValue({
+      icon: undefined,
+      canonicalAsset: undefined,
+    });
 
     const { result } = renderHook(
       () =>
@@ -363,7 +366,7 @@ describe("useGetSignTxData", () => {
   });
 
   it("looks up an asset-diff icon without persisting it to the background cache", async () => {
-    jest.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
+    vi.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
       scanTx: () =>
         Promise.resolve({
           simulation: {
@@ -378,12 +381,13 @@ describe("useGetSignTxData", () => {
           request_id: "1",
         }),
     } as any);
-    const getIconUrlFromIssuer = jest
+    const getIconUrlFromIssuer = vi
       .spyOn(GetIconUrlFromIssuerHelpers, "getIconUrlFromIssuer")
       .mockResolvedValue("https://issuer.example/icon.png");
-    jest
-      .spyOn(GetIconFromTokenListHelpers, "findTokenListIcon")
-      .mockReturnValue({ icon: undefined, canonicalAsset: undefined });
+    vi.spyOn(GetIconFromTokenListHelpers, "findTokenListIcon").mockReturnValue({
+      icon: undefined,
+      canonicalAsset: undefined,
+    });
 
     const { result } = renderHook(
       () =>
@@ -408,7 +412,7 @@ describe("useGetSignTxData", () => {
     "RUBTC:GAL3BSXUPXXCP6UYPUDKJP655KE5CFLL6HQ64YAXVQ4XM7NREBKQRUSS";
 
   it("uses a cached changeTrust icon without consulting the token lists or the issuer toml", async () => {
-    jest.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
+    vi.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
       scanTx: () =>
         Promise.resolve({
           simulation: null,
@@ -416,16 +420,16 @@ describe("useGetSignTxData", () => {
           request_id: "1",
         }),
     } as any);
-    const getIconUrlFromIssuer = jest
+    const getIconUrlFromIssuer = vi
       .spyOn(GetIconUrlFromIssuerHelpers, "getIconUrlFromIssuer")
       .mockResolvedValue("https://issuer.example/icon.png");
-    const findTokenListIcon = jest
+    const findTokenListIcon = vi
       .spyOn(GetIconFromTokenListHelpers, "findTokenListIcon")
       .mockReturnValue({
         icon: "https://list.example/icon.png",
         canonicalAsset: TEST_CANONICAL,
       });
-    const sendMessageToBackground = jest
+    const sendMessageToBackground = vi
       .spyOn(ExtensionMessaging, "sendMessageToBackground")
       .mockResolvedValue({} as any);
 
@@ -468,7 +472,7 @@ describe("useGetSignTxData", () => {
   });
 
   it("uses the token-list icon for an uncached listed changeTrust asset, ahead of the issuer toml", async () => {
-    jest.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
+    vi.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
       scanTx: () =>
         Promise.resolve({
           simulation: null,
@@ -476,16 +480,16 @@ describe("useGetSignTxData", () => {
           request_id: "1",
         }),
     } as any);
-    const getIconUrlFromIssuer = jest
+    const getIconUrlFromIssuer = vi
       .spyOn(GetIconUrlFromIssuerHelpers, "getIconUrlFromIssuer")
       .mockResolvedValue("https://issuer.example/icon.png");
-    const findTokenListIcon = jest
+    const findTokenListIcon = vi
       .spyOn(GetIconFromTokenListHelpers, "findTokenListIcon")
       .mockReturnValue({
         icon: "https://list.example/icon.png",
         canonicalAsset: RUBTC_CANONICAL,
       });
-    const sendMessageToBackground = jest
+    const sendMessageToBackground = vi
       .spyOn(ExtensionMessaging, "sendMessageToBackground")
       .mockResolvedValue({} as any);
 
@@ -526,7 +530,7 @@ describe("useGetSignTxData", () => {
   });
 
   it("handles balance fetch failure gracefully and returns success with undefined balances", async () => {
-    jest.spyOn(GetBalancesHooks, "useGetBalances").mockReturnValue({
+    vi.spyOn(GetBalancesHooks, "useGetBalances").mockReturnValue({
       fetchData: () => Promise.reject(new Error("Failed to fetch balances")),
       state: {
         state: RequestState.IDLE,
@@ -535,11 +539,11 @@ describe("useGetSignTxData", () => {
       },
     } as ReturnType<typeof GetBalancesHooks.useGetBalances>);
 
-    jest.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
+    vi.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
       data: null,
       error: null,
       isLoading: false,
-      setLoading: jest.fn(),
+      setLoading: vi.fn(),
       scanTx: () =>
         Promise.resolve({
           simulation: null,
@@ -593,26 +597,26 @@ describe("useGetSignTxData", () => {
       .toXDR();
 
     // The real selector starts the switch to `accountToSign`.
-    jest
-      .spyOn(AccountHelpers, "signFlowAccountSelector")
-      .mockImplementationOnce(({ setActiveAccount }) => {
+    vi.spyOn(AccountHelpers, "signFlowAccountSelector").mockImplementationOnce(
+      ({ setActiveAccount }) => {
         setActiveAccount(signingAccount);
         return { ...mockAccounts[1], publicKey: signingAccount };
-      });
-    jest.spyOn(ApiInternal, "makeAccountActive").mockResolvedValueOnce({
+      },
+    );
+    vi.spyOn(ApiInternal, "makeAccountActive").mockResolvedValueOnce({
       publicKey: signingAccount,
       hasPrivateKey: true,
       bipPath: "",
     });
-    const fetchBalances = jest.fn().mockResolvedValue({
+    const fetchBalances = vi.fn().mockResolvedValue({
       balances: mockBalances.balances,
       isFunded: true,
       subentryCount: 3,
     });
-    jest
-      .spyOn(GetBalancesHooks, "useGetBalances")
-      .mockReturnValue({ fetchData: fetchBalances } as any);
-    jest.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
+    vi.spyOn(GetBalancesHooks, "useGetBalances").mockReturnValue({
+      fetchData: fetchBalances,
+    } as any);
+    vi.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
       scanTx: () =>
         Promise.resolve({
           simulation: null,
@@ -620,12 +624,13 @@ describe("useGetSignTxData", () => {
           request_id: "1",
         }),
     } as any);
-    const getIconUrlFromIssuer = jest
+    const getIconUrlFromIssuer = vi
       .spyOn(GetIconUrlFromIssuerHelpers, "getIconUrlFromIssuer")
       .mockResolvedValue("https://example.com/aqua.png");
-    jest
-      .spyOn(GetIconFromTokenListHelpers, "findTokenListIcon")
-      .mockReturnValue({ icon: undefined, canonicalAsset: undefined });
+    vi.spyOn(GetIconFromTokenListHelpers, "findTokenListIcon").mockReturnValue({
+      icon: undefined,
+      canonicalAsset: undefined,
+    });
 
     const { result } = renderHook(
       () =>
@@ -666,24 +671,24 @@ describe("useGetSignTxData", () => {
       .toXDR();
 
     // The real selector starts the switch to `accountToSign`.
-    jest
-      .spyOn(AccountHelpers, "signFlowAccountSelector")
-      .mockImplementationOnce(({ setActiveAccount }) => {
+    vi.spyOn(AccountHelpers, "signFlowAccountSelector").mockImplementationOnce(
+      ({ setActiveAccount }) => {
         setActiveAccount(signingAccount);
         return { ...mockAccounts[1], publicKey: signingAccount };
-      });
-    jest
-      .spyOn(ApiInternal, "makeAccountActive")
-      .mockRejectedValueOnce(new Error("Unable to switch"));
-    const fetchBalances = jest.fn().mockResolvedValue({
+      },
+    );
+    vi.spyOn(ApiInternal, "makeAccountActive").mockRejectedValueOnce(
+      new Error("Unable to switch"),
+    );
+    const fetchBalances = vi.fn().mockResolvedValue({
       balances: mockBalances.balances,
       isFunded: true,
       subentryCount: 3,
     });
-    jest
-      .spyOn(GetBalancesHooks, "useGetBalances")
-      .mockReturnValue({ fetchData: fetchBalances } as any);
-    jest.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
+    vi.spyOn(GetBalancesHooks, "useGetBalances").mockReturnValue({
+      fetchData: fetchBalances,
+    } as any);
+    vi.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
       scanTx: () =>
         Promise.resolve({
           simulation: null,
@@ -691,12 +696,13 @@ describe("useGetSignTxData", () => {
           request_id: "1",
         }),
     } as any);
-    const getIconUrlFromIssuer = jest
+    const getIconUrlFromIssuer = vi
       .spyOn(GetIconUrlFromIssuerHelpers, "getIconUrlFromIssuer")
       .mockResolvedValue("https://example.com/aqua.png");
-    jest
-      .spyOn(GetIconFromTokenListHelpers, "findTokenListIcon")
-      .mockReturnValue({ icon: undefined, canonicalAsset: undefined });
+    vi.spyOn(GetIconFromTokenListHelpers, "findTokenListIcon").mockReturnValue({
+      icon: undefined,
+      canonicalAsset: undefined,
+    });
 
     const { result } = renderHook(
       () =>
@@ -787,7 +793,7 @@ describe("useGetSignTxData site scan / icon fetch interleaving", () => {
 
   beforeEach(() => {
     // Mainnet, so isBlockaidEnabled passes and the real site scan runs.
-    jest.spyOn(GetAppDataHooks, "useGetAppData").mockReturnValue({
+    vi.spyOn(GetAppDataHooks, "useGetAppData").mockReturnValue({
       fetchData: () =>
         Promise.resolve({
           type: AppDataType.RESOLVED,
@@ -799,7 +805,7 @@ describe("useGetSignTxData site scan / icon fetch interleaving", () => {
         }),
     } as any);
     // Benign transaction scan, so the site scan is the only security signal.
-    jest.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
+    vi.spyOn(BlockaidHelpers, "useScanTx").mockReturnValue({
       scanTx: () =>
         Promise.resolve({
           simulation: null,
@@ -818,19 +824,19 @@ describe("useGetSignTxData site scan / icon fetch interleaving", () => {
     const siteScan = deferred<{ data: unknown; error: null }>();
     const icon = deferred<string>();
 
-    jest
-      .spyOn(FetchHelpers, "fetchJson")
-      .mockImplementation((url: string) =>
-        url.includes("/scan-dapp")
-          ? (siteScan.promise as any)
-          : Promise.reject(new Error(`unexpected fetchJson: ${url}`)),
-      );
-    jest
-      .spyOn(GetIconUrlFromIssuerHelpers, "getIconUrlFromIssuer")
-      .mockReturnValue(icon.promise as any);
-    jest
-      .spyOn(GetIconFromTokenListHelpers, "findTokenListIcon")
-      .mockReturnValue({ icon: undefined, canonicalAsset: undefined });
+    vi.spyOn(FetchHelpers, "fetchJson").mockImplementation((url: string) =>
+      url.includes("/scan-dapp")
+        ? (siteScan.promise as any)
+        : Promise.reject(new Error(`unexpected fetchJson: ${url}`)),
+    );
+    vi.spyOn(
+      GetIconUrlFromIssuerHelpers,
+      "getIconUrlFromIssuer",
+    ).mockReturnValue(icon.promise as any);
+    vi.spyOn(GetIconFromTokenListHelpers, "findTokenListIcon").mockReturnValue({
+      icon: undefined,
+      canonicalAsset: undefined,
+    });
 
     return { siteScan, icon };
   };

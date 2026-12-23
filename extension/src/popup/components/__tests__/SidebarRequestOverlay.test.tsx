@@ -29,7 +29,7 @@ const renderLayers = ({
 }: {
   request?: React.ReactNode;
 } = {}) => {
-  const onShowsHomeChange = jest.fn();
+  const onShowsHomeChange = vi.fn();
   const Layers = ({ hasRequest }: { hasRequest: boolean }) => (
     <>
       {hasRequest && (
@@ -46,19 +46,19 @@ const renderLayers = ({
 
 const advance = (ms: number) =>
   act(() => {
-    jest.advanceTimersByTime(ms);
+    vi.advanceTimersByTime(ms);
   });
 // The sheet opens two animation frames after it mounts.
 const enter = () => advance(50);
 
 describe("SidebarRequestOverlay", () => {
   beforeEach(() => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
   });
 
   afterEach(() => {
     cleanup();
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   it("slides the request sheet up over home", () => {
@@ -74,14 +74,14 @@ describe("SidebarRequestOverlay", () => {
     const Request = ({ isLoaded }: { isLoaded: boolean }) =>
       isLoaded ? <RequestSheet /> : <Loading />;
     const view = render(
-      <SidebarRequestOverlay onShowsHomeChange={jest.fn()}>
+      <SidebarRequestOverlay onShowsHomeChange={vi.fn()}>
         <Request isLoaded={false} />
       </SidebarRequestOverlay>,
     );
     advance(250);
 
     view.rerender(
-      <SidebarRequestOverlay onShowsHomeChange={jest.fn()}>
+      <SidebarRequestOverlay onShowsHomeChange={vi.fn()}>
         <Request isLoaded />
       </SidebarRequestOverlay>,
     );
@@ -94,7 +94,7 @@ describe("SidebarRequestOverlay", () => {
   it("slides the request sheet down before leaving", () => {
     renderLayers();
     enter();
-    const onLeft = jest.fn();
+    const onLeft = vi.fn();
 
     act(() => {
       leaveSidebarRequest(onLeft);
@@ -111,7 +111,7 @@ describe("SidebarRequestOverlay", () => {
       request: <div data-testid="full-page">Loading</div>,
     });
     enter();
-    const onLeft = jest.fn();
+    const onLeft = vi.fn();
 
     act(() => {
       leaveSidebarRequest(onLeft);
@@ -136,7 +136,7 @@ describe("SidebarRequestOverlay", () => {
   });
 
   it("shows the only spinner while home isn't rendered", () => {
-    const onShowsHomeChange = jest.fn();
+    const onShowsHomeChange = vi.fn();
     render(
       <SidebarRequestOverlay
         onShowsHomeChange={onShowsHomeChange}
@@ -152,10 +152,7 @@ describe("SidebarRequestOverlay", () => {
 
   it("holds the sheet down while home loads, then slides it up", () => {
     const Layer = ({ homeState }: { homeState: SidebarHomeState }) => (
-      <SidebarRequestOverlay
-        onShowsHomeChange={jest.fn()}
-        homeState={homeState}
-      >
+      <SidebarRequestOverlay onShowsHomeChange={vi.fn()} homeState={homeState}>
         <RequestSheet />
       </SidebarRequestOverlay>
     );
@@ -171,7 +168,7 @@ describe("SidebarRequestOverlay", () => {
   it("doesn't hide home between the loading screen and the sheet", () => {
     const Request = ({ isLoaded }: { isLoaded: boolean }) =>
       isLoaded ? <RequestSheet /> : <Loading />;
-    const onShowsHomeChange = jest.fn();
+    const onShowsHomeChange = vi.fn();
     const view = render(
       <SidebarRequestOverlay onShowsHomeChange={onShowsHomeChange}>
         <Request isLoaded={false} />
@@ -192,7 +189,7 @@ describe("SidebarRequestOverlay", () => {
   it("still finishes leaving if the request goes away during the slide-down", () => {
     const { view, Layers } = renderLayers();
     enter();
-    const onLeft = jest.fn();
+    const onLeft = vi.fn();
 
     act(() => {
       leaveSidebarRequest(onLeft);
@@ -212,7 +209,7 @@ describe("SidebarRequestOverlay", () => {
   });
 
   it("leaves at once with no request on screen", () => {
-    const onLeft = jest.fn();
+    const onLeft = vi.fn();
 
     leaveSidebarRequest(onLeft);
 

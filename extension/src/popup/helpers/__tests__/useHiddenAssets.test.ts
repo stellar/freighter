@@ -2,22 +2,19 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 
 import * as ApiInternal from "@shared/api/internal";
 import { AssetVisibility, IssuerKey } from "@shared/api/types";
+import { publicKeySelector } from "popup/ducks/accountServices";
 import { useHiddenAssets } from "popup/helpers/useHiddenAssets";
 
 // The hook reads the active account and network from the store; the test
 // drives them through this object so a re-render can switch network. It is
-// declared with `mock` so the hoisted jest.mock factory below can reach it.
-const mockSelected = { publicKey: "G1", network: "PUBLIC" };
+// declared with `mock` so the hoisted vi.mock factory below can reach it.
+const mockSelected = vi.hoisted(() => ({ publicKey: "G1", network: "PUBLIC" }));
 
-jest.mock("react-redux", () => ({
-  useSelector: (selector: unknown) => {
-    const { publicKeySelector } = jest.requireActual(
-      "popup/ducks/accountServices",
-    );
-    return selector === publicKeySelector
+vi.mock("react-redux", () => ({
+  useSelector: (selector: unknown) =>
+    selector === publicKeySelector
       ? mockSelected.publicKey
-      : { network: mockSelected.network };
-  },
+      : { network: mockSelected.network },
 }));
 
 const CANONICAL =
@@ -43,14 +40,13 @@ describe("useHiddenAssets", () => {
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("ignores a stale read that resolves after a network switch", async () => {
     const mainnet = deferred();
     const testnet = deferred();
-    jest
-      .spyOn(ApiInternal, "getHiddenAssets")
+    vi.spyOn(ApiInternal, "getHiddenAssets")
       .mockReturnValueOnce(mainnet.promise)
       .mockReturnValueOnce(testnet.promise);
 
@@ -76,10 +72,11 @@ describe("useHiddenAssets", () => {
 
   it("keeps the write's response over a read still in flight", async () => {
     const read = deferred();
-    jest.spyOn(ApiInternal, "getHiddenAssets").mockReturnValue(read.promise);
-    jest
-      .spyOn(ApiInternal, "changeAssetVisibility")
-      .mockResolvedValue({ hiddenAssets: {}, error: "" });
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockReturnValue(read.promise);
+    vi.spyOn(ApiInternal, "changeAssetVisibility").mockResolvedValue({
+      hiddenAssets: {},
+      error: "",
+    });
 
     const { result } = renderHook(() => useHiddenAssets());
 

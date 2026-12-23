@@ -65,7 +65,7 @@ describe("truncateString", () => {
 
 describe("getTransactionInfo", () => {
   it("detects https domain", () => {
-    jest.spyOn(urls, "parsedSearchParam").mockReturnValue({
+    vi.spyOn(urls, "parsedSearchParam").mockReturnValue({
       accountToSign: "",
       url: "https://stellar.org",
       transaction: { _networkPassphrase: "foo" },
@@ -80,7 +80,7 @@ describe("getTransactionInfo", () => {
     }
   });
   it("detects non-https domain", () => {
-    jest.spyOn(urls, "parsedSearchParam").mockReturnValue({
+    vi.spyOn(urls, "parsedSearchParam").mockReturnValue({
       accountToSign: "",
       url: "http://stellar.org",
       transaction: { _networkPassphrase: "foo" },

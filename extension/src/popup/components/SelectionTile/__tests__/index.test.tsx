@@ -3,7 +3,7 @@ import { render, fireEvent, screen } from "@testing-library/react";
 import { SelectionTile } from "../index";
 
 describe("SelectionTile", () => {
-  const mockOnClick = jest.fn();
+  const mockOnClick = vi.fn();
 
   beforeEach(() => {
     mockOnClick.mockClear();

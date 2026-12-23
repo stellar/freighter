@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { render, waitFor, act } from "@testing-library/react";
 import BigNumber from "bignumber.js";
@@ -18,13 +19,15 @@ import * as UseSwapTokenLookup from "popup/components/swap/SwapAsset/hooks/useSw
 // Stub the emit so the assertions do not depend on buildCommonContext, which
 // reads Redux slices this suite's minimal store does not provide. Mirrors the
 // Send and Swap.selectionType suites.
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
-const emitScreenViewedMock = emitScreenViewed as jest.Mock;
+const emitScreenViewedMock = emitScreenViewed as Mock;
 
 const nativeBalance = {
   token: { type: "native", code: "XLM" },
@@ -103,33 +106,33 @@ const callsFor = (screenName: string) =>
 
 describe("Swap flow stage telemetry", () => {
   beforeEach(() => {
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: { transactionXdr: "AAAA", scanResult: null },
         error: null,
       },
       isQuoteExpired: false,
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+    vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
       state: { state: RequestState.SUCCESS, data: swapData, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest
-      .spyOn(XlmReserve, "shouldShowXlmReservePreflight")
-      .mockReturnValue(false);
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    vi.spyOn(XlmReserve, "shouldShowXlmReservePreflight").mockReturnValue(
+      false,
+    );
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: resolvedFromState,
-      fetchData: jest.fn().mockResolvedValue(undefined),
-      filterBalances: jest.fn(),
+      fetchData: vi.fn().mockResolvedValue(undefined),
+      filterBalances: vi.fn(),
     } as any);
-    jest.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
-      fetchData: jest.fn().mockResolvedValue(undefined),
+    vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
+      fetchData: vi.fn().mockResolvedValue(undefined),
       state: {
         state: RequestState.SUCCESS,
         data: emptyLookupResult,
@@ -139,7 +142,7 @@ describe("Swap flow stage telemetry", () => {
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
     emitScreenViewedMock.mockClear();
   });
 

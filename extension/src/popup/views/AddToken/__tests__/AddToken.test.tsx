@@ -4,12 +4,13 @@
  * Key challenge: the view's `useEffect` lists `handleTokenLookup` in its deps
  * array, so returning a fresh function each render triggers an infinite loop.
  * We solve this by returning a `useCallback`-stabilised reference from our
- * mock of `useTokenLookup`, using `jest.requireActual("react")` inside the
- * factory (the only way to call hooks inside a jest.mock factory).
+ * mock of `useTokenLookup`, using `vi.importActual("react")` inside the
+ * factory (the only way to call hooks inside a vi.mock factory).
  *
  * The `parsedSearchParam` URL helper expects base64-encoded JSON, so we spy
  * on it and return a plain params object to avoid the atob() crash.
  */
+import type { Mock } from "vitest";
 import React from "react";
 import {
   render,
@@ -31,8 +32,8 @@ const SEP41_CONTRACT =
 
 // ---------------------------------------------------------------------------
 // Shared mutable state for useTokenLookup mock.
-// Variable MUST start with "mock" (case-insensitive) for jest to allow it
-// to be referenced inside jest.mock() factories (jest's hoisting scope rule).
+// Variable MUST start with "mock" (case-insensitive) for vitest to allow it
+// to be referenced inside vi.mock() factories (vitest's hoisting scope rule).
 // ---------------------------------------------------------------------------
 // We use an object so the mock factory closes over the reference (not the
 // value), allowing per-test updates to take effect.
@@ -41,25 +42,25 @@ const mockTokenLookupConfig = {
   noResults: false,
 };
 
-const mockAppDataConfig = {
+const mockAppDataConfig = vi.hoisted(() => ({
   tokenIdList: [] as unknown,
-};
+}));
 
-const mockTokenIdsConfig = {
+const mockTokenIdsConfig = vi.hoisted(() => ({
   tokenIds: [] as string[],
-};
+}));
 
-const mockAccountBalancesConfig = {
+const mockAccountBalancesConfig = vi.hoisted(() => ({
   balances: [] as Array<{
     token?: { code?: string; issuer?: { key?: string } };
   }>,
-};
+}));
 
 // ---------------------------------------------------------------------------
 // Module-level mocks
 // ---------------------------------------------------------------------------
 
-jest.mock("helpers/hooks/useGetAppData", () => ({
+vi.mock("helpers/hooks/useGetAppData", () => ({
   AppDataType: { RESOLVED: "resolved", REROUTE: "re-route" },
   useGetAppData: () => ({
     state: {
@@ -108,12 +109,12 @@ jest.mock("helpers/hooks/useGetAppData", () => ({
       },
       error: null,
     },
-    fetchData: jest.fn().mockResolvedValue(undefined),
+    fetchData: vi.fn().mockResolvedValue(undefined),
   }),
 }));
 
 // Sentinel mock — lets us assert whether the review was shown
-jest.mock(
+vi.mock(
   "popup/components/manageAssets/ManageAssetRows/ChangeTrustInternal",
   () => ({
     ChangeTrustInternal: (props: any) => (
@@ -133,8 +134,9 @@ jest.mock(
 
 // useTokenLookup mock that returns a *stable* handleTokenLookup via useCallback
 // so the view's useEffect([contractId, handleTokenLookup]) doesn't loop.
-jest.mock("popup/helpers/useTokenLookup", () => {
-  const { useCallback } = jest.requireActual<typeof import("react")>("react");
+vi.mock("popup/helpers/useTokenLookup", async () => {
+  const { useCallback } =
+    await vi.importActual<typeof import("react")>("react");
   return {
     useTokenLookup: ({
       setAssetRows,
@@ -176,43 +178,45 @@ jest.mock("popup/helpers/useTokenLookup", () => {
 // id is a "C..." string, and a token is a SAC when the resolved issuer is a
 // classic G-address — matching the SAC vs SEP-41 setup driven by
 // mockTokenLookupConfig.issuer above.
-jest.mock("popup/helpers/soroban", () => ({
+vi.mock("popup/helpers/soroban", () => ({
   isContractId: (id?: string) => typeof id === "string" && id.startsWith("C"),
   isAssetSac: ({ asset }: { asset: { issuer?: string } }) =>
     (asset?.issuer || "").startsWith("G"),
 }));
 
-jest.mock("@shared/api/helpers/getIconUrlFromIssuer", () => ({
-  getIconUrlFromIssuer: jest.fn().mockResolvedValue(""),
+vi.mock("@shared/api/helpers/getIconUrlFromIssuer", () => ({
+  getIconUrlFromIssuer: vi.fn().mockResolvedValue(""),
 }));
 
-jest.mock("stellar-sdk", () => {
-  const original = jest.requireActual("stellar-sdk");
+vi.mock("stellar-sdk", async () => {
+  const original =
+    await vi.importActual<typeof import("stellar-sdk")>("stellar-sdk");
   return {
     ...original,
     StellarToml: {
       Resolver: {
-        resolve: jest.fn().mockResolvedValue({ CURRENCIES: [] }),
+        resolve: vi.fn().mockResolvedValue({ CURRENCIES: [] }),
       },
     },
   };
 });
 
-jest.mock("popup/helpers/blockaid", () => ({
-  scanAsset: jest.fn().mockResolvedValue(null),
-  isAssetSuspicious: jest.fn().mockReturnValue(false),
-  isAssetMalicious: jest.fn().mockReturnValue(false),
-  shouldTreatAssetAsUnableToScan: jest.fn().mockReturnValue(false),
-  useIsAssetSuspicious: jest.fn().mockReturnValue(() => false),
-  useBlockaidOverrideState: jest.fn().mockReturnValue(null),
+vi.mock("popup/helpers/blockaid", () => ({
+  scanAsset: vi.fn().mockResolvedValue(null),
+  isAssetSuspicious: vi.fn().mockReturnValue(false),
+  isAssetMalicious: vi.fn().mockReturnValue(false),
+  shouldTreatAssetAsUnableToScan: vi.fn().mockReturnValue(false),
+  useIsAssetSuspicious: vi.fn().mockReturnValue(() => false),
+  useBlockaidOverrideState: vi.fn().mockReturnValue(null),
 }));
 
-jest.mock("@shared/api/internal", () => ({
-  getBlockaidOverrideState: jest.fn().mockResolvedValue(null),
-  getTokenIds: jest
+vi.mock("@shared/api/internal", () => ({
+  DEFAULT_ALLOW_LIST: {},
+  getBlockaidOverrideState: vi.fn().mockResolvedValue(null),
+  getTokenIds: vi
     .fn()
     .mockImplementation(() => Promise.resolve(mockTokenIdsConfig.tokenIds)),
-  getAccountBalances: jest.fn().mockImplementation(() =>
+  getAccountBalances: vi.fn().mockImplementation(() =>
     Promise.resolve({
       balances: mockAccountBalancesConfig.balances,
       isFunded: true,
@@ -221,58 +225,58 @@ jest.mock("@shared/api/internal", () => ({
   ),
 }));
 
-jest.mock("popup/helpers/useIsDomainListedAllowed", () => ({
-  useIsDomainListedAllowed: jest
+vi.mock("popup/helpers/useIsDomainListedAllowed", () => ({
+  useIsDomainListedAllowed: vi
     .fn()
     .mockReturnValue({ isDomainListedAllowed: true }),
 }));
 
-jest.mock("popup/helpers/useMarkQueueActive", () => ({
-  useMarkQueueActive: jest.fn(),
+vi.mock("popup/helpers/useMarkQueueActive", () => ({
+  useMarkQueueActive: vi.fn(),
 }));
 
-jest.mock("popup/helpers/useNetworkFees", () => ({
+vi.mock("popup/helpers/useNetworkFees", () => ({
   useNetworkFees: () => ({
     recommendedFee: "0.0011234",
     networkCongestion: "Low",
-    fetchData: jest.fn().mockResolvedValue({ recommendedFee: "0.0011234" }),
+    fetchData: vi.fn().mockResolvedValue({ recommendedFee: "0.0011234" }),
   }),
 }));
 
-jest.mock("popup/helpers/route", () => ({
-  reRouteOnboarding: jest.fn(),
+vi.mock("popup/helpers/route", () => ({
+  reRouteOnboarding: vi.fn(),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  emitMetric: jest.fn().mockResolvedValue(undefined),
-  storeAccountMetricsData: jest.fn(),
-  registerHandler: jest.fn(),
+vi.mock("helpers/metrics", () => ({
+  emitMetric: vi.fn().mockResolvedValue(undefined),
+  storeAccountMetricsData: vi.fn(),
+  registerHandler: vi.fn(),
 }));
 
-jest.mock("popup/ducks/access", () => ({
-  rejectToken: jest.fn(() => ({ type: "access/rejectToken" })),
-  addToken: jest.fn(() => ({ type: "access/addToken" })),
+vi.mock("popup/ducks/access", () => ({
+  rejectToken: vi.fn(() => ({ type: "access/rejectToken" })),
+  addToken: vi.fn(() => ({ type: "access/addToken" })),
 }));
 
-const mockCaptureException = jest.fn();
+const mockCaptureException = vi.hoisted(() => vi.fn());
 
-jest.mock("@sentry/browser", () => ({
+vi.mock("@sentry/browser", () => ({
   captureException: (...args: unknown[]) => mockCaptureException(...args),
 }));
 
-const mockAddTokenAndClose = jest.fn();
+const mockAddTokenAndClose = vi.hoisted(() => vi.fn());
 
-jest.mock("popup/helpers/useSetupAddTokenFlow", () => ({
+vi.mock("popup/helpers/useSetupAddTokenFlow", () => ({
   useSetupAddTokenFlow: () => ({
     isConfirming: false,
     isPasswordRequired: false,
     submitError: "",
-    clearSubmitError: jest.fn(),
-    setIsPasswordRequired: jest.fn(),
-    verifyPasswordThenAddToken: jest.fn(),
-    handleApprove: jest.fn(),
+    clearSubmitError: vi.fn(),
+    setIsPasswordRequired: vi.fn(),
+    verifyPasswordThenAddToken: vi.fn(),
+    handleApprove: vi.fn(),
     addTokenAndClose: mockAddTokenAndClose,
-    rejectAndClose: jest.fn(),
+    rejectAndClose: vi.fn(),
   }),
 }));
 
@@ -334,13 +338,13 @@ const renderWithBalancesV2 = (useBalancesV2: boolean) =>
 
 describe("AddToken SAC / SEP-41 routing", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockTokenLookupConfig.noResults = false;
     mockAppDataConfig.tokenIdList = [];
     mockTokenIdsConfig.tokenIds = [];
     mockAccountBalancesConfig.balances = [];
     // Bypass base64 URL parsing — inject params directly so atob() doesn't crash
-    jest.spyOn(UrlHelpers, "parsedSearchParam").mockReturnValue({
+    vi.spyOn(UrlHelpers, "parsedSearchParam").mockReturnValue({
       contractId: SEP41_CONTRACT,
       domain: "example.com",
       url: "https://example.com",
@@ -350,7 +354,7 @@ describe("AddToken SAC / SEP-41 routing", () => {
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("SAC: Confirm opens the Change Trust review instead of submitting", async () => {
@@ -419,7 +423,7 @@ describe("AddToken SAC / SEP-41 routing", () => {
   it("SAC: Done waits for the in-flight resolution, then closes (no double dispatch)", async () => {
     mockTokenLookupConfig.issuer = SAC_ISSUER;
     mockAddTokenAndClose.mockResolvedValue(true);
-    const closeSpy = jest
+    const closeSpy = vi
       .spyOn(window, "close")
       .mockImplementation(() => undefined);
     renderAt();
@@ -454,7 +458,7 @@ describe("AddToken SAC / SEP-41 routing", () => {
     // close.
     mockTokenLookupConfig.issuer = SAC_ISSUER;
     mockAddTokenAndClose.mockResolvedValue(false);
-    const closeSpy = jest
+    const closeSpy = vi
       .spyOn(window, "close")
       .mockImplementation(() => undefined);
     renderAt();
@@ -484,7 +488,7 @@ describe("AddToken SAC / SEP-41 routing", () => {
     // dApp has actually been told success the popup closes normally.
     mockTokenLookupConfig.issuer = SAC_ISSUER;
     mockAddTokenAndClose.mockResolvedValueOnce(false).mockResolvedValue(true);
-    const closeSpy = jest
+    const closeSpy = vi
       .spyOn(window, "close")
       .mockImplementation(() => undefined);
     renderAt();
@@ -590,7 +594,7 @@ describe("AddToken SAC / SEP-41 routing", () => {
     // default resolved mock and end the loading state early. The enable-after-
     // resolve case is covered by the "does not block ... when no classic
     // trustline exists" test.
-    (getAccountBalances as jest.Mock).mockImplementation(
+    (getAccountBalances as Mock).mockImplementation(
       () => new Promise(() => {}),
     );
 
@@ -613,7 +617,7 @@ describe("AddToken SAC / SEP-41 routing", () => {
 
     await waitFor(() => expect(getAccountBalances).toHaveBeenCalled());
 
-    const [, , , shouldSkipScan, useV2] = (getAccountBalances as jest.Mock).mock
+    const [, , , shouldSkipScan, useV2] = (getAccountBalances as Mock).mock
       .calls[0];
     expect(shouldSkipScan).toBe(true);
     expect(useV2).toBe(true);
@@ -625,7 +629,7 @@ describe("AddToken SAC / SEP-41 routing", () => {
 
     await waitFor(() => expect(getAccountBalances).toHaveBeenCalled());
 
-    const [, , , shouldSkipScan, useV2] = (getAccountBalances as jest.Mock).mock
+    const [, , , shouldSkipScan, useV2] = (getAccountBalances as Mock).mock
       .calls[0];
     expect(shouldSkipScan).toBe(true);
     expect(useV2).toBe(false);

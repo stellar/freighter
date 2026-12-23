@@ -20,31 +20,31 @@ const swapData = {
 
 describe("SwapAmount layout", () => {
   beforeEach(() => {
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: { state: RequestState.IDLE, data: null, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+    vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
       state: { state: RequestState.SUCCESS, data: swapData, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("renders two amount cards, percentage buttons and direction chevron", () => {
     render(
       <Wrapper state={{}} routes={["/"]}>
         <SwapAmount
           inputType="crypto"
-          setInputType={jest.fn()}
-          goBack={jest.fn()}
-          goToNext={jest.fn()}
-          goToEditSrc={jest.fn()}
-          goToEditDst={jest.fn()}
+          setInputType={vi.fn()}
+          goBack={vi.fn()}
+          goToNext={vi.fn()}
+          goToEditSrc={vi.fn()}
+          goToEditDst={vi.fn()}
         />
       </Wrapper>,
     );
@@ -59,11 +59,11 @@ describe("SwapAmount layout", () => {
       <Wrapper state={{}} routes={["/"]}>
         <SwapAmount
           inputType="crypto"
-          setInputType={jest.fn()}
-          goBack={jest.fn()}
-          goToNext={jest.fn()}
-          goToEditSrc={jest.fn()}
-          goToEditDst={jest.fn()}
+          setInputType={vi.fn()}
+          goBack={vi.fn()}
+          goToNext={vi.fn()}
+          goToEditSrc={vi.fn()}
+          goToEditDst={vi.fn()}
         />
       </Wrapper>,
     );
@@ -83,11 +83,11 @@ describe("SwapAmount layout", () => {
       <Wrapper state={{}} routes={["/"]}>
         <SwapAmount
           inputType="crypto"
-          setInputType={jest.fn()}
-          goBack={jest.fn()}
-          goToNext={jest.fn()}
-          goToEditSrc={jest.fn()}
-          goToEditDst={jest.fn()}
+          setInputType={vi.fn()}
+          goBack={vi.fn()}
+          goToNext={vi.fn()}
+          goToEditSrc={vi.fn()}
+          goToEditDst={vi.fn()}
         />
       </Wrapper>,
     );
@@ -106,11 +106,11 @@ describe("SwapAmount layout", () => {
       <Wrapper state={{}} routes={["/"]}>
         <SwapAmount
           inputType="crypto"
-          setInputType={jest.fn()}
-          goBack={jest.fn()}
-          goToNext={jest.fn()}
-          goToEditSrc={jest.fn()}
-          goToEditDst={jest.fn()}
+          setInputType={vi.fn()}
+          goBack={vi.fn()}
+          goToNext={vi.fn()}
+          goToEditSrc={vi.fn()}
+          goToEditDst={vi.fn()}
           isDestinationLocked
         />
       </Wrapper>,

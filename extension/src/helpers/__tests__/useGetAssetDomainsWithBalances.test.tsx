@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import { useLocation } from "react-router-dom";
@@ -15,23 +16,27 @@ import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { getAssetDomains } from "@shared/api/internal";
 import { defaultBlockaidScanAssetResult } from "@shared/helpers/stellar";
 
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  getAccountBalances: jest.fn(),
-  getAssetIcons: jest.fn().mockResolvedValue({}),
-  getHiddenAssets: jest.fn().mockResolvedValue({ hiddenAssets: [] }),
-  getAssetDomains: jest.fn().mockResolvedValue({
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  getAccountBalances: vi.fn(),
+  getAssetIcons: vi.fn().mockResolvedValue({}),
+  getHiddenAssets: vi.fn().mockResolvedValue({ hiddenAssets: [] }),
+  getAssetDomains: vi.fn().mockResolvedValue({
     GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM: "example2.com",
   }),
 }));
-jest.mock("@shared/api/helpers/getIconUrlFromIssuer", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  getIconUrlFromIssuer: jest.fn(),
+vi.mock("@shared/api/helpers/getIconUrlFromIssuer", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  getIconUrlFromIssuer: vi.fn(),
 }));
-jest.mock("@shared/api/helpers/token-list", () => ({
-  getCombinedAssetListData: jest.fn().mockResolvedValue([]),
+vi.mock("@shared/api/helpers/token-list", () => ({
+  getCombinedAssetListData: vi.fn().mockResolvedValue([]),
 }));
-jest.mock("popup/helpers/account", () => ({
+vi.mock("popup/helpers/account", () => ({
   sortBalances: (balances: any) => {
     if (!balances) return [];
     const result = [];
@@ -49,13 +54,15 @@ jest.mock("popup/helpers/account", () => ({
   },
   filterHiddenBalances: (_b: any) => _b,
 }));
-jest.mock("react-router-dom", () => ({
-  ...jest.requireActual("react-router-dom"),
-  useLocation: jest.fn(),
+vi.mock("react-router-dom", async () => ({
+  ...(await vi.importActual<typeof import("react-router-dom")>(
+    "react-router-dom",
+  )),
+  useLocation: vi.fn(),
 }));
 
 describe("useGetAssetDomainsWithBalances (cached path)", () => {
-  (useLocation as jest.Mock).mockReturnValue({
+  (useLocation as Mock).mockReturnValue({
     pathname: "/test-path",
     search: "?query=test",
     state: { from: "test" },
@@ -214,7 +221,7 @@ describe("useGetAssetDomainsWithBalances (cached path)", () => {
       { wrapper: Wrapper(store) },
     );
 
-    (getAssetDomains as jest.Mock).mockImplementationOnce(() =>
+    (getAssetDomains as Mock).mockImplementationOnce(() =>
       Promise.resolve({
         [testCanonicalIssuer]: "example.com",
         GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM:

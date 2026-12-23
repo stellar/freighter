@@ -13,7 +13,7 @@ Use descriptive prefixes:
 | ---------- | -------------------------- | ------------------------------ |
 | `feature/` | New functionality          | `feature/token-swap-ui`        |
 | `fix/`     | Bug fixes                  | `fix/balance-display-rounding` |
-| `chore/`   | Maintenance, config, deps  | `chore/upgrade-webpack`        |
+| `chore/`   | Maintenance, config, deps  | `chore/upgrade-vite`           |
 | `bugfix/`  | Alternative bug fix prefix | `bugfix/content-script-race`   |
 
 ## Commit Messages
@@ -26,7 +26,7 @@ Use descriptive prefixes:
 ```
 Add token swap confirmation dialog
 Fix balance rounding for very small amounts
-Update webpack to v5.90
+Update Vite to v8.4
 Refactor background message handler registration
 ```
 
@@ -37,14 +37,15 @@ Refactor background message handler registration
 - **Self-review** -- review your own diff before requesting reviews
 - **Tests** for new features and bug fixes
 - **Cross-browser testing** -- verify in both Chrome and Firefox
-- **Translations updated** -- run `yarn build:extension:translations` and commit
-  locale changes
+- **Translations updated** -- run `yarn translations:extract` and commit locale
+  changes
 
 ## CI on Pull Requests
 
 Two workflows run automatically on every PR:
 
-1. **`runTests.yml`** -- runs Jest unit tests and Playwright e2e tests
+1. **`runTests.yml`** -- runs the type check, ESLint, Vitest unit tests and
+   Playwright e2e tests
 2. **`codeql.yml`** -- runs CodeQL security analysis
 
 Both must pass before merging.

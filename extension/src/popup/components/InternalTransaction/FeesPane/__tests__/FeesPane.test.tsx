@@ -5,7 +5,7 @@ import { RequestState } from "constants/request";
 import type { State } from "constants/request";
 import type { SimulateTxData } from "types/transactions";
 
-jest.mock("react-i18next", () => ({
+vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
@@ -42,11 +42,11 @@ const errorState: State<SimulateTxData, string> = {
   error: "Simulation failed: contract error",
 };
 
-const mockOnClose = jest.fn();
+const mockOnClose = vi.fn();
 
 describe("FeesPane", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe("Soroban — IDLE/SUCCESS", () => {

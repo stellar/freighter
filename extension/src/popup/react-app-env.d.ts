@@ -1,7 +1,7 @@
 // <reference types="react-scripts" />
 declare module "*.png";
 
-// @svgr/webpack exports the React component as the module's default export.
+// vite-plugin-svgr exports the React component as the module's default export.
 declare module "*.svg?react" {
   import * as React from "react";
 

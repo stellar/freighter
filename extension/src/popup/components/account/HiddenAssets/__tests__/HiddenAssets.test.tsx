@@ -14,10 +14,10 @@ import { APPLICATION_STATE as ApplicationState } from "@shared/constants/applica
 const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const KALE = `KALE:${ISSUER}`;
 
-const fetchData = jest.fn().mockResolvedValue(undefined);
+const fetchData = vi.fn().mockResolvedValue(undefined);
 
 const mockDomains = (domains: any[]) =>
-  jest.spyOn(DomainsHook, "useGetAssetDomainsWithBalances").mockReturnValue({
+  vi.spyOn(DomainsHook, "useGetAssetDomainsWithBalances").mockReturnValue({
     state: {
       state: RequestState.SUCCESS,
       data: {
@@ -56,14 +56,14 @@ const renderSheet = () =>
 describe("HiddenAssets", () => {
   beforeEach(() => {
     fetchData.mockClear();
-    jest.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
       hiddenAssets: { [KALE]: "hidden" },
       error: "",
     } as any);
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   // A cache-busting fetch changes the balances cache identity, which makes
@@ -94,9 +94,10 @@ describe("HiddenAssets", () => {
   });
 
   it("shows the empty state once loaded with nothing hidden", async () => {
-    jest
-      .spyOn(ApiInternal, "getHiddenAssets")
-      .mockResolvedValue({ hiddenAssets: {}, error: "" } as any);
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
+      hiddenAssets: {},
+      error: "",
+    } as any);
     mockDomains([{ code: "KALE", issuer: ISSUER, domain: "kalepail.com" }]);
     renderSheet();
 
@@ -109,9 +110,10 @@ describe("HiddenAssets", () => {
   // that comes back with an error would define the redux key, so the sheet
   // would claim nothing is hidden and never retry on reopen.
   it("reports a structured error instead of claiming nothing is hidden", async () => {
-    jest
-      .spyOn(ApiInternal, "getHiddenAssets")
-      .mockResolvedValue({ hiddenAssets: {}, error: "boom" } as any);
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
+      hiddenAssets: {},
+      error: "boom",
+    } as any);
     mockDomains([{ code: "KALE", issuer: ISSUER, domain: "kalepail.com" }]);
     renderSheet();
 
@@ -126,9 +128,9 @@ describe("HiddenAssets", () => {
   // Without a catch the rejection is unhandled and the redux key stays
   // undefined, which the loader reads as "still loading" -- forever.
   it("does not spin forever when the message rejects", async () => {
-    jest
-      .spyOn(ApiInternal, "getHiddenAssets")
-      .mockRejectedValue(new Error("no background"));
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockRejectedValue(
+      new Error("no background"),
+    );
     mockDomains([{ code: "KALE", issuer: ISSUER, domain: "kalepail.com" }]);
     renderSheet();
 
@@ -143,10 +145,10 @@ describe("HiddenAssets", () => {
   // loads a visibility map. Left floating, the rejection was unhandled and the
   // third loader clause stayed true with nothing on screen to say why.
   it("surfaces a failed domains fetch instead of spinning", async () => {
-    const rejectingFetch = jest
+    const rejectingFetch = vi
       .fn()
       .mockRejectedValue(new Error("Failed to fetch domains"));
-    jest.spyOn(DomainsHook, "useGetAssetDomainsWithBalances").mockReturnValue({
+    vi.spyOn(DomainsHook, "useGetAssetDomainsWithBalances").mockReturnValue({
       state: { state: RequestState.ERROR, data: null, error: "boom" },
       fetchData: rejectingFetch,
     } as any);
@@ -167,7 +169,7 @@ describe("HiddenAssets", () => {
   });
 
   it("unhides a row", async () => {
-    const changeAssetVisibility = jest
+    const changeAssetVisibility = vi
       .spyOn(ApiInternal, "changeAssetVisibility")
       .mockResolvedValue({ hiddenAssets: {}, error: "" } as any);
     mockDomains([{ code: "KALE", issuer: ISSUER, domain: "kalepail.com" }]);

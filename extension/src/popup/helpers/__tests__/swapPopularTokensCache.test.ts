@@ -1,6 +1,7 @@
-jest.mock("@shared/api/internal", () => ({
-  getCachedSwapTopTokens: jest.fn(),
-  cacheSwapTopTokens: jest.fn(),
+import type { Mock } from "vitest";
+vi.mock("@shared/api/internal", () => ({
+  getCachedSwapTopTokens: vi.fn(),
+  cacheSwapTopTokens: vi.fn(),
 }));
 
 import {
@@ -13,15 +14,15 @@ import {
 } from "../swapPopularTokensCache";
 import { POPULAR_TOKENS_STALE_MS } from "popup/ducks/cache";
 
-const getMock = getCachedSwapTopTokens as jest.Mock;
-const cacheMock = cacheSwapTopTokens as jest.Mock;
+const getMock = getCachedSwapTopTokens as Mock;
+const cacheMock = cacheSwapTopTokens as Mock;
 
 const tokens = [
   { code: "AQUA", issuer: "GBNZ", domain: null, volume7d: 5 },
 ] as any;
 
 describe("swapPopularTokensCache", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => vi.clearAllMocks());
 
   it("returns fresh tokens from the background cache", async () => {
     getMock.mockResolvedValue({ tokens, updatedAt: Date.now() });

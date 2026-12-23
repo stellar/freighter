@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { renderHook, act } from "@testing-library/react";
 
@@ -13,13 +14,15 @@ import {
   Wrapper,
 } from "popup/__testHelpers__";
 
-jest.mock("@shared/api/helpers/blend", () => ({
-  ...jest.requireActual("@shared/api/helpers/blend"),
-  getBlendPositions: jest.fn(),
+vi.mock("@shared/api/helpers/blend", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/helpers/blend")>(
+    "@shared/api/helpers/blend",
+  )),
+  getBlendPositions: vi.fn(),
 }));
-jest.mock("@sentry/browser", () => ({ captureException: jest.fn() }));
+vi.mock("@sentry/browser", () => ({ captureException: vi.fn() }));
 
-const mockedGet = getBlendPositions as jest.Mock;
+const mockedGet = getBlendPositions as Mock;
 
 const positions = {
   address: TEST_PUBLIC_KEY,
@@ -72,7 +75,9 @@ const wrapperWithCachedEntry =
     </Wrapper>
   );
 
-beforeEach(() => mockedGet.mockReset());
+beforeEach(() => {
+  mockedGet.mockReset();
+});
 
 describe("useGetPositions", () => {
   // The tab is hidden, and the production backend may not serve positions yet.

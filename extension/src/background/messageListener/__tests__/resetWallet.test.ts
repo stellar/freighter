@@ -61,23 +61,25 @@ import {
   TOKEN_ID_LIST,
 } from "constants/localStorageTypes";
 
-jest.mock("stellar-hd-wallet", () => ({
-  generateMnemonic: () => "mocked mnemonic phrase",
-  fromMnemonic: () => ({
-    getPublicKey: (_: number) => "pubKey",
-    getSecret: (_: number) => "secret",
-  }),
+vi.mock("stellar-hd-wallet", () => ({
+  default: {
+    generateMnemonic: () => "mocked mnemonic phrase",
+    fromMnemonic: () => ({
+      getPublicKey: (_: number) => "pubKey",
+      getSecret: (_: number) => "secret",
+    }),
+  },
 }));
 
-jest.mock("background/messageListener/helpers/broadcast-session-state", () => ({
-  broadcastSessionState: jest.fn(),
+vi.mock("background/messageListener/helpers/broadcast-session-state", () => ({
+  broadcastSessionState: vi.fn(),
 }));
 
 const PASSWORD = "test";
 const HW_KEY_ID = "hw:GHWACCOUNT";
 
 // A message from one of our own extension pages: no tab, no foreign
-// extension id. (`browser` is an empty mock in Jest, so `runtime.id` is
+// extension id. (`browser` is an empty mock in tests, so `runtime.id` is
 // undefined.)
 const EXTENSION_PAGE_SENDER = {};
 // Our content script relaying a web page's message: it carries the page's
@@ -171,7 +173,7 @@ describe("RESET_WALLET", () => {
   beforeEach(async () => {
     await mockStorageApi.clear();
     mockSessionStore.dispatch(sessionSlice.actions.reset());
-    jest.mocked(broadcastSessionState).mockClear();
+    vi.mocked(broadcastSessionState).mockClear();
     mockStorageApi.remove.mockClear();
   });
 

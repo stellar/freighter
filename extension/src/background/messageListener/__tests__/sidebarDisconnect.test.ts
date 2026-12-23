@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import browser from "webextension-polyfill";
 import {
   setSidebarPort,
@@ -30,24 +31,26 @@ import {
 } from "background/helpers/sidebarClose";
 
 // Mock browser API
-jest.mock("webextension-polyfill", () => ({
-  runtime: {
-    onConnect: {
-      addListener: jest.fn(),
+vi.mock("webextension-polyfill", () => ({
+  default: {
+    runtime: {
+      onConnect: {
+        addListener: vi.fn(),
+      },
+      getURL: (path: string) => `chrome-extension://fake-id${path}`,
     },
-    getURL: (path: string) => `chrome-extension://fake-id${path}`,
-  },
-  windows: {
-    onRemoved: {
-      addListener: jest.fn(),
-      removeListener: jest.fn(),
+    windows: {
+      onRemoved: {
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+      },
     },
   },
 }));
 
 // Suppress buildStore and other background imports
-jest.mock("background/store", () => ({
-  buildStore: jest.fn(),
+vi.mock("background/store", () => ({
+  buildStore: vi.fn(),
 }));
 
 function createMockPort(
@@ -60,19 +63,19 @@ function createMockPort(
   return {
     name,
     sender,
-    postMessage: jest.fn(),
-    disconnect: jest.fn(),
+    postMessage: vi.fn(),
+    disconnect: vi.fn(),
     onMessage: {
       addListener: (fn: (msg: unknown) => void) => messageListeners.push(fn),
-      removeListener: jest.fn(),
-      hasListener: jest.fn(),
-      hasListeners: jest.fn(),
+      removeListener: vi.fn(),
+      hasListener: vi.fn(),
+      hasListeners: vi.fn(),
     },
     onDisconnect: {
       addListener: (fn: () => void) => disconnectListeners.push(fn),
-      removeListener: jest.fn(),
-      hasListener: jest.fn(),
-      hasListeners: jest.fn(),
+      removeListener: vi.fn(),
+      hasListener: vi.fn(),
+      hasListeners: vi.fn(),
     },
     // Helpers for tests to trigger events
     _fireMessage: (msg: unknown) => messageListeners.forEach((fn) => fn(msg)),
@@ -89,8 +92,8 @@ describe("initSidebarConnectionListener", () => {
   let onConnectCallback: (port: browser.Runtime.Port) => void;
 
   beforeEach(() => {
-    jest.useFakeTimers();
-    jest.clearAllMocks();
+    vi.useFakeTimers();
+    vi.clearAllMocks();
 
     // Clear global state
     clearSidebarPort();
@@ -105,12 +108,12 @@ describe("initSidebarConnectionListener", () => {
 
     // Register the listener
     initSidebarConnectionListener();
-    onConnectCallback = (browser.runtime.onConnect.addListener as jest.Mock)
-      .mock.calls[0][0];
+    onConnectCallback = (browser.runtime.onConnect.addListener as Mock).mock
+      .calls[0][0];
   });
 
   afterEach(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
     clearSidebarPort();
     clearSidebarWindowId();
     sidebarQueueUuids.clear();
@@ -153,19 +156,17 @@ describe("initSidebarConnectionListener", () => {
       expect(getSidebarPort()).toBe(port);
     });
 
-    it("sets sidebarWindowId from the first message", () => {
-      const {
-        getSidebarWindowId,
-      } = require("background/messageListener/popupMessageListener");
+    it("sets sidebarWindowId from the first message", async () => {
+      const { getSidebarWindowId } =
+        await import("background/messageListener/popupMessageListener");
       const port = connectSidebarPort();
       (port as any)._fireMessage({ windowId: 42 });
       expect(getSidebarWindowId()).toBe(42);
     });
 
-    it("ignores malformed windowId messages", () => {
-      const {
-        getSidebarWindowId,
-      } = require("background/messageListener/popupMessageListener");
+    it("ignores malformed windowId messages", async () => {
+      const { getSidebarWindowId } =
+        await import("background/messageListener/popupMessageListener");
       clearSidebarWindowId();
       const port = connectSidebarPort();
       (port as any)._fireMessage({ windowId: "not-a-number" });
@@ -176,10 +177,9 @@ describe("initSidebarConnectionListener", () => {
   });
 
   describe("disconnect cleanup", () => {
-    it("clears port and windowId when active port disconnects", () => {
-      const {
-        getSidebarWindowId,
-      } = require("background/messageListener/popupMessageListener");
+    it("clears port and windowId when active port disconnects", async () => {
+      const { getSidebarWindowId } =
+        await import("background/messageListener/popupMessageListener");
       const port = connectSidebarPort();
       (port as any)._fireMessage({ windowId: 42 });
 
@@ -191,7 +191,7 @@ describe("initSidebarConnectionListener", () => {
 
     it("rejects sidebar requests after the deferred cleanup fires", () => {
       const port = connectSidebarPort();
-      const mockResponse = jest.fn();
+      const mockResponse = vi.fn();
 
       sidebarQueueUuids.add("uuid-1");
       responseQueue.push({
@@ -212,7 +212,7 @@ describe("initSidebarConnectionListener", () => {
       expect(responseQueue).toHaveLength(1);
 
       // After timeout fires, request should be rejected
-      jest.advanceTimersByTime(500);
+      vi.advanceTimersByTime(500);
 
       expect(mockResponse).toHaveBeenCalledWith(undefined);
       expect(responseQueue).toHaveLength(0);
@@ -226,7 +226,7 @@ describe("initSidebarConnectionListener", () => {
 
       sidebarQueueUuids.add(uuid);
       responseQueue.push({
-        response: jest.fn(),
+        response: vi.fn(),
         uuid,
         createdAt: Date.now(),
       } as any);
@@ -244,7 +244,7 @@ describe("initSidebarConnectionListener", () => {
       tokenQueue.push({ token: {} as any, uuid, createdAt: Date.now() });
 
       (port as any)._fireDisconnect();
-      jest.advanceTimersByTime(500);
+      vi.advanceTimersByTime(500);
 
       expect(responseQueue).toHaveLength(0);
       expect(transactionQueue).toHaveLength(0);
@@ -255,7 +255,7 @@ describe("initSidebarConnectionListener", () => {
 
     it("does not reject popup-originated requests (not in sidebarQueueUuids)", () => {
       const port = connectSidebarPort();
-      const mockResponse = jest.fn();
+      const mockResponse = vi.fn();
 
       // UUID is in responseQueue but NOT in sidebarQueueUuids
       activeQueueUuids.add("popup-uuid");
@@ -266,7 +266,7 @@ describe("initSidebarConnectionListener", () => {
       } as any);
 
       (port as any)._fireDisconnect();
-      jest.advanceTimersByTime(500);
+      vi.advanceTimersByTime(500);
 
       expect(mockResponse).not.toHaveBeenCalled();
       expect(responseQueue).toHaveLength(1);
@@ -282,7 +282,7 @@ describe("initSidebarConnectionListener", () => {
       markSidebarOpenedByHandoff();
 
       (port as any)._fireMessage({ type: SIDEBAR_REQUEST_DONE });
-      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+      vi.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
 
       expect(port.postMessage).toHaveBeenCalledWith({ type: SIDEBAR_CLOSE });
       expect(isSidebarClosing()).toBe(true);
@@ -293,7 +293,7 @@ describe("initSidebarConnectionListener", () => {
       (port as any)._fireMessage({ windowId: 42 });
 
       (port as any)._fireMessage({ type: SIDEBAR_REQUEST_DONE });
-      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+      vi.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
 
       expect(port.postMessage).not.toHaveBeenCalled();
     });
@@ -305,7 +305,7 @@ describe("initSidebarConnectionListener", () => {
       (port as any)._fireMessage({ windowId: 42, openedByHandoff: true });
 
       (port as any)._fireMessage({ type: SIDEBAR_REQUEST_DONE });
-      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+      vi.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
 
       expect(port.postMessage).toHaveBeenCalledWith({ type: SIDEBAR_CLOSE });
     });
@@ -315,7 +315,7 @@ describe("initSidebarConnectionListener", () => {
       (port as any)._fireMessage({ windowId: 42 });
       markSidebarOpenedByHandoff();
       (port as any)._fireMessage({ type: SIDEBAR_REQUEST_DONE });
-      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+      vi.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
       expect(isSidebarClosing()).toBe(true);
 
       (port as any)._fireDisconnect();
@@ -325,7 +325,7 @@ describe("initSidebarConnectionListener", () => {
       const next = connectSidebarPort();
       (next as any)._fireMessage({ windowId: 42 });
       (next as any)._fireMessage({ type: SIDEBAR_REQUEST_DONE });
-      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+      vi.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
       expect(next.postMessage).not.toHaveBeenCalled();
     });
   });
@@ -333,7 +333,7 @@ describe("initSidebarConnectionListener", () => {
   describe("reconnect cancels pending cleanup", () => {
     it("cancels rejection when a new port connects before timeout", () => {
       const portA = connectSidebarPort();
-      const mockResponse = jest.fn();
+      const mockResponse = vi.fn();
 
       sidebarQueueUuids.add("uuid-1");
       responseQueue.push({
@@ -349,7 +349,7 @@ describe("initSidebarConnectionListener", () => {
       const portB = connectSidebarPort();
 
       // Advance past the cleanup timeout
-      jest.advanceTimersByTime(500);
+      vi.advanceTimersByTime(500);
 
       // Request should NOT have been rejected
       expect(mockResponse).not.toHaveBeenCalled();
@@ -360,7 +360,7 @@ describe("initSidebarConnectionListener", () => {
 
     it("rejects after reconnect if the second port also disconnects", () => {
       const portA = connectSidebarPort();
-      const mockResponse = jest.fn();
+      const mockResponse = vi.fn();
 
       sidebarQueueUuids.add("uuid-1");
       responseQueue.push({
@@ -376,12 +376,12 @@ describe("initSidebarConnectionListener", () => {
       const portB = connectSidebarPort();
 
       // Advance past portA's cleanup — should be cancelled
-      jest.advanceTimersByTime(500);
+      vi.advanceTimersByTime(500);
       expect(mockResponse).not.toHaveBeenCalled();
 
       // Now portB disconnects too (sidebar actually closed)
       (portB as any)._fireDisconnect();
-      jest.advanceTimersByTime(500);
+      vi.advanceTimersByTime(500);
 
       expect(mockResponse).toHaveBeenCalledWith(undefined);
       expect(responseQueue).toHaveLength(0);
@@ -395,7 +395,7 @@ describe("initSidebarConnectionListener", () => {
       // New port connects (simulates sidebar reload)
       const portB = connectSidebarPort();
 
-      const mockResponse = jest.fn();
+      const mockResponse = vi.fn();
       sidebarQueueUuids.add("uuid-1");
       responseQueue.push({
         response: mockResponse,
@@ -411,7 +411,7 @@ describe("initSidebarConnectionListener", () => {
 
       // Advance past cleanup timeout — nothing should be rejected
       // because stale port disconnect doesn't schedule cleanup
-      jest.advanceTimersByTime(500);
+      vi.advanceTimersByTime(500);
       expect(mockResponse).not.toHaveBeenCalled();
       expect(responseQueue).toHaveLength(1);
       expect(sidebarQueueUuids.has("uuid-1")).toBe(true);
@@ -419,17 +419,16 @@ describe("initSidebarConnectionListener", () => {
   });
 });
 
-describe("MARK_QUEUE_ACTIVE with sidebarQueueUuids", () => {
-  const {
-    popupMessageListener,
-  } = require("background/messageListener/popupMessageListener");
+describe("MARK_QUEUE_ACTIVE with sidebarQueueUuids", async () => {
+  const { popupMessageListener } =
+    await import("background/messageListener/popupMessageListener");
 
   const mockSessionStore = {
-    getState: jest.fn().mockReturnValue({ session: { publicKey: "" } }),
+    getState: vi.fn().mockReturnValue({ session: { publicKey: "" } }),
   } as any;
   const mockLocalStore = {
-    getItem: jest.fn().mockResolvedValue(null),
-    setItem: jest.fn(),
+    getItem: vi.fn().mockResolvedValue(null),
+    setItem: vi.fn(),
   } as any;
   const mockKeyManager = {} as any;
   const mockSessionTimer = {} as any;
@@ -447,7 +446,7 @@ describe("MARK_QUEUE_ACTIVE with sidebarQueueUuids", () => {
   });
 
   it("adds to activeQueueUuids only — sidebarQueueUuids is populated at routing time in openSigningWindow", async () => {
-    const mockPort = { postMessage: jest.fn(), disconnect: jest.fn() } as any;
+    const mockPort = { postMessage: vi.fn(), disconnect: vi.fn() } as any;
     setSidebarPort(mockPort);
 
     await popupMessageListener(

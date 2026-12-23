@@ -7,7 +7,7 @@ import {
 describe("closeWindow", () => {
   afterEach(() => {
     forgetNativeWindowClose();
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   // Outside the sidebar nothing replaces window.close, so this is the popup
@@ -16,7 +16,7 @@ describe("closeWindow", () => {
   // call, whereas a load-time capture would be jsdom's real close, which
   // empties the test document.
   it("closes through window.close", () => {
-    const windowClose = jest
+    const windowClose = vi
       .spyOn(window, "close")
       .mockImplementation(() => undefined);
 
@@ -28,10 +28,10 @@ describe("closeWindow", () => {
   // In the sidebar window.close is "navigate home", so SidebarSigningListener
   // hands over the real one.
   it("calls the native close it was handed instead of window.close", () => {
-    const windowClose = jest
+    const windowClose = vi
       .spyOn(window, "close")
       .mockImplementation(() => undefined);
-    const nativeClose = jest.fn();
+    const nativeClose = vi.fn();
     rememberNativeWindowClose(nativeClose);
 
     closeWindow();
@@ -41,10 +41,10 @@ describe("closeWindow", () => {
   });
 
   it("goes back to window.close once the native close is forgotten", () => {
-    const windowClose = jest
+    const windowClose = vi
       .spyOn(window, "close")
       .mockImplementation(() => undefined);
-    const nativeClose = jest.fn();
+    const nativeClose = vi.fn();
     rememberNativeWindowClose(nativeClose);
     forgetNativeWindowClose();
 

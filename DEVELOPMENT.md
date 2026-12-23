@@ -106,8 +106,10 @@ or `yarn start:docs`.
 yarn build:extension              # Dev build
 yarn build:extension:experimental # Experimental features enabled
 yarn build:extension:production   # Minified production build
-yarn test                         # Jest unit tests (watch mode)
-yarn test:ci                      # Jest CI mode (no watch)
+yarn typecheck                    # Type check
+yarn lint                         # ESLint
+yarn test                         # Vitest, changed files only (watch mode)
+yarn test:ci                      # Vitest, all unit tests (no watch)
 yarn test:e2e                     # Playwright e2e tests
 ```
 
@@ -156,8 +158,14 @@ freighter/
 
 ## Linting
 
-ESLint runs automatically during `yarn build:extension` via the webpack plugin.
-To run it manually on a file or directory:
+The build does not type check or lint. CI runs both as separate steps:
+
+```bash
+yarn typecheck
+yarn lint
+```
+
+To lint a file or directory:
 
 ```bash
 npx eslint extension/src/path/to/file.ts
@@ -173,7 +181,7 @@ config into the active Husky hook.
 
 ## Testing
 
-**Unit tests:** Jest with JSDOM. Tests in `__tests__/` alongside source. Run
+**Unit tests:** Vitest with JSDOM. Tests in `__tests__/` alongside source. Run
 `yarn test` (watch) or `yarn test:ci`.
 
 **E2E tests:** Playwright with Chromium. See
@@ -186,8 +194,8 @@ yarn test:e2e sendPayment.test.ts     # Specific file
 yarn test:e2e --ui                    # Interactive mode
 ```
 
-**Before submitting a PR:** `yarn test:ci` must pass. Test on both Chrome and
-Firefox when touching extension behavior.
+**Before submitting a PR:** `yarn typecheck`, `yarn lint` and `yarn test:ci`
+must pass. Test on both Chrome and Firefox when touching extension behavior.
 
 ## Adding Features
 
@@ -241,8 +249,8 @@ To run your own:
   generation)
 - Test on both Chrome and Firefox
 
-**CI runs on every PR:** Jest + Playwright (`runTests.yml`), CodeQL security
-analysis (`codeql.yml`). All must pass.
+**CI runs on every PR:** type check, ESLint, Vitest and Playwright
+(`runTests.yml`), CodeQL security analysis (`codeql.yml`). All must pass.
 
 ## Security
 

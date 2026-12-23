@@ -22,10 +22,10 @@ import * as ApiInternal from "@shared/api/internal";
 describe("useGetTokenPrices", () => {
   afterEach(() => {
     // restore (not just clear) so unconsumed mockImplementationOnce calls don't leak into the next test.
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
   it("should return token prices from API with no cache", async () => {
-    const getTokenPricesSpy = jest
+    const getTokenPricesSpy = vi
       .spyOn(ApiInternal, "getTokenPrices")
       .mockImplementationOnce(() =>
         Promise.resolve({
@@ -82,7 +82,7 @@ describe("useGetTokenPrices", () => {
   it("fetches prices without waiting for the remote config flags", async () => {
     // Only freighter-backend-v2 serves prices, so no flag picks the endpoint
     // and the fetch must not wait for the flags to settle.
-    const getTokenPricesSpy = jest
+    const getTokenPricesSpy = vi
       .spyOn(ApiInternal, "getTokenPrices")
       .mockResolvedValue({});
     const store = makeDummyStore({
@@ -124,7 +124,7 @@ describe("useGetTokenPrices", () => {
   });
 
   it("should return token prices from API with expired cache", async () => {
-    const getTokenPricesSpy = jest
+    const getTokenPricesSpy = vi
       .spyOn(ApiInternal, "getTokenPrices")
       .mockImplementationOnce(() =>
         Promise.resolve({
@@ -189,7 +189,7 @@ describe("useGetTokenPrices", () => {
     });
   });
   it("should return token prices from cache", async () => {
-    const getTokenPricesSpy = jest
+    const getTokenPricesSpy = vi
       .spyOn(ApiInternal, "getTokenPrices")
       .mockImplementationOnce(() =>
         Promise.resolve({
@@ -254,7 +254,7 @@ describe("useGetTokenPrices", () => {
   it("does not reuse another network's cache for the same account", async () => {
     // Cache holds a fresh PUBLIC entry for G123. A cached request on TESTNET
     // for the same account must ignore it and hit the network.
-    const getTokenPricesSpy = jest
+    const getTokenPricesSpy = vi
       .spyOn(ApiInternal, "getTokenPrices")
       .mockImplementationOnce(() =>
         Promise.resolve({
@@ -333,7 +333,7 @@ describe("useGetTokenPrices", () => {
       network: "STANDALONE",
       networkName: "Custom Testnet",
     };
-    const getTokenPricesSpy = jest
+    const getTokenPricesSpy = vi
       .spyOn(ApiInternal, "getTokenPrices")
       .mockImplementationOnce(() =>
         Promise.resolve({
@@ -395,7 +395,7 @@ describe("useGetTokenPrices", () => {
     });
   });
   it("should return no token prices for no balances", async () => {
-    const getTokenPricesSpy = jest
+    const getTokenPricesSpy = vi
       .spyOn(ApiInternal, "getTokenPrices")
       .mockImplementationOnce(() =>
         Promise.resolve({
@@ -436,7 +436,7 @@ describe("useGetTokenPrices", () => {
   });
   it("fetches a missing additionalAssetId separately and merges it with cached balance prices", async () => {
     // The separate extra-fetch returns only the destination price.
-    const getTokenPricesSpy = jest
+    const getTokenPricesSpy = vi
       .spyOn(ApiInternal, "getTokenPrices")
       .mockImplementationOnce(() =>
         Promise.resolve({
@@ -497,7 +497,7 @@ describe("useGetTokenPrices", () => {
   });
   it("keeps the balance prices when the additionalAssetIds fetch fails", async () => {
     // First call (balances) succeeds; the separate extra-fetch rejects.
-    const getTokenPricesSpy = jest
+    const getTokenPricesSpy = vi
       .spyOn(ApiInternal, "getTokenPrices")
       .mockImplementationOnce(() =>
         Promise.resolve({
@@ -553,7 +553,7 @@ describe("useGetTokenPrices", () => {
     });
   });
   it("uses the cache when the additionalAssetIds are already cached", async () => {
-    const getTokenPricesSpy = jest
+    const getTokenPricesSpy = vi
       .spyOn(ApiInternal, "getTokenPrices")
       .mockImplementationOnce(() =>
         Promise.resolve({
@@ -660,7 +660,7 @@ describe("useGetTokenPrices", () => {
       });
 
     it("prices just the unseen balance, as when a token is unhidden", async () => {
-      const getTokenPricesSpy = jest
+      const getTokenPricesSpy = vi
         .spyOn(ApiInternal, "getTokenPrices")
         .mockResolvedValueOnce({
           [USDC]: { currentPrice: "2", percentagePriceChange24h: "0" },
@@ -691,7 +691,7 @@ describe("useGetTokenPrices", () => {
     });
 
     it("records an id the API leaves out, so it isn't asked for again", async () => {
-      const getTokenPricesSpy = jest
+      const getTokenPricesSpy = vi
         .spyOn(ApiInternal, "getTokenPrices")
         .mockResolvedValue({});
       const { result } = renderWithCache(Date.now() - 1000);
@@ -704,7 +704,7 @@ describe("useGetTokenPrices", () => {
     });
 
     it("makes no request when the cache covers every balance", async () => {
-      const getTokenPricesSpy = jest.spyOn(ApiInternal, "getTokenPrices");
+      const getTokenPricesSpy = vi.spyOn(ApiInternal, "getTokenPrices");
       const { result } = renderWithCache(Date.now() - 1000);
 
       await fetchWithCache(result, [xlmBalance]);
@@ -713,9 +713,9 @@ describe("useGetTokenPrices", () => {
     });
 
     it("keeps the cached prices when pricing the unseen balance fails", async () => {
-      jest
-        .spyOn(ApiInternal, "getTokenPrices")
-        .mockRejectedValueOnce(new Error("offline"));
+      vi.spyOn(ApiInternal, "getTokenPrices").mockRejectedValueOnce(
+        new Error("offline"),
+      );
       const { result } = renderWithCache(Date.now() - 1000);
 
       await fetchWithCache(result, [xlmBalance, usdcBalance]);

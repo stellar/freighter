@@ -67,7 +67,7 @@ describe("WalletRow balance cell", () => {
   });
 
   it("still reports the selected account and fires onClick", () => {
-    const onClick = jest.fn();
+    const onClick = vi.fn();
     renderRow({ accountValue: "$1.00", isSelected: true, onClick });
 
     expect(screen.getByTestId("wallet-row-select")).toHaveAttribute(

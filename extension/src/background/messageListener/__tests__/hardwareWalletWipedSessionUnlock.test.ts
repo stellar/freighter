@@ -13,16 +13,16 @@ import { loadAccount } from "../handlers/loadAccount";
 
 // Persisting the store and broadcasting to other surfaces are side effects
 // that are not under test here.
-jest.mock("background/store", () => ({
-  flushSessionStore: jest.fn().mockResolvedValue(undefined),
+vi.mock("background/store", () => ({
+  flushSessionStore: vi.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock("../helpers/broadcast-session-state", () => ({
-  broadcastSessionState: jest.fn().mockResolvedValue(undefined),
+vi.mock("../helpers/broadcast-session-state", () => ({
+  broadcastSessionState: vi.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
 const HW_PUBLIC_KEY = "GBHWLEDGERPUBLICKEY";
@@ -34,12 +34,12 @@ const PASSWORD = "correct-password";
 const buildLocalStore = (initial: Record<string, unknown>) => {
   const data: Record<string, unknown> = { ...initial };
   return {
-    getItem: jest.fn((key: string) => Promise.resolve(data[key] ?? null)),
-    setItem: jest.fn((key: string, value: unknown) => {
+    getItem: vi.fn((key: string) => Promise.resolve(data[key] ?? null)),
+    setItem: vi.fn((key: string, value: unknown) => {
       data[key] = value;
       return Promise.resolve();
     }),
-    remove: jest.fn((key: string) => {
+    remove: vi.fn((key: string) => {
       delete data[key];
       return Promise.resolve();
     }),
@@ -49,7 +49,7 @@ const buildLocalStore = (initial: Record<string, unknown>) => {
 // Only the hot (mnemonic) keystore can be unlocked with a password. A
 // hardware wallet key ID has no keystore, so loading it always fails.
 const buildKeyManager = () => ({
-  loadKey: jest.fn((keyId: string, password: string) => {
+  loadKey: vi.fn((keyId: string, password: string) => {
     if (keyId === HOT_KEY_ID && password === PASSWORD) {
       return Promise.resolve({
         publicKey: HOT_PUBLIC_KEY,
@@ -81,7 +81,7 @@ describe("unlocking a wiped session with a hardware wallet active", () => {
     const sessionStore = buildWipedSessionStore();
     const keyManager = buildKeyManager();
     const sessionTimer = {
-      startSession: jest.fn().mockResolvedValue(undefined),
+      startSession: vi.fn().mockResolvedValue(undefined),
     };
 
     // 1. The wiped session must read as locked. Before the fix this
@@ -141,7 +141,7 @@ describe("unlocking a wiped session with a hardware wallet active", () => {
     });
     const sessionStore = buildWipedSessionStore();
     const sessionTimer = {
-      startSession: jest.fn().mockResolvedValue(undefined),
+      startSession: vi.fn().mockResolvedValue(undefined),
     };
 
     const unlockResult = await confirmPassword({

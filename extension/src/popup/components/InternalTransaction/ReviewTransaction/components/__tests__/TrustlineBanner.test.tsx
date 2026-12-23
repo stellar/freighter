@@ -6,7 +6,7 @@ import { TrustlineBanner } from "../TrustlineBanner";
 
 describe("TrustlineBanner", () => {
   it("shows the token code and fires onClick", () => {
-    const onClick = jest.fn();
+    const onClick = vi.fn();
     render(
       <Wrapper state={{}} routes={["/"]}>
         <TrustlineBanner tokenCode="AQUA" onClick={onClick} />

@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
@@ -323,7 +324,7 @@ export const mockSelector = <T,>(
   selector: unknown,
   implementation: () => T,
 ) => {
-  (selector as unknown as jest.Mock).mockImplementation(implementation);
+  (selector as unknown as Mock).mockImplementation(implementation);
 };
 
 /**

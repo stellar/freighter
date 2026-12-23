@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import {
   act,
@@ -12,19 +13,17 @@ import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { Wrapper } from "popup/__testHelpers__";
 import { SwapDetailsSheet, VenueIcon } from "../index";
 
-jest.mock("@shared/api/internal", () => ({
-  getDiscoverData: jest.fn(),
+vi.mock("@shared/api/internal", () => ({
+  DEFAULT_ALLOW_LIST: {},
+  getDiscoverData: vi.fn(),
 }));
-jest.mock("@shared/api/helpers/token-list", () => ({
-  getCombinedAssetListData: jest.fn(),
+vi.mock("@shared/api/helpers/token-list", () => ({
+  getCombinedAssetListData: vi.fn(),
 }));
 
-const { getDiscoverData } = jest.requireMock<
-  typeof import("@shared/api/internal")
->("@shared/api/internal");
-const { getCombinedAssetListData } = jest.requireMock<
-  typeof import("@shared/api/helpers/token-list")
->("@shared/api/helpers/token-list");
+const { getDiscoverData } = await import("@shared/api/internal");
+const { getCombinedAssetListData } =
+  await import("@shared/api/helpers/token-list");
 
 const USDC_ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const USDC = `USDC:${USDC_ISSUER}`;
@@ -53,7 +52,7 @@ const lifiRoute: SwapRoute = {
 
 const renderSheet = async (
   route: SwapRoute | null,
-  onClose: () => void = jest.fn(),
+  onClose: () => void = vi.fn(),
 ) => {
   render(
     <Wrapper state={{}} routes={["/swap"]}>
@@ -79,7 +78,7 @@ const renderSheet = async (
 
 describe("SwapDetailsSheet", () => {
   beforeEach(() => {
-    (getDiscoverData as jest.Mock).mockResolvedValue([
+    (getDiscoverData as Mock).mockResolvedValue([
       {
         name: "Aquarius",
         iconUrl: "https://icons.test/aquarius.png",
@@ -90,9 +89,9 @@ describe("SwapDetailsSheet", () => {
         isTrending: false,
       },
     ]);
-    (getCombinedAssetListData as jest.Mock).mockResolvedValue([]);
+    (getCombinedAssetListData as Mock).mockResolvedValue([]);
   });
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => vi.clearAllMocks());
 
   it("goes from Details to Route and back", async () => {
     await renderSheet(lifiRoute);
@@ -193,7 +192,7 @@ describe("SwapDetailsSheet", () => {
   });
 
   it("closes from the Route pane", async () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     await renderSheet(lifiRoute, onClose);
     fireEvent.click(screen.getByTestId("SwapDetails__route"));
     fireEvent.click(screen.getByTestId("SwapRoute__close"));

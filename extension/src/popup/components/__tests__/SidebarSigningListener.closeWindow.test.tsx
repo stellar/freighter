@@ -6,16 +6,18 @@ import { ROUTES } from "popup/constants/routes";
 import { closeWindow } from "popup/helpers/navigate";
 import { SidebarSigningListener } from "../SidebarSigningListener";
 
-jest.mock("webextension-polyfill", () => ({
-  runtime: {
-    connect: jest.fn(() => ({
-      postMessage: jest.fn(),
-      disconnect: jest.fn(),
-      onDisconnect: { addListener: jest.fn(), removeListener: jest.fn() },
-      onMessage: { addListener: jest.fn(), removeListener: jest.fn() },
-    })),
+vi.mock("webextension-polyfill", () => ({
+  default: {
+    runtime: {
+      connect: vi.fn(() => ({
+        postMessage: vi.fn(),
+        disconnect: vi.fn(),
+        onDisconnect: { addListener: vi.fn(), removeListener: vi.fn() },
+        onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
+      })),
+    },
+    windows: { getCurrent: vi.fn(() => Promise.resolve({ id: 1 })) },
   },
-  windows: { getCurrent: jest.fn(() => Promise.resolve({ id: 1 })) },
 }));
 
 const jsdomClose = window.close;
@@ -42,12 +44,12 @@ describe("SidebarSigningListener and closeWindow", () => {
     // Unmounting puts back the window.close the listener saw, which here is a
     // wrapper around a spy; leave the real jsdom one for the next test.
     cleanup();
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
     window.close = jsdomClose;
   });
 
   it("lets closeWindow close the window for real while window.close still navigates home", () => {
-    const nativeClose = jest
+    const nativeClose = vi
       .spyOn(window, "close")
       .mockImplementation(() => undefined);
     renderListener();
@@ -69,7 +71,7 @@ describe("SidebarSigningListener and closeWindow", () => {
   });
 
   it("stops handing the native close over once it unmounts", () => {
-    const nativeClose = jest
+    const nativeClose = vi
       .spyOn(window, "close")
       .mockImplementation(() => undefined);
     const { unmount } = renderListener();
@@ -77,7 +79,7 @@ describe("SidebarSigningListener and closeWindow", () => {
 
     // If the listener had not forgotten the native close, closeWindow would
     // still call that one and never reach this later window.close.
-    const laterClose = jest
+    const laterClose = vi
       .spyOn(window, "close")
       .mockImplementation(() => undefined);
 

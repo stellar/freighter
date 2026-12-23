@@ -1,3 +1,4 @@
+import type { MockedFunction } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import { renderHook, act } from "@testing-library/react";
@@ -9,20 +10,22 @@ import * as CollectiblesCache from "helpers/utils/collectibles/collectiblesCache
 import * as InternalApi from "@shared/api/internal";
 import * as FetchCollectiblesApi from "@shared/api/helpers/fetchCollectibles";
 
-jest.mock("helpers/utils/collectibles/collectiblesCache", () => ({
-  getCachedCollections: jest.fn(),
-  hasValidCache: jest.fn(),
+vi.mock("helpers/utils/collectibles/collectiblesCache", () => ({
+  getCachedCollections: vi.fn(),
+  hasValidCache: vi.fn(),
 }));
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  getCollectibles: jest.fn(),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  getCollectibles: vi.fn(),
 }));
-jest.mock("@shared/api/helpers/fetchCollectibles", () => ({
-  fetchCollectibles: jest.fn(),
+vi.mock("@shared/api/helpers/fetchCollectibles", () => ({
+  fetchCollectibles: vi.fn(),
 }));
-jest.mock("helpers/utils/collectibles/imagePreloader", () => ({
-  preloadImages: jest.fn().mockResolvedValue(undefined),
-  extractImageUrls: jest.fn().mockReturnValue([]),
+vi.mock("helpers/utils/collectibles/imagePreloader", () => ({
+  preloadImages: vi.fn().mockResolvedValue(undefined),
+  extractImageUrls: vi.fn().mockReturnValue([]),
 }));
 
 const buildWrapper = (preloadedState = {}) => {
@@ -35,24 +38,22 @@ const buildWrapper = (preloadedState = {}) => {
 
 describe("useGetCollectibles cache filtering", () => {
   const getCachedCollectionsMock =
-    CollectiblesCache.getCachedCollections as jest.MockedFunction<
+    CollectiblesCache.getCachedCollections as MockedFunction<
       typeof CollectiblesCache.getCachedCollections
     >;
-  const hasValidCacheMock =
-    CollectiblesCache.hasValidCache as jest.MockedFunction<
-      typeof CollectiblesCache.hasValidCache
-    >;
-  const getCollectiblesMock =
-    InternalApi.getCollectibles as jest.MockedFunction<
-      typeof InternalApi.getCollectibles
-    >;
+  const hasValidCacheMock = CollectiblesCache.hasValidCache as MockedFunction<
+    typeof CollectiblesCache.hasValidCache
+  >;
+  const getCollectiblesMock = InternalApi.getCollectibles as MockedFunction<
+    typeof InternalApi.getCollectibles
+  >;
   const fetchCollectiblesMock =
-    FetchCollectiblesApi.fetchCollectibles as jest.MockedFunction<
+    FetchCollectiblesApi.fetchCollectibles as MockedFunction<
       typeof FetchCollectiblesApi.fetchCollectibles
     >;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("returns only user-stored collectibles from the cache", async () => {

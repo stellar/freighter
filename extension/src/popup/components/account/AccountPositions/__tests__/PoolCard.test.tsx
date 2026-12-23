@@ -38,7 +38,7 @@ const position = (over: Record<string, unknown> = {}) =>
 const renderCard = (props = {}) =>
   render(
     <Wrapper state={{}} routes={["/"]}>
-      <PoolCard position={position()} onClick={jest.fn()} {...props} />
+      <PoolCard position={position()} onClick={vi.fn()} {...props} />
     </Wrapper>,
   );
 
@@ -58,7 +58,7 @@ describe("PoolCard", () => {
       "2.53%",
     );
     // react-i18next's t() is mocked in this test env to echo its key
-    // untouched (config/jest/setupTests.tsx) rather than interpolate.
+    // untouched (config/vitest/setup.tsx) rather than interpolate.
     // formatRate's own tests cover the actual "10.23%" formatting; this only
     // checks the rate's label renders.
     expect(screen.getByTestId("pool-card-apy-CAJJ")).toHaveTextContent(
@@ -67,7 +67,7 @@ describe("PoolCard", () => {
   });
 
   it("opens the position when tapped", () => {
-    const onClick = jest.fn();
+    const onClick = vi.fn();
     renderCard({ onClick });
 
     fireEvent.click(screen.getByTestId("pool-card-CAJJ"));

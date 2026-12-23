@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import {
   fireEvent,
@@ -28,15 +29,16 @@ import { Operations } from "../index";
 
 // setOptions never triggers the asset scanner, but mock it so the component's
 // effect can never reach the network in the test environment.
-jest.mock("popup/helpers/blockaid", () => ({
-  scanAsset: jest.fn().mockResolvedValue(undefined),
+vi.mock("popup/helpers/blockaid", () => ({
+  scanAsset: vi.fn().mockResolvedValue(undefined),
 }));
 
 // A contract-call render looks up the contract spec to label its parameters.
 // There is no network here, so fail the lookup — the component falls back to
 // unlabelled positional parameters, which is what we are asserting on.
-jest.mock("@shared/api/internal", () => ({
-  getContractSpec: jest.fn().mockRejectedValue(new Error("no spec in tests")),
+vi.mock("@shared/api/internal", () => ({
+  DEFAULT_ALLOW_LIST: {},
+  getContractSpec: vi.fn().mockRejectedValue(new Error("no spec in tests")),
 }));
 
 // Build a setOptions transaction with the bundled SDK, serialize it to XDR and
@@ -304,11 +306,13 @@ describe("Operations — Soroban contract-call parameters", () => {
   // The displayed name is escaped for the screen; the spec lookup needs the
   // name that was signed. Handing the escaped form to the lookup would key it
   // off a string no contract spec can define.
-  describe("contract-spec lookup", () => {
-    const getContractSpec = jest.requireMock("@shared/api/internal")
-      .getContractSpec as jest.Mock;
+  describe("contract-spec lookup", async () => {
+    const getContractSpec = (await import("@shared/api/internal"))
+      .getContractSpec as Mock;
 
-    beforeEach(() => getContractSpec.mockClear());
+    beforeEach(() => {
+      getContractSpec.mockClear();
+    });
 
     it("runs the lookup when the signed name is text", async () => {
       renderOps(invokeContract([xdr.ScVal.scvU32(1)], "configure"));
@@ -559,7 +563,7 @@ describe("Operations — Soroban contract-call parameters", () => {
 
     renderOps(invokeContract([arg]));
 
-    const execCommand = jest.fn();
+    const execCommand = vi.fn();
     document.execCommand = execCommand;
 
     const params = await screen.findByTestId("OperationParameters");

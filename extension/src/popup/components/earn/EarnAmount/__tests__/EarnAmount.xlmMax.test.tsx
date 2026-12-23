@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import {
   act,
@@ -29,23 +30,27 @@ import {
   Wrapper,
 } from "popup/__testHelpers__";
 
-jest.mock("@shared/api/helpers/blend", () => ({
-  getBlendSuppliedTokens: jest.fn(),
+vi.mock("@shared/api/helpers/blend", () => ({
+  getBlendSuppliedTokens: vi.fn(),
 }));
 
-jest.mock("@shared/api/helpers/getAccountSequence", () => ({
-  getAccountSequence: jest.fn(),
+vi.mock("@shared/api/helpers/getAccountSequence", () => ({
+  getAccountSequence: vi.fn(),
 }));
 
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  simulateTransaction: jest.fn(),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  simulateTransaction: vi.fn(),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
 const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
@@ -98,11 +103,7 @@ const renderXlmDeposit = () =>
       }
       routes={["/"]}
     >
-      <EarnAmount
-        goBack={jest.fn()}
-        onClose={jest.fn()}
-        onConfirm={jest.fn()}
-      />
+      <EarnAmount goBack={vi.fn()} onClose={vi.fn()} onConfirm={vi.fn()} />
     </Wrapper>,
   );
 
@@ -121,7 +122,7 @@ const isReviewOpen = () =>
  */
 const measureFees = (...stroops: string[]) => {
   stroops.forEach((minResourceFee) => {
-    (simulateTransaction as jest.Mock).mockImplementationOnce(
+    (simulateTransaction as Mock).mockImplementationOnce(
       async ({
         xdr,
         networkDetails,
@@ -144,12 +145,12 @@ const measureFees = (...stroops: string[]) => {
 };
 
 const builtAmounts = () =>
-  (BlendDeposit.buildAndSimulateBlendDeposit as jest.Mock).mock.calls.map(
+  (BlendDeposit.buildAndSimulateBlendDeposit as Mock).mock.calls.map(
     ([args]) => args.amount,
   );
 
 const feeShortfallsShown = () =>
-  (emitMetric as jest.Mock).mock.calls.filter(
+  (emitMetric as Mock).mock.calls.filter(
     ([name, props]) =>
       name === "earn.deposit_xlm_fee_insufficient_shown" &&
       props?.reason === "fee_not_covered",
@@ -166,25 +167,25 @@ const pressReview = async () => {
 // and built again, as on mobile.
 describe("EarnAmount's XLM deposit at Max", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.clearAllMocks();
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
+    vi.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: earnAmountData,
         error: null,
       },
-      fetchData: jest.fn().mockResolvedValue(earnAmountData),
-      loadCachedThenFresh: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(earnAmountData),
+      loadCachedThenFresh: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest.spyOn(BlendDeposit, "buildAndSimulateBlendDeposit");
-    (getAccountSequence as jest.Mock).mockResolvedValue("1");
-    (getBlendSuppliedTokens as jest.Mock).mockResolvedValue("0");
+    vi.spyOn(BlendDeposit, "buildAndSimulateBlendDeposit");
+    (getAccountSequence as Mock).mockResolvedValue("1");
+    (getBlendSuppliedTokens as Mock).mockResolvedValue("0");
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("is lowered by the measured fee, built again and reviewed", async () => {
     // 0.0546395 XLM simulated, both times: 0.0628355 XLM with the margin.

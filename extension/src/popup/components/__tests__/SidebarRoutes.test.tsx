@@ -278,14 +278,14 @@ describe("SidebarRoutes", () => {
       screen.getByTestId("request-sheet").closest(".SlideupModal")?.className;
     const advance = (ms: number) =>
       act(() => {
-        jest.advanceTimersByTime(ms);
+        vi.advanceTimersByTime(ms);
       });
 
     beforeEach(() => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
     });
     afterEach(() => {
-      jest.useRealTimers();
+      vi.useRealTimers();
     });
 
     it("shows one loading state, then home with the sheet sliding up", () => {

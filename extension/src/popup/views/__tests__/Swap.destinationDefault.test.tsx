@@ -18,14 +18,16 @@ import * as UseSimulateSwapData from "popup/components/swap/SwapAmount/hooks/use
 import * as UseNetworkFees from "popup/helpers/useNetworkFees";
 import * as XlmReserve from "popup/helpers/xlmReserve";
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
   // The Swap view emits screen.viewed on mount; the real emitScreenViewed runs
   // buildCommonContext, which reads the Redux auth slice this test's minimal
   // store doesn't provide. These tests cover destination defaulting, not
   // screen-view analytics, so stub the emit.
-  emitScreenViewed: jest.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
 const MAINNET_USDC = DEFAULT_SWAP_DEST_CANONICAL[NETWORKS.PUBLIC]!;
@@ -92,33 +94,34 @@ describe("Swap destination default (USDC)", () => {
   beforeEach(() => {
     // Nothing hidden unless a test says otherwise; the real read goes to the
     // background, which tests don't run
-    jest
-      .spyOn(ApiInternal, "getHiddenAssets")
-      .mockResolvedValue({ hiddenAssets: {}, error: "" });
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
+      hiddenAssets: {},
+      error: "",
+    });
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: { transactionXdr: "AAAA", scanResult: null },
         error: null,
       },
       isQuoteExpired: false,
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+    vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
       state: { state: RequestState.SUCCESS, data: swapData, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest
-      .spyOn(XlmReserve, "shouldShowXlmReservePreflight")
-      .mockReturnValue(false);
+    vi.spyOn(XlmReserve, "shouldShowXlmReservePreflight").mockReturnValue(
+      false,
+    );
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("defaults the destination to the network USDC on testnet", async () => {
@@ -141,7 +144,7 @@ describe("Swap destination default (USDC)", () => {
   });
 
   it("leaves the destination empty when the network USDC is hidden", async () => {
-    const getHiddenAssets = jest
+    const getHiddenAssets = vi
       .spyOn(ApiInternal, "getHiddenAssets")
       .mockResolvedValue({
         hiddenAssets: { [TESTNET_USDC]: "hidden" },

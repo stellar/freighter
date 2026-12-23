@@ -22,11 +22,11 @@ const makeLocalStore = (initial: Record<string, unknown> = {}) => {
   return {
     store,
     localStore: {
-      getItem: jest.fn(async (key: string) => store[key]),
-      setItem: jest.fn(async (key: string, value: unknown) => {
+      getItem: vi.fn(async (key: string) => store[key]),
+      setItem: vi.fn(async (key: string, value: unknown) => {
         store[key] = value;
       }),
-      remove: jest.fn(async (key: string) => {
+      remove: vi.fn(async (key: string) => {
         delete store[key];
       }),
     } as any,

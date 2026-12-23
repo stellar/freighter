@@ -7,8 +7,8 @@ import {
 } from "background/helpers/sidebarPort";
 
 // Mock chrome.sidePanel API
-const mockSetOptions = jest.fn().mockResolvedValue(undefined);
-const mockOpen = jest.fn().mockResolvedValue(undefined);
+const mockSetOptions = vi.fn().mockResolvedValue(undefined);
+const mockOpen = vi.fn().mockResolvedValue(undefined);
 
 (global as any).chrome = {
   sidePanel: {
@@ -21,7 +21,7 @@ const mockOpen = jest.fn().mockResolvedValue(undefined);
 // `webextension-polyfill` is mocked to undefined globally; provide a
 // minimal shim here so the `isFromExtensionPage` check can compute
 // `browser.runtime.getURL("")` and recognize extension-origin URLs.
-jest.mock("webextension-polyfill", () => ({
+vi.mock("webextension-polyfill", () => ({
   __esModule: true,
   default: {
     runtime: {
@@ -32,12 +32,12 @@ jest.mock("webextension-polyfill", () => ({
 }));
 
 const mockSessionStore = {
-  getState: jest.fn().mockReturnValue({ session: { publicKey: "" } }),
+  getState: vi.fn().mockReturnValue({ session: { publicKey: "" } }),
 } as any;
 
 const mockLocalStore = {
-  getItem: jest.fn().mockResolvedValue(null),
-  setItem: jest.fn(),
+  getItem: vi.fn().mockResolvedValue(null),
+  setItem: vi.fn(),
 } as any;
 
 const mockKeyManager = {} as any;
@@ -45,7 +45,7 @@ const mockSessionTimer = {} as any;
 
 describe("sidebar message handlers", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe("OPEN_SIDEBAR", () => {
@@ -126,20 +126,15 @@ describe("sidebar message handlers", () => {
 
   describe("sidebarWindowId management", () => {
     it("getSidebarWindowId returns null initially", async () => {
-      const {
-        getSidebarWindowId,
-        clearSidebarWindowId,
-      } = require("background/messageListener/popupMessageListener");
+      const { getSidebarWindowId, clearSidebarWindowId } =
+        await import("background/messageListener/popupMessageListener");
       clearSidebarWindowId();
       expect(getSidebarWindowId()).toBeNull();
     });
 
-    it("setSidebarWindowId / clearSidebarWindowId work correctly", () => {
-      const {
-        getSidebarWindowId,
-        clearSidebarWindowId,
-        setSidebarWindowId,
-      } = require("background/messageListener/popupMessageListener");
+    it("setSidebarWindowId / clearSidebarWindowId work correctly", async () => {
+      const { getSidebarWindowId, clearSidebarWindowId, setSidebarWindowId } =
+        await import("background/messageListener/popupMessageListener");
       setSidebarWindowId(99);
       expect(getSidebarWindowId()).toBe(99);
       clearSidebarWindowId();
@@ -154,16 +149,16 @@ describe("sidebar message handlers", () => {
 
     it("setSidebarPort stores the port without throwing", () => {
       const mockPort = {
-        postMessage: jest.fn(),
-        disconnect: jest.fn(),
+        postMessage: vi.fn(),
+        disconnect: vi.fn(),
       } as any;
       expect(() => setSidebarPort(mockPort)).not.toThrow();
     });
 
     it("clearSidebarPort clears without throwing", () => {
       const mockPort = {
-        postMessage: jest.fn(),
-        disconnect: jest.fn(),
+        postMessage: vi.fn(),
+        disconnect: vi.fn(),
       } as any;
       setSidebarPort(mockPort);
       expect(() => clearSidebarPort()).not.toThrow();
@@ -174,21 +169,21 @@ describe("sidebar message handlers", () => {
     });
 
     it("getSidebarPort returns null after clearSidebarPort", () => {
-      const mockPort = { postMessage: jest.fn(), disconnect: jest.fn() } as any;
+      const mockPort = { postMessage: vi.fn(), disconnect: vi.fn() } as any;
       setSidebarPort(mockPort);
       clearSidebarPort();
       expect(getSidebarPort()).toBeNull();
     });
 
     it("getSidebarPort returns the currently stored port", () => {
-      const mockPort = { postMessage: jest.fn(), disconnect: jest.fn() } as any;
+      const mockPort = { postMessage: vi.fn(), disconnect: vi.fn() } as any;
       setSidebarPort(mockPort);
       expect(getSidebarPort()).toBe(mockPort);
     });
 
     it("an older port disconnecting does not evict a newer sidebar port", () => {
-      const portA = { postMessage: jest.fn(), disconnect: jest.fn() } as any;
-      const portB = { postMessage: jest.fn(), disconnect: jest.fn() } as any;
+      const portA = { postMessage: vi.fn(), disconnect: vi.fn() } as any;
+      const portB = { postMessage: vi.fn(), disconnect: vi.fn() } as any;
 
       // Connect portA then portB (simulates a second sidebar window opening)
       setSidebarPort(portA);

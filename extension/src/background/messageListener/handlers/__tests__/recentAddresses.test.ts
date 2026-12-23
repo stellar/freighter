@@ -9,12 +9,12 @@ const makeLocalStore = (recentAddresses?: string[]) => {
     store[RECENT_ADDRESSES] = recentAddresses;
   }
   return {
-    getItem: jest.fn(async (key: string) => store[key]),
-    setItem: jest.fn(async (key: string, value: unknown) => {
+    getItem: vi.fn(async (key: string) => store[key]),
+    setItem: vi.fn(async (key: string, value: unknown) => {
       store[key] = value;
     }),
-    remove: jest.fn(),
-    clear: jest.fn(),
+    remove: vi.fn(),
+    clear: vi.fn(),
     read: () => store,
   } as any;
 };

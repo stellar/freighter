@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import BigNumber from "bignumber.js";
@@ -23,28 +24,34 @@ import {
   Wrapper,
 } from "popup/__testHelpers__";
 
-jest.mock("@shared/api/helpers/blend", () => ({
-  getBlendSuppliedTokens: jest.fn(),
+vi.mock("@shared/api/helpers/blend", () => ({
+  getBlendSuppliedTokens: vi.fn(),
 }));
 
-jest.mock("@shared/api/helpers/getAccountSequence", () => ({
-  getAccountSequence: jest.fn(),
+vi.mock("@shared/api/helpers/getAccountSequence", () => ({
+  getAccountSequence: vi.fn(),
 }));
 
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  simulateTransaction: jest.fn(),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  simulateTransaction: vi.fn(),
 }));
 
-jest.mock("@sentry/browser", () => ({
-  ...jest.requireActual("@sentry/browser"),
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", async () => ({
+  ...(await vi.importActual<typeof import("@sentry/browser")>(
+    "@sentry/browser",
+  )),
+  captureException: vi.fn(),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
 const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
@@ -78,10 +85,10 @@ const mockAmountData = (xlmTotal: string) => {
     },
     tokenPrices: { [TEST_USDC_CANONICAL]: { currentPrice: "1" } },
   };
-  jest.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
+  vi.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
     state: { state: RequestState.SUCCESS, data, error: null },
-    fetchData: jest.fn().mockResolvedValue(data),
-    loadCachedThenFresh: jest.fn().mockResolvedValue(undefined),
+    fetchData: vi.fn().mockResolvedValue(data),
+    loadCachedThenFresh: vi.fn().mockResolvedValue(undefined),
   } as any);
 };
 
@@ -111,11 +118,7 @@ const continueWithUsdc = async () => {
       }
       routes={["/"]}
     >
-      <EarnAmount
-        goBack={jest.fn()}
-        onClose={jest.fn()}
-        onConfirm={jest.fn()}
-      />
+      <EarnAmount goBack={vi.fn()} onClose={vi.fn()} onConfirm={vi.fn()} />
     </Wrapper>,
   );
   fireEvent.change(screen.getByTestId("send-amount-amount-input"), {
@@ -128,7 +131,7 @@ const continueWithUsdc = async () => {
 
 /** The pool, as the backend reports it, rejects the simulation. */
 const rejectSimulation = (reason: string) =>
-  (simulateTransaction as jest.Mock).mockResolvedValue({
+  (simulateTransaction as Mock).mockResolvedValue({
     ok: false,
     response: `Error: Error - simulation incorrect: ${JSON.stringify({
       error: `${reason}\n\nEvent log (newest first): …`,
@@ -139,16 +142,16 @@ const rejectSimulation = (reason: string) =>
 // refusal isn't sent to Sentry, as on mobile; any other failure is.
 describe("EarnAmount's simulation errors", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.clearAllMocks();
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: INCLUSION_FEE,
     } as any);
-    (getAccountSequence as jest.Mock).mockResolvedValue("1");
-    (getBlendSuppliedTokens as jest.Mock).mockResolvedValue("0");
+    (getAccountSequence as Mock).mockResolvedValue("1");
+    (getBlendSuppliedTokens as Mock).mockResolvedValue("0");
     mockAmountData("100");
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("says the pool can't take the deposit, and sends the pool's refusal to analytics only", async () => {
     rejectSimulation("HostError: Error(Contract, #1206)");
@@ -171,7 +174,7 @@ describe("EarnAmount's simulation errors", () => {
 
   it("reports a failure without a contract code as an error", async () => {
     // The account in the reason is scrubbed before it's reported.
-    (simulateTransaction as jest.Mock).mockRejectedValue(
+    (simulateTransaction as Mock).mockRejectedValue(
       new Error(`Failed to fetch for ${TEST_PUBLIC_KEY}`),
     );
 
@@ -182,7 +185,7 @@ describe("EarnAmount's simulation errors", () => {
         "The pool can’t take this deposit right now. Try again later.",
       ),
     ).toBeInTheDocument();
-    expect((captureException as jest.Mock).mock.calls).toEqual([
+    expect((captureException as Mock).mock.calls).toEqual([
       ["Failed to simulate an Earn deposit - Failed to fetch for G***"],
     ]);
   });

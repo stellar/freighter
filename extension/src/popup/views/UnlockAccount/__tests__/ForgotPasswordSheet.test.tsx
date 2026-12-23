@@ -1,3 +1,4 @@
+import type { MockInstance } from "vitest";
 import React from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -14,7 +15,7 @@ import { ForgotPasswordSheet } from "popup/views/UnlockAccount/ForgotPasswordShe
 const WALLET_DERIVED_USER_ID = "a".repeat(64);
 
 const renderSheet = () => {
-  const onClose = jest.fn();
+  const onClose = vi.fn();
   render(
     <Wrapper state={{}} routes={["/"]}>
       <ForgotPasswordSheet isOpen onClose={onClose} />
@@ -24,7 +25,7 @@ const renderSheet = () => {
 };
 
 // Lets a test decide when a mocked call answers.
-const deferResponse = (spy: jest.SpyInstance) => {
+const deferResponse = (spy: MockInstance) => {
   let respond: (value: { error?: string }) => void = () => {};
   spy.mockImplementation(
     () =>
@@ -36,31 +37,29 @@ const deferResponse = (spy: jest.SpyInstance) => {
 };
 
 describe("ForgotPasswordSheet", () => {
-  let closeWindowSpy: jest.SpyInstance;
-  let isSidebarModeSpy: jest.SpyInstance;
-  let openTabSpy: jest.SpyInstance;
-  let resetWalletSpy: jest.SpyInstance;
+  let closeWindowSpy: MockInstance;
+  let isSidebarModeSpy: MockInstance;
+  let openTabSpy: MockInstance;
+  let resetWalletSpy: MockInstance;
 
   beforeEach(() => {
     // Stubbed, not just spied: jsdom's real window.close() empties the document.
-    closeWindowSpy = jest
+    closeWindowSpy = vi
       .spyOn(navigateHelpers, "closeWindow")
       .mockImplementation(() => undefined);
     // Outside the sidebar unless a test says otherwise.
-    isSidebarModeSpy = jest
+    isSidebarModeSpy = vi
       .spyOn(IsSidebarModeHelpers, "isSidebarMode")
       .mockReturnValue(false);
-    openTabSpy = jest
+    openTabSpy = vi
       .spyOn(navigateHelpers, "openTab")
       .mockResolvedValue({} as any);
-    resetWalletSpy = jest
-      .spyOn(ApiInternal, "resetWallet")
-      .mockResolvedValue({});
+    resetWalletSpy = vi.spyOn(ApiInternal, "resetWallet").mockResolvedValue({});
     localStorage.clear();
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("shows the reset warning under a stacked header", () => {

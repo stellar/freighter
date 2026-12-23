@@ -10,22 +10,24 @@ import { mockAccounts, Wrapper } from "popup/__testHelpers__";
 
 let mockSubmitState: RequestState;
 
-jest.mock(
+vi.mock(
   "popup/components/InternalTransaction/SubmitTransaction/hooks/useSubmitTxData",
   () => ({
     useSubmitTxData: () => ({
       state: { state: mockSubmitState, data: null, error: null },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     }),
   }),
 );
 
-jest.mock(
+vi.mock(
   "popup/components/InternalTransaction/SubmitTransaction/hooks/useGetSubmitAccountData",
-  () => ({
-    ...jest.requireActual(
+  async () => ({
+    ...(await vi.importActual<
+      typeof import("popup/components/InternalTransaction/SubmitTransaction/hooks/useGetSubmitAccountData")
+    >(
       "popup/components/InternalTransaction/SubmitTransaction/hooks/useGetSubmitAccountData",
-    ),
+    )),
     useGetSubmitAccountData: () => ({
       // Literals: a mock factory can't reach imports. RequestState.SUCCESS
       // and AppDataType.RESOLVED.
@@ -34,7 +36,7 @@ jest.mock(
         data: { type: "resolved", hasPrivateKey: true },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     }),
   }),
 );
@@ -66,7 +68,7 @@ const renderSwapStatus = (state: RequestState) => {
         },
       }}
     >
-      <SendingTransaction xdr="xdr" goBack={jest.fn()} />
+      <SendingTransaction xdr="xdr" goBack={vi.fn()} />
     </Wrapper>,
   );
 };

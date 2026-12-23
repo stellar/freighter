@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import {
   getIsRpcHealthy,
   removeAllowListDomain,
@@ -21,39 +22,41 @@ import { CUSTOM_NETWORK } from "@shared/helpers/stellar";
 import type { DataStorageAccess } from "background/helpers/dataStorageAccess";
 import { callBackendV2 } from "background/helpers/callBackendV2";
 
-jest.mock("background/helpers/callBackendV2");
+vi.mock("background/helpers/callBackendV2");
 
-jest.mock("@shared/helpers/stellar", () => {
-  const actual = jest.requireActual("@shared/helpers/stellar");
+vi.mock("@shared/helpers/stellar", async () => {
+  const actual = await vi.importActual<
+    typeof import("@shared/helpers/stellar")
+  >("@shared/helpers/stellar");
   return {
     ...actual,
-    isCustomNetwork: jest.fn(),
+    isCustomNetwork: vi.fn(),
   };
 });
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
-describe("getIsRpcHealthy", () => {
-  const mockedCallBackendV2 = callBackendV2 as jest.Mock;
-  const mockIsCustomNetwork = jest.requireMock("@shared/helpers/stellar")
-    .isCustomNetwork as jest.Mock;
-  const mockCaptureException = jest.requireMock("@sentry/browser")
-    .captureException as jest.Mock;
+describe("getIsRpcHealthy", async () => {
+  const mockedCallBackendV2 = callBackendV2 as Mock;
+  const mockIsCustomNetwork = (await import("@shared/helpers/stellar"))
+    .isCustomNetwork as Mock;
+  const mockCaptureException = (await import("@sentry/browser"))
+    .captureException as Mock;
 
   const localStore: DataStorageAccess = {
-    getItem: jest.fn(),
-    setItem: jest.fn(),
-    removeItem: jest.fn(),
-    clear: jest.fn(),
+    getItem: vi.fn(),
+    setItem: vi.fn(),
+    removeItem: vi.fn(),
+    clear: vi.fn(),
   } as unknown as DataStorageAccess;
 
   const sessionStore = {} as any;
 
   beforeEach(() => {
-    jest.resetAllMocks();
-    (localStore.getItem as jest.Mock).mockImplementation(async (key) => {
+    vi.resetAllMocks();
+    (localStore.getItem as Mock).mockImplementation(async (key) => {
       if (key === NETWORK_ID) {
         return {
           ...DEFAULT_NETWORKS[1],
@@ -248,12 +251,12 @@ describe("verifySorobanRpcUrls", () => {
     return {
       data,
       store: {
-        getItem: jest.fn(async (key: string) => data[key]),
-        setItem: jest.fn(async (key: string, value: unknown) => {
+        getItem: vi.fn(async (key: string) => data[key]),
+        setItem: vi.fn(async (key: string, value: unknown) => {
           data[key] = value;
         }),
-        removeItem: jest.fn(),
-        clear: jest.fn(),
+        removeItem: vi.fn(),
+        clear: vi.fn(),
       } as unknown as DataStorageAccess,
     };
   };

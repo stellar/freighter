@@ -86,17 +86,20 @@ yarn build       # Build all workspaces (some depend on others)
 
 ## Build Issues
 
-### Webpack build fails with "out of memory"
+### Build fails with "would be undefined in the extension"
 
-**Symptom:**
-`FATAL ERROR: CALL_AND_RETRY_LAST Allocation failed - JavaScript heap out of memory`
+**Symptom:** `process.env.SOME_NAME would be undefined in the extension.`
 
-**Solution:** Increase Node memory:
+**Root cause:** Only the variables listed in `getDefine` reach the extension, so
+that the build never ships the rest of your environment.
 
-```bash
-export NODE_OPTIONS="--max-old-space-size=4096"
-yarn build:extension
-```
+**Solution:** Add the variable to `getDefine` in
+`extension/build-config/shared.mts`.
+
+### Type or lint errors do not fail the build
+
+`yarn build:extension` only compiles. Run `yarn typecheck` and `yarn lint`; CI
+runs both.
 
 ### Extension not loading in Chrome after build
 
@@ -249,14 +252,14 @@ to Chrome for Testing, which uses significantly more memory
 output, update them to match the new format. The project is currently on
 Playwright 1.57 — be aware of this if upgrading.
 
-### Jest tests fail with module resolution errors
+### `testNodeCompat.js` fails with a module resolution error
 
-**Symptom:** `Cannot find module '@shared/...'` or similar.
+**Symptom:** the test cannot find `@stellar/freighter-api/build/index.min.js`.
 
-**Solution:** Ensure all workspaces are built:
+**Solution:** Build the package first:
 
 ```bash
-yarn build
+yarn build:freighter-api
 yarn test:ci
 ```
 
@@ -269,7 +272,7 @@ yarn test:ci
 **Solution:**
 
 ```bash
-yarn build:extension:translations    # Regenerate translation files
+yarn translations:extract    # Regenerate translation files
 ```
 
 If the key is new, ensure it's added to all JSON files in
@@ -280,26 +283,18 @@ If the key is new, ensure it's added to all JSON files in
 **Symptom:** `git diff` shows changes to locale files you didn't touch.
 
 **Solution:** This is expected. The pre-commit hook auto-runs
-`yarn build:extension:translations` and stages locale files. These are generated
-— commit them as-is.
+`yarn translations:extract` and stages locale files. These are generated —
+commit them as-is.
 
 ## Node.js & Build Environment Issues
 
-### Webpack/Tailwind 4 build issues
+### Styles missing or broken after dependency updates
 
-**Symptom:** CSS not applied, styles broken, or PostCSS errors after dependency
-updates.
+Tailwind CSS 4 runs through `@tailwindcss/vite`, configured in
+`extension/build-config/popup.mts`. There is no PostCSS or Tailwind config file.
 
-**Current stack:** The extension uses Tailwind CSS 4.1.18 with
-`@tailwindcss/postcss` and PostCSS 8.5.6. Tailwind 4 is a major version with a
-new engine.
-
-**If styles break:**
-
-1. Clear build cache: `rm -rf extension/build node_modules/.cache`
+1. Clear the caches: `rm -rf extension/build node_modules/.vite`
 2. Rebuild: `yarn build:extension`
-3. If PostCSS errors persist, check that `postcss.config.js` uses
-   `@tailwindcss/postcss` (not the legacy `tailwindcss` plugin)
 
 ## Manifest V3 Service Worker Pitfalls
 

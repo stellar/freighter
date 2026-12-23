@@ -45,7 +45,8 @@ Domain terms you will encounter throughout this codebase:
 | Node              | >= 22 (`.nvmrc`)                                             |
 | Package Manager   | Yarn 4.10.0 (workspaces)                                     |
 | State Management  | Redux Toolkit                                                |
-| Testing           | Jest (unit), Playwright (e2e)                                |
+| Build             | Vite 8                                                       |
+| Testing           | Vitest (unit), Playwright (e2e)                              |
 | Linting           | ESLint flat config + Prettier                                |
 | Default Branch    | `master`                                                     |
 | Branch Convention | `type/description` (`feature/`, `fix/`, `chore/`, `bugfix/`) |
@@ -59,9 +60,11 @@ yarn start:extension               # Extension only
 yarn build:extension               # Dev build
 yarn build:extension:experimental  # Experimental features enabled
 yarn build:extension:production    # Minified production build
-yarn build:extension:translations  # Auto-generate translation keys
-yarn test                          # Jest watch mode
-yarn test:ci                       # Jest CI mode (use before pushing)
+yarn translations:extract          # Auto-generate translation keys
+yarn typecheck                     # Type check (the build does not)
+yarn lint                          # ESLint (the build does not run it)
+yarn test                          # Vitest watch mode, changed files only
+yarn test:ci                       # Vitest single run (use before pushing)
 yarn test:e2e                      # Playwright e2e
 ```
 
@@ -87,7 +90,7 @@ freighter/
 ├── @stellar/freighter-api/ # npm SDK for dApp integration
 ├── @shared/                # Shared api, constants, helpers
 ├── docs/                   # Docusaurus site
-├── config/                 # Shared Jest/Babel/Webpack configs
+├── config/                 # Test setup, dev shims, ESLint plugin
 └── .github/
     ├── workflows/          # 10 CI/CD workflows
     └── agents/             # Playwright test AI agents (generator, healer, planner)
@@ -131,9 +134,12 @@ Do not modify these without fully understanding the security implications:
   raw string messages.
 - **Build variants** (standard / experimental / production) have different
   feature flags; test the right one.
-- **Translations** require running `yarn build:extension:translations` after
-  adding any `t()` call; the pre-commit hook handles this automatically but
-  re-run if the hook is skipped.
+- **Environment variables** read as `process.env.X` in the extension must be
+  listed in `getDefine` (`extension/build-config/shared.mts`). The build fails
+  on any other name.
+- **Translations** require running `yarn translations:extract` after adding any
+  `t()` call; the pre-commit hook handles this automatically but re-run if the
+  hook is skipped.
 - **Soroswap** swap logic lives in `popup/helpers/sorobanSwap.ts` — three
   chained async calls; debug with logs before refactoring.
 - **Store submissions** use separate CI workflows per platform (Chrome, Firefox,
@@ -145,7 +151,9 @@ Do not modify these without fully understanding the security implications:
 
 ```bash
 yarn test:ci                  # All unit tests must pass
-yarn build:extension          # Build must succeed (catches type errors)
+yarn typecheck                # No type errors
+yarn lint                     # No ESLint errors
+yarn build:extension          # Build must succeed
 ```
 
 ## Best Practices Entry Points

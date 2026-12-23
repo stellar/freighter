@@ -1,6 +1,7 @@
 /**
  * Tests for muxed address helper functions
  */
+import type { Mock, MockedFunction } from "vitest";
 import {
   checkIsMuxedSupported,
   getMemoDisabledState,
@@ -13,43 +14,42 @@ import * as SorobanHelpers from "popup/helpers/soroban";
 import { StrKey } from "stellar-sdk";
 
 // Mock dependencies
-jest.mock("@shared/api/internal");
-jest.mock("helpers/stellar");
-jest.mock("popup/helpers/soroban");
+vi.mock("@shared/api/internal");
+vi.mock("helpers/stellar");
+vi.mock("popup/helpers/soroban");
 
-const mockGetContractSpec = ApiInternal.getContractSpec as jest.MockedFunction<
+const mockGetContractSpec = ApiInternal.getContractSpec as MockedFunction<
   typeof ApiInternal.getContractSpec
 >;
-const mockIsMuxedAccount = StellarHelpers.isMuxedAccount as jest.MockedFunction<
+const mockIsMuxedAccount = StellarHelpers.isMuxedAccount as MockedFunction<
   typeof StellarHelpers.isMuxedAccount
 >;
-const mockIsMuxedContract =
-  StellarHelpers.isMuxedContract as jest.MockedFunction<
-    typeof StellarHelpers.isMuxedContract
-  >;
+const mockIsMuxedContract = StellarHelpers.isMuxedContract as MockedFunction<
+  typeof StellarHelpers.isMuxedContract
+>;
 const mockIsValidStellarAddress =
-  StellarHelpers.isValidStellarAddress as jest.MockedFunction<
+  StellarHelpers.isValidStellarAddress as MockedFunction<
     typeof StellarHelpers.isValidStellarAddress
   >;
 const mockCreateMuxedAccount =
-  StellarHelpers.createMuxedAccount as jest.MockedFunction<
+  StellarHelpers.createMuxedAccount as MockedFunction<
     typeof StellarHelpers.createMuxedAccount
   >;
-const mockGetBaseAccount = StellarHelpers.getBaseAccount as jest.MockedFunction<
+const mockGetBaseAccount = StellarHelpers.getBaseAccount as MockedFunction<
   typeof StellarHelpers.getBaseAccount
 >;
 const mockIsFederationAddress =
-  StellarHelpers.isFederationAddress as jest.MockedFunction<
+  StellarHelpers.isFederationAddress as MockedFunction<
     typeof StellarHelpers.isFederationAddress
   >;
-const mockIsContractId = SorobanHelpers.isContractId as jest.MockedFunction<
+const mockIsContractId = SorobanHelpers.isContractId as MockedFunction<
   typeof SorobanHelpers.isContractId
 >;
 
-const mockT = jest.fn((key: string) => `translated:${key}`);
+const mockT = vi.fn((key: string) => `translated:${key}`);
 
 // Mock StrKey.isValidEd25519PublicKey
-jest.spyOn(StrKey, "isValidEd25519PublicKey");
+vi.spyOn(StrKey, "isValidEd25519PublicKey");
 
 const networkDetails = TESTNET_NETWORK_DETAILS;
 const gAddress = "GDQOFC6SKCNBHPLZ7NXQ6MCKFIYUUFVOWYGNWQCXC2F4AYZ27EUWYWH";
@@ -62,9 +62,9 @@ const testContractId = "TEST_CONTRACT_ID";
 
 describe("muxedAddress helpers", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     // Reset StrKey mock
-    (StrKey.isValidEd25519PublicKey as jest.Mock).mockClear();
+    (StrKey.isValidEd25519PublicKey as Mock).mockClear();
   });
 
   describe("checkIsMuxedSupported", () => {
@@ -310,7 +310,7 @@ describe("muxedAddress helpers", () => {
       it("should create muxed address when G address and memo provided", () => {
         const newMuxed = "MNEW_MUXED_ADDRESS";
         mockIsMuxedAccount.mockReturnValue(false);
-        (StrKey.isValidEd25519PublicKey as jest.Mock).mockReturnValue(true);
+        (StrKey.isValidEd25519PublicKey as Mock).mockReturnValue(true);
         mockCreateMuxedAccount.mockReturnValue(newMuxed);
 
         const result = determineMuxedDestination({
@@ -325,7 +325,7 @@ describe("muxedAddress helpers", () => {
 
       it("should return G address as-is when no memo provided", () => {
         mockIsMuxedAccount.mockReturnValue(false);
-        (StrKey.isValidEd25519PublicKey as jest.Mock).mockReturnValue(true);
+        (StrKey.isValidEd25519PublicKey as Mock).mockReturnValue(true);
 
         const result = determineMuxedDestination({
           recipientAddress: gAddress,
@@ -339,7 +339,7 @@ describe("muxedAddress helpers", () => {
 
       it("should return G address as-is when empty memo provided", () => {
         mockIsMuxedAccount.mockReturnValue(false);
-        (StrKey.isValidEd25519PublicKey as jest.Mock).mockReturnValue(true);
+        (StrKey.isValidEd25519PublicKey as Mock).mockReturnValue(true);
 
         const result = determineMuxedDestination({
           recipientAddress: gAddress,
@@ -380,7 +380,7 @@ describe("muxedAddress helpers", () => {
 
       it("should not create muxed for federation addresses", () => {
         mockIsMuxedAccount.mockReturnValue(false);
-        (StrKey.isValidEd25519PublicKey as jest.Mock).mockReturnValue(true);
+        (StrKey.isValidEd25519PublicKey as Mock).mockReturnValue(true);
         mockIsFederationAddress.mockReturnValue(true);
 
         const result = determineMuxedDestination({
@@ -395,7 +395,7 @@ describe("muxedAddress helpers", () => {
 
       it("should not create muxed for contract IDs", () => {
         mockIsMuxedAccount.mockReturnValue(false);
-        (StrKey.isValidEd25519PublicKey as jest.Mock).mockReturnValue(true);
+        (StrKey.isValidEd25519PublicKey as Mock).mockReturnValue(true);
         mockIsContractId.mockReturnValue(true);
 
         const result = determineMuxedDestination({
@@ -427,7 +427,7 @@ describe("muxedAddress helpers", () => {
 
       it("should return G address as-is", () => {
         mockIsMuxedAccount.mockReturnValue(false);
-        (StrKey.isValidEd25519PublicKey as jest.Mock).mockReturnValue(true);
+        (StrKey.isValidEd25519PublicKey as Mock).mockReturnValue(true);
 
         const result = determineMuxedDestination({
           recipientAddress: gAddress,
@@ -440,7 +440,7 @@ describe("muxedAddress helpers", () => {
 
       it("should return contract ID as-is", () => {
         mockIsMuxedAccount.mockReturnValue(false);
-        (StrKey.isValidEd25519PublicKey as jest.Mock).mockReturnValue(false);
+        (StrKey.isValidEd25519PublicKey as Mock).mockReturnValue(false);
 
         const result = determineMuxedDestination({
           recipientAddress: contractId,

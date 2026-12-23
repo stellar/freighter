@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import { act, renderHook } from "@testing-library/react";
@@ -28,9 +29,11 @@ import { useGetAccountData } from "../useGetAccountData";
 // client, with only the network stubbed. useGetAccountData.test mocks the
 // History hook, so it can't see what the client makes of a failed read.
 
-jest.mock("@sentry/browser", () => ({
-  ...jest.requireActual("@sentry/browser"),
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", async () => ({
+  ...(await vi.importActual<typeof import("@sentry/browser")>(
+    "@sentry/browser",
+  )),
+  captureException: vi.fn(),
 }));
 
 const NO_POSITIONS: AccountPositions = {
@@ -78,7 +81,7 @@ const openTokenScreen = async (store: ReturnType<typeof makeDummyStore>) => {
 
 describe("useGetAccountData: the token screen's History re-read", () => {
   beforeEach(() => {
-    jest.spyOn(GetAppDataHooks, "useGetAppData").mockReturnValue({
+    vi.spyOn(GetAppDataHooks, "useGetAppData").mockReturnValue({
       state: {} as any,
       fetchData: () =>
         Promise.resolve({
@@ -90,43 +93,43 @@ describe("useGetAccountData: the token screen's History re-read", () => {
           settings: { networkDetails: MAINNET_NETWORK_DETAILS, allowList: {} },
         }) as any,
     } as any);
-    jest.spyOn(GetBalancesHooks, "useGetBalances").mockReturnValue({
+    vi.spyOn(GetBalancesHooks, "useGetBalances").mockReturnValue({
       state: {} as any,
       fetchData: () =>
         Promise.resolve({ balances: [], isFunded: true, subentryCount: 1 }),
     } as any);
-    jest.spyOn(GetCollectiblesHooks, "useGetCollectibles").mockReturnValue({
+    vi.spyOn(GetCollectiblesHooks, "useGetCollectibles").mockReturnValue({
       state: {} as any,
       fetchData: () => Promise.resolve({ collections: [] }),
     } as any);
-    jest.spyOn(GetPositionsHooks, "useGetPositions").mockReturnValue({
+    vi.spyOn(GetPositionsHooks, "useGetPositions").mockReturnValue({
       state: {} as any,
       fetchData: () => Promise.resolve(NO_POSITIONS),
     } as any);
-    jest.spyOn(GetTokenPricesHooks, "useGetTokenPrices").mockReturnValue({
+    vi.spyOn(GetTokenPricesHooks, "useGetTokenPrices").mockReturnValue({
       state: {} as any,
       fetchData: () => Promise.resolve({ tokenPrices: {} }),
     } as any);
-    jest.spyOn(BlendHelpers, "getBlendPools").mockResolvedValue([]);
-    jest.spyOn(BlendHelpers, "getBlendEarnOptions").mockResolvedValue([]);
-    jest.spyOn(ApiInternal, "loadBackendSettings").mockResolvedValue({
+    vi.spyOn(BlendHelpers, "getBlendPools").mockResolvedValue([]);
+    vi.spyOn(BlendHelpers, "getBlendEarnOptions").mockResolvedValue([]);
+    vi.spyOn(ApiInternal, "loadBackendSettings").mockResolvedValue({
       isSorobanPublicEnabled: true,
       isRpcHealthy: true,
       userNotification: { enabled: false, message: "" },
     } as any);
-    jest.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
-    (captureException as jest.Mock).mockClear();
+    vi.restoreAllMocks();
+    (captureException as Mock).mockClear();
   });
 
   it("keeps the History it has, and reports, when the read fails", async () => {
     const store = storeWithHistory();
-    jest
-      .spyOn(global, "fetch")
-      .mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.spyOn(global, "fetch").mockRejectedValue(
+      new TypeError("Failed to fetch"),
+    );
 
     await openTokenScreen(store);
 
@@ -139,7 +142,7 @@ describe("useGetAccountData: the token screen's History re-read", () => {
   it("saves the fresh History, newest first, when the read succeeds", async () => {
     const store = storeWithHistory();
     const newer = operation("2", "2026-10-02T00:00:00Z");
-    jest.spyOn(global, "fetch").mockResolvedValue({
+    vi.spyOn(global, "fetch").mockResolvedValue({
       ok: true,
       json: () => Promise.resolve([CACHED, newer]),
     } as unknown as Response);

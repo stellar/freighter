@@ -5,11 +5,11 @@ import pt from "popup/locales/pt/translation.json";
 
 import { formatPoolName } from "../formatPoolName";
 
-// The jest setup replaces i18next with an identity `t`, which would hide both
+// The test setup replaces i18next with an identity `t`, which would hide both
 // the interpolation and pt's word order, so this runs a real instance over the
 // shipped bundles.
 const { createInstance } =
-  jest.requireActual<typeof import("i18next")>("i18next");
+  await vi.importActual<typeof import("i18next")>("i18next");
 
 describe("formatPoolName", () => {
   let tEn: TFunction;

@@ -5,8 +5,8 @@ import { PoolCard } from "popup/components/earn/EarnAmount/PoolCard";
 
 // The global mock returns keys as is, which would hide the pool's name and
 // the rate this checks.
-jest.mock("react-i18next", () => ({
-  ...jest.requireActual("react-i18next"),
+vi.mock("react-i18next", async () => ({
+  ...(await vi.importActual<typeof import("react-i18next")>("react-i18next")),
   useTranslation: () => ({
     t: (key: string, values: Record<string, unknown> = {}) =>
       Object.entries(values).reduce(
@@ -25,7 +25,7 @@ const identityLines = () =>
 
 describe("PoolCard", () => {
   it("is the deposit's tappable pool, under its rate, by Blend", () => {
-    const onOpenDetails = jest.fn();
+    const onOpenDetails = vi.fn();
     const { container } = render(
       <PoolCard
         poolName="Fixed v2"
@@ -48,9 +48,7 @@ describe("PoolCard", () => {
   });
 
   it("keeps the ribbon for an unknown rate", () => {
-    render(
-      <PoolCard poolName="Fixed v2" apy={null} onOpenDetails={jest.fn()} />,
-    );
+    render(<PoolCard poolName="Fixed v2" apy={null} onOpenDetails={vi.fn()} />);
 
     expect(screen.getByTestId("earn-pool-apy")).toHaveTextContent(
       "Current APY: --",
@@ -58,7 +56,7 @@ describe("PoolCard", () => {
   });
 
   it("shows no ribbon without a rate", () => {
-    render(<PoolCard poolName="Fixed v2" onOpenDetails={jest.fn()} />);
+    render(<PoolCard poolName="Fixed v2" onOpenDetails={vi.fn()} />);
 
     expect(screen.queryByTestId("earn-pool-apy")).not.toBeInTheDocument();
   });

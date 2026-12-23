@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -9,12 +10,14 @@ import { emitMetric } from "helpers/metrics";
 import { Wrapper } from "../../__testHelpers__";
 import { RebrandAnnouncement } from "../RebrandAnnouncement";
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
 }));
 
-const mockEmitMetric = emitMetric as jest.Mock;
+const mockEmitMetric = emitMetric as Mock;
 
 const renderView = (destination?: string) =>
   render(
@@ -40,7 +43,7 @@ const renderView = (destination?: string) =>
 
 describe("RebrandAnnouncement", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("renders the announcement copy and actions", () => {

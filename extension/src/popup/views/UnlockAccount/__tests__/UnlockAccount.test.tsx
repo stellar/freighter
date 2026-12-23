@@ -74,13 +74,11 @@ const typePasswordAndUnlock = async (password: string) => {
 describe("UnlockAccount", () => {
   beforeEach(() => {
     // Only wallets that pre-date the rebrand are owed the announcement.
-    jest
-      .spyOn(ApiInternal, "claimRebrandAnnouncement")
-      .mockResolvedValue(false);
+    vi.spyOn(ApiInternal, "claimRebrandAnnouncement").mockResolvedValue(false);
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("shows the redesigned lock screen", () => {
@@ -111,7 +109,7 @@ describe("UnlockAccount", () => {
   });
 
   it("unlocks and goes to the account view", async () => {
-    const confirmSpy = jest
+    const confirmSpy = vi
       .spyOn(ApiInternal, "confirmPassword")
       .mockResolvedValue(unlockedResponse as any);
     renderLockScreen();
@@ -123,9 +121,9 @@ describe("UnlockAccount", () => {
   });
 
   it("returns to the interrupted dApp request after unlocking", async () => {
-    jest
-      .spyOn(ApiInternal, "confirmPassword")
-      .mockResolvedValue(unlockedResponse as any);
+    vi.spyOn(ApiInternal, "confirmPassword").mockResolvedValue(
+      unlockedResponse as any,
+    );
     renderLockScreen({
       pathname: ROUTES.unlockAccount,
       search: "?request=abc",
@@ -138,10 +136,10 @@ describe("UnlockAccount", () => {
   });
 
   it("shows the one-time rebrand announcement to a wallet that's owed it", async () => {
-    jest
-      .spyOn(ApiInternal, "confirmPassword")
-      .mockResolvedValue(unlockedResponse as any);
-    jest.spyOn(ApiInternal, "claimRebrandAnnouncement").mockResolvedValue(true);
+    vi.spyOn(ApiInternal, "confirmPassword").mockResolvedValue(
+      unlockedResponse as any,
+    );
+    vi.spyOn(ApiInternal, "claimRebrandAnnouncement").mockResolvedValue(true);
     renderLockScreen();
 
     await typePasswordAndUnlock("my password");
@@ -153,10 +151,10 @@ describe("UnlockAccount", () => {
   });
 
   it("goes Home without the Ethena launch promo, even for a wallet that's owed it", async () => {
-    jest
-      .spyOn(ApiInternal, "confirmPassword")
-      .mockResolvedValue(unlockedResponse as any);
-    const claimPromo = jest
+    vi.spyOn(ApiInternal, "confirmPassword").mockResolvedValue(
+      unlockedResponse as any,
+    );
+    const claimPromo = vi
       .spyOn(ApiInternal, "claimEthenaLaunchPromo")
       .mockResolvedValue(true);
     renderLockScreen();
@@ -169,9 +167,9 @@ describe("UnlockAccount", () => {
   });
 
   it("shows Incorrect Password and stays locked on a wrong password", async () => {
-    jest
-      .spyOn(ApiInternal, "confirmPassword")
-      .mockResolvedValue({ error: "Incorrect password" } as any);
+    vi.spyOn(ApiInternal, "confirmPassword").mockResolvedValue({
+      error: "Incorrect password",
+    } as any);
     renderLockScreen();
 
     await typePasswordAndUnlock("wrong");

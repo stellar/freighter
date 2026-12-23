@@ -1,3 +1,4 @@
+import type { MockedFunction } from "vitest";
 import { emitMetric } from "helpers/metrics";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
 
@@ -10,18 +11,18 @@ import {
   SigningSource,
 } from "../signing";
 
-jest.mock("helpers/metrics", () => ({
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", () => ({
+  emitMetric: vi.fn(),
 }));
 
-const mockEmitMetric = emitMetric as jest.MockedFunction<typeof emitMetric>;
+const mockEmitMetric = emitMetric as MockedFunction<typeof emitMetric>;
 
 const DAPP_URL = "https://example.com/app?foo=bar";
 const DAPP = { source: SigningSource.DappApi, url: DAPP_URL };
 const INTERNAL = { source: SigningSource.Internal };
 
 describe("originProps", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => vi.clearAllMocks());
 
   it("reduces a full URL to the bare hostname", () => {
     expect(originProps(DAPP_URL)).toEqual({ origin: "example.com" });
@@ -38,7 +39,7 @@ describe("originProps", () => {
 });
 
 describe("emitSigningApproved", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => vi.clearAllMocks());
 
   it.each([
     [SigningKind.Transaction, METRIC_NAMES.signingTransactionApproved, {}],
@@ -74,7 +75,7 @@ describe("emitSigningApproved", () => {
 });
 
 describe("emitSigningRejected", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => vi.clearAllMocks());
 
   it.each([
     [SigningKind.Transaction, METRIC_NAMES.signingTransactionRejected, {}],
@@ -106,7 +107,7 @@ describe("emitSigningRejected", () => {
 });
 
 describe("emitSigningFailed", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => vi.clearAllMocks());
 
   it.each([
     [SigningKind.Transaction, METRIC_NAMES.signingTransactionFailed, {}],

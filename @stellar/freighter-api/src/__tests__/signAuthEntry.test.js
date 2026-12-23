@@ -5,22 +5,27 @@ import { signAuthEntry } from "../signAuthEntry";
 
 describe("signAuthEntry", () => {
   it("returns a signed auth entry", async () => {
-    extensionMessaging.sendMessageToContentScript = jest
-      .fn()
-      .mockReturnValue({ signedAuthEntry: "foo", signerAddress: "baz" });
-    ApiExternal.requestAllowedStatus = jest.fn().mockImplementationOnce(() => ({
-      isAllowed: true,
-    }));
+    vi.spyOn(extensionMessaging, "sendMessageToContentScript").mockReturnValue({
+      signedAuthEntry: "foo",
+      signerAddress: "baz",
+    });
+    vi.spyOn(ApiExternal, "requestAllowedStatus").mockImplementationOnce(
+      () => ({
+        isAllowed: true,
+      }),
+    );
     const authEntry = await signAuthEntry();
     expect(authEntry).toEqual({ signedAuthEntry: "foo", signerAddress: "baz" });
   });
   it("returns a generic error", async () => {
-    extensionMessaging.sendMessageToContentScript = jest
-      .fn()
-      .mockReturnValue({ apiError: "baz" });
-    ApiExternal.requestAllowedStatus = jest.fn().mockImplementationOnce(() => ({
-      isAllowed: true,
-    }));
+    vi.spyOn(extensionMessaging, "sendMessageToContentScript").mockReturnValue({
+      apiError: "baz",
+    });
+    vi.spyOn(ApiExternal, "requestAllowedStatus").mockImplementationOnce(
+      () => ({
+        isAllowed: true,
+      }),
+    );
     const authEntry = await signAuthEntry();
 
     expect(authEntry).toEqual({

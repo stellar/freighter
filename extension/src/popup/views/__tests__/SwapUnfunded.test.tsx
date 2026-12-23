@@ -15,7 +15,9 @@ import { Swap } from "popup/views/Swap";
 
 import { Wrapper, mockAccounts } from "../../__testHelpers__";
 
-const publicKey = "GCXRLIZUQNZ3YYJDGX6Z445P7FG5WXT7UILBO5CFIYYM7Z7YTIOELC6O";
+const publicKey = vi.hoisted(
+  () => "GCXRLIZUQNZ3YYJDGX6Z445P7FG5WXT7UILBO5CFIYYM7Z7YTIOELC6O",
+);
 
 export const swapMockBalances = {
   balances: {} as any as Balances,
@@ -23,23 +25,23 @@ export const swapMockBalances = {
   subentryCount: 1,
 };
 
-jest.spyOn(ApiInternal, "signFreighterTransaction").mockImplementation(() =>
+vi.spyOn(ApiInternal, "signFreighterTransaction").mockImplementation(() =>
   Promise.resolve({
     signedTransaction:
       "AAAAAgAAAADaBSz5rQFDZHNdV8//w/Yiy11vE1ZxGJ8QD8j7HUtNEwAAAGQAAAAAAAAAAQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAADaBSz5rQFDZHNdV8//w/Yiy11vE1ZxGJ8QD8j7HUtNEwAAAAAAAAAAAvrwgAAAAAAAAAABHUtNEwAAAEBY/jSiXJNsA2NpiXrOi6Ll6RiIY7v8QZEEZviM8HmmzeI4FBP9wGZm7YMorQue+DK9KI5BEXDt3hi0VOA9gD8A",
   }),
 );
 
-jest.spyOn(UseNetworkFees, "useNetworkFees").mockImplementation(() => ({
+vi.spyOn(UseNetworkFees, "useNetworkFees").mockImplementation(() => ({
   recommendedFee: "0.00001",
   networkCongestion: UseNetworkFees.NetworkCongestion.MEDIUM,
   fetchData: () => Promise.resolve({ recommendedFee: "00.1" }),
   isLoading: false,
 }));
 
-jest.mock("popup/helpers/horizonGetBestPath", () => ({
+vi.mock("popup/helpers/horizonGetBestPath", () => ({
   get horizonGetBestPath() {
-    return jest.fn(() => ({
+    return vi.fn(() => ({
       path: [
         {
           asset_code: "TEST",
@@ -61,12 +63,14 @@ jest.mock("popup/helpers/horizonGetBestPath", () => ({
   },
 }));
 
-jest.mock("lodash/debounce", () => jest.fn((fn) => fn));
+vi.mock("lodash/debounce", () => ({ default: vi.fn((fn) => fn) }));
 
-jest.mock("stellar-sdk", () => {
-  const original = jest.requireActual("stellar-sdk");
+vi.mock("stellar-sdk", async () => {
+  const original =
+    await vi.importActual<typeof import("stellar-sdk")>("stellar-sdk");
   return {
     Asset: original.Asset,
+    BASE_FEE: original.BASE_FEE,
     Operation: original.Operation,
     TransactionBuilder: original.TransactionBuilder,
     Networks: original.Networks,
@@ -86,15 +90,15 @@ jest.mock("stellar-sdk", () => {
 });
 
 describe.skip("Swap unfunded account", () => {
-  jest
-    .spyOn(ApiInternal, "getAccountBalances")
-    .mockImplementation(() => Promise.resolve(swapMockBalances));
+  vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+    Promise.resolve(swapMockBalances),
+  );
 
-  jest
-    .spyOn(ApiInternal, "getAssetIcons")
-    .mockImplementation(() => Promise.resolve({}));
+  vi.spyOn(ApiInternal, "getAssetIcons").mockImplementation(() =>
+    Promise.resolve({}),
+  );
 
-  jest.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
+  vi.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
     Promise.resolve({
       hiddenAssets: {},
       networkName: "",
@@ -103,7 +107,7 @@ describe.skip("Swap unfunded account", () => {
   );
 
   beforeEach(() => {
-    jest.spyOn(global, "fetch").mockImplementation(() =>
+    vi.spyOn(global, "fetch").mockImplementation(() =>
       Promise.resolve({
         ok: true,
         json: async () => ({}),
@@ -138,7 +142,7 @@ describe.skip("Swap unfunded account", () => {
   });
 
   afterAll(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("renders an empty balance and no available swap options", () => {

@@ -16,7 +16,7 @@ import {
   mockCollectibles,
 } from "../../__testHelpers__";
 
-const mockRefreshHiddenCollectibles = jest.fn().mockResolvedValue(undefined);
+const mockRefreshHiddenCollectibles = vi.fn().mockResolvedValue(undefined);
 
 // Helper to create isCollectibleHidden function based on hiddenCollectibles record
 const createIsCollectibleHidden =
@@ -54,11 +54,11 @@ const defaultState = {
 
 describe("HiddenCollectibles", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("renders empty state when no collectibles are hidden", async () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     const hiddenCollectibles = {};
 
     render(
@@ -81,7 +81,7 @@ describe("HiddenCollectibles", () => {
   });
 
   it("renders hidden collectibles when some are hidden", async () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     const hiddenCollectibles = {
       "CAS3J7GYLGXMF6TDJBBYYSE3HW6BBSMLNUQ34T6TZMYMW2EVH34XOWMA:1": "hidden",
     };
@@ -106,7 +106,7 @@ describe("HiddenCollectibles", () => {
   });
 
   it("renders multiple hidden collectibles from different collections", async () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     const hiddenCollectibles = {
       "CAS3J7GYLGXMF6TDJBBYYSE3HW6BBSMLNUQ34T6TZMYMW2EVH34XOWMA:1": "hidden",
       "CAS3J7GYLGXMF6TDJBBYYSE3HW6BBSMLNUQ34T6TZMYMW2EVH34XOWMA:2": "hidden",
@@ -137,7 +137,7 @@ describe("HiddenCollectibles", () => {
   });
 
   it("does not render when isOpen is false", async () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     const hiddenCollectibles = {};
 
     render(
@@ -162,7 +162,7 @@ describe("HiddenCollectibles", () => {
   });
 
   it("unhides from the row without opening a detail view", async () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     const hiddenCollectibles = {
       "CAS3J7GYLGXMF6TDJBBYYSE3HW6BBSMLNUQ34T6TZMYMW2EVH34XOWMA:2": "hidden",
     };
@@ -185,7 +185,7 @@ describe("HiddenCollectibles", () => {
       expect(screen.getByTestId("hidden-collectible-2")).toBeInTheDocument();
     });
 
-    const changeCollectibleVisibility = jest
+    const changeCollectibleVisibility = vi
       .spyOn(ApiInternal, "changeCollectibleVisibility")
       .mockResolvedValue({ hiddenCollectibles: {}, error: "" } as any);
 
@@ -223,7 +223,7 @@ describe("HiddenCollectibles", () => {
         <HiddenCollectibles
           collections={mockCollectibles}
           isOpen={true}
-          onClose={jest.fn()}
+          onClose={vi.fn()}
           refreshHiddenCollectibles={mockRefreshHiddenCollectibles}
           isCollectibleHidden={createIsCollectibleHidden(hiddenCollectibles)}
           isLoading={false}
@@ -236,9 +236,9 @@ describe("HiddenCollectibles", () => {
       expect(screen.getByTestId("hidden-collectible-2")).toBeInTheDocument();
     });
 
-    jest
-      .spyOn(ApiInternal, "changeCollectibleVisibility")
-      .mockRejectedValue(new Error("Could not establish connection"));
+    vi.spyOn(ApiInternal, "changeCollectibleVisibility").mockRejectedValue(
+      new Error("Could not establish connection"),
+    );
 
     fireEvent.click(screen.getByTestId("hidden-collectible-unhide-2"));
 
@@ -254,7 +254,7 @@ describe("HiddenCollectibles", () => {
         <HiddenCollectibles
           collections={mockCollectibles}
           isOpen={true}
-          onClose={jest.fn()}
+          onClose={vi.fn()}
           refreshHiddenCollectibles={mockRefreshHiddenCollectibles}
           isCollectibleHidden={createIsCollectibleHidden({})}
           isLoading={true}
@@ -280,7 +280,7 @@ describe("HiddenCollectibles", () => {
         <HiddenCollectibles
           collections={mockCollectibles}
           isOpen={true}
-          onClose={jest.fn()}
+          onClose={vi.fn()}
           refreshHiddenCollectibles={mockRefreshHiddenCollectibles}
           isCollectibleHidden={createIsCollectibleHidden({})}
           isLoading={true}

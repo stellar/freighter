@@ -36,12 +36,12 @@ const mockProtocols: DiscoverData = [blend, soroswap, scam];
 
 describe("useDiscoverData", () => {
   beforeEach(() => {
-    jest.spyOn(ApiInternal, "getDiscoverData").mockResolvedValue(mockProtocols);
-    jest.spyOn(ApiInternal, "getRecentProtocols").mockResolvedValue([]);
+    vi.spyOn(ApiInternal, "getDiscoverData").mockResolvedValue(mockProtocols);
+    vi.spyOn(ApiInternal, "getRecentProtocols").mockResolvedValue([]);
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("starts in a loading state and transitions to loaded data", async () => {
@@ -59,11 +59,9 @@ describe("useDiscoverData", () => {
   });
 
   it("excludes blacklisted protocols from every derived list", async () => {
-    jest
-      .spyOn(ApiInternal, "getRecentProtocols")
-      .mockResolvedValue([
-        { websiteUrl: "https://scam.example", lastAccessed: Date.now() },
-      ]);
+    vi.spyOn(ApiInternal, "getRecentProtocols").mockResolvedValue([
+      { websiteUrl: "https://scam.example", lastAccessed: Date.now() },
+    ]);
 
     const { result } = renderHook(() => useDiscoverData());
 
@@ -92,7 +90,7 @@ describe("useDiscoverData", () => {
   });
 
   it("enriches recent entries with full protocol data and preserves order", async () => {
-    jest.spyOn(ApiInternal, "getRecentProtocols").mockResolvedValue([
+    vi.spyOn(ApiInternal, "getRecentProtocols").mockResolvedValue([
       { websiteUrl: "https://soroswap.finance", lastAccessed: 2 },
       { websiteUrl: "https://blend.capital", lastAccessed: 1 },
     ]);
@@ -107,7 +105,7 @@ describe("useDiscoverData", () => {
   });
 
   it("drops recent entries whose URLs are no longer in the allowed list", async () => {
-    jest.spyOn(ApiInternal, "getRecentProtocols").mockResolvedValue([
+    vi.spyOn(ApiInternal, "getRecentProtocols").mockResolvedValue([
       { websiteUrl: "https://blend.capital", lastAccessed: 1 },
       { websiteUrl: "https://gone.example", lastAccessed: 2 },
     ]);
@@ -121,9 +119,9 @@ describe("useDiscoverData", () => {
   });
 
   it("surfaces the error when fetching fails", async () => {
-    jest
-      .spyOn(ApiInternal, "getDiscoverData")
-      .mockRejectedValue(new Error("boom"));
+    vi.spyOn(ApiInternal, "getDiscoverData").mockRejectedValue(
+      new Error("boom"),
+    );
 
     const { result } = renderHook(() => useDiscoverData());
     await waitFor(() => expect(result.current.isLoading).toBe(false));
@@ -132,8 +130,8 @@ describe("useDiscoverData", () => {
   });
 
   it("refreshRecent pulls the latest entries without refetching discover data", async () => {
-    const getDiscoverSpy = jest.spyOn(ApiInternal, "getDiscoverData");
-    const getRecentSpy = jest
+    const getDiscoverSpy = vi.spyOn(ApiInternal, "getDiscoverData");
+    const getRecentSpy = vi
       .spyOn(ApiInternal, "getRecentProtocols")
       .mockResolvedValueOnce([])
       .mockResolvedValue([
@@ -154,7 +152,7 @@ describe("useDiscoverData", () => {
   });
 
   it("retry re-runs the fetch", async () => {
-    const getDiscoverSpy = jest
+    const getDiscoverSpy = vi
       .spyOn(ApiInternal, "getDiscoverData")
       .mockRejectedValueOnce(new Error("boom"))
       .mockResolvedValue(mockProtocols);

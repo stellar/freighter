@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React, { useState } from "react";
 import {
   act,
@@ -54,34 +55,42 @@ import {
   Wrapper,
 } from "popup/__testHelpers__";
 
-jest.mock("popup/helpers/blendLiquidity", () => ({
-  ...jest.requireActual("popup/helpers/blendLiquidity"),
-  readBlendReserveLiquidity: jest.fn(),
+vi.mock("popup/helpers/blendLiquidity", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/blendLiquidity")>(
+    "popup/helpers/blendLiquidity",
+  )),
+  readBlendReserveLiquidity: vi.fn(),
 }));
-jest.mock("popup/helpers/blendWithdraw", () => ({
-  ...jest.requireActual("popup/helpers/blendWithdraw"),
-  buildAndSimulateBlendWithdraw: jest.fn(),
+vi.mock("popup/helpers/blendWithdraw", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/blendWithdraw")>(
+    "popup/helpers/blendWithdraw",
+  )),
+  buildAndSimulateBlendWithdraw: vi.fn(),
 }));
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 // The screen's own events. The chips' tracker stays real: it hears every chip
 // and keeps only Max, which is what the emitted event shows.
-jest.mock("popup/metrics/earn", () => ({
-  ...jest.requireActual("popup/metrics/earn"),
-  trackEarnWithdrawLimitedInfoOpened: jest.fn(),
-  trackEarnWithdrawLiquidityChangedShown: jest.fn(),
-  trackEarnWithdrawSimulationFailed: jest.fn(),
-  trackEarnWithdrawXlmFeeInsufficientShown: jest.fn(),
+vi.mock("popup/metrics/earn", async () => ({
+  ...(await vi.importActual<typeof import("popup/metrics/earn")>(
+    "popup/metrics/earn",
+  )),
+  trackEarnWithdrawLimitedInfoOpened: vi.fn(),
+  trackEarnWithdrawLiquidityChangedShown: vi.fn(),
+  trackEarnWithdrawSimulationFailed: vi.fn(),
+  trackEarnWithdrawXlmFeeInsufficientShown: vi.fn(),
 }));
 // The global mock returns keys as is, which would hide every figure.
-jest.mock("react-i18next", () => ({
-  ...jest.requireActual("react-i18next"),
+vi.mock("react-i18next", async () => ({
+  ...(await vi.importActual<typeof import("react-i18next")>("react-i18next")),
   useTranslation: () => ({
     t: (key: string, values: Record<string, unknown> = {}) =>
       Object.entries(values).reduce(
@@ -128,8 +137,8 @@ const FEE_SHEET_BODY =
 const LIQUIDITY_BANNER =
   "Transaction failed due to liquidity change, please try again with a smaller amount.";
 
-const readMock = readBlendReserveLiquidity as jest.Mock;
-const buildMock = buildAndSimulateBlendWithdraw as jest.Mock;
+const readMock = readBlendReserveLiquidity as Mock;
+const buildMock = buildAndSimulateBlendWithdraw as Mock;
 
 /** Balances and prices as the deposit's loader returns them. */
 const mockAmountData = ({ xlm = "100" }: { xlm?: string } = {}) => {
@@ -152,10 +161,10 @@ const mockAmountData = ({ xlm = "100" }: { xlm?: string } = {}) => {
     },
     tokenPrices: {},
   };
-  const loadCachedThenFresh = jest.fn().mockResolvedValue(undefined);
-  jest.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
+  const loadCachedThenFresh = vi.fn().mockResolvedValue(undefined);
+  vi.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
     state: { state: RequestState.SUCCESS, data, error: null },
-    fetchData: jest.fn().mockResolvedValue(data),
+    fetchData: vi.fn().mockResolvedValue(data),
     loadCachedThenFresh,
   } as any);
   return { loadCachedThenFresh };
@@ -171,8 +180,8 @@ interface RenderParams {
 const renderAmount = ({
   seed = SEED,
   failureMessage = null,
-  onClearFailure = jest.fn(),
-  onConfirm = jest.fn(),
+  onClearFailure = vi.fn(),
+  onConfirm = vi.fn(),
 }: RenderParams = {}) =>
   render(
     <Wrapper
@@ -190,7 +199,7 @@ const renderAmount = ({
         failureMessage={failureMessage}
         liquidityUpdate={null}
         onClearFailure={onClearFailure}
-        onClose={jest.fn()}
+        onClose={vi.fn()}
         onConfirm={onConfirm}
       />
     </Wrapper>,
@@ -215,7 +224,7 @@ const reviewSheet = () =>
   screen.getByRole("dialog", { name: "Review withdraw" });
 const isReviewOpen = () => reviewSheet().classList.contains("open");
 const rejections = () =>
-  (emitMetric as jest.Mock).mock.calls.filter(
+  (emitMetric as Mock).mock.calls.filter(
     ([name]) => name === "signing.transaction_rejected",
   );
 
@@ -252,7 +261,7 @@ const saveFee = async (fee: string) => {
 describe("EarnWithdrawAmount", () => {
   beforeEach(() => {
     mockAmountData();
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
@@ -264,8 +273,8 @@ describe("EarnWithdrawAmount", () => {
     });
   });
   afterEach(() => {
-    jest.clearAllMocks();
-    jest.restoreAllMocks();
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   // Home has just loaded the balances, so the screen opens on them instead of
@@ -451,7 +460,7 @@ describe("EarnWithdrawAmount", () => {
   });
 
   it("shows a failed Confirm's banner and clears it on the first edit", async () => {
-    const mockClearFailure = jest.fn();
+    const mockClearFailure = vi.fn();
     const Harness = () => {
       const [message, setMessage] = useState<string | null>(
         "Transaction failed. Try again.",
@@ -465,8 +474,8 @@ describe("EarnWithdrawAmount", () => {
             mockClearFailure();
             setMessage(null);
           }}
-          onClose={jest.fn()}
-          onConfirm={jest.fn()}
+          onClose={vi.fn()}
+          onConfirm={vi.fn()}
         />
       );
     };
@@ -500,7 +509,7 @@ describe("EarnWithdrawAmount", () => {
   });
 
   it("clears a failure when Review is tapped", async () => {
-    const onClearFailure = jest.fn();
+    const onClearFailure = vi.fn();
     renderAmount({ onClearFailure });
 
     await reviewAmount("300", "1,500.1223");
@@ -733,7 +742,7 @@ describe("EarnWithdrawAmount", () => {
   });
 
   it("confirms the transaction the tap built, with the amount Review showed", async () => {
-    const onConfirm = jest.fn();
+    const onConfirm = vi.fn();
     renderAmount({ onConfirm });
 
     await reviewAmount("1234.5", "1,500.1223");
@@ -762,12 +771,12 @@ describe("EarnWithdrawAmount", () => {
   });
 
   it("hands on the fee its withdrawal was built with, even after the network's fee moved", async () => {
-    const onConfirm = jest.fn();
+    const onConfirm = vi.fn();
     renderAmount({ onConfirm });
     await reviewAmount("300", "1,500.1223");
 
     // The network's fee lands after the tap, and the screen renders with it.
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00002",
     } as any);
@@ -884,7 +893,7 @@ describe("EarnWithdrawAmount", () => {
   });
 
   it("shows only a failed Confirm's banner, with the fresh figure and the limited notice, until the first edit", async () => {
-    const onClearFailure = jest.fn();
+    const onClearFailure = vi.fn();
     const Harness = () => {
       const [message, setMessage] = useState<string | null>(null);
       const [update, setUpdate] = useState<WithdrawLiquidityUpdate | null>(
@@ -909,8 +918,8 @@ describe("EarnWithdrawAmount", () => {
               onClearFailure();
               setMessage(null);
             }}
-            onClose={jest.fn()}
-            onConfirm={jest.fn()}
+            onClose={vi.fn()}
+            onConfirm={vi.fn()}
           />
         </>
       );
@@ -981,9 +990,9 @@ describe("EarnWithdrawAmount", () => {
             seed={SEED}
             failureMessage={null}
             liquidityUpdate={update}
-            onClearFailure={jest.fn()}
-            onClose={jest.fn()}
-            onConfirm={jest.fn()}
+            onClearFailure={vi.fn()}
+            onClose={vi.fn()}
+            onConfirm={vi.fn()}
           />
         </>
       );
@@ -1025,11 +1034,10 @@ describe("EarnWithdrawAmount", () => {
     // The 300 USDC these tests review, in raw units.
     const REVIEWED_RAW = "3000000000";
 
-    const simulationFailed = trackEarnWithdrawSimulationFailed as jest.Mock;
-    const liquidityChanged =
-      trackEarnWithdrawLiquidityChangedShown as jest.Mock;
-    const xlmFeeShown = trackEarnWithdrawXlmFeeInsufficientShown as jest.Mock;
-    const infoOpened = trackEarnWithdrawLimitedInfoOpened as jest.Mock;
+    const simulationFailed = trackEarnWithdrawSimulationFailed as Mock;
+    const liquidityChanged = trackEarnWithdrawLiquidityChangedShown as Mock;
+    const xlmFeeShown = trackEarnWithdrawXlmFeeInsufficientShown as Mock;
+    const infoOpened = trackEarnWithdrawLimitedInfoOpened as Mock;
 
     /** How many of each tap event went out so far. */
     const tapEvents = () => ({
@@ -1043,11 +1051,11 @@ describe("EarnWithdrawAmount", () => {
       xlmFee: 0,
     };
     const viewsOf = (screenName: string) =>
-      (emitScreenViewed as jest.Mock).mock.calls.filter(
+      (emitScreenViewed as Mock).mock.calls.filter(
         ([name]) => name === screenName,
       );
     const maxSelected = () =>
-      (emitMetric as jest.Mock).mock.calls.filter(
+      (emitMetric as Mock).mock.calls.filter(
         ([name]) => name === "earn.withdraw_max_amount_selected",
       );
 

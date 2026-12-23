@@ -8,15 +8,15 @@ const NETWORK = "PUBLIC";
 
 describe("clearHiddenAssetFlag", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("unhides an asset that is hidden", async () => {
-    jest.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
       hiddenAssets: { [CANONICAL]: "hidden" },
       error: "",
     });
-    const change = jest
+    const change = vi
       .spyOn(ApiInternal, "changeAssetVisibility")
       .mockResolvedValue({ hiddenAssets: {}, error: "" });
 
@@ -35,11 +35,11 @@ describe("clearHiddenAssetFlag", () => {
   });
 
   it("writes nothing when the asset is not hidden", async () => {
-    jest.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
       hiddenAssets: { [CANONICAL]: "visible" },
       error: "",
     });
-    const change = jest
+    const change = vi
       .spyOn(ApiInternal, "changeAssetVisibility")
       .mockResolvedValue({ hiddenAssets: {}, error: "" });
 
@@ -53,10 +53,11 @@ describe("clearHiddenAssetFlag", () => {
   });
 
   it("never throws when the background reports an error", async () => {
-    jest.spyOn(console, "error").mockImplementation(() => undefined);
-    jest
-      .spyOn(ApiInternal, "getHiddenAssets")
-      .mockResolvedValue({ hiddenAssets: {}, error: "boom" });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
+      hiddenAssets: {},
+      error: "boom",
+    });
 
     await expect(
       clearHiddenAssetFlag({

@@ -1,3 +1,4 @@
+import type { Mock, MockInstance } from "vitest";
 import React from "react";
 import { render, waitFor } from "@testing-library/react";
 
@@ -13,10 +14,10 @@ import { emitMetric } from "helpers/metrics";
 import { RequestState } from "constants/request";
 import * as UseSubmitTxData from "popup/components/InternalTransaction/SubmitTransaction/hooks/useSubmitTxData";
 
-jest.mock("helpers/metrics", () => ({
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", () => ({
+  emitMetric: vi.fn(),
 }));
-const mockedEmitMetric = emitMetric as jest.Mock;
+const mockedEmitMetric = emitMetric as Mock;
 
 const mockHasPrivateKeyAccount = {
   name: "Account 1",
@@ -27,9 +28,9 @@ const mockHasPrivateKeyAccount = {
   hasPrivateKey: true,
 } as any;
 
-jest
-  .spyOn(ApiInternal, "loadAccount")
-  .mockImplementation(() => Promise.resolve(mockHasPrivateKeyAccount));
+vi.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
+  Promise.resolve(mockHasPrivateKeyAccount),
+);
 const USDC_ISSUER = "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
 
 /**
@@ -67,19 +68,17 @@ const buildSwapXdr = () => {
 
 const SIGNED_SWAP_XDR = buildSwapXdr();
 
-jest
-  .spyOn(ApiInternal, "signFreighterTransaction")
-  .mockImplementation(() =>
-    Promise.resolve({ signedTransaction: SIGNED_SWAP_XDR }),
-  );
-jest
-  .spyOn(ApiInternal, "submitFreighterTransaction")
-  .mockImplementation(() => Promise.resolve({ successful: true } as any));
+vi.spyOn(ApiInternal, "signFreighterTransaction").mockImplementation(() =>
+  Promise.resolve({ signedTransaction: SIGNED_SWAP_XDR }),
+);
+vi.spyOn(ApiInternal, "submitFreighterTransaction").mockImplementation(() =>
+  Promise.resolve({ successful: true } as any),
+);
 
 // Non-custom networks submit through a raw fetch to INDEXER_URL/submit-tx.
-jest.spyOn(global, "fetch").mockResolvedValue({
+vi.spyOn(global, "fetch").mockResolvedValue({
   ok: true,
-  json: jest.fn().mockResolvedValue({ successful: true, hash: "h" }),
+  json: vi.fn().mockResolvedValue({ successful: true, hash: "h" }),
 } as unknown as Response);
 
 const USDC_CANONICAL =
@@ -193,11 +192,11 @@ describe("swap.completed source property", () => {
 });
 
 describe("swap receive amount on the submit screen", () => {
-  let submitSpy: jest.SpyInstance | undefined;
+  let submitSpy: MockInstance | undefined;
   const mockSubmitState = (state: RequestState) => {
-    submitSpy = jest.spyOn(UseSubmitTxData, "useSubmitTxData").mockReturnValue({
+    submitSpy = vi.spyOn(UseSubmitTxData, "useSubmitTxData").mockReturnValue({
       state: { state, data: null, error: null },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as any);
   };
 

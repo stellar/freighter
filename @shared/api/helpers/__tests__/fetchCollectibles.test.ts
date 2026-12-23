@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import {
   fetchCollectibleMetadata,
   fetchCollectibles,
@@ -7,20 +8,23 @@ import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { SERVICE_TYPES } from "@shared/constants/services";
 import { sendMessageToBackground } from "../extensionMessaging";
 
-jest.mock("../fetchMetadataJson", () => ({
-  fetchMetadataJson: jest.fn(),
+vi.mock("../fetchMetadataJson", async () => ({
+  ...(await vi.importActual<typeof import("../fetchMetadataJson")>(
+    "../fetchMetadataJson",
+  )),
+  fetchMetadataJson: vi.fn(),
 }));
 
-jest.mock("../extensionMessaging", () => ({
-  sendMessageToBackground: jest.fn(),
+vi.mock("../extensionMessaging", () => ({
+  sendMessageToBackground: vi.fn(),
 }));
 
-const mockedFetchMetadataJson = fetchMetadataJson as jest.Mock;
-const mockedSendMessageToBackground = sendMessageToBackground as jest.Mock;
+const mockedFetchMetadataJson = fetchMetadataJson as Mock;
+const mockedSendMessageToBackground = sendMessageToBackground as Mock;
 
 describe("fetchCollectibleMetadata", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("should read metadata embedded in a data URI without fetching", async () => {
@@ -79,7 +83,7 @@ describe("fetchCollectibleMetadata", () => {
 
 describe("fetchCollectibles", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("should route the /collectibles call through FETCH_BACKEND_V2 message", async () => {

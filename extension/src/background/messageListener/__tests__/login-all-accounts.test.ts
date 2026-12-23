@@ -3,34 +3,34 @@ import { KEY_ID, TEMPORARY_STORE_ID } from "constants/localStorageTypes";
 
 import { loginToAllAccounts } from "../helpers/login-all-accounts";
 
-const mockGetKeyIdList = jest.fn();
-const mockGetIsHardwareWalletActive = jest.fn();
-const mockUnlockKeystore = jest.fn();
-const mockGetStoredAccounts = jest.fn();
-const mockClearSession = jest.fn().mockResolvedValue(undefined);
-const mockDeriveKeyFromString = jest.fn();
-const mockStoreEncryptedTemporaryData = jest.fn().mockResolvedValue(undefined);
-const mockStoreActiveHashKey = jest.fn().mockResolvedValue(undefined);
-const mockFlushSessionStore = jest.fn().mockResolvedValue(undefined);
-const mockBroadcastSessionState = jest.fn().mockResolvedValue(undefined);
+const mockGetKeyIdList = vi.hoisted(() => vi.fn());
+const mockGetIsHardwareWalletActive = vi.hoisted(() => vi.fn());
+const mockUnlockKeystore = vi.hoisted(() => vi.fn());
+const mockGetStoredAccounts = vi.hoisted(() => vi.fn());
+const mockClearSession = vi.fn().mockResolvedValue(undefined);
+const mockDeriveKeyFromString = vi.hoisted(() => vi.fn());
+const mockStoreEncryptedTemporaryData = vi.fn().mockResolvedValue(undefined);
+const mockStoreActiveHashKey = vi.fn().mockResolvedValue(undefined);
+const mockFlushSessionStore = vi.fn().mockResolvedValue(undefined);
+const mockBroadcastSessionState = vi.fn().mockResolvedValue(undefined);
 
-jest.mock("background/helpers/account", () => ({
+vi.mock("background/helpers/account", () => ({
   HW_PREFIX: "hw:",
   getIsHardwareWalletActive: (...args: unknown[]) =>
     mockGetIsHardwareWalletActive(...args),
   getKeyIdList: (...args: unknown[]) => mockGetKeyIdList(...args),
 }));
 
-jest.mock("../helpers/unlock-keystore", () => ({
+vi.mock("../helpers/unlock-keystore", () => ({
   unlockKeystore: (...args: unknown[]) => mockUnlockKeystore(...args),
 }));
 
-jest.mock("../helpers/get-stored-accounts", () => ({
+vi.mock("../helpers/get-stored-accounts", () => ({
   getStoredAccounts: (...args: unknown[]) => mockGetStoredAccounts(...args),
 }));
 
-jest.mock("background/helpers/session", () => ({
-  SessionTimer: jest.fn(),
+vi.mock("background/helpers/session", () => ({
+  SessionTimer: vi.fn(),
   clearSession: (...args: unknown[]) => mockClearSession(...args),
   deriveKeyFromString: (...args: unknown[]) => mockDeriveKeyFromString(...args),
   storeActiveHashKey: (...args: unknown[]) => mockStoreActiveHashKey(...args),
@@ -38,22 +38,22 @@ jest.mock("background/helpers/session", () => ({
     mockStoreEncryptedTemporaryData(...args),
 }));
 
-jest.mock("background/store", () => ({
+vi.mock("background/store", () => ({
   flushSessionStore: (...args: unknown[]) => mockFlushSessionStore(...args),
 }));
 
-jest.mock("../helpers/broadcast-session-state", () => ({
+vi.mock("../helpers/broadcast-session-state", () => ({
   broadcastSessionState: (...args: unknown[]) =>
     mockBroadcastSessionState(...args),
 }));
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
 describe("loginToAllAccounts", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockGetKeyIdList.mockResolvedValue(["key-id-0"]);
     mockGetIsHardwareWalletActive.mockResolvedValue(false);
     mockUnlockKeystore
@@ -70,13 +70,13 @@ describe("loginToAllAccounts", () => {
 
   it("flushes persisted session state before broadcasting SESSION_UNLOCKED", async () => {
     const localStore = {
-      getItem: jest.fn().mockImplementation((key: string) => {
+      getItem: vi.fn().mockImplementation((key: string) => {
         if (key === KEY_ID) {
           return Promise.resolve("key-id-0");
         }
         return Promise.resolve(null);
       }),
-      remove: jest.fn().mockImplementation((key: string) => {
+      remove: vi.fn().mockImplementation((key: string) => {
         if (key === TEMPORARY_STORE_ID) {
           return Promise.resolve(undefined);
         }
@@ -84,8 +84,8 @@ describe("loginToAllAccounts", () => {
       }),
     } as any;
     const sessionStore = {
-      dispatch: jest.fn().mockResolvedValue(undefined),
-      getState: jest.fn().mockReturnValue({
+      dispatch: vi.fn().mockResolvedValue(undefined),
+      getState: vi.fn().mockReturnValue({
         session: {
           publicKey: "",
           allAccounts: [],
@@ -94,7 +94,7 @@ describe("loginToAllAccounts", () => {
     } as any;
     const keyManager = {} as any;
     const sessionTimer = {
-      startSession: jest.fn().mockResolvedValue(undefined),
+      startSession: vi.fn().mockResolvedValue(undefined),
     } as any;
 
     await loginToAllAccounts(
@@ -109,9 +109,9 @@ describe("loginToAllAccounts", () => {
     expect(mockBroadcastSessionState).toHaveBeenCalledWith(
       SERVICE_TYPES.SESSION_UNLOCKED,
     );
-    expect(
-      mockFlushSessionStore.mock.invocationCallOrder[0],
-    ).toBeLessThan(mockBroadcastSessionState.mock.invocationCallOrder[0]);
+    expect(mockFlushSessionStore.mock.invocationCallOrder[0]).toBeLessThan(
+      mockBroadcastSessionState.mock.invocationCallOrder[0],
+    );
   });
 
   // Regression: the two catch blocks call `clearSession()` (which wipes
@@ -129,17 +129,17 @@ describe("loginToAllAccounts", () => {
     );
 
     const localStore = {
-      getItem: jest.fn().mockResolvedValue(""),
-      remove: jest.fn().mockResolvedValue(undefined),
+      getItem: vi.fn().mockResolvedValue(""),
+      remove: vi.fn().mockResolvedValue(undefined),
     } as any;
     const sessionStore = {
-      dispatch: jest.fn().mockResolvedValue(undefined),
-      getState: jest
+      dispatch: vi.fn().mockResolvedValue(undefined),
+      getState: vi
         .fn()
         .mockReturnValue({ session: { publicKey: "", allAccounts: [] } }),
     } as any;
     const sessionTimer = {
-      startSession: jest.fn().mockResolvedValue(undefined),
+      startSession: vi.fn().mockResolvedValue(undefined),
     } as any;
 
     await expect(
@@ -162,17 +162,17 @@ describe("loginToAllAccounts", () => {
     mockStoreActiveHashKey.mockRejectedValueOnce(new Error("hash key write"));
 
     const localStore = {
-      getItem: jest.fn().mockResolvedValue(""),
-      remove: jest.fn().mockResolvedValue(undefined),
+      getItem: vi.fn().mockResolvedValue(""),
+      remove: vi.fn().mockResolvedValue(undefined),
     } as any;
     const sessionStore = {
-      dispatch: jest.fn().mockResolvedValue(undefined),
-      getState: jest
+      dispatch: vi.fn().mockResolvedValue(undefined),
+      getState: vi
         .fn()
         .mockReturnValue({ session: { publicKey: "", allAccounts: [] } }),
     } as any;
     const sessionTimer = {
-      startSession: jest.fn().mockResolvedValue(undefined),
+      startSession: vi.fn().mockResolvedValue(undefined),
     } as any;
 
     await expect(

@@ -23,11 +23,13 @@ import * as UseSwapTokenLookup from "popup/components/swap/SwapAsset/hooks/useSw
 import { RequestState } from "constants/request";
 import { SecurityLevel } from "popup/constants/blockaid";
 
-jest.mock("react-router-dom", () => ({
-  ...jest.requireActual("react-router-dom"),
+vi.mock("react-router-dom", async () => ({
+  ...(await vi.importActual<typeof import("react-router-dom")>(
+    "react-router-dom",
+  )),
   // The hidden-tokens sheet mounts useGetAssetDomainsWithBalances, whose
   // useIsSwap reads the location, so the mock has to answer with one.
-  useLocation: jest.fn(() => ({
+  useLocation: vi.fn(() => ({
     pathname: "/manage-assets/search-asset",
     search: "",
     hash: "",
@@ -47,7 +49,7 @@ const aqua = {
   securityLevel: SecurityLevel.SAFE,
 };
 const lookupWith = (popular: unknown[], extra = {}) => ({
-  fetchData: jest.fn().mockResolvedValue(undefined),
+  fetchData: vi.fn().mockResolvedValue(undefined),
   state: {
     state: RequestState.SUCCESS,
     error: null,
@@ -85,29 +87,27 @@ const renderSearchAsset = () =>
 describe("SearchAsset", () => {
   // The real lookup needs token-list settings the older tests don't seed.
   beforeEach(() => {
-    jest
-      .spyOn(UseSwapTokenLookup, "useSwapTokenLookup")
-      .mockReturnValue(lookupWith([]) as any);
+    vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue(
+      lookupWith([]) as any,
+    );
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(mockBalances));
-    jest
-      .spyOn(ApiInternal, "getHiddenAssets")
-      .mockImplementation(() =>
-        Promise.resolve({ hiddenAssets: {}, error: "" }),
-      );
+    vi.restoreAllMocks();
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(mockBalances),
+    );
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
+      Promise.resolve({ hiddenAssets: {}, error: "" }),
+    );
   });
 
-  jest
-    .spyOn(ApiInternal, "getAccountBalances")
-    .mockImplementation(() => Promise.resolve(mockBalances));
-  jest
-    .spyOn(ApiInternal, "getHiddenAssets")
-    .mockImplementation(() => Promise.resolve({ hiddenAssets: {}, error: "" }));
+  vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+    Promise.resolve(mockBalances),
+  );
+  vi.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
+    Promise.resolve({ hiddenAssets: {}, error: "" }),
+  );
 
   it("opens the Hidden tokens sheet from Show hidden", async () => {
     render(
@@ -146,7 +146,7 @@ describe("SearchAsset", () => {
   });
 
   it("refetches the hidden map when the balance cache changes", async () => {
-    const getHidden = jest.spyOn(ApiInternal, "getHiddenAssets");
+    const getHidden = vi.spyOn(ApiInternal, "getHiddenAssets");
     getHidden.mockClear();
 
     render(
@@ -219,7 +219,7 @@ describe("SearchAsset", () => {
     // Typing kicks off the (debounced) asset lookup; keep it off the network
     // and let it fire before this test ends so no call leaks into the next
     // test's counts.
-    const searchSpy = jest
+    const searchSpy = vi
       .spyOn(ApiInternal, "getStellarExpertAssets")
       .mockResolvedValue({ _embedded: { records: [] } });
     render(
@@ -264,21 +264,21 @@ describe("SearchAsset", () => {
 
   it("should cancel the request when search is changed", async () => {
     const signalMock = {
-      addEventListener: jest.fn(),
-      removeEventListener: jest.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
       aborted: false,
     };
-    const abortMock = jest.fn();
-    const mockAbortController = jest.fn(() => ({
+    const abortMock = vi.fn();
+    const mockAbortController = vi.fn(() => ({
       abort: abortMock,
       signal: signalMock,
     }));
 
-    jest
-      .spyOn(global, "AbortController")
-      .mockImplementation(() => mockAbortController() as any);
+    vi.spyOn(global, "AbortController").mockImplementation(function () {
+      return mockAbortController() as any;
+    });
 
-    const searchSpy = jest
+    const searchSpy = vi
       .spyOn(ApiInternal, "getStellarExpertAssets")
       .mockImplementation(async ({ query }) => ({
         _embedded: {
@@ -290,7 +290,7 @@ describe("SearchAsset", () => {
         },
       }));
     // Blockaid scans never settle, so only each lookup's own rows render.
-    const fetchSpy = jest
+    const fetchSpy = vi
       .spyOn(global, "fetch")
       .mockImplementation(() => new Promise(() => {}));
 
@@ -358,9 +358,9 @@ describe("SearchAsset", () => {
   describe("Popular tokens", () => {
     it("lists Popular tokens before typing and runs the idle lookup with the account's balances", async () => {
       const lookup = lookupWith([aqua]);
-      jest
-        .spyOn(UseSwapTokenLookup, "useSwapTokenLookup")
-        .mockReturnValue(lookup as any);
+      vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue(
+        lookup as any,
+      );
       renderSearchAsset();
 
       expect(
@@ -385,9 +385,9 @@ describe("SearchAsset", () => {
       [SecurityLevel.MALICIOUS, "ScamAssetIcon--malicious"],
       [SecurityLevel.SUSPICIOUS, "ScamAssetIcon--suspicious"],
     ])("badges a %s Popular record", async (securityLevel, badgeClass) => {
-      jest
-        .spyOn(UseSwapTokenLookup, "useSwapTokenLookup")
-        .mockReturnValue(lookupWith([{ ...aqua, securityLevel }]) as any);
+      vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue(
+        lookupWith([{ ...aqua, securityLevel }]) as any,
+      );
       renderSearchAsset();
 
       expect(await screen.findByTestId("ScamAssetIcon")).toHaveClass(
@@ -396,13 +396,13 @@ describe("SearchAsset", () => {
     });
 
     it("hides Popular once the user types and restores it when cleared", async () => {
-      const searchSpy = jest
+      const searchSpy = vi
         .spyOn(ApiInternal, "getStellarExpertAssets")
         .mockResolvedValue({ _embedded: { records: [] } });
       const lookup = lookupWith([aqua]);
-      jest
-        .spyOn(UseSwapTokenLookup, "useSwapTokenLookup")
-        .mockReturnValue(lookup as any);
+      vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue(
+        lookup as any,
+      );
       renderSearchAsset();
       await screen.findByTestId("search-asset-popular");
       await waitFor(() => expect(lookup.fetchData).toHaveBeenCalled());
@@ -428,12 +428,12 @@ describe("SearchAsset", () => {
     });
 
     it("drops a pending search's loader once the field is cleared back to Popular", async () => {
-      const searchSpy = jest
+      const searchSpy = vi
         .spyOn(ApiInternal, "getStellarExpertAssets")
         .mockImplementation(() => new Promise(() => {}));
-      jest
-        .spyOn(UseSwapTokenLookup, "useSwapTokenLookup")
-        .mockReturnValue(lookupWith([aqua]) as any);
+      vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue(
+        lookupWith([aqua]) as any,
+      );
       const { container } = renderSearchAsset();
       await screen.findByTestId("search-asset-popular");
 
@@ -456,16 +456,14 @@ describe("SearchAsset", () => {
     });
 
     it("opens an unscanned Popular token's details with Proceed with caution", async () => {
-      jest
-        .spyOn(ApiInternal, "getTokenPrices")
-        .mockImplementation(() => new Promise(() => {}));
-      jest
-        .spyOn(UseSwapTokenLookup, "useSwapTokenLookup")
-        .mockReturnValue(
-          lookupWith([
-            { ...aqua, securityLevel: SecurityLevel.UNABLE_TO_SCAN },
-          ]) as any,
-        );
+      vi.spyOn(ApiInternal, "getTokenPrices").mockImplementation(
+        () => new Promise(() => {}),
+      );
+      vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue(
+        lookupWith([
+          { ...aqua, securityLevel: SecurityLevel.UNABLE_TO_SCAN },
+        ]) as any,
+      );
       render(
         <Wrapper
           routes={[ROUTES.searchAsset]}
@@ -501,8 +499,8 @@ describe("SearchAsset", () => {
     });
 
     it("shows the loader while Popular is cold-loading", async () => {
-      jest.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
-        fetchData: jest.fn().mockResolvedValue(undefined),
+      vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
+        fetchData: vi.fn().mockResolvedValue(undefined),
         state: { state: RequestState.LOADING, error: null, data: null },
       } as any);
       const { container } = renderSearchAsset();
@@ -515,9 +513,9 @@ describe("SearchAsset", () => {
     });
 
     it("shows nothing when discovery is down", async () => {
-      jest
-        .spyOn(UseSwapTokenLookup, "useSwapTokenLookup")
-        .mockReturnValue(lookupWith([], { isFallback: true }) as any);
+      vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue(
+        lookupWith([], { isFallback: true }) as any,
+      );
       const { container } = renderSearchAsset();
 
       await screen.findByTestId("hidden-assets-btn");
@@ -527,14 +525,14 @@ describe("SearchAsset", () => {
     });
 
     it("passes hidden held tokens to the lookup so Popular leaves them out", async () => {
-      jest.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
+      vi.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
         hiddenAssets: { [TEST_USDC_CANONICAL]: "hidden" },
         error: "",
       } as any);
       const lookup = lookupWith([aqua]);
-      jest
-        .spyOn(UseSwapTokenLookup, "useSwapTokenLookup")
-        .mockReturnValue(lookup as any);
+      vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue(
+        lookup as any,
+      );
       renderSearchAsset();
 
       await waitFor(() => {

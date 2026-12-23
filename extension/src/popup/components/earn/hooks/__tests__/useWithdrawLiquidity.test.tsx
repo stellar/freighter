@@ -1,3 +1,4 @@
+import type { MockedFunction } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import { act, renderHook, waitFor } from "@testing-library/react";
@@ -17,12 +18,14 @@ import {
   WithdrawLiquidityToken,
 } from "popup/components/earn/hooks/useWithdrawLiquidity";
 
-jest.mock("popup/helpers/blendLiquidity", () => ({
-  ...jest.requireActual("popup/helpers/blendLiquidity"),
-  readBlendReserveLiquidity: jest.fn(),
+vi.mock("popup/helpers/blendLiquidity", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/blendLiquidity")>(
+    "popup/helpers/blendLiquidity",
+  )),
+  readBlendReserveLiquidity: vi.fn(),
 }));
 
-const mockRead = readBlendReserveLiquidity as jest.MockedFunction<
+const mockRead = readBlendReserveLiquidity as MockedFunction<
   typeof readBlendReserveLiquidity
 >;
 

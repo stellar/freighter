@@ -3,7 +3,8 @@ import { render, screen, fireEvent } from "@testing-library/react";
 
 import { SwapPickerSections } from "../index";
 
-jest.mock("react-i18next", () => ({
+vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: vi.fn() },
   useTranslation: () => ({
     t: (key: string, opts?: { term?: string }) =>
       opts?.term ? key.replace("{{term}}", opts.term) : key,
@@ -12,7 +13,7 @@ jest.mock("react-i18next", () => ({
 
 // Stub BalanceRow and AssetListRow to simple markers so tests assert section
 // structure without depending on row internals.
-jest.mock("popup/components/BalanceRow", () => ({
+vi.mock("popup/components/BalanceRow", () => ({
   BalanceRow: ({
     code,
     hasDivider,
@@ -22,7 +23,7 @@ jest.mock("popup/components/BalanceRow", () => ({
   }) => <div data-testid={`row-${code}`} data-divider={String(!!hasDivider)} />,
 }));
 
-jest.mock("popup/components/AssetListRow", () => ({
+vi.mock("popup/components/AssetListRow", () => ({
   AssetListRow: ({
     code,
     domain,
@@ -59,7 +60,7 @@ const emptyResult = {
 };
 
 const baseProps = {
-  onClickAsset: jest.fn(),
+  onClickAsset: vi.fn(),
   stellarExpertUrl: "https://stellar.expert/explorer/public",
 };
 
@@ -310,7 +311,7 @@ describe("SwapPickerSections", () => {
   });
 
   it("View details on a Popular row calls onViewDetails with that record", () => {
-    const onViewDetails = jest.fn();
+    const onViewDetails = vi.fn();
     const aqua = rec("AQUA");
     render(
       <SwapPickerSections
@@ -329,7 +330,7 @@ describe("SwapPickerSections", () => {
   });
 
   it("View details on a Your tokens row calls onViewDetails with that record", () => {
-    const onViewDetails = jest.fn();
+    const onViewDetails = vi.fn();
     const usdc = rec("USDC", true);
     render(
       <SwapPickerSections
@@ -346,7 +347,7 @@ describe("SwapPickerSections", () => {
   });
 
   it("a Your tokens row matched by a search reports the search section", () => {
-    const onViewDetails = jest.fn();
+    const onViewDetails = vi.fn();
     const usdc = rec("USDC", true);
     render(
       <SwapPickerSections

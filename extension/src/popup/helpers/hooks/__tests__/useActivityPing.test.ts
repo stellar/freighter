@@ -1,24 +1,25 @@
+import type { Mock } from "vitest";
 import { renderHook } from "@testing-library/react";
 
 import { sendMessageToBackground } from "@shared/api/helpers/extensionMessaging";
 import { SERVICE_TYPES } from "@shared/constants/services";
 import { useActivityPing } from "../useActivityPing";
 
-jest.mock("@shared/api/helpers/extensionMessaging", () => ({
-  sendMessageToBackground: jest.fn().mockResolvedValue({}),
+vi.mock("@shared/api/helpers/extensionMessaging", () => ({
+  sendMessageToBackground: vi.fn().mockResolvedValue({}),
 }));
 
 const activityEvents = ["mousedown", "keydown", "touchstart", "wheel"];
 
 describe("useActivityPing", () => {
   beforeEach(() => {
-    jest.useFakeTimers();
-    jest.setSystemTime(10_000);
-    (sendMessageToBackground as jest.Mock).mockClear();
+    vi.useFakeTimers();
+    vi.setSystemTime(10_000);
+    (sendMessageToBackground as Mock).mockClear();
   });
 
   afterEach(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   it("sends USER_ACTIVITY on the first event and throttles events within 5 seconds", () => {
@@ -38,9 +39,9 @@ describe("useActivityPing", () => {
     renderHook(() => useActivityPing(true));
 
     window.dispatchEvent(new MouseEvent("mousedown"));
-    jest.setSystemTime(14_999);
+    vi.setSystemTime(14_999);
     window.dispatchEvent(new WheelEvent("wheel"));
-    jest.setSystemTime(15_000);
+    vi.setSystemTime(15_000);
     window.dispatchEvent(new WheelEvent("wheel"));
 
     expect(sendMessageToBackground).toHaveBeenCalledTimes(2);
@@ -50,16 +51,16 @@ describe("useActivityPing", () => {
     renderHook(() => useActivityPing(true));
 
     for (const eventName of activityEvents) {
-      (sendMessageToBackground as jest.Mock).mockClear();
-      jest.setSystemTime(Date.now() + 5_000);
+      (sendMessageToBackground as Mock).mockClear();
+      vi.setSystemTime(Date.now() + 5_000);
       window.dispatchEvent(new Event(eventName));
       expect(sendMessageToBackground).toHaveBeenCalledTimes(1);
     }
   });
 
   it("cleans up listeners on unmount", () => {
-    const addSpy = jest.spyOn(window, "addEventListener");
-    const removeSpy = jest.spyOn(window, "removeEventListener");
+    const addSpy = vi.spyOn(window, "addEventListener");
+    const removeSpy = vi.spyOn(window, "removeEventListener");
 
     const { unmount } = renderHook(() => useActivityPing(true));
     unmount();
@@ -76,7 +77,7 @@ describe("useActivityPing", () => {
   });
 
   it("does not register listeners when locked", () => {
-    const addSpy = jest.spyOn(window, "addEventListener");
+    const addSpy = vi.spyOn(window, "addEventListener");
 
     renderHook(() => useActivityPing(false));
     window.dispatchEvent(new MouseEvent("mousedown"));

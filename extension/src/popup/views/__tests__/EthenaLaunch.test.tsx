@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -8,17 +9,21 @@ import { ROUTES } from "popup/constants/routes";
 import { Wrapper } from "popup/__testHelpers__";
 import { EthenaLaunch } from "popup/views/EthenaLaunch";
 
-jest.mock("popup/helpers/navigate", () => ({
-  ...jest.requireActual("popup/helpers/navigate"),
-  openTab: jest.fn(),
+vi.mock("popup/helpers/navigate", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/navigate")>(
+    "popup/helpers/navigate",
+  )),
+  openTab: vi.fn(),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
 }));
 
-const mockEmitMetric = emitMetric as jest.Mock;
+const mockEmitMetric = emitMetric as Mock;
 
 // The calls that reported the named event, each as [name, properties?].
 const eventsNamed = (name: string) =>
@@ -26,7 +31,8 @@ const eventsNamed = (name: string) =>
 
 // The global mock returns keys verbatim; the per-token labels need their
 // {{code}} filled in to be told apart.
-jest.mock("react-i18next", () => ({
+vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: vi.fn() },
   useTranslation: () => ({
     t: (key: string, values: Record<string, string> = {}) =>
       Object.entries(values).reduce(
@@ -36,9 +42,7 @@ jest.mock("react-i18next", () => ({
   }),
 }));
 
-const { openTab } = jest.requireMock<typeof import("popup/helpers/navigate")>(
-  "popup/helpers/navigate",
-);
+const { openTab } = await import("popup/helpers/navigate");
 
 // From XLM (token0) to each token (token1), by their Mainnet token contracts.
 const SUSHI_USDE_URL =
@@ -102,7 +106,7 @@ const renderFromBanner = () =>
 
 describe("EthenaLaunch", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("introduces Ethena and both of its tokens", () => {
@@ -158,15 +162,15 @@ describe("EthenaLaunch", () => {
       const cue = screen.getByRole("button", {
         name: "Scroll to discover tokens",
       });
-      const scrollTo = jest.fn();
+      const scrollTo = vi.fn();
       page.scrollTo = scrollTo;
       page.scrollTop = 20;
-      jest
-        .spyOn(page, "getBoundingClientRect")
-        .mockReturnValue({ top: 0 } as DOMRect);
-      jest
-        .spyOn(cue, "getBoundingClientRect")
-        .mockReturnValue({ top: 544 } as DOMRect);
+      vi.spyOn(page, "getBoundingClientRect").mockReturnValue({
+        top: 0,
+      } as DOMRect);
+      vi.spyOn(cue, "getBoundingClientRect").mockReturnValue({
+        top: 544,
+      } as DOMRect);
       Object.defineProperty(
         screen.getByTestId("ethena-launch-header"),
         "offsetHeight",
@@ -176,7 +180,7 @@ describe("EthenaLaunch", () => {
     };
 
     afterEach(() => {
-      jest.restoreAllMocks();
+      vi.restoreAllMocks();
     });
 
     it("scrolls the tokens up until the cue is 20px below the bar", async () => {
@@ -192,7 +196,7 @@ describe("EthenaLaunch", () => {
     });
 
     it("jumps there instead under reduced motion", async () => {
-      jest.spyOn(window, "matchMedia").mockImplementation(
+      vi.spyOn(window, "matchMedia").mockImplementation(
         (query: string) =>
           ({
             matches: query === "(prefers-reduced-motion: reduce)",

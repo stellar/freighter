@@ -8,20 +8,20 @@ import { RequestState } from "constants/request";
 import { Wrapper } from "popup/__testHelpers__";
 import { ROUTES } from "popup/constants/routes";
 
-const mockFetchData = jest.fn();
+const mockFetchData = vi.hoisted(() => vi.fn());
 let mockState: { state: RequestState; data: unknown } = {
   state: RequestState.IDLE,
   data: null,
 };
 
-jest.mock("popup/views/Account/hooks/useGetAccountHistoryData", () => ({
+vi.mock("popup/views/Account/hooks/useGetAccountHistoryData", () => ({
   useGetAccountHistoryData: () => ({
     state: mockState,
     fetchData: mockFetchData,
   }),
 }));
 
-jest.mock("popup/components/account/AssetDetail", () => ({
+vi.mock("popup/components/account/AssetDetail", () => ({
   AssetDetail: ({
     selectedAsset,
     source,
@@ -49,7 +49,7 @@ jest.mock("popup/components/account/AssetDetail", () => ({
   ),
 }));
 
-jest.mock("popup/components/account/AssetDetail/NonHeldAssetDetail", () => ({
+vi.mock("popup/components/account/AssetDetail/NonHeldAssetDetail", () => ({
   NonHeldAssetDetail: ({ asset, source, swapTo }: any) => (
     <div
       data-testid="non-held-detail"
@@ -78,7 +78,7 @@ const descriptor = (canonical: string) => ({
 
 const renderSheet = (
   asset: ReturnType<typeof descriptor> | null,
-  onClose = jest.fn(),
+  onClose = vi.fn(),
   swapTo?: { code: string; side: "to" | "from"; onSelect: () => void },
 ) =>
   render(
@@ -116,7 +116,7 @@ describe("AssetDetailSheet", () => {
   });
 
   it("fetches cached history once when held-ness resolves after the sheet opened", () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     const asset = descriptor("native");
     const ui = (balances: any) => (
       <Wrapper routes={[ROUTES.account]} state={{}}>
@@ -156,7 +156,7 @@ describe("AssetDetailSheet", () => {
           asset={descriptor("native")}
           accountBalances={accountBalances}
           source={TokenChartSource.AddToken}
-          onClose={jest.fn()}
+          onClose={vi.fn()}
           isAssetHidden={(canonical) => canonical === "native"}
         />
       </Wrapper>,
@@ -193,8 +193,8 @@ describe("AssetDetailSheet", () => {
   });
 
   it("hands swapTo to whichever view it renders", () => {
-    const onSelect = jest.fn();
-    const { unmount } = renderSheet(descriptor("native"), jest.fn(), {
+    const onSelect = vi.fn();
+    const { unmount } = renderSheet(descriptor("native"), vi.fn(), {
       code: "XLM",
       side: "to",
       onSelect,
@@ -209,7 +209,7 @@ describe("AssetDetailSheet", () => {
       descriptor(
         "ZZZ:GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM",
       ),
-      jest.fn(),
+      vi.fn(),
       { code: "ZZZ", side: "to", onSelect },
     );
     expect(
@@ -224,7 +224,7 @@ describe("AssetDetailSheet", () => {
   });
 
   it("renders nothing while closed and calls onClose when the sheet closes", () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     const { unmount } = renderSheet(null, onClose);
     expect(screen.queryByTestId("asset-detail")).toBeNull();
     expect(screen.queryByTestId("non-held-detail")).toBeNull();

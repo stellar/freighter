@@ -1,3 +1,4 @@
+import type { Mock, MockInstance } from "vitest";
 import React from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -9,20 +10,21 @@ import { ToggleTokenInternal } from "popup/components/manageAssets/ManageAssetRo
 import { emitMetric } from "helpers/metrics";
 import { Wrapper } from "popup/__testHelpers__";
 
-const mockFetchBalances = jest.fn();
+const mockFetchBalances = vi.hoisted(() => vi.fn());
 
-jest.mock("helpers/hooks/useGetBalances", () => ({
+vi.mock("helpers/hooks/useGetBalances", () => ({
   useGetBalances: () => ({ fetchData: mockFetchBalances }),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", () => ({
+  emitMetric: vi.fn(),
 }));
 
 // The global setup mocks `t` as the identity function, which would make the
 // toast assertions below pass against a hard-coded "{{label}}". Interpolate
 // here so they actually prove the token's name reaches the toast.
-jest.mock("react-i18next", () => ({
+vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: vi.fn() },
   useTranslation: () => ({
     t: (str: string, opts?: Record<string, string>) =>
       Object.entries(opts || {}).reduce(
@@ -69,11 +71,11 @@ const renderSheet = ({
     </Wrapper>,
   );
 
-const emitMetricMock = emitMetric as jest.Mock;
+const emitMetricMock = emitMetric as Mock;
 const metricCalls = (name: string) =>
   emitMetricMock.mock.calls.filter(([n]) => n === name).map(([, p]) => p);
 
-const toastTitle = (spy: jest.SpyInstance) =>
+const toastTitle = (spy: MockInstance) =>
   (spy.mock.calls[0][0] as () => React.ReactElement<{ title: string }>)().props
     .title;
 
@@ -82,30 +84,29 @@ describe("ToggleTokenInternal", () => {
     mockFetchBalances.mockResolvedValue({ balances: {} });
     // Nothing hidden unless a test says otherwise, so the post-add cleanup
     // (clearHiddenAssetFlag) has nothing to write.
-    jest
-      .spyOn(ApiInternal, "getHiddenAssets")
-      .mockResolvedValue({ hiddenAssets: {}, error: "" });
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
+      hiddenAssets: {},
+      error: "",
+    });
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
-    jest.clearAllMocks();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
   });
 
   it("leaves the flow open and toasts when the removal fails", async () => {
     // Regression: dispatch resolves for rejected thunks, so a failed removal
     // used to fall through to onSuccess and close Asset Details as if the
     // token were gone.
-    jest.spyOn(console, "error").mockImplementation(() => {});
-    jest
-      .spyOn(ApiInternal, "removeTokenId")
-      .mockRejectedValue(new Error("boom"));
-    const toastSpy = jest
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(ApiInternal, "removeTokenId").mockRejectedValue(new Error("boom"));
+    const toastSpy = vi
       .spyOn(toast, "custom")
       .mockImplementation(() => "toast-id");
 
-    const onCancel = jest.fn();
-    const onSuccess = jest.fn();
+    const onCancel = vi.fn();
+    const onSuccess = vi.fn();
     renderSheet({ isTrustlineActive: true, onCancel, onSuccess });
 
     await userEvent.click(screen.getByText("Confirm"));
@@ -131,13 +132,13 @@ describe("ToggleTokenInternal", () => {
   });
 
   it("closes the flow when the removal succeeds", async () => {
-    jest.spyOn(ApiInternal, "removeTokenId").mockResolvedValue([]);
-    const toastSpy = jest
+    vi.spyOn(ApiInternal, "removeTokenId").mockResolvedValue([]);
+    const toastSpy = vi
       .spyOn(toast, "custom")
       .mockImplementation(() => "toast-id");
 
-    const onCancel = jest.fn();
-    const onSuccess = jest.fn();
+    const onCancel = vi.fn();
+    const onSuccess = vi.fn();
     renderSheet({ isTrustlineActive: true, onCancel, onSuccess });
 
     await userEvent.click(screen.getByText("Confirm"));
@@ -157,8 +158,8 @@ describe("ToggleTokenInternal", () => {
     // Popular's records carry a code but no name.
     renderSheet({
       isTrustlineActive: false,
-      onCancel: jest.fn(),
-      onSuccess: jest.fn(),
+      onCancel: vi.fn(),
+      onSuccess: vi.fn(),
       name: "",
     });
 
@@ -168,13 +169,13 @@ describe("ToggleTokenInternal", () => {
   });
 
   it("reports a code-less token's add by its full contract id", async () => {
-    jest
-      .spyOn(ApiInternal, "addTokenId")
-      .mockResolvedValue({ tokenIdList: [CONTRACT] } as any);
-    const onSuccess = jest.fn();
+    vi.spyOn(ApiInternal, "addTokenId").mockResolvedValue({
+      tokenIdList: [CONTRACT],
+    } as any);
+    const onSuccess = vi.fn();
     renderSheet({
       isTrustlineActive: false,
-      onCancel: jest.fn(),
+      onCancel: vi.fn(),
       onSuccess,
       name: "",
       code: "CCXV…NGBJ",
@@ -188,14 +189,14 @@ describe("ToggleTokenInternal", () => {
   });
 
   it("leaves the flow open and toasts when the add fails", async () => {
-    jest.spyOn(console, "error").mockImplementation(() => {});
-    jest.spyOn(ApiInternal, "addTokenId").mockRejectedValue(new Error("boom"));
-    const toastSpy = jest
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(ApiInternal, "addTokenId").mockRejectedValue(new Error("boom"));
+    const toastSpy = vi
       .spyOn(toast, "custom")
       .mockImplementation(() => "toast-id");
 
-    const onCancel = jest.fn();
-    const onSuccess = jest.fn();
+    const onCancel = vi.fn();
+    const onSuccess = vi.fn();
     renderSheet({ isTrustlineActive: false, onCancel, onSuccess });
 
     await userEvent.click(screen.getByText("Confirm"));
@@ -219,19 +220,19 @@ describe("ToggleTokenInternal", () => {
   });
 
   it("clears a stored hidden flag once the token is added", async () => {
-    jest
-      .spyOn(ApiInternal, "addTokenId")
-      .mockResolvedValue({ tokenIdList: [CONTRACT] } as any);
-    jest.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
+    vi.spyOn(ApiInternal, "addTokenId").mockResolvedValue({
+      tokenIdList: [CONTRACT],
+    } as any);
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
       hiddenAssets: { [CANONICAL]: "hidden" },
       error: "",
     });
-    const changeVisibility = jest
+    const changeVisibility = vi
       .spyOn(ApiInternal, "changeAssetVisibility")
       .mockResolvedValue({ hiddenAssets: {}, error: "" });
 
-    const onSuccess = jest.fn();
-    renderSheet({ isTrustlineActive: false, onCancel: jest.fn(), onSuccess });
+    const onSuccess = vi.fn();
+    renderSheet({ isTrustlineActive: false, onCancel: vi.fn(), onSuccess });
     await userEvent.click(screen.getByText("Confirm"));
 
     await waitFor(() => expect(changeVisibility).toHaveBeenCalledTimes(1));
@@ -248,17 +249,17 @@ describe("ToggleTokenInternal", () => {
   });
 
   it("clears a stored hidden flag once the token is removed", async () => {
-    jest.spyOn(ApiInternal, "removeTokenId").mockResolvedValue([]);
-    jest.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
+    vi.spyOn(ApiInternal, "removeTokenId").mockResolvedValue([]);
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
       hiddenAssets: { [CANONICAL]: "hidden" },
       error: "",
     });
-    const changeVisibility = jest
+    const changeVisibility = vi
       .spyOn(ApiInternal, "changeAssetVisibility")
       .mockResolvedValue({ hiddenAssets: {}, error: "" });
 
-    const onSuccess = jest.fn();
-    renderSheet({ isTrustlineActive: true, onCancel: jest.fn(), onSuccess });
+    const onSuccess = vi.fn();
+    renderSheet({ isTrustlineActive: true, onCancel: vi.fn(), onSuccess });
     await userEvent.click(screen.getByText("Confirm"));
 
     await waitFor(() => expect(changeVisibility).toHaveBeenCalledTimes(1));
@@ -272,21 +273,21 @@ describe("ToggleTokenInternal", () => {
   });
 
   it("leaves the hidden flag alone when the add fails", async () => {
-    jest.spyOn(console, "error").mockImplementation(() => undefined);
-    jest.spyOn(ApiInternal, "addTokenId").mockRejectedValue(new Error("boom"));
-    jest.spyOn(toast, "custom").mockImplementation(() => "toast-id");
-    jest.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(ApiInternal, "addTokenId").mockRejectedValue(new Error("boom"));
+    vi.spyOn(toast, "custom").mockImplementation(() => "toast-id");
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockResolvedValue({
       hiddenAssets: { [CANONICAL]: "hidden" },
       error: "",
     });
-    const changeVisibility = jest
+    const changeVisibility = vi
       .spyOn(ApiInternal, "changeAssetVisibility")
       .mockResolvedValue({ hiddenAssets: {}, error: "" });
 
     renderSheet({
       isTrustlineActive: false,
-      onCancel: jest.fn(),
-      onSuccess: jest.fn(),
+      onCancel: vi.fn(),
+      onSuccess: vi.fn(),
     });
     await userEvent.click(screen.getByText("Confirm"));
 

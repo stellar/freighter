@@ -1,3 +1,4 @@
+import type { Mock, MockInstance } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 
 import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
@@ -5,31 +6,34 @@ import { emitMetric } from "helpers/metrics";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
 import { useSetupAddTokenFlow } from "popup/helpers/useSetupAddTokenFlow";
 
-const mockDispatch = jest.fn();
-let mockHasPrivateKey = true;
+const mockDispatch = vi.hoisted(() => vi.fn());
+let mockHasPrivateKey = vi.hoisted(() => true);
 
-jest.mock("react-redux", () => ({
+vi.mock("react-redux", () => ({
   useDispatch: () => mockDispatch,
   useSelector: (selector: any) => selector(),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  emitMetric: jest.fn().mockResolvedValue(undefined),
+vi.mock("helpers/metrics", () => ({
+  emitMetric: vi.fn().mockResolvedValue(undefined),
 }));
 
-const mockConfirmPassword = jest.fn((password: string) => ({
-  type: "confirmPassword",
-  payload: password,
-})) as jest.Mock & { fulfilled: { match: (action: unknown) => boolean } };
+const mockConfirmPassword = vi.hoisted(
+  () =>
+    vi.fn((password: string) => ({
+      type: "confirmPassword",
+      payload: password,
+    })) as Mock & { fulfilled: { match: (action: unknown) => boolean } },
+);
 mockConfirmPassword.fulfilled = {
   match: (action: unknown) =>
     (action as { type?: string } | undefined)?.type ===
     "confirmPassword/fulfilled",
 };
 
-jest.mock("popup/ducks/accountServices", () => ({
+vi.mock("popup/ducks/accountServices", () => ({
   // A getter defers reading mockConfirmPassword until first use (inside a
-  // test), avoiding a TDZ error from the hoisted jest.mock factory running
+  // test), avoiding a TDZ error from the hoisted vi.mock factory running
   // before the module-level `const mockConfirmPassword = ...` below executes.
   get confirmPassword() {
     return mockConfirmPassword;
@@ -37,22 +41,24 @@ jest.mock("popup/ducks/accountServices", () => ({
   hasPrivateKeySelector: () => mockHasPrivateKey,
 }));
 
-jest.mock("popup/ducks/settings", () => ({
-  settingsNetworkDetailsSelector: () =>
-    jest.requireActual("@shared/constants/stellar").TESTNET_NETWORK_DETAILS,
-}));
+vi.mock("popup/ducks/settings", async () => {
+  const { TESTNET_NETWORK_DETAILS } = await vi.importActual<
+    typeof import("@shared/constants/stellar")
+  >("@shared/constants/stellar");
+  return { settingsNetworkDetailsSelector: () => TESTNET_NETWORK_DETAILS };
+});
 
-const mockClearHiddenAssetFlag = jest.fn().mockResolvedValue(undefined);
-jest.mock("popup/helpers/useHiddenAssets", () => ({
+const mockClearHiddenAssetFlag = vi.fn().mockResolvedValue(undefined);
+vi.mock("popup/helpers/useHiddenAssets", () => ({
   clearHiddenAssetFlag: (...args: unknown[]) =>
     mockClearHiddenAssetFlag(...args),
 }));
 
-const addToken = jest.fn(({ uuid }: { uuid: string }) => ({
+const addToken = vi.fn(({ uuid }: { uuid: string }) => ({
   type: "addToken",
   payload: { uuid },
 }));
-const rejectToken = jest.fn(({ uuid }: { uuid: string }) => ({
+const rejectToken = vi.fn(({ uuid }: { uuid: string }) => ({
   type: "rejectToken",
   payload: { uuid },
 }));
@@ -65,16 +71,16 @@ const setup = () =>
   );
 
 describe("useSetupAddTokenFlow", () => {
-  let closeSpy: jest.SpyInstance;
+  let closeSpy: MockInstance;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     // mockReset (not just clear) so a prior test's mockRejectedValue does not
     // leak into the next and surface as an unhandled rejection.
     mockDispatch.mockReset();
     mockDispatch.mockResolvedValue(undefined);
     mockHasPrivateKey = true;
-    closeSpy = jest.spyOn(window, "close").mockImplementation(() => undefined);
+    closeSpy = vi.spyOn(window, "close").mockImplementation(() => undefined);
   });
 
   afterEach(() => {
@@ -143,7 +149,7 @@ describe("useSetupAddTokenFlow", () => {
 
   it("addTokenAndClose emits failed metric and keeps the popup open when dispatch rejects", async () => {
     mockDispatch.mockRejectedValue(new Error("boom"));
-    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { result } = setup();
 
     let didClose = true;

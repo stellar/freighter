@@ -5,12 +5,12 @@ import { showToast } from "popup/basics/shadcn/Toast";
 
 describe("showToast", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("dismisses the toast on screen before showing the next one", () => {
-    const dismissSpy = jest.spyOn(toast, "dismiss");
-    const customSpy = jest.spyOn(toast, "custom");
+    const dismissSpy = vi.spyOn(toast, "dismiss");
+    const customSpy = vi.spyOn(toast, "custom");
 
     showToast(() => <div>first</div>);
     showToast(() => <div>second</div>);
@@ -24,7 +24,7 @@ describe("showToast", () => {
   });
 
   it("passes a duration through to sonner", () => {
-    const customSpy = jest.spyOn(toast, "custom");
+    const customSpy = vi.spyOn(toast, "custom");
     const render = () => <div>timed</div>;
 
     showToast(render, { duration: 2000 });

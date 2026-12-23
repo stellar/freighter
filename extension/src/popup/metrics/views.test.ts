@@ -1,30 +1,31 @@
-// helpers/metrics is globally auto-mocked (see config/jest/setupTests.tsx), but
+// helpers/metrics is globally auto-mocked (see config/vitest/setup.tsx), but
 // that stub omits emitScreenViewed and does not let us capture the registered
-// navigate handler. Provide an explicit mock with jest.fn spies so we can grab
+// navigate handler. Provide an explicit mock with vi.fn spies so we can grab
 // the handler and assert exactly what it emits.
-jest.mock("helpers/metrics", () => ({
-  registerHandler: jest.fn(),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+import type { Mock } from "vitest";
+vi.mock("helpers/metrics", () => ({
+  registerHandler: vi.fn(),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
-jest.mock("popup/ducks/views", () => ({
+vi.mock("popup/ducks/views", () => ({
   navigate: { type: "views/navigate" },
 }));
-jest.mock("helpers/stellar", () => ({
-  getTransactionInfo: jest.fn(() => ({
+vi.mock("helpers/stellar", () => ({
+  getTransactionInfo: vi.fn(() => ({
     operations: [{}, {}, {}],
     operationTypes: ["payment"],
   })),
 }));
-jest.mock("helpers/urls", () => ({
-  parsedSearchParam: jest.fn(() => ({ url: "https://example.org/path" })),
-  getUrlHostname: jest.fn(() => "example.org"),
-  getUrlDomain: jest.fn(() => "example"),
+vi.mock("helpers/urls", () => ({
+  parsedSearchParam: vi.fn(() => ({ url: "https://example.org/path" })),
+  getUrlHostname: vi.fn(() => "example.org"),
+  getUrlDomain: vi.fn(() => "example"),
 }));
-jest.mock("popup/helpers/isSidebarMode", () => ({
-  isSidebarMode: jest.fn(() => false),
+vi.mock("popup/helpers/isSidebarMode", () => ({
+  isSidebarMode: vi.fn(() => false),
 }));
-jest.mock("@sentry/browser", () => ({ captureException: jest.fn() }));
+vi.mock("@sentry/browser", () => ({ captureException: vi.fn() }));
 
 import { captureException } from "@sentry/browser";
 import { registerHandler, emitMetric, emitScreenViewed } from "helpers/metrics";
@@ -37,7 +38,7 @@ import { ROUTES_WITHOUT_SCREEN_VIEW } from "popup/metrics/views";
 type NavHandler = (state: unknown, action: unknown) => void;
 
 const getHandler = (): NavHandler => {
-  const calls = (registerHandler as jest.Mock).mock.calls;
+  const calls = (registerHandler as Mock).mock.calls;
   return calls[calls.length - 1][1] as NavHandler;
 };
 
@@ -49,12 +50,12 @@ const fireNavigate = (pathname: string, search = "") =>
 
 describe("views navigate handler → screen.viewed", () => {
   beforeEach(() => {
-    (emitScreenViewed as jest.Mock).mockClear();
-    (emitMetric as jest.Mock).mockClear();
+    (emitScreenViewed as Mock).mockClear();
+    (emitMetric as Mock).mockClear();
   });
 
   it("registers a single navigate handler", () => {
-    expect((registerHandler as jest.Mock).mock.calls.length).toBeGreaterThan(0);
+    expect((registerHandler as Mock).mock.calls.length).toBeGreaterThan(0);
   });
 
   it("emits screen.viewed (never a legacy emitMetric screen event) for a plain screen", () => {
@@ -82,7 +83,7 @@ describe("views navigate handler → screen.viewed", () => {
 
   it("does not emit a screen-view for the withdraw container route", () => {
     // Like Earn's: the withdrawal's own steps report its screens.
-    (captureException as jest.Mock).mockClear();
+    (captureException as Mock).mockClear();
     fireNavigate(ROUTES.earnWithdraw);
     expect(emitScreenViewed).not.toHaveBeenCalled();
     expect(emitMetric).not.toHaveBeenCalled();
@@ -103,12 +104,12 @@ describe("views navigate handler → screen.viewed", () => {
   });
 
   it("skips (does not throw) and reports to Sentry for an uncatalogued route (D6)", () => {
-    // A route someone added to ROUTES without a SCREEN_BY_ROUTE entry. Babel
+    // A route someone added to ROUTES without a SCREEN_BY_ROUTE entry. Vitest
     // compiles the enum to a plain object, so a member can be added for the
     // duration of the test.
     const routes = ROUTES as unknown as Record<string, string>;
     routes.testOnlyNewRoute = "/some-brand-new-route";
-    (captureException as jest.Mock).mockClear();
+    (captureException as Mock).mockClear();
     try {
       expect(() => fireNavigate("/some-brand-new-route")).not.toThrow();
       expect(emitScreenViewed).not.toHaveBeenCalled();
@@ -125,7 +126,7 @@ describe("views navigate handler → screen.viewed", () => {
   ])("skips without reporting to Sentry for %s", (_label, pathname) => {
     // The router's catch-all redirects these to Home, which emits its own
     // screen-view. A report here would only record that someone typed a URL.
-    (captureException as jest.Mock).mockClear();
+    (captureException as Mock).mockClear();
     expect(() => fireNavigate(pathname)).not.toThrow();
     expect(emitScreenViewed).not.toHaveBeenCalled();
     expect(emitMetric).not.toHaveBeenCalled();
@@ -139,7 +140,7 @@ describe("views navigate handler → screen.viewed", () => {
       step: "success",
     });
 
-    (emitScreenViewed as jest.Mock).mockClear();
+    (emitScreenViewed as Mock).mockClear();
     fireNavigate(ROUTES.recoverAccountSuccess);
     expect(emitScreenViewed).toHaveBeenCalledWith("recover_account_success", {
       flow: "onboarding",
@@ -195,9 +196,9 @@ describe("views navigate handler → screen.viewed", () => {
     );
     const names: string[] = [];
     screenRoutes.forEach((pathname) => {
-      (emitScreenViewed as jest.Mock).mockClear();
+      (emitScreenViewed as Mock).mockClear();
       fireNavigate(pathname, "?url=https://example.org");
-      const call = (emitScreenViewed as jest.Mock).mock.calls[0];
+      const call = (emitScreenViewed as Mock).mock.calls[0];
       expect(call).toBeDefined();
       names.push(call[0] as string);
     });

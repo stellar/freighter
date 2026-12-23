@@ -1,3 +1,4 @@
+import type { MockInstance } from "vitest";
 import {
   MAINNET_NETWORK_DETAILS,
   NetworkDetails,
@@ -13,7 +14,7 @@ import {
   swapSidesMatching,
 } from "../swapQuote";
 
-jest.mock("@sentry/browser", () => ({ captureException: jest.fn() }));
+vi.mock("@sentry/browser", () => ({ captureException: vi.fn() }));
 
 const ACCOUNT = "GCXRLIZUQNZ3YYJDGX6Z445P7FG5WXT7UILBO5CFIYYM7Z7YTIOELC6O";
 const USDC = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -58,21 +59,18 @@ const lifiRoute = {
 };
 
 describe("getSwapQuote", () => {
-  let getSwapQuotes: jest.SpyInstance;
-  let horizonSend: jest.SpyInstance;
-  let horizonReceive: jest.SpyInstance;
+  let getSwapQuotes: MockInstance;
+  let horizonSend: MockInstance;
+  let horizonReceive: MockInstance;
 
   beforeEach(() => {
-    getSwapQuotes = jest.spyOn(GetSwapQuotes, "getSwapQuotes");
-    horizonSend = jest.spyOn(HorizonGetBestPath, "horizonGetBestPath");
-    horizonReceive = jest.spyOn(
-      HorizonGetBestPath,
-      "horizonGetBestReceivePath",
-    );
+    getSwapQuotes = vi.spyOn(GetSwapQuotes, "getSwapQuotes");
+    horizonSend = vi.spyOn(HorizonGetBestPath, "horizonGetBestPath");
+    horizonReceive = vi.spyOn(HorizonGetBestPath, "horizonGetBestReceivePath");
   });
   afterEach(() => {
-    jest.restoreAllMocks();
-    jest.clearAllMocks();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
   });
 
   describe("on a standard network", () => {

@@ -17,7 +17,7 @@ const claimsOf = (call: unknown[]): Record<string, unknown> => {
 
 describe("authedFetch", () => {
   it("returns the response and does not retry on success", async () => {
-    const fetchImpl = jest.fn().mockResolvedValue(resp(200));
+    const fetchImpl = vi.fn().mockResolvedValue(resp(200));
     const r = await authedFetch({
       keypair: KP,
       baseUrl: "http://x",
@@ -31,7 +31,7 @@ describe("authedFetch", () => {
   });
 
   it("regenerates the JWT and retries once on 401, returning the retry result", async () => {
-    const fetchImpl = jest
+    const fetchImpl = vi
       .fn()
       .mockResolvedValueOnce(resp(401))
       .mockResolvedValueOnce(resp(200));
@@ -48,7 +48,7 @@ describe("authedFetch", () => {
   });
 
   it("passes the abort signal to the request and to its 401 retry", async () => {
-    const fetchImpl = jest
+    const fetchImpl = vi
       .fn()
       .mockResolvedValueOnce(resp(401))
       .mockResolvedValueOnce(resp(200));
@@ -68,7 +68,7 @@ describe("authedFetch", () => {
   });
 
   it("retries at most once on persistent 401", async () => {
-    const fetchImpl = jest.fn().mockResolvedValue(resp(401));
+    const fetchImpl = vi.fn().mockResolvedValue(resp(401));
     const r = await authedFetch({
       keypair: KP,
       baseUrl: "http://x",
@@ -81,7 +81,7 @@ describe("authedFetch", () => {
   });
 
   it("sets Content-Type: application/json for non-GET by default", async () => {
-    const fetchImpl = jest.fn().mockResolvedValue(resp(201));
+    const fetchImpl = vi.fn().mockResolvedValue(resp(201));
     await authedFetch({
       keypair: KP,
       baseUrl: "http://x",
@@ -100,7 +100,7 @@ describe("authedFetch", () => {
   it("upper-cases the wire method so it matches the signed methodAndPath", async () => {
     // fetch does not auto-uppercase PATCH/custom verbs; authedFetch must, or the
     // server's r.Method ("patch") won't match the JWT's "PATCH ..." claim -> 401.
-    const fetchImpl = jest.fn().mockResolvedValue(resp(200));
+    const fetchImpl = vi.fn().mockResolvedValue(resp(200));
     await authedFetch({
       keypair: KP,
       baseUrl: "http://x",
@@ -116,7 +116,7 @@ describe("authedFetch", () => {
     // INDEXER_V2_URL is "<host>/api/v1"; callers append the endpoint suffix. The
     // signed methodAndPath must be the full URI the server sees, not the bare
     // path fragment, or the request 401s.
-    const fetchImpl = jest.fn().mockResolvedValue(resp(200));
+    const fetchImpl = vi.fn().mockResolvedValue(resp(200));
     await authedFetch({
       keypair: KP,
       baseUrl: "http://x/api/v1",
@@ -131,7 +131,7 @@ describe("authedFetch", () => {
   });
 
   it("includes the query string in the signed request target", async () => {
-    const fetchImpl = jest.fn().mockResolvedValue(resp(200));
+    const fetchImpl = vi.fn().mockResolvedValue(resp(200));
     await authedFetch({
       keypair: KP,
       baseUrl: "http://x/api/v1",
@@ -145,7 +145,7 @@ describe("authedFetch", () => {
   });
 
   it("strips a trailing slash from baseUrl when building the URL", async () => {
-    const fetchImpl = jest.fn().mockResolvedValue(resp(200));
+    const fetchImpl = vi.fn().mockResolvedValue(resp(200));
     await authedFetch({
       keypair: KP,
       baseUrl: "http://x/",

@@ -7,41 +7,41 @@ import {
 } from "constants/localStorageTypes";
 import { DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES } from "@shared/constants/autoLock";
 
-jest.mock("background/helpers/account", () => ({
-  getAllowList: jest.fn().mockResolvedValue([]),
-  getAssetsLists: jest.fn().mockResolvedValue([]),
-  getIsExperimentalModeEnabled: jest.fn().mockResolvedValue(false),
-  getIsHashSigningEnabled: jest.fn().mockResolvedValue(false),
-  getIsHideDustEnabled: jest.fn().mockResolvedValue(true),
-  getIsMemoValidationEnabled: jest.fn().mockResolvedValue(true),
-  getIsNonSSLEnabled: jest.fn().mockResolvedValue(false),
-  getIsHardwareWalletActive: jest.fn().mockResolvedValue(false),
-  getNetworkDetails: jest.fn().mockResolvedValue({
+vi.mock("background/helpers/account", () => ({
+  getAllowList: vi.fn().mockResolvedValue([]),
+  getAssetsLists: vi.fn().mockResolvedValue([]),
+  getIsExperimentalModeEnabled: vi.fn().mockResolvedValue(false),
+  getIsHashSigningEnabled: vi.fn().mockResolvedValue(false),
+  getIsHideDustEnabled: vi.fn().mockResolvedValue(true),
+  getIsMemoValidationEnabled: vi.fn().mockResolvedValue(true),
+  getIsNonSSLEnabled: vi.fn().mockResolvedValue(false),
+  getIsHardwareWalletActive: vi.fn().mockResolvedValue(false),
+  getNetworkDetails: vi.fn().mockResolvedValue({
     network: "TESTNET",
     networkName: "Test Net",
     networkUrl: "https://horizon-testnet.stellar.org",
     networkPassphrase: "Test SDF Network ; September 2015",
   }),
-  getNetworksList: jest.fn().mockResolvedValue([]),
-  verifySorobanRpcUrls: jest.fn().mockResolvedValue(undefined),
-  getFeatureFlags: jest.fn().mockResolvedValue({ useSorobanPublic: false }),
-  getOverriddenBlockaidResponse: jest.fn().mockResolvedValue(null),
+  getNetworksList: vi.fn().mockResolvedValue([]),
+  verifySorobanRpcUrls: vi.fn().mockResolvedValue(undefined),
+  getFeatureFlags: vi.fn().mockResolvedValue({ useSorobanPublic: false }),
+  getOverriddenBlockaidResponse: vi.fn().mockResolvedValue(null),
 }));
 
 (global as any).chrome = {
   sidePanel: {
-    setPanelBehavior: jest.fn().mockResolvedValue(undefined),
+    setPanelBehavior: vi.fn().mockResolvedValue(undefined),
   },
 };
 
 describe("loadSettings isOpenSidebarByDefault", () => {
   it("returns true when storage value is boolean true", async () => {
     const localStore = {
-      getItem: jest.fn().mockImplementation((key: string) => {
+      getItem: vi.fn().mockImplementation((key: string) => {
         if (key === IS_OPEN_SIDEBAR_BY_DEFAULT_ID) return Promise.resolve(true);
         return Promise.resolve(null);
       }),
-      setItem: jest.fn(),
+      setItem: vi.fn(),
     } as any;
 
     const result = await loadSettings({ localStore });
@@ -50,12 +50,12 @@ describe("loadSettings isOpenSidebarByDefault", () => {
 
   it("returns false when storage value is boolean false", async () => {
     const localStore = {
-      getItem: jest.fn().mockImplementation((key: string) => {
+      getItem: vi.fn().mockImplementation((key: string) => {
         if (key === IS_OPEN_SIDEBAR_BY_DEFAULT_ID)
           return Promise.resolve(false);
         return Promise.resolve(null);
       }),
-      setItem: jest.fn(),
+      setItem: vi.fn(),
     } as any;
 
     const result = await loadSettings({ localStore });
@@ -64,8 +64,8 @@ describe("loadSettings isOpenSidebarByDefault", () => {
 
   it("returns false when storage value is null", async () => {
     const localStore = {
-      getItem: jest.fn().mockResolvedValue(null),
-      setItem: jest.fn(),
+      getItem: vi.fn().mockResolvedValue(null),
+      setItem: vi.fn(),
     } as any;
 
     const result = await loadSettings({ localStore });
@@ -83,19 +83,19 @@ describe("saveSettings isOpenSidebarByDefault", () => {
 
   const makeSessionTimer = () =>
     ({
-      resetSession: jest.fn().mockResolvedValue(undefined),
-      startSession: jest.fn().mockResolvedValue(undefined),
-      stopSession: jest.fn().mockResolvedValue(undefined),
+      resetSession: vi.fn().mockResolvedValue(undefined),
+      startSession: vi.fn().mockResolvedValue(undefined),
+      stopSession: vi.fn().mockResolvedValue(undefined),
     }) as any;
 
   it("calls setPanelBehavior with the boolean from the request", async () => {
     const localStore = {
-      getItem: jest.fn().mockImplementation((key: string) => {
+      getItem: vi.fn().mockImplementation((key: string) => {
         if (key === IS_OPEN_SIDEBAR_BY_DEFAULT_ID) return Promise.resolve(true);
         if (key === AUTO_LOCK_TIMEOUT_MINUTES_ID) return Promise.resolve(15);
         return Promise.resolve(null);
       }),
-      setItem: jest.fn().mockResolvedValue(undefined),
+      setItem: vi.fn().mockResolvedValue(undefined),
     } as any;
 
     const request = {
@@ -121,13 +121,13 @@ describe("saveSettings isOpenSidebarByDefault", () => {
 
   it("returns boolean false after saving false", async () => {
     const localStore = {
-      getItem: jest.fn().mockImplementation((key: string) => {
+      getItem: vi.fn().mockImplementation((key: string) => {
         if (key === IS_OPEN_SIDEBAR_BY_DEFAULT_ID)
           return Promise.resolve(false);
         if (key === AUTO_LOCK_TIMEOUT_MINUTES_ID) return Promise.resolve(15);
         return Promise.resolve(null);
       }),
-      setItem: jest.fn().mockResolvedValue(undefined),
+      setItem: vi.fn().mockResolvedValue(undefined),
     } as any;
 
     const request = {
@@ -159,9 +159,9 @@ describe("saveSettings autoLockTimeoutMinutes", () => {
 
   const makeSessionTimer = () =>
     ({
-      resetSession: jest.fn().mockResolvedValue(undefined),
-      startSession: jest.fn().mockResolvedValue(undefined),
-      stopSession: jest.fn().mockResolvedValue(undefined),
+      resetSession: vi.fn().mockResolvedValue(undefined),
+      startSession: vi.fn().mockResolvedValue(undefined),
+      stopSession: vi.fn().mockResolvedValue(undefined),
     }) as any;
 
   const makeLocalStore = (
@@ -169,7 +169,7 @@ describe("saveSettings autoLockTimeoutMinutes", () => {
     hasTempStore: boolean = true,
   ) =>
     ({
-      getItem: jest.fn().mockImplementation((key: string) => {
+      getItem: vi.fn().mockImplementation((key: string) => {
         if (key === AUTO_LOCK_TIMEOUT_MINUTES_ID)
           return Promise.resolve(storedTimeout);
         if (key === IS_OPEN_SIDEBAR_BY_DEFAULT_ID)
@@ -181,8 +181,8 @@ describe("saveSettings autoLockTimeoutMinutes", () => {
         }
         return Promise.resolve(null);
       }),
-      setItem: jest.fn().mockResolvedValue(undefined),
-      remove: jest.fn().mockResolvedValue(undefined),
+      setItem: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
     }) as any;
 
   const baseRequest = {
@@ -268,7 +268,7 @@ describe("saveSettings autoLockTimeoutMinutes", () => {
     const sessionTimer = makeSessionTimer();
     const sessionStore = {
       getState: () => ({ session: { hashKey: { key: "k" } } }),
-      dispatch: jest.fn(),
+      dispatch: vi.fn(),
     } as any;
 
     await saveSettings({
@@ -287,11 +287,11 @@ describe("saveSettings autoLockTimeoutMinutes", () => {
 describe("loadSettings autoLockTimeoutMinutes", () => {
   it("returns the stored timeout when valid", async () => {
     const localStore = {
-      getItem: jest.fn().mockImplementation((key: string) => {
+      getItem: vi.fn().mockImplementation((key: string) => {
         if (key === AUTO_LOCK_TIMEOUT_MINUTES_ID) return Promise.resolve(30);
         return Promise.resolve(null);
       }),
-      setItem: jest.fn(),
+      setItem: vi.fn(),
     } as any;
     const result = await loadSettings({ localStore });
     expect(result.autoLockTimeoutMinutes).toBe(30);
@@ -299,8 +299,8 @@ describe("loadSettings autoLockTimeoutMinutes", () => {
 
   it("falls back to the default when storage is empty", async () => {
     const localStore = {
-      getItem: jest.fn().mockResolvedValue(null),
-      setItem: jest.fn(),
+      getItem: vi.fn().mockResolvedValue(null),
+      setItem: vi.fn(),
     } as any;
     const result = await loadSettings({ localStore });
     expect(result.autoLockTimeoutMinutes).toBe(
@@ -310,11 +310,11 @@ describe("loadSettings autoLockTimeoutMinutes", () => {
 
   it("falls back to the default when storage holds an invalid value", async () => {
     const localStore = {
-      getItem: jest.fn().mockImplementation((key: string) => {
+      getItem: vi.fn().mockImplementation((key: string) => {
         if (key === AUTO_LOCK_TIMEOUT_MINUTES_ID) return Promise.resolve(7);
         return Promise.resolve(null);
       }),
-      setItem: jest.fn(),
+      setItem: vi.fn(),
     } as any;
     const result = await loadSettings({ localStore });
     expect(result.autoLockTimeoutMinutes).toBe(

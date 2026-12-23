@@ -3,12 +3,12 @@ import { render, fireEvent, screen } from "@testing-library/react";
 import { AddressTile } from "../index";
 
 // Mock the dependencies
-jest.mock("helpers/stellar", () => ({
+vi.mock("helpers/stellar", () => ({
   truncatedFedAddress: (address: string) => `truncated-fed-${address}`,
   truncatedPublicKey: (address: string) => `truncated-${address}`,
 }));
 
-jest.mock("popup/components/SelectionTile", () => ({
+vi.mock("popup/components/SelectionTile", () => ({
   SelectionTile: ({
     icon,
     primaryText,
@@ -32,7 +32,7 @@ jest.mock("popup/components/SelectionTile", () => ({
 }));
 
 describe("AddressTile", () => {
-  const mockOnClick = jest.fn();
+  const mockOnClick = vi.fn();
   const mockAddress =
     "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 

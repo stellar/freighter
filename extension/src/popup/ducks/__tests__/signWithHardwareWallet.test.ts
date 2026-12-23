@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { configureStore } from "@reduxjs/toolkit";
 import { Keypair, xdr } from "stellar-sdk";
 
@@ -12,16 +13,17 @@ import {
   signWithHardwareWallet,
 } from "../transactionSubmission";
 
-jest.mock("popup/helpers/hardwareConnect", () => ({
-  ...jest.requireActual("popup/helpers/hardwareConnect"),
-  hardwareSign: { Ledger: jest.fn() },
-  hardwareSignAuth: { Ledger: jest.fn() },
-  hardwareSignMessage: { Ledger: jest.fn() },
+vi.mock("popup/helpers/hardwareConnect", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/hardwareConnect")>(
+    "popup/helpers/hardwareConnect",
+  )),
+  hardwareSign: { Ledger: vi.fn() },
+  hardwareSignAuth: { Ledger: vi.fn() },
+  hardwareSignMessage: { Ledger: vi.fn() },
 }));
 
-const { hardwareSignMessage, hardwareSignAuth } = jest.requireMock<
-  typeof import("popup/helpers/hardwareConnect")
->("popup/helpers/hardwareConnect");
+const { hardwareSignMessage, hardwareSignAuth } =
+  await import("popup/helpers/hardwareConnect");
 
 const makeStore = () =>
   configureStore({
@@ -47,12 +49,12 @@ const signMessageArgs = {
 
 describe("signWithHardwareWallet isSignMessage", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("signs the raw message and returns a base64 signature", async () => {
     const signature = deviceKeypair.sign(encodeSep53Message(MESSAGE));
-    (hardwareSignMessage[WalletType.LEDGER] as jest.Mock).mockResolvedValue(
+    (hardwareSignMessage[WalletType.LEDGER] as Mock).mockResolvedValue(
       signature,
     );
 
@@ -74,7 +76,7 @@ describe("signWithHardwareWallet isSignMessage", () => {
     // getWalletPublicKey and hardwareSignMessage each open their own device
     // connection, so a second Ledger — or a swap between the two calls — can
     // sign while the first key is still what gets reported as signerAddress.
-    (hardwareSignMessage[WalletType.LEDGER] as jest.Mock).mockResolvedValue(
+    (hardwareSignMessage[WalletType.LEDGER] as Mock).mockResolvedValue(
       otherKeypair.sign(encodeSep53Message(MESSAGE)),
     );
 
@@ -90,7 +92,7 @@ describe("signWithHardwareWallet isSignMessage", () => {
   it("refuses a signature over a different message", async () => {
     // Guards the digest agreement itself: the signature must cover exactly the
     // SEP-53 encoding of the message the user approved.
-    (hardwareSignMessage[WalletType.LEDGER] as jest.Mock).mockResolvedValue(
+    (hardwareSignMessage[WalletType.LEDGER] as Mock).mockResolvedValue(
       deviceKeypair.sign(encodeSep53Message("a different message")),
     );
 
@@ -110,7 +112,7 @@ describe("signWithHardwareWallet isSignMessage", () => {
   });
 
   it("does not route a message through the auth-entry signer", async () => {
-    (hardwareSignMessage[WalletType.LEDGER] as jest.Mock).mockResolvedValue(
+    (hardwareSignMessage[WalletType.LEDGER] as Mock).mockResolvedValue(
       deviceKeypair.sign(encodeSep53Message(MESSAGE)),
     );
 
@@ -121,7 +123,7 @@ describe("signWithHardwareWallet isSignMessage", () => {
   });
 
   it("rejects with the device error message when signing fails", async () => {
-    (hardwareSignMessage[WalletType.LEDGER] as jest.Mock).mockRejectedValue(
+    (hardwareSignMessage[WalletType.LEDGER] as Mock).mockRejectedValue(
       new Error("SIGN_MESSAGE_APP_VERSION_UNSUPPORTED"),
     );
 

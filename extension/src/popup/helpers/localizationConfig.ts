@@ -7,7 +7,8 @@ i18n
   .use(
     resourcesToBackend((language, namespace, callback) => {
       import(`../locales/${language}/${namespace}.json`)
-        .then((resources) => {
+        // Most keys are sentences, which only the default export carries.
+        .then(({ default: resources }) => {
           callback(
             null as CallbackError,
             resources as boolean | ResourceKey | null | undefined,

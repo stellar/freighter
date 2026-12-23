@@ -11,26 +11,33 @@ const USDC = `USDC:${USDC_ISSUER}`;
 const EURC = "EURC:GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2";
 
 // What the amount step saw on its first render: it starts fetching then.
-const mockFirstSeen: { asset?: string; destinationAsset?: string } = {};
-jest.mock("popup/components/swap/SwapAmount", () => ({
-  SwapAmount: () => {
-    const { useSelector } = jest.requireActual("react-redux");
-    const { transactionSubmissionSelector } = jest.requireActual(
-      "popup/ducks/transactionSubmission",
-    );
-    const { transactionData } = useSelector(transactionSubmissionSelector);
-    if (!("asset" in mockFirstSeen)) {
-      mockFirstSeen.asset = transactionData.asset;
-      mockFirstSeen.destinationAsset = transactionData.destinationAsset;
-    }
-    return <div data-testid="stub-amount" />;
-  },
-}));
+const mockFirstSeen: { asset?: string; destinationAsset?: string } = vi.hoisted(
+  () => ({}),
+);
+vi.mock("popup/components/swap/SwapAmount", async () => {
+  const { useSelector } =
+    await vi.importActual<typeof import("react-redux")>("react-redux");
+  const { transactionSubmissionSelector } = await vi.importActual<
+    typeof import("popup/ducks/transactionSubmission")
+  >("popup/ducks/transactionSubmission");
+  return {
+    SwapAmount: () => {
+      const { transactionData } = useSelector(transactionSubmissionSelector);
+      if (!("asset" in mockFirstSeen)) {
+        mockFirstSeen.asset = transactionData.asset;
+        mockFirstSeen.destinationAsset = transactionData.destinationAsset;
+      }
+      return <div data-testid="stub-amount" />;
+    },
+  };
+});
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
 describe("EarnSwap's seed", () => {
@@ -55,8 +62,8 @@ describe("EarnSwap's seed", () => {
           sourceAsset="native"
           destinationAsset={USDC}
           destinationTokenDetails={null}
-          onDone={jest.fn()}
-          onCancel={jest.fn()}
+          onDone={vi.fn()}
+          onCancel={vi.fn()}
         />
       </Wrapper>,
     );

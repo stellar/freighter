@@ -1,3 +1,4 @@
+import type { MockInstance } from "vitest";
 import { makeDisplayableBalances } from "@shared/helpers/stellar";
 
 const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -28,10 +29,10 @@ const usdcBalance = {
 };
 
 describe("makeDisplayableBalances Blockaid scan", () => {
-  let fetchSpy: jest.SpyInstance;
+  let fetchSpy: MockInstance;
 
   beforeEach(() => {
-    fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue(
+    fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue(
       new Response(
         JSON.stringify({
           data: {

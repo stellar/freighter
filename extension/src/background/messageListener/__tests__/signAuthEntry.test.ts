@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { SERVICE_TYPES } from "@shared/constants/services";
 import {
   EntryQueue,
@@ -11,41 +12,41 @@ const MOCK_PUBLIC_KEY =
   "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF";
 const MOCK_SECRET = "SCZANGBA5YHTNYVVV3C7CAZMCLXPILHSE6PGYIGE2QHKDXUSUONTLHSK";
 
-jest.mock("background/helpers/session", () => ({
-  getEncryptedTemporaryData: jest.fn(),
+vi.mock("background/helpers/session", () => ({
+  getEncryptedTemporaryData: vi.fn(),
 }));
 
-jest.mock("background/helpers/account", () => ({
-  getNetworkDetails: jest.fn().mockResolvedValue({
+vi.mock("background/helpers/account", () => ({
+  getNetworkDetails: vi.fn().mockResolvedValue({
     networkPassphrase: "Test SDF Network ; September 2015",
   }),
 }));
 
-jest.mock("@shared/helpers/stellar", () => {
+vi.mock("@shared/helpers/stellar", () => {
   const signResult = Buffer.from("signed-entry");
   return {
-    getSdk: jest.fn().mockReturnValue({
+    getSdk: vi.fn().mockReturnValue({
       Keypair: {
         fromSecret: () => ({
           publicKey: () =>
             "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF",
-          sign: jest.fn().mockReturnValue(signResult),
+          sign: vi.fn().mockReturnValue(signResult),
         }),
       },
-      hash: jest.fn().mockReturnValue(Buffer.from("hashed")),
+      hash: vi.fn().mockReturnValue(Buffer.from("hashed")),
     }),
   };
 });
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
 const mockLocalStore = {
-  getItem: jest.fn().mockResolvedValue("mock-key-id"),
-  setItem: jest.fn(),
-  remove: jest.fn(),
-  clear: jest.fn(),
+  getItem: vi.fn().mockResolvedValue("mock-key-id"),
+  setItem: vi.fn(),
+  remove: vi.fn(),
+  clear: vi.fn(),
 } as any;
 
 const mockSessionStore = {} as any;
@@ -64,16 +65,18 @@ const makeAuthEntryData = (uuid: string) => ({
 describe("signAuthEntry handler", () => {
   let authEntryQueue: EntryQueue;
   let responseQueue: ResponseQueue<SignAuthEntryResponse>;
-  let mockResponseFn: jest.Mock;
+  let mockResponseFn: Mock;
 
-  beforeEach(() => {
-    jest.clearAllMocks();
+  beforeEach(async () => {
+    vi.clearAllMocks();
     authEntryQueue = [];
     responseQueue = [];
-    mockResponseFn = jest.fn();
+    mockResponseFn = vi.fn();
 
-    const sessionModule = require("background/helpers/session");
-    sessionModule.getEncryptedTemporaryData.mockResolvedValue(MOCK_SECRET);
+    const sessionModule = await import("background/helpers/session");
+    vi.mocked(sessionModule.getEncryptedTemporaryData).mockResolvedValue(
+      MOCK_SECRET,
+    );
   });
 
   it("finds the correct auth entry by uuid and signs it", async () => {
@@ -191,8 +194,10 @@ describe("signAuthEntry handler", () => {
   });
 
   it("returns session timeout error when no private key", async () => {
-    const sessionModule = require("background/helpers/session");
-    sessionModule.getEncryptedTemporaryData.mockResolvedValueOnce("");
+    const sessionModule = await import("background/helpers/session");
+    vi.mocked(sessionModule.getEncryptedTemporaryData).mockResolvedValueOnce(
+      "",
+    );
 
     const request: SignAuthEntryMessage = {
       type: SERVICE_TYPES.SIGN_AUTH_ENTRY,

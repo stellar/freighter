@@ -21,7 +21,7 @@ const MY_MUXED =
   "MAJVUHQV535IYW25XBTWTCUXNHLQN4F2PGIPOOX4DDKL2UPNXUHWUAAAAAAAAAAAAGPZI";
 const COUNTERPARTY = "GBE5XHPAMKKVHJJB6CWOFXIIAWKEJ7SSUNUMYFISYR47HOKIJ6JRA43Y";
 
-const fetchTokenDetails = jest.fn();
+const fetchTokenDetails = vi.fn();
 
 const buildPaymentOperation = ({
   to,
@@ -155,11 +155,11 @@ describe("getRowDataByOpType - classic payment muxed classification", () => {
 
 describe("getRowDataByOpType - Soroban token transfer muxed classification", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("classifies a Soroban token transfer received to the wallet's MUXED address as Received", async () => {
-    jest.spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp").mockReturnValue({
+    vi.spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp").mockReturnValue({
       fnName: SorobanTokenInterface.transfer,
       contractId: CONTRACT_ID,
       from: COUNTERPARTY,
@@ -180,11 +180,11 @@ describe("getRowDataByOpType - Soroban token transfer muxed classification", () 
 
 describe("getRowDataByOpType - Soroban mint muxed classification", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("classifies a mint to the wallet's MUXED address as Received (not Minted)", async () => {
-    jest.spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp").mockReturnValue({
+    vi.spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp").mockReturnValue({
       fnName: SorobanTokenInterface.mint,
       contractId: CONTRACT_ID,
       to: MY_MUXED,
@@ -210,13 +210,13 @@ describe("getRowDataByOpType - Soroban mint muxed classification", () => {
 
 describe("getRowDataByOpType - Soroban asset balance changes muxed classification", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("counts a balance change credited to the wallet's MUXED address as a credit", async () => {
-    jest
-      .spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp")
-      .mockReturnValue(null as any);
+    vi.spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp").mockReturnValue(
+      null as any,
+    );
 
     const operation = buildInvokeHostFnOperation({
       asset_balance_changes: [
@@ -236,9 +236,9 @@ describe("getRowDataByOpType - Soroban asset balance changes muxed classificatio
   });
 
   it("shows a transfer to a muxed contract (W) as sent to the W address", async () => {
-    jest
-      .spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp")
-      .mockReturnValue(null as any);
+    vi.spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp").mockReturnValue(
+      null as any,
+    );
 
     // Horizon reports the base contract as `to` and the mux id separately.
     const operation = buildInvokeHostFnOperation({
@@ -261,9 +261,9 @@ describe("getRowDataByOpType - Soroban asset balance changes muxed classificatio
   });
 
   it("shows a transfer to a muxed account (M) as sent to the M address", async () => {
-    jest
-      .spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp")
-      .mockReturnValue(null as any);
+    vi.spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp").mockReturnValue(
+      null as any,
+    );
 
     // Horizon reports the base account as `to` and the mux id separately,
     // the same way it does for a muxed contract.
@@ -287,9 +287,9 @@ describe("getRowDataByOpType - Soroban asset balance changes muxed classificatio
   });
 
   it("falls back to the base address when the mux id cannot be encoded", async () => {
-    jest
-      .spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp")
-      .mockReturnValue(null as any);
+    vi.spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp").mockReturnValue(
+      null as any,
+    );
 
     const operation = buildInvokeHostFnOperation({
       asset_balance_changes: [
@@ -315,13 +315,13 @@ const NON_NATIVE_CONTRACT =
 
 describe("getRowDataByOpType - Soroban transfer identity", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   // A contract's symbol() is self-reported, so it cannot establish which asset
   // the contract is. Only the contract address can.
   it("does not label a contract as the native asset because it reports that symbol", async () => {
-    jest.spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp").mockReturnValue({
+    vi.spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp").mockReturnValue({
       fnName: SorobanTokenInterface.transfer,
       contractId: NON_NATIVE_CONTRACT,
       amount: "10000000",
@@ -344,7 +344,7 @@ describe("getRowDataByOpType - Soroban transfer identity", () => {
       TESTNET_NETWORK_DETAILS.networkPassphrase as Networks,
     );
 
-    jest.spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp").mockReturnValue({
+    vi.spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp").mockReturnValue({
       fnName: SorobanTokenInterface.transfer,
       contractId: nativeContractId,
       amount: "10000000",

@@ -17,7 +17,7 @@ const renderSheet = (body?: string) =>
       routes={[ROUTES.earn]}
       state={{ settings: { networkDetails: MAINNET_NETWORK_DETAILS } }}
     >
-      <NetworkFeeSheet onClose={jest.fn()} canBuyXlm body={body} />
+      <NetworkFeeSheet onClose={vi.fn()} canBuyXlm body={body} />
     </Wrapper>,
   );
 

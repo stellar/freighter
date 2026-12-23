@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { Asset } from "stellar-sdk";
 
 import { EARN_REQUEST_TIMEOUT_MS } from "@shared/constants/blend";
@@ -7,9 +8,11 @@ import { getTokenDetails } from "@shared/api/internal";
 import { resolveSwapDestination } from "../resolveSwapDestination";
 import { EarnTokenOption } from "../../hooks/useGetEarnTokensData";
 
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  getTokenDetails: jest.fn(),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  getTokenDetails: vi.fn(),
 }));
 
 const { networkPassphrase } = TESTNET_NETWORK_DETAILS;
@@ -39,10 +42,10 @@ const resolve = (option: EarnTokenOption = eurc) =>
   });
 
 describe("resolveSwapDestination", () => {
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => vi.clearAllMocks());
 
   it("reads the canonical off the token's SAC when the row has no issuer", async () => {
-    (getTokenDetails as jest.Mock).mockResolvedValue({
+    (getTokenDetails as Mock).mockResolvedValue({
       name: `EURC:${EURC_ISSUER}`,
     });
 
@@ -54,9 +57,9 @@ describe("resolveSwapDestination", () => {
   // Aborted past Earn's request timeout, which getTokenDetails reports as no
   // details: the swap isn't started, rather than the tap waiting forever.
   it("gives up on a lookup that never answers", async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
-      (getTokenDetails as jest.Mock).mockImplementation(
+      (getTokenDetails as Mock).mockImplementation(
         ({ signal }: { signal: AbortSignal }) =>
           new Promise((resolve) => {
             signal.addEventListener("abort", () => resolve(null));
@@ -64,25 +67,25 @@ describe("resolveSwapDestination", () => {
       );
 
       const result = resolve();
-      await jest.advanceTimersByTimeAsync(EARN_REQUEST_TIMEOUT_MS);
+      await vi.advanceTimersByTimeAsync(EARN_REQUEST_TIMEOUT_MS);
 
       expect(await result).toBeNull();
-      const [{ signal }] = (getTokenDetails as jest.Mock).mock.calls[0];
+      const [{ signal }] = (getTokenDetails as Mock).mock.calls[0];
       expect(signal.aborted).toBe(true);
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
   it("declines a name that resolves to another token", async () => {
     // The swap buys what the pool takes, or nothing.
-    (getTokenDetails as jest.Mock).mockResolvedValue({ name: "native" });
+    (getTokenDetails as Mock).mockResolvedValue({ name: "native" });
 
     expect(await resolve()).toBeNull();
   });
 
   it("declines the same code from another issuer", async () => {
-    (getTokenDetails as jest.Mock).mockResolvedValue({
+    (getTokenDetails as Mock).mockResolvedValue({
       name: `EURC:${OTHER_ISSUER}`,
     });
 
@@ -90,13 +93,13 @@ describe("resolveSwapDestination", () => {
   });
 
   it("declines a name that is not an asset's", async () => {
-    (getTokenDetails as jest.Mock).mockResolvedValue({ name: "Euro Coin" });
+    (getTokenDetails as Mock).mockResolvedValue({ name: "Euro Coin" });
 
     expect(await resolve()).toBeNull();
   });
 
   it("resolves XLM from its SAC", async () => {
-    (getTokenDetails as jest.Mock).mockResolvedValue({ name: "native" });
+    (getTokenDetails as Mock).mockResolvedValue({ name: "native" });
 
     expect(await resolve({ ...eurc, assetId: XLM_SAC, code: "XLM" })).toEqual(
       expect.objectContaining({
@@ -118,7 +121,7 @@ describe("resolveSwapDestination", () => {
   // A contract issuer is what the catalog gives a token it can't tie to a
   // classic asset, which a SAC reported without its canonical also is.
   it("asks the contract when the row's issuer is a contract", async () => {
-    (getTokenDetails as jest.Mock).mockResolvedValue({
+    (getTokenDetails as Mock).mockResolvedValue({
       name: `EURC:${EURC_ISSUER}`,
     });
 
@@ -135,7 +138,7 @@ describe("resolveSwapDestination", () => {
     const tokenContract = new Asset("FOO", OTHER_ISSUER).contractId(
       networkPassphrase,
     );
-    (getTokenDetails as jest.Mock).mockResolvedValue({ name: "Foo Token" });
+    (getTokenDetails as Mock).mockResolvedValue({ name: "Foo Token" });
 
     expect(
       await resolve({
@@ -148,7 +151,7 @@ describe("resolveSwapDestination", () => {
   });
 
   it("declines when the token has no name", async () => {
-    (getTokenDetails as jest.Mock).mockResolvedValue(null);
+    (getTokenDetails as Mock).mockResolvedValue(null);
 
     expect(await resolve()).toBeNull();
   });

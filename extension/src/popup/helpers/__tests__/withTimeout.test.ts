@@ -1,8 +1,8 @@
 import { TimeoutError, withTimeout } from "../withTimeout";
 
 describe("withTimeout", () => {
-  beforeEach(() => jest.useFakeTimers());
-  afterEach(() => jest.useRealTimers());
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
 
   it("settles as the promise does when it beats the timer", async () => {
     await expect(
@@ -12,7 +12,7 @@ describe("withTimeout", () => {
       withTimeout(Promise.reject(new Error("boom")), 100, "read"),
     ).rejects.toThrow("boom");
     // Neither left its timer running.
-    expect(jest.getTimerCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("rejects with a TimeoutError naming the work when the timer wins", async () => {
@@ -21,7 +21,7 @@ describe("withTimeout", () => {
       100,
       "Earn transaction read",
     );
-    jest.advanceTimersByTime(100);
+    vi.advanceTimersByTime(100);
 
     await expect(result).rejects.toBeInstanceOf(TimeoutError);
     await expect(result).rejects.toThrow(
@@ -30,12 +30,12 @@ describe("withTimeout", () => {
   });
 
   it("waits the whole time before giving up", async () => {
-    const onSettled = jest.fn();
+    const onSettled = vi.fn();
     withTimeout(new Promise(() => undefined), 100, "read").catch(onSettled);
 
-    await jest.advanceTimersByTimeAsync(99);
+    await vi.advanceTimersByTimeAsync(99);
     expect(onSettled).not.toHaveBeenCalled();
-    await jest.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(1);
     expect(onSettled).toHaveBeenCalled();
   });
 });

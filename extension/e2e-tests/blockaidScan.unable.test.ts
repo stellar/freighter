@@ -93,9 +93,6 @@ test.describe("BlockAid Scan - Unable to Scan States", () => {
     // Click on the warning banner to view blockaid details
     await page.getByTestId("blockaid-banner-change-trust").click();
 
-    // Wait for pane animation to finish
-    await page.waitForTimeout(1000);
-
     // Should show expanded view with unable-to-scan details
     await expect(
       page.getByTestId("ChangeTrustInternal").getByText("Proceed with caution"),
@@ -156,9 +153,6 @@ test.describe("BlockAid Scan - Unable to Scan States", () => {
 
     // Click on the warning banner to view blockaid details
     await page.getByText("Proceed with caution").click();
-
-    // Wait for pane animation to finish
-    await page.waitForTimeout(1000);
 
     // Should show expanded view with "Unable to scan transaction" detail inside the BlockAid box
     // The text appears in a detail row inside BlockaidDetailsExpanded
@@ -281,9 +275,6 @@ test.describe("BlockAid Scan - Unable to Scan States", () => {
     // Click on the warning banner to view blockaid details
     await page.getByText("Proceed with caution").click();
 
-    // Wait for pane animation to finish
-    await page.waitForTimeout(1000);
-
     // Should show expanded view with unable to scan details
     await expect(page.getByText("Proceed with caution")).toBeVisible();
 
@@ -291,9 +282,6 @@ test.describe("BlockAid Scan - Unable to Scan States", () => {
     await expect(page.locator(".BlockaidDetailsExpanded")).toBeVisible({
       timeout: 5000,
     });
-
-    // Wait a bit more for the content to render
-    await page.waitForTimeout(2000);
 
     // Should show expanded view with "Unable to scan transaction" warning
     await expect(
@@ -355,9 +343,6 @@ test.describe("BlockAid Scan - Unable to Scan States", () => {
     // Click on the warning banner to view blockaid details
     await page.getByText("Proceed with caution").click();
 
-    // Wait for pane animation to finish
-    await page.waitForTimeout(1000);
-
     // Should show unable to scan details
     await expect(page.getByText("Proceed with caution")).toBeVisible();
   });
@@ -404,7 +389,6 @@ test.describe("BlockAid Scan - Unable to Scan Site", () => {
 
     // Expand the blockaid details pane
     await popup.getByTestId("domain-scan-blockaid-banner").click();
-    await popup.waitForTimeout(1000);
 
     // Expanded pane shows "Unable to scan site" detail
     await expect(popup.getByText("Unable to scan site")).toBeVisible();
@@ -450,7 +434,6 @@ test.describe("BlockAid Scan - Unable to Scan Site", () => {
 
     // Expand the blockaid details pane
     await popup.getByTestId("sign-message-blockaid-banner").click();
-    await popup.waitForTimeout(1000);
 
     // Expanded pane shows unable-to-scan title and subtitle
     await expect(popup.getByText("Proceed with caution")).toBeVisible();

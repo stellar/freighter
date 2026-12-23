@@ -20,9 +20,13 @@ import { SLIDEUP_MODAL_TRANSITION_MS } from "popup/components/SlideupModal";
 // flushes inside `act` — so the parent's stale render between a scope change
 // and that report is invisible to it. A stub that never reports makes the
 // header's own handling of a scope change the only thing on trial.
-let reportDelta: ((delta: RangeDeltaState) => void) | null = null;
-jest.mock("popup/components/account/TokenPriceChart", () => ({
-  ...jest.requireActual("popup/components/account/TokenPriceChart"),
+let reportDelta: ((delta: RangeDeltaState) => void) | null = vi.hoisted(
+  () => null,
+);
+vi.mock("popup/components/account/TokenPriceChart", async () => ({
+  ...(await vi.importActual<
+    typeof import("popup/components/account/TokenPriceChart")
+  >("popup/components/account/TokenPriceChart")),
   TokenPriceChart: ({
     onDeltaChange,
   }: {
@@ -33,15 +37,15 @@ jest.mock("popup/components/account/TokenPriceChart", () => ({
   },
 }));
 
-jest
-  .spyOn(ApiInternal, "getTokenPrices")
-  .mockImplementation(() => Promise.resolve({}));
-jest
-  .spyOn(ApiInternal, "getAssetDomains")
-  .mockImplementation(() => Promise.resolve({} as any));
-jest
-  .spyOn(ApiInternal, "getTokenStats")
-  .mockImplementation(() => Promise.resolve({} as any));
+vi.spyOn(ApiInternal, "getTokenPrices").mockImplementation(() =>
+  Promise.resolve({}),
+);
+vi.spyOn(ApiInternal, "getAssetDomains").mockImplementation(() =>
+  Promise.resolve({} as any),
+);
+vi.spyOn(ApiInternal, "getTokenStats").mockImplementation(() =>
+  Promise.resolve({} as any),
+);
 
 const CONTRACT_ID = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";
 const SOROBAN_ASSET = `TKN:${CONTRACT_ID}`;
@@ -92,7 +96,7 @@ const state = makeState();
 describe("AssetDetail header delta scope", () => {
   afterEach(() => {
     reportDelta = null;
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   it("never carries one token's delta into another token's header", async () => {
@@ -167,7 +171,7 @@ describe("AssetDetail header delta scope", () => {
   });
 
   it("keeps the chart and its delta under an operation sheet", async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     const operation = {
       action: "Received",
       actionIcon: "received",
@@ -216,7 +220,7 @@ describe("AssetDetail header delta scope", () => {
       document.querySelector(".SlideupModal + .LoadingBackground") as Element,
     );
     act(() => {
-      jest.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS);
+      vi.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS);
     });
 
     // The chart stayed mounted and will not report again, so the header must

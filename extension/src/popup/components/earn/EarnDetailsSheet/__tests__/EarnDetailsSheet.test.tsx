@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import {
   act,
@@ -21,12 +22,14 @@ import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
 import { EarnDetailsSheet } from "popup/components/earn/EarnDetailsSheet";
 import { Wrapper } from "popup/__testHelpers__";
 
-jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
-  stellarSdkServer: jest.fn(),
+vi.mock("@shared/api/helpers/stellarSdkServer", () => ({
+  stellarSdkServer: vi.fn(),
 }));
-jest.mock("popup/helpers/navigate", () => ({
-  ...jest.requireActual("popup/helpers/navigate"),
-  openTab: jest.fn(),
+vi.mock("popup/helpers/navigate", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/navigate")>(
+    "popup/helpers/navigate",
+  )),
+  openTab: vi.fn(),
 }));
 
 const source = Keypair.random().publicKey();
@@ -47,7 +50,7 @@ const ENVELOPE = new TransactionBuilder(new Account(source, "1"), {
 
 /** Horizon answers the by-hash read with this record, or never. */
 const mockHorizon = (record: Record<string, unknown> | null) => {
-  (stellarSdkServer as jest.Mock).mockReturnValue({
+  (stellarSdkServer as Mock).mockReturnValue({
     transactions: () => ({
       transaction: () => ({
         call: () =>
@@ -59,7 +62,7 @@ const mockHorizon = (record: Record<string, unknown> | null) => {
 
 /** Horizon fails the by-hash read. */
 const mockHorizonFailure = () => {
-  (stellarSdkServer as jest.Mock).mockReturnValue({
+  (stellarSdkServer as Mock).mockReturnValue({
     transactions: () => ({
       transaction: () => ({
         call: () => Promise.reject(new Error("Not Found")),
@@ -78,7 +81,7 @@ const renderSheet = (props = {}) =>
         poolName="Fixed v2.1"
         transactionHash="abc"
         networkDetails={TESTNET_NETWORK_DETAILS}
-        onClose={jest.fn()}
+        onClose={vi.fn()}
         {...props}
       />
     </Wrapper>,
@@ -86,7 +89,7 @@ const renderSheet = (props = {}) =>
 
 describe("EarnDetailsSheet", () => {
   beforeEach(() => {
-    (stellarSdkServer as jest.Mock).mockClear();
+    (stellarSdkServer as Mock).mockClear();
     mockHorizon(null);
   });
 
@@ -178,7 +181,7 @@ describe("EarnDetailsSheet", () => {
   });
 
   it("lets the held place go when Horizon never answers", async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
       // mockHorizon(null): the read never settles.
       renderSheet();
@@ -187,7 +190,7 @@ describe("EarnDetailsSheet", () => {
       ).toBeInTheDocument();
 
       await act(async () => {
-        await jest.advanceTimersByTimeAsync(EARN_REQUEST_TIMEOUT_MS);
+        await vi.advanceTimersByTimeAsync(EARN_REQUEST_TIMEOUT_MS);
       });
 
       expect(
@@ -197,7 +200,7 @@ describe("EarnDetailsSheet", () => {
         "--",
       );
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
@@ -245,7 +248,7 @@ describe("EarnDetailsSheet", () => {
   });
 
   it("tells the caller which action was tapped", () => {
-    const onAction = jest.fn();
+    const onAction = vi.fn();
     renderSheet({ xdr: ENVELOPE, onAction });
 
     fireEvent.click(screen.getByTestId("earn-deposit-details-explorer"));

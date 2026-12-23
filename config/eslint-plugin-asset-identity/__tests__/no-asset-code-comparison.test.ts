@@ -11,9 +11,9 @@ const ruleTester = new RuleTester({
 // internally with single quotes keeps both tools satisfied; the rule reads the
 // parsed literal either way.
 //
-// RuleTester.run() drives Jest's global describe/it itself (one describe per
+// RuleTester.run() drives the global describe/it itself (one describe per
 // "valid"/"invalid" group, one it per case), so the call must sit at the
-// top level here rather than inside an it() — Jest's runner rejects a
+// top level here rather than inside an it() — the test runner rejects a
 // describe/it pair started from inside an already-running test.
 ruleTester.run(
   "no-asset-code-comparison",

@@ -1,3 +1,4 @@
+import type { Mock, MockInstance } from "vitest";
 import React from "react";
 import {
   act,
@@ -99,62 +100,60 @@ const mockHistoryOperations = {
   ] as HorizonOperation[],
 };
 
-jest
-  .spyOn(global, "fetch")
-  .mockImplementation(
-    (url: string | URL | Request, _init?: RequestInit | undefined) => {
-      if (
-        url ===
-        `${INDEXER_URL}/scan-asset-bulk?asset_ids=USDC-GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM`
-      ) {
-        return Promise.resolve({
-          json: async () => {
-            return {
-              data: {
-                results: {
-                  "USDC-GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM":
-                    {
-                      address: "",
-                      chain: "stellar",
-                      attack_types: {},
-                      fees: {},
-                      malicious_score: "1.0",
-                      metadata: {},
-                      financial_stats: {},
-                      trading_limits: {},
-                      result_type: "Malicious",
-                      features: [
-                        {
-                          description: "",
-                          feature_id: "METADATA",
-                          type: "Benign",
-                        },
-                      ],
-                    },
-                },
-              },
-            };
-          },
-        } as any);
-      }
-
+vi.spyOn(global, "fetch").mockImplementation(
+  (url: string | URL | Request, _init?: RequestInit | undefined) => {
+    if (
+      url ===
+      `${INDEXER_URL}/scan-asset-bulk?asset_ids=USDC-GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM`
+    ) {
       return Promise.resolve({
         json: async () => {
-          return [];
+          return {
+            data: {
+              results: {
+                "USDC-GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM":
+                  {
+                    address: "",
+                    chain: "stellar",
+                    attack_types: {},
+                    fees: {},
+                    malicious_score: "1.0",
+                    metadata: {},
+                    financial_stats: {},
+                    trading_limits: {},
+                    result_type: "Malicious",
+                    features: [
+                      {
+                        description: "",
+                        feature_id: "METADATA",
+                        type: "Benign",
+                      },
+                    ],
+                  },
+              },
+            },
+          };
         },
       } as any);
-    },
-  );
+    }
 
-jest
-  .spyOn(ApiInternal, "getHiddenAssets")
-  .mockImplementation(() => Promise.resolve({ hiddenAssets: {}, error: "" }));
+    return Promise.resolve({
+      json: async () => {
+        return [];
+      },
+    } as any);
+  },
+);
 
-jest
-  .spyOn(ApiInternal, "getTokenPrices")
-  .mockImplementation(() => Promise.resolve(mockPrices));
+vi.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
+  Promise.resolve({ hiddenAssets: {}, error: "" }),
+);
 
-jest.spyOn(UseGetCollectibles, "useGetCollectibles").mockImplementation(
+vi.spyOn(ApiInternal, "getTokenPrices").mockImplementation(() =>
+  Promise.resolve(mockPrices),
+);
+
+vi.spyOn(UseGetCollectibles, "useGetCollectibles").mockImplementation(
   () =>
     ({
       state: { collections: [] },
@@ -162,18 +161,19 @@ jest.spyOn(UseGetCollectibles, "useGetCollectibles").mockImplementation(
     }) as any,
 );
 
-jest
-  .spyOn(ExtensionMessaging, "sendMessageToBackground")
-  .mockImplementation((msg) => {
+vi.spyOn(ExtensionMessaging, "sendMessageToBackground").mockImplementation(
+  (msg) => {
     if (msg.type === SERVICE_TYPES.GET_TOKEN_IDS) {
       return Promise.resolve({ tokenIdList: [] as string[] } as Response);
     }
 
     return Promise.resolve({} as Response);
-  });
+  },
+);
 
-jest.mock("stellar-sdk", () => {
-  const original = jest.requireActual("stellar-sdk");
+vi.mock("stellar-sdk", async () => {
+  const original =
+    await vi.importActual<typeof import("stellar-sdk")>("stellar-sdk");
   return {
     Asset: original.Asset,
     StrKey: original.StrKey,
@@ -216,28 +216,28 @@ jest.mock("stellar-sdk", () => {
   };
 });
 
-jest
-  .spyOn(ApiInternal, "getTokenIds")
-  .mockImplementation(() => Promise.resolve(["C1"]));
+vi.spyOn(ApiInternal, "getTokenIds").mockImplementation(() =>
+  Promise.resolve(["C1"]),
+);
 
 const resolveDefaultAccountHistory = () =>
   Promise.resolve(mockHistoryOperations.operations);
-const getAccountHistorySpy = jest
+const getAccountHistorySpy = vi
   .spyOn(ApiInternal, "getAccountHistory")
   .mockImplementation(resolveDefaultAccountHistory);
 
-jest.spyOn(UseAssetDomain, "useAssetDomain").mockImplementation(() => {
+vi.spyOn(UseAssetDomain, "useAssetDomain").mockImplementation(() => {
   return { assetDomain: "centre.io", error: "" };
 });
 
-jest.spyOn(ApiInternal, "getAssetIcons").mockImplementation(() =>
+vi.spyOn(ApiInternal, "getAssetIcons").mockImplementation(() =>
   Promise.resolve({
     "USDC:GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM":
       "http://domain.com/icon.png",
   }),
 );
 
-jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
+vi.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
   Promise.resolve({
     hasPrivateKey: true,
     publicKey: TEST_PUBLIC_KEY,
@@ -248,7 +248,7 @@ jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
   }),
 );
 
-jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
   Promise.resolve({
     networkDetails: TESTNET_NETWORK_DETAILS,
     networksList: DEFAULT_NETWORKS,
@@ -275,11 +275,11 @@ jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
   }),
 );
 
-jest
-  .spyOn(TokenListHelpers, "getCombinedAssetListData")
-  .mockImplementation(() => Promise.resolve([]));
+vi.spyOn(TokenListHelpers, "getCombinedAssetListData").mockImplementation(() =>
+  Promise.resolve([]),
+);
 
-jest.spyOn(ApiInternal, "loadBackendSettings").mockImplementation(() =>
+vi.spyOn(ApiInternal, "loadBackendSettings").mockImplementation(() =>
   Promise.resolve({
     isSorobanPublicEnabled: true,
     isRpcHealthy: true,
@@ -290,63 +290,65 @@ jest.spyOn(ApiInternal, "loadBackendSettings").mockImplementation(() =>
   }),
 );
 
-jest.mock("helpers/accountFunding", () => ({
-  onAccountValue: jest.fn(),
+vi.mock("helpers/accountFunding", () => ({
+  onAccountValue: vi.fn(),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  storeAccountMetricsData: jest.fn(),
-  registerHandler: jest.fn(),
-  emitMetric: jest.fn(),
-  initAmplitude: jest.fn(),
-  metricsMiddleware: jest.fn(),
-  reconcileAnalyticsUserId: jest.fn().mockResolvedValue(undefined),
+vi.mock("helpers/metrics", () => ({
+  storeAccountMetricsData: vi.fn(),
+  registerHandler: vi.fn(),
+  emitMetric: vi.fn(),
+  initAmplitude: vi.fn(),
+  metricsMiddleware: vi.fn(),
+  reconcileAnalyticsUserId: vi.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock("popup/ducks/accountServices", () => {
-  const actual = jest.requireActual("popup/ducks/accountServices");
+vi.mock("popup/ducks/accountServices", async () => {
+  const actual = await vi.importActual<
+    typeof import("popup/ducks/accountServices")
+  >("popup/ducks/accountServices");
   return {
     ...actual,
-    accountNameSelector: jest.fn(),
+    accountNameSelector: vi.fn(),
     allAccountsSelector: actual.allAccountsSelector,
   };
 });
 
 // A test must not open a real tab or close the jsdom window.
-jest.mock("popup/helpers/navigate", () => ({
-  ...jest.requireActual("popup/helpers/navigate"),
-  openTab: jest.fn(),
-  closeWindow: jest.fn(),
+vi.mock("popup/helpers/navigate", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/navigate")>(
+    "popup/helpers/navigate",
+  )),
+  openTab: vi.fn(),
+  closeWindow: vi.fn(),
 }));
 
 describe("Account view", () => {
   afterAll(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
   afterEach(() => {
-    jest.useRealTimers();
-    jest.clearAllMocks();
+    vi.useRealTimers();
+    vi.clearAllMocks();
     // clearAllMocks keeps implementations; a test that overrides history
     // must not hand its rejection or delay to the tests after it.
     getAccountHistorySpy.mockImplementation(resolveDefaultAccountHistory);
     // `clearAllMocks` drops recorded calls but keeps implementations, so a test
     // that hides an asset would otherwise hide it for every test after it. The
     // module-level default is "nothing hidden"; put it back.
-    jest
-      .spyOn(ApiInternal, "getHiddenAssets")
-      .mockImplementation(() =>
-        Promise.resolve({ hiddenAssets: {}, error: "" }),
-      );
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
+      Promise.resolve({ hiddenAssets: {}, error: "" }),
+    );
   });
 
-  jest
-    .spyOn(ApiInternal, "getAccountBalances")
-    .mockImplementation(({ isScanSkipped }: any) => {
+  vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(
+    ({ isScanSkipped }: any) => {
       if (isScanSkipped) {
         return Promise.resolve(mockTestnetBalances);
       }
       return Promise.resolve(mockBalances);
-    });
+    },
+  );
 
   it("renders", async () => {
     render(
@@ -493,7 +495,7 @@ describe("Account view", () => {
   });
 
   it("should show user notification if user notification is enabled", async () => {
-    jest.spyOn(ApiInternal, "loadBackendSettings").mockImplementationOnce(() =>
+    vi.spyOn(ApiInternal, "loadBackendSettings").mockImplementationOnce(() =>
       Promise.resolve({
         isSorobanPublicEnabled: true,
         isRpcHealthy: true,
@@ -537,7 +539,7 @@ describe("Account view", () => {
   });
 
   it("should show soroban rpc issue notification if soroban rpc is not supported", async () => {
-    jest.spyOn(ApiInternal, "loadBackendSettings").mockImplementationOnce(() =>
+    vi.spyOn(ApiInternal, "loadBackendSettings").mockImplementationOnce(() =>
       Promise.resolve({
         isSorobanPublicEnabled: false,
         isRpcHealthy: false,
@@ -627,32 +629,33 @@ describe("Account view", () => {
       isFunded: true,
       subentryCount: 1,
     };
-    const getIconFromTokenListSpy = jest.spyOn(
+    const getIconFromTokenListSpy = vi.spyOn(
       GetIconFromTokenList,
       "findTokenListIcon",
     );
-    const getIconUrlFromIssuerSpy = jest
+    const getIconUrlFromIssuerSpy = vi
       .spyOn(GetIconUrlFromIssuer, "getIconUrlFromIssuer")
       .mockImplementationOnce(() =>
         Promise.resolve("http://bazdomain.com/baz.png"),
       );
-    jest
-      .spyOn(GetLedgerKeyAccounts, "getLedgerKeyAccounts")
-      .mockImplementationOnce(() =>
-        Promise.resolve({
-          GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM: {
-            home_domain: "bazdomain.com",
-          },
-        } as any),
-      );
-    jest
-      .spyOn(ApiInternal, "getAccountHistory")
-      .mockImplementationOnce(() => Promise.resolve({ operations: [] } as any));
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementationOnce(() => Promise.resolve(iconBalances));
+    vi.spyOn(
+      GetLedgerKeyAccounts,
+      "getLedgerKeyAccounts",
+    ).mockImplementationOnce(() =>
+      Promise.resolve({
+        GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM: {
+          home_domain: "bazdomain.com",
+        },
+      } as any),
+    );
+    vi.spyOn(ApiInternal, "getAccountHistory").mockImplementationOnce(() =>
+      Promise.resolve({ operations: [] } as any),
+    );
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementationOnce(() =>
+      Promise.resolve(iconBalances),
+    );
 
-    jest.spyOn(ApiInternal, "getAssetIconCache").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "getAssetIconCache").mockImplementation(() =>
       Promise.resolve({
         icons: {
           "USDC:GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM":
@@ -661,7 +664,7 @@ describe("Account view", () => {
       }),
     );
 
-    jest.spyOn(ApiInternal, "getAssetIcons").mockRestore();
+    vi.spyOn(ApiInternal, "getAssetIcons").mockRestore();
 
     const assetsListsData = [
       {
@@ -675,9 +678,9 @@ describe("Account view", () => {
         ],
       },
     ] as any;
-    jest
-      .spyOn(TokenListHelpers, "getCombinedAssetListData")
-      .mockImplementation(() => Promise.resolve(assetsListsData));
+    vi.spyOn(TokenListHelpers, "getCombinedAssetListData").mockImplementation(
+      () => Promise.resolve(assetsListsData),
+    );
 
     render(
       <Wrapper
@@ -817,9 +820,9 @@ describe("Account view", () => {
   });
 
   it("displays balances on custom TESTNET network without scam icons", async () => {
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(mockTestnetBalances));
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(mockTestnetBalances),
+    );
 
     const customMainnet = {
       network: "STANDALONE",
@@ -863,7 +866,7 @@ describe("Account view", () => {
   });
 
   it("does not fetch balances until the remote config flags have settled", async () => {
-    const balancesSpy = jest
+    const balancesSpy = vi
       .spyOn(ApiInternal, "getAccountBalances")
       .mockImplementation(() => Promise.resolve(mockBalances));
 
@@ -1020,15 +1023,13 @@ describe("Account view", () => {
   });
 
   it("goes to account details and shows loading until history data is fetched", async () => {
-    jest.useFakeTimers();
-    jest
-      .spyOn(ApiInternal, "getAccountHistory")
-      .mockImplementation(
-        () =>
-          new Promise((resolve) =>
-            setTimeout(() => resolve(mockHistoryOperations.operations), 5000),
-          ),
-      );
+    vi.useFakeTimers();
+    vi.spyOn(ApiInternal, "getAccountHistory").mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve(mockHistoryOperations.operations), 5000),
+        ),
+    );
 
     render(
       <Wrapper
@@ -1063,16 +1064,16 @@ describe("Account view", () => {
     await waitFor(() => {
       expect(screen.getByTestId("AssetDetail__list__loader")).toBeDefined();
     });
-    jest.advanceTimersByTime(5000);
+    vi.advanceTimersByTime(5000);
     await waitFor(() => {
       expect(screen.getByTestId("history-item")).toHaveTextContent("100 USDC");
     });
   });
 
   it("shows the history error, not an endless skeleton, when the history fetch fails", async () => {
-    jest
-      .spyOn(ApiInternal, "getAccountHistory")
-      .mockImplementation(() => Promise.reject(new Error("history down")));
+    vi.spyOn(ApiInternal, "getAccountHistory").mockImplementation(() =>
+      Promise.reject(new Error("history down")),
+    );
 
     render(
       <Wrapper
@@ -1138,11 +1139,11 @@ describe("Account view", () => {
       isFunded: true,
       subentryCount: 1,
     };
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(mockLpBalance));
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(mockLpBalance),
+    );
 
-    jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
       Promise.resolve({
         hasPrivateKey: true,
         publicKey: TEST_PUBLIC_KEY,
@@ -1153,7 +1154,7 @@ describe("Account view", () => {
       }),
     );
 
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: TESTNET_NETWORK_DETAILS,
         networksList: DEFAULT_NETWORKS,
@@ -1208,7 +1209,7 @@ describe("Account view", () => {
   });
 
   it("passes the home-total balances and prices to the funding detection", async () => {
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: MAINNET_NETWORK_DETAILS,
         networksList: DEFAULT_NETWORKS,
@@ -1234,13 +1235,13 @@ describe("Account view", () => {
         autoLockTimeoutMinutes: DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES,
       }),
     );
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(mockBalances));
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockImplementation(() => Promise.resolve(mockPrices));
-    (onAccountValue as jest.Mock).mockClear();
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(mockBalances),
+    );
+    vi.spyOn(ApiInternal, "getTokenPrices").mockImplementation(() =>
+      Promise.resolve(mockPrices),
+    );
+    (onAccountValue as Mock).mockClear();
 
     render(
       <Wrapper
@@ -1279,7 +1280,7 @@ describe("Account view", () => {
   });
 
   it("shows prices and deltas", async () => {
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: MAINNET_NETWORK_DETAILS,
         networksList: DEFAULT_NETWORKS,
@@ -1305,13 +1306,13 @@ describe("Account view", () => {
         autoLockTimeoutMinutes: DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES,
       }),
     );
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(mockBalances));
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(mockBalances),
+    );
 
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockImplementation(() => Promise.resolve(mockPrices));
+    vi.spyOn(ApiInternal, "getTokenPrices").mockImplementation(() =>
+      Promise.resolve(mockPrices),
+    );
 
     render(
       <Wrapper
@@ -1364,7 +1365,7 @@ describe("Account view", () => {
   });
 
   it("values a priced SEP-41 balance in whole units", async () => {
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: MAINNET_NETWORK_DETAILS,
         networksList: DEFAULT_NETWORKS,
@@ -1390,7 +1391,7 @@ describe("Account view", () => {
         autoLockTimeoutMinutes: DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES,
       }),
     );
-    jest.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
       Promise.resolve({
         ...mockBalances,
         balances: {
@@ -1404,7 +1405,7 @@ describe("Account view", () => {
       } as any),
     );
 
-    jest.spyOn(ApiInternal, "getTokenPrices").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "getTokenPrices").mockImplementation(() =>
       Promise.resolve({
         ...mockPrices,
         // DT holds raw 1000000000 at 7 decimals = 100 DT.
@@ -1448,7 +1449,7 @@ describe("Account view", () => {
   // the visibility-filtered list is served as complete -- and unhiding, which
   // only writes the visibility mirror, brings the row back with no price.
   it("hides prices and deltas on token price failure", async () => {
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: MAINNET_NETWORK_DETAILS,
         networksList: DEFAULT_NETWORKS,
@@ -1474,13 +1475,13 @@ describe("Account view", () => {
         autoLockTimeoutMinutes: DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES,
       }),
     );
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(mockBalances));
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(mockBalances),
+    );
 
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockRejectedValueOnce(new Error("Failed to fetch prices"));
+    vi.spyOn(ApiInternal, "getTokenPrices").mockRejectedValueOnce(
+      new Error("Failed to fetch prices"),
+    );
 
     render(
       <Wrapper
@@ -1534,7 +1535,7 @@ describe("Account view", () => {
   });
 
   it("orders balances by USD value descending when prices are available", async () => {
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: MAINNET_NETWORK_DETAILS,
         networksList: DEFAULT_NETWORKS,
@@ -1560,9 +1561,9 @@ describe("Account view", () => {
         autoLockTimeoutMinutes: DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES,
       }),
     );
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(mockBalances));
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(mockBalances),
+    );
     // The production indexer (`getTokenPrices` in `@shared/api/internal.ts`)
     // filters out contract-ID issuers via `isContractId(asset.issuer)`, so
     // `DT` (which has a `C…` issuer in `mockBalances`) cannot be priced in
@@ -1579,9 +1580,9 @@ describe("Account view", () => {
         percentagePriceChange24h: "1.09899728516430811",
       },
     };
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockImplementation(() => Promise.resolve(realisticPrices));
+    vi.spyOn(ApiInternal, "getTokenPrices").mockImplementation(() =>
+      Promise.resolve(realisticPrices),
+    );
 
     render(
       <Wrapper
@@ -1618,7 +1619,7 @@ describe("Account view", () => {
   });
 
   it("preserves the default balance order when token prices fail to load", async () => {
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: MAINNET_NETWORK_DETAILS,
         networksList: DEFAULT_NETWORKS,
@@ -1644,12 +1645,12 @@ describe("Account view", () => {
         autoLockTimeoutMinutes: DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES,
       }),
     );
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(mockBalances));
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockRejectedValueOnce(new Error("Failed to fetch prices"));
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(mockBalances),
+    );
+    vi.spyOn(ApiInternal, "getTokenPrices").mockRejectedValueOnce(
+      new Error("Failed to fetch prices"),
+    );
 
     render(
       <Wrapper
@@ -1684,8 +1685,8 @@ describe("Account view", () => {
   });
 
   it("polls for account balances", async () => {
-    jest.useFakeTimers();
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.useFakeTimers();
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: MAINNET_NETWORK_DETAILS,
         networksList: DEFAULT_NETWORKS,
@@ -1711,13 +1712,13 @@ describe("Account view", () => {
         autoLockTimeoutMinutes: DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES,
       }),
     );
-    const getAccountBalancesSpy = jest
+    const getAccountBalancesSpy = vi
       .spyOn(ApiInternal, "getAccountBalances")
       .mockImplementation(() => Promise.resolve(mockBalances));
 
-    jest
-      .spyOn(ApiInternal, "getTokenPrices")
-      .mockRejectedValueOnce(new Error("Failed to fetch prices"));
+    vi.spyOn(ApiInternal, "getTokenPrices").mockRejectedValueOnce(
+      new Error("Failed to fetch prices"),
+    );
 
     render(
       <Wrapper
@@ -1746,7 +1747,7 @@ describe("Account view", () => {
     });
 
     // Fast-forward 30 seconds
-    jest.advanceTimersByTime(30000);
+    vi.advanceTimersByTime(30000);
     await waitFor(() => expect(getAccountBalancesSpy).toHaveBeenCalledTimes(3));
   });
 
@@ -1754,7 +1755,7 @@ describe("Account view", () => {
   // network that prices tokens — the dash is reserved for a total that could
   // not be read.
   it("shows $0.00 for an unfunded Mainnet account rather than a dash", async () => {
-    const accountDataSpy = jest
+    const accountDataSpy = vi
       .spyOn(AccountDataHooks, "useGetAccountData")
       .mockReturnValue({
         state: {
@@ -1773,10 +1774,10 @@ describe("Account view", () => {
             tokenPrices: {},
           },
         },
-        fetchData: jest.fn(),
-        refreshAppData: jest.fn(),
-        refreshBalances: jest.fn(),
-        refreshPositionData: jest.fn(),
+        fetchData: vi.fn(),
+        refreshAppData: vi.fn(),
+        refreshBalances: vi.fn(),
+        refreshPositionData: vi.fn(),
       } as any);
 
     render(
@@ -1813,7 +1814,7 @@ describe("Account view", () => {
   });
 
   it("renders the error notification without crashing when account data is in ERROR state", async () => {
-    const accountDataSpy = jest
+    const accountDataSpy = vi
       .spyOn(AccountDataHooks, "useGetAccountData")
       .mockReturnValue({
         state: {
@@ -1821,10 +1822,10 @@ describe("Account view", () => {
           data: null,
           error: new Error("boom"),
         },
-        fetchData: jest.fn(),
-        refreshAppData: jest.fn(),
-        refreshBalances: jest.fn(),
-        refreshPositionData: jest.fn(),
+        fetchData: vi.fn(),
+        refreshAppData: vi.fn(),
+        refreshBalances: vi.fn(),
+        refreshPositionData: vi.fn(),
       });
 
     render(
@@ -1871,16 +1872,16 @@ describe("Account view", () => {
 
   // Off until the production backend serves positions.
   it("hides the Positions tab while positions_enabled is off", async () => {
-    jest.spyOn(AccountDataHooks, "useGetAccountData").mockReturnValue({
+    vi.spyOn(AccountDataHooks, "useGetAccountData").mockReturnValue({
       state: {
         state: RequestState.ERROR,
         data: null,
         error: new Error("boom"),
       },
-      fetchData: jest.fn(),
-      refreshAppData: jest.fn(),
-      refreshBalances: jest.fn(),
-      refreshPositionData: jest.fn(),
+      fetchData: vi.fn(),
+      refreshAppData: vi.fn(),
+      refreshBalances: vi.fn(),
+      refreshPositionData: vi.fn(),
     });
 
     render(
@@ -1926,7 +1927,7 @@ describe("Account view", () => {
   // the view-level `hasError` has to reach AccountPositions too, or the
   // Positions tab falls through to its empty state instead.
   it("shows the positions error state rather than 'no positions' when the account fetch fails", async () => {
-    const accountDataSpy = jest
+    const accountDataSpy = vi
       .spyOn(AccountDataHooks, "useGetAccountData")
       .mockReturnValue({
         state: {
@@ -1934,10 +1935,10 @@ describe("Account view", () => {
           data: null,
           error: new Error("boom"),
         },
-        fetchData: jest.fn(),
-        refreshAppData: jest.fn(),
-        refreshBalances: jest.fn(),
-        refreshPositionData: jest.fn(),
+        fetchData: vi.fn(),
+        refreshAppData: vi.fn(),
+        refreshBalances: vi.fn(),
+        refreshPositionData: vi.fn(),
       });
 
     render(
@@ -1988,8 +1989,8 @@ describe("Account view", () => {
   // test here sees the two stay wired.
   it("re-reads positions and Activity when a token's position screen opens", async () => {
     const poolId = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
-    const refreshPositionData = jest.fn();
-    const accountDataSpy = jest
+    const refreshPositionData = vi.fn();
+    const accountDataSpy = vi
       .spyOn(AccountDataHooks, "useGetAccountData")
       .mockReturnValue({
         state: {
@@ -2050,9 +2051,9 @@ describe("Account view", () => {
             },
           },
         },
-        fetchData: jest.fn(),
-        refreshAppData: jest.fn(),
-        refreshBalances: jest.fn(),
+        fetchData: vi.fn(),
+        refreshAppData: vi.fn(),
+        refreshBalances: vi.fn(),
         refreshPositionData,
       } as any);
 
@@ -2098,10 +2099,10 @@ describe("Account view", () => {
     const usdcIssuer =
       "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
     // Unknown liquidity holds nothing back.
-    const readSpy = jest
+    const readSpy = vi
       .spyOn(BlendLiquidity, "readBlendReserveLiquidity")
       .mockResolvedValue(null);
-    const accountDataSpy = jest
+    const accountDataSpy = vi
       .spyOn(AccountDataHooks, "useGetAccountData")
       .mockReturnValue({
         state: {
@@ -2177,10 +2178,10 @@ describe("Account view", () => {
             },
           },
         },
-        fetchData: jest.fn(),
-        refreshAppData: jest.fn(),
-        refreshBalances: jest.fn(),
-        refreshPositionData: jest.fn(),
+        fetchData: vi.fn(),
+        refreshAppData: vi.fn(),
+        refreshBalances: vi.fn(),
+        refreshPositionData: vi.fn(),
       } as any);
     const LocationProbe = () => (
       <div data-testid="location-probe">
@@ -2264,9 +2265,9 @@ describe("Account view", () => {
     /** Home's data: a USDC position in Earn's pool, beside `balances`. */
     const mockAccountData = (
       balances: Record<string, unknown>,
-      refreshBalances = jest.fn(),
+      refreshBalances = vi.fn(),
     ) =>
-      jest.spyOn(AccountDataHooks, "useGetAccountData").mockReturnValue({
+      vi.spyOn(AccountDataHooks, "useGetAccountData").mockReturnValue({
         state: {
           state: RequestState.SUCCESS,
           error: null,
@@ -2325,10 +2326,10 @@ describe("Account view", () => {
             },
           },
         },
-        fetchData: jest.fn(),
-        refreshAppData: jest.fn(),
+        fetchData: vi.fn(),
+        refreshAppData: vi.fn(),
         refreshBalances,
-        refreshPositionData: jest.fn(),
+        refreshPositionData: vi.fn(),
       } as any);
 
     const renderHome = () =>
@@ -2360,7 +2361,7 @@ describe("Account view", () => {
       );
 
     /** Home -> Positions -> the pool -> USDC's screen, its read landed. */
-    const openUsdcFooter = async (readSpy: jest.SpyInstance) => {
+    const openUsdcFooter = async (readSpy: MockInstance) => {
       fireEvent.click(await screen.findByTestId("account-tab-positions"));
       fireEvent.click(await screen.findByTestId(`pool-card-${poolId}`));
       fireEvent.click(await screen.findByTestId("position-row-USDC"));
@@ -2373,10 +2374,10 @@ describe("Account view", () => {
       return screen.getByTestId("token-position-footer");
     };
 
-    let readSpy: jest.SpyInstance;
+    let readSpy: MockInstance;
     beforeEach(() => {
       // Unknown liquidity holds nothing back.
-      readSpy = jest
+      readSpy = vi
         .spyOn(BlendLiquidity, "readBlendReserveLiquidity")
         .mockResolvedValue(null);
     });
@@ -2405,14 +2406,14 @@ describe("Account view", () => {
     });
 
     it("says to add a removed token, and re-reads the balances once it's added", async () => {
-      const refreshBalances = jest.fn();
+      const refreshBalances = vi.fn();
       const accountDataSpy = mockAccountData(
         { balances: [], unfilteredBalances: [] },
         refreshBalances,
       );
       // Manage Assets' add-token review, mounted only while its sheet is
       // open; its own suites cover it.
-      const sheetSpy = jest
+      const sheetSpy = vi
         .spyOn(ChangeTrustInternalModule, "ChangeTrustInternal")
         .mockImplementation(({ onTransactionSuccess }) => (
           <button type="button" onClick={onTransactionSuccess}>
@@ -2480,7 +2481,7 @@ describe("Account view", () => {
       hasCollectiblesError?: boolean;
       requestState?: RequestState;
     }) => {
-      const accountDataSpy = jest
+      const accountDataSpy = vi
         .spyOn(AccountDataHooks, "useGetAccountData")
         .mockReturnValue({
           state:
@@ -2512,10 +2513,10 @@ describe("Account view", () => {
                     tokenPrices: {},
                   },
                 } as any),
-          fetchData: jest.fn(),
-          refreshAppData: jest.fn(),
-          refreshBalances: jest.fn(),
-          refreshPositionData: jest.fn(),
+          fetchData: vi.fn(),
+          refreshAppData: vi.fn(),
+          refreshBalances: vi.fn(),
+          refreshPositionData: vi.fn(),
         } as any);
 
       render(
@@ -2645,7 +2646,7 @@ describe("Account view", () => {
           hidden[`${collection!.address}:${item.tokenId}`] = "hidden";
         });
       });
-      const hiddenSpy = jest
+      const hiddenSpy = vi
         .spyOn(ApiInternal, "getHiddenCollectibles")
         .mockImplementation(() =>
           Promise.resolve({ hiddenCollectibles: hidden, error: "" } as any),
@@ -2707,7 +2708,7 @@ describe("Account view", () => {
     // vanish, so the tab keeps spinning until the map is in.
     it("keeps spinning until the hidden-collectibles map has loaded", async () => {
       let resolveHidden: (value: unknown) => void = () => {};
-      const hiddenSpy = jest
+      const hiddenSpy = vi
         .spyOn(ApiInternal, "getHiddenCollectibles")
         .mockImplementation(
           () =>
@@ -2817,7 +2818,7 @@ describe("Account view", () => {
   // Positions -- holds from the first render; the effect runs identically
   // whether that became true on mount or from a later network switch.
   it("resets from Positions to Tokens on an earn-unsupported network", async () => {
-    const accountDataSpy = jest
+    const accountDataSpy = vi
       .spyOn(AccountDataHooks, "useGetAccountData")
       .mockReturnValue({
         state: {
@@ -2835,11 +2836,11 @@ describe("Account view", () => {
             tokenPrices: {},
           },
         },
-        fetchData: jest.fn(),
-        refreshAppData: jest.fn(),
+        fetchData: vi.fn(),
+        refreshAppData: vi.fn(),
       } as any);
 
-    const setActiveTab = jest.fn();
+    const setActiveTab = vi.fn();
 
     render(
       <Wrapper
@@ -2883,7 +2884,7 @@ describe("Account view", () => {
     );
 
     const renderHome = (status: string) => {
-      const accountDataSpy = jest
+      const accountDataSpy = vi
         .spyOn(AccountDataHooks, "useGetAccountData")
         .mockReturnValue({
           state: {
@@ -2909,8 +2910,8 @@ describe("Account view", () => {
               ],
             },
           },
-          fetchData: jest.fn(),
-          refreshAppData: jest.fn(),
+          fetchData: vi.fn(),
+          refreshAppData: vi.fn(),
         } as any);
 
       render(
@@ -2976,7 +2977,7 @@ describe("Account view", () => {
   });
 
   it("handles abandoned onboarding in password created step", async () => {
-    jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
       Promise.resolve({
         hasPrivateKey: true,
         publicKey: TEST_PUBLIC_KEY,
@@ -2987,9 +2988,9 @@ describe("Account view", () => {
       }),
     );
 
-    const mockReRoute = jest
+    const mockReRoute = vi
       .spyOn(RouteHelpers, "reRouteOnboarding")
-      .mockImplementation(jest.fn());
+      .mockImplementation(vi.fn());
     render(
       <Wrapper
         routes={[ROUTES.account]}
@@ -3021,7 +3022,7 @@ describe("Account view", () => {
   });
 
   it("handles abandoned onboarding in failed mnemonic phrase step", async () => {
-    jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
       Promise.resolve({
         hasPrivateKey: true,
         publicKey: TEST_PUBLIC_KEY,
@@ -3032,9 +3033,9 @@ describe("Account view", () => {
       }),
     );
 
-    const mockReRoute = jest
+    const mockReRoute = vi
       .spyOn(RouteHelpers, "reRouteOnboarding")
-      .mockImplementation(jest.fn());
+      .mockImplementation(vi.fn());
     render(
       <Wrapper
         routes={[ROUTES.account]}
@@ -3066,7 +3067,7 @@ describe("Account view", () => {
   });
 
   it("handles expired session unlock account routing", async () => {
-    jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
       Promise.resolve({
         hasPrivateKey: true,
         publicKey: "",
@@ -3109,7 +3110,7 @@ describe("Account view", () => {
   });
 
   it("handles abandoned onboarding in application started phrase step", async () => {
-    const accountDataSpy = jest
+    const accountDataSpy = vi
       .spyOn(AccountDataHooks, "useGetAccountData")
       .mockReturnValue({
         state: {
@@ -3121,10 +3122,10 @@ describe("Account view", () => {
           },
           error: null,
         },
-        fetchData: jest.fn(),
-        refreshAppData: jest.fn(),
-        refreshBalances: jest.fn(),
-        refreshPositionData: jest.fn(),
+        fetchData: vi.fn(),
+        refreshAppData: vi.fn(),
+        refreshBalances: vi.fn(),
+        refreshPositionData: vi.fn(),
       });
 
     render(
@@ -3160,7 +3161,7 @@ describe("Account view", () => {
   });
 
   it("hands onboarding to a tab and closes the window for real when the re-route needs a tab", async () => {
-    const accountDataSpy = jest
+    const accountDataSpy = vi
       .spyOn(AccountDataHooks, "useGetAccountData")
       .mockReturnValue({
         state: {
@@ -3172,14 +3173,14 @@ describe("Account view", () => {
           },
           error: null,
         },
-        fetchData: jest.fn(),
-        refreshAppData: jest.fn(),
-        refreshBalances: jest.fn(),
-        refreshPositionData: jest.fn(),
+        fetchData: vi.fn(),
+        refreshAppData: vi.fn(),
+        refreshBalances: vi.fn(),
+        refreshPositionData: vi.fn(),
       });
     // In the sidebar a plain window.close() navigates home, which would run
     // this hand-off again, so it must not be the call that closes the window.
-    const windowCloseSpy = jest
+    const windowCloseSpy = vi
       .spyOn(window, "close")
       .mockImplementation(() => undefined);
 
@@ -3221,7 +3222,7 @@ describe("Account view", () => {
 
   describe("Firefox data consent prompt", () => {
     const renderHome = (applicationState: APPLICATION_STATE) => {
-      jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
+      vi.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
         Promise.resolve({
           hasPrivateKey: true,
           publicKey: TEST_PUBLIC_KEY,
@@ -3259,7 +3260,7 @@ describe("Account view", () => {
     };
 
     it("is claimed once Home has loaded a set-up wallet", async () => {
-      const claim = jest
+      const claim = vi
         .spyOn(ApiInternal, "claimDataConsentPrompt")
         .mockResolvedValue(false);
       renderHome(APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED);
@@ -3269,10 +3270,10 @@ describe("Account view", () => {
     });
 
     it("isn't claimed for a wallet that is still being set up", async () => {
-      const mockReRoute = jest
+      const mockReRoute = vi
         .spyOn(RouteHelpers, "reRouteOnboarding")
-        .mockImplementation(jest.fn());
-      const claim = jest
+        .mockImplementation(vi.fn());
+      const claim = vi
         .spyOn(ApiInternal, "claimDataConsentPrompt")
         .mockResolvedValue(true);
       renderHome(APPLICATION_STATE.PASSWORD_CREATED);
