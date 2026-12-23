@@ -34,6 +34,7 @@ export const TEMPORARY_STORE_ID = "temporaryStore";
 export const TEMPORARY_STORE_EXTRA_ID = "temporaryStoreExtra";
 // The ids of the remote banners the user closed, as a list.
 export const DISMISSED_PROMO_BANNER_IDS = "dismissedPromoBannerIds";
+export const REJECTED_PROMO_BANNER_REPORTS = "rejectedPromoBannerReports";
 export const OVERRIDDEN_BLOCKAID_RESPONSE_ID = "overriddenBlockaidResponse";
 export const COLLECTIBLES_ID = "collectibles";
 export const IS_OPEN_SIDEBAR_BY_DEFAULT_ID = "isOpenSidebarByDefault";
