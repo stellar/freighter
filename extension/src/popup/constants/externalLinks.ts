@@ -8,6 +8,10 @@ export const STELLAR_DOCS_CREATE_ACCOUNT_URL =
 export const XLM_RESERVE_HELP_URL =
   "https://help.varialwallet.com/article/xjlva9dxov-how-much-xlm-do-i-need-in-my-wallet";
 
+// What a trustline is, and the reserve it holds, in the Stellar docs.
+export const TRUSTLINES_HELP_URL =
+  "https://developers.stellar.org/docs/learn/fundamentals/stellar-data-structures/accounts#trustlines";
+
 export const PRIVACY_POLICY_URL = "https://varialwallet.com/privacy";
 
 // Blend's app, per network. The Earn picker's pool chip and the pool sheet's

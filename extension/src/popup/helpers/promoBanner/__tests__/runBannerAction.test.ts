@@ -3,6 +3,7 @@ import { ROUTES } from "popup/constants/routes";
 import {
   bannerActionDestination,
   runBannerAction,
+  unmetBannerRequirement,
 } from "popup/helpers/promoBanner/runBannerAction";
 
 jest.mock("popup/helpers/navigate", () => ({
@@ -137,5 +138,53 @@ describe("bannerActionDestination", () => {
     expect(bannerActionDestination({ type: "screen", screen: "swap" })).toBe(
       "swap",
     );
+  });
+
+  it("is `close` for a button that closes the page", () => {
+    expect(bannerActionDestination({ type: "close" })).toBe("close");
+  });
+});
+
+describe("a close action", () => {
+  it("navigates nowhere and opens nothing", () => {
+    expect(run({ type: "close" })).not.toHaveBeenCalled();
+    expect(openTab).not.toHaveBeenCalled();
+  });
+});
+
+describe("unmetBannerRequirement", () => {
+  const USDC = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+  const requires = {
+    type: "trustline" as const,
+    asset: USDC,
+    prompt: { title: "Add USDC", body: "You need USDC.", button: "Add" },
+  };
+  const receive: BannerAction = { type: "screen", screen: "receive", requires };
+
+  it("reports a trustline the account lacks", () => {
+    expect(unmetBannerRequirement(receive, { heldAssets: ["native"] })).toBe(
+      requires,
+    );
+  });
+
+  it("reports nothing once the account holds the asset", () => {
+    expect(
+      unmetBannerRequirement(receive, { heldAssets: ["native", USDC] }),
+    ).toBeNull();
+  });
+
+  it("holds nothing back while the balances are unknown", () => {
+    expect(unmetBannerRequirement(receive, {})).toBeNull();
+  });
+
+  it("reports nothing for an action with no requirement", () => {
+    const held = { heldAssets: [] };
+    expect(
+      unmetBannerRequirement({ type: "screen", screen: "receive" }, held),
+    ).toBeNull();
+    expect(
+      unmetBannerRequirement({ type: "url", url: "https://a.org/" }, held),
+    ).toBeNull();
+    expect(unmetBannerRequirement({ type: "close" }, held)).toBeNull();
   });
 });

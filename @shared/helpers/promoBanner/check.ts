@@ -2,9 +2,11 @@
 //
 // Walks a payload against a shape from `schema/` and reports every value
 // that breaks it, with the path to that value.
+import { isAccountId } from "./accountId";
 import {
   AMOUNT_PATTERN,
   CaseNode,
+  CLASSIC_ASSET_PATTERN,
   COLOR_PATTERN,
   Fields,
   HTTPS_URL_PATTERN,
@@ -233,7 +235,15 @@ export const checkNode: Walk = (ctx, node, value, path) => {
       break;
     }
     case "token":
-      if (typeof value !== "string" || !TOKEN_PATTERN.test(value)) {
+      if (node.classic) {
+        if (typeof value !== "string" || !CLASSIC_ASSET_PATTERN.test(value)) {
+          fail(ctx, path, "must be a classic asset, CODE:ISSUER");
+        } else if (!isAccountId(value.slice(value.indexOf(":") + 1))) {
+          // The wallet builds a transaction that names this issuer, so a
+          // mistyped one has to fail here and not at the user's tap.
+          fail(ctx, path, "the issuer is not a valid account address");
+        }
+      } else if (typeof value !== "string" || !TOKEN_PATTERN.test(value)) {
         fail(ctx, path, "not a valid token");
       }
       break;
