@@ -38,6 +38,8 @@ const makeBanner = (id: string, changes: Partial<PromoBannerPayload> = {}) => {
   return result.banner;
 };
 
+const PUBLIC_KEY = "GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA";
+
 const samplePage = validPayload.page as NonNullable<PromoBannerPayload["page"]>;
 
 // Home, with a way to open the page the way the card does.
@@ -53,12 +55,25 @@ const HomeStub = () => {
   );
 };
 
+// The address screen, closed the way the real one is: back in history.
+const ViewPublicKeyStub = () => {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate(-1)}>
+      view-public-key
+    </button>
+  );
+};
+
 const renderPage = ({
   banners = [makeBanner("ethena")],
   networkDetails = MAINNET_NETWORK_DETAILS,
   route = `${ROUTES.promoBanner}?id=ethena`,
   isInitialized = true,
+  accountBalances,
 }: {
+  // What Home last loaded for the account. Left out, nothing has loaded.
+  accountBalances?: { balances: object; isFunded: boolean };
   banners?: ReturnType<typeof makeBanner>[];
   networkDetails?: typeof MAINNET_NETWORK_DETAILS;
   // A path, or a history entry that carries state.
@@ -69,6 +84,16 @@ const renderPage = ({
     <Wrapper
       state={{
         settings: { networkDetails },
+        ...(accountBalances
+          ? {
+              auth: { publicKey: PUBLIC_KEY },
+              cache: {
+                balanceData: {
+                  [networkDetails.network]: { [PUBLIC_KEY]: accountBalances },
+                },
+              },
+            }
+          : {}),
         remoteConfig: {
           isInitialized,
           promoBanners: banners,
@@ -80,6 +105,7 @@ const renderPage = ({
       <Routes>
         <Route path={ROUTES.promoBanner} element={<PromoBanner />} />
         <Route path={ROUTES.account} element={<HomeStub />} />
+        <Route path={ROUTES.viewPublicKey} element={<ViewPublicKeyStub />} />
       </Routes>
     </Wrapper>,
   );
@@ -330,5 +356,108 @@ describe("PromoBanner page", () => {
     renderPage({ banners: [], isInitialized: false });
     expect(screen.queryByText("home")).toBeNull();
     expect(screen.queryByTestId("promo-banner-page")).toBeNull();
+  });
+
+  describe("buttons the account cannot use", () => {
+    const withAddToken = () => {
+      const [first, ...rest] = samplePage.items;
+      return makeBanner("ethena", {
+        page: {
+          ...samplePage,
+          items: [
+            {
+              ...first,
+              buttons: [
+                ...first.buttons.slice(0, 2),
+                {
+                  id: "add_usde",
+                  label: "Add USDe",
+                  style: "tertiary",
+                  action: {
+                    type: "screen",
+                    screen: "add_token",
+                    params: { query: "USDe" },
+                  },
+                },
+              ],
+            },
+            ...rest,
+          ],
+        },
+      } as Partial<PromoBannerPayload>);
+    };
+
+    it("disables Swap and Send and hides Add token on an empty account", () => {
+      renderPage({
+        banners: [withAddToken()],
+        accountBalances: { balances: {}, isFunded: false },
+      });
+
+      expect(
+        screen.getByTestId("promo-banner-button-swap_usde"),
+      ).toBeDisabled();
+      expect(
+        screen.getByTestId("promo-banner-button-send_usde"),
+      ).toBeDisabled();
+      expect(
+        screen.queryByTestId("promo-banner-button-add_usde"),
+      ).not.toBeInTheDocument();
+      // Receive and a link need no balance.
+      expect(
+        screen.getByTestId("promo-banner-button-receive_usde"),
+      ).toBeEnabled();
+      expect(
+        screen.getByTestId("promo-banner-button-learn_more"),
+      ).toBeEnabled();
+    });
+
+    it("offers every button once the account has a balance", () => {
+      renderPage({
+        banners: [withAddToken()],
+        accountBalances: {
+          balances: { native: { total: "12.5" } },
+          isFunded: true,
+        },
+      });
+
+      ["swap_usde", "send_usde", "add_usde", "receive_usde"].forEach((id) => {
+        expect(screen.getByTestId(`promo-banner-button-${id}`)).toBeEnabled();
+      });
+    });
+
+    it("offers every button while the balances have not loaded", () => {
+      renderPage({ banners: [withAddToken()] });
+
+      ["swap_usde", "send_usde", "add_usde"].forEach((id) => {
+        expect(screen.getByTestId(`promo-banner-button-${id}`)).toBeEnabled();
+      });
+    });
+  });
+
+  it("comes back from a button's screen where it was, without the entrance", async () => {
+    renderPage();
+    const receiveButton = samplePage.items[0].buttons.find(
+      (button) =>
+        button.action.type === "screen" && button.action.screen === "receive",
+    );
+    if (!receiveButton) {
+      throw new Error("the sample has no receive button");
+    }
+    const page = screen.getByTestId("promo-banner-page");
+    expect(page).not.toHaveClass("ShowcasePage--returning");
+    page.scrollTop = 420;
+    fireEvent.scroll(page);
+
+    await userEvent.click(
+      screen.getByTestId(`promo-banner-button-${receiveButton.id}`),
+    );
+    await userEvent.click(screen.getByText("view-public-key"));
+
+    const restored = screen.getByTestId("promo-banner-page");
+    expect(restored.scrollTop).toBe(420);
+    expect(restored).toHaveClass("ShowcasePage--returning");
+    expect(screen.getByTestId("promo-banner-page-header")).toHaveClass(
+      "ShowcasePage__header--scrolled",
+    );
   });
 });
