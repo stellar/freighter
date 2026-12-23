@@ -92,8 +92,10 @@ import { modifyAssetsList } from "./handlers/modifyAssetsList";
 import { getIsAccountMismatch } from "./handlers/getIsAccountMismatch";
 import { changeAssetVisibility } from "./handlers/changeAssetVisibility";
 import { getHiddenAssets } from "./handlers/getHiddenAssets";
-import { getEthenaLaunchBannerDismissed } from "./handlers/getEthenaLaunchBannerDismissed";
-import { dismissEthenaLaunchBanner } from "./handlers/dismissEthenaLaunchBanner";
+import {
+  dismissPromoBanner,
+  getDismissedPromoBanners,
+} from "./handlers/dismissedPromoBanners";
 import { saveThemePreference } from "./handlers/saveThemePreference";
 import { loadBackendSettings } from "./handlers/loadBackendSettings";
 import { saveBlockaidOverrideState } from "./handlers/saveDebugOverride";
@@ -602,15 +604,11 @@ export const popupMessageListener = (
         sessionStore,
       });
     }
-    case SERVICE_TYPES.GET_ETHENA_LAUNCH_BANNER_DISMISSED: {
-      return getEthenaLaunchBannerDismissed({
-        localStore,
-      });
+    case SERVICE_TYPES.GET_DISMISSED_PROMO_BANNERS: {
+      return getDismissedPromoBanners({ localStore });
     }
-    case SERVICE_TYPES.DISMISS_ETHENA_LAUNCH_BANNER: {
-      return dismissEthenaLaunchBanner({
-        localStore,
-      });
+    case SERVICE_TYPES.DISMISS_PROMO_BANNER: {
+      return dismissPromoBanner({ request, localStore });
     }
     case SERVICE_TYPES.SAVE_THEME_PREFERENCE: {
       return saveThemePreference({ request, localStore });

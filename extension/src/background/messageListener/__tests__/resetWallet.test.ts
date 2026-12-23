@@ -23,7 +23,7 @@ import {
   CACHED_SWAP_TOP_TOKENS_ID,
   COLLECTIBLES_ID,
   DATA_SHARING_ID,
-  ETHENA_LAUNCH_BANNER_DISMISSED,
+  DISMISSED_PROMO_BANNER_IDS,
   ETHENA_LAUNCH_PROMO_STATUS_ID,
   HAS_ACCOUNT_SUBSCRIPTION,
   HAS_SEEN_DISCOVER_WELCOME,
@@ -87,6 +87,7 @@ const APP_SETTINGS: Record<string, unknown> = {
   [ASSETS_LISTS_ID]: { TESTNET: [] },
   [STORAGE_VERSION]: "5.33.5",
   [DATA_SHARING_ID]: true,
+  [DISMISSED_PROMO_BANNER_IDS]: ["ethena"],
   [IS_VALIDATING_MEMO_ID]: true,
   [IS_HIDE_DUST_ENABLED_ID]: false,
   [IS_OPEN_SIDEBAR_BY_DEFAULT_ID]: true,
@@ -121,7 +122,6 @@ const OLD_WALLET_DATA: Record<string, unknown> = {
   [CACHED_SWAP_TOP_TOKENS_ID]: [],
   [CACHED_MEMO_REQUIRED_ACCOUNTS_ID]: [],
   [`${CACHED_MEMO_REQUIRED_ACCOUNTS_ID}_date`]: 1,
-  [ETHENA_LAUNCH_BANNER_DISMISSED]: true,
   [HAS_SEEN_DISCOVER_WELCOME]: true,
   [IS_BLOCKAID_ANNOUNCED_ID]: true,
   [REBRAND_ANNOUNCEMENT_STATUS_ID]: "pending",
@@ -294,7 +294,6 @@ describe("RESET_WALLET", () => {
       CACHED_MEMO_REQUIRED_ACCOUNTS_ID,
       CACHED_SWAP_TOP_TOKENS_ID,
       COLLECTIBLES_ID,
-      ETHENA_LAUNCH_BANNER_DISMISSED,
       // Whether this wallet is still owed the launch promo. Like the rebrand
       // status below, create and import mark it seen for the next wallet.
       ETHENA_LAUNCH_PROMO_STATUS_ID,

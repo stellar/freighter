@@ -2646,32 +2646,36 @@ export const getTokenIds = async ({
   return tokenIdList;
 };
 
-export const getEthenaLaunchBannerDismissed = async (): Promise<boolean> => {
-  const { isDismissed, error } = await sendMessageToBackground({
+// The ids of the remote banners the user has closed. Dismissal is per
+// wallet install, shared by every account and network.
+export const getDismissedPromoBannerIds = async (): Promise<string[]> => {
+  const { dismissedPromoBannerIds, error } = await sendMessageToBackground({
     activePublicKey: null,
-    type: SERVICE_TYPES.GET_ETHENA_LAUNCH_BANNER_DISMISSED,
+    type: SERVICE_TYPES.GET_DISMISSED_PROMO_BANNERS,
   });
 
   if (error) {
     throw new Error(error);
   }
 
-  return !!isDismissed;
+  return dismissedPromoBannerIds ?? [];
 };
 
-export const dismissEthenaLaunchBanner = async (): Promise<{
-  isDismissed: boolean;
-}> => {
-  const { isDismissed, error } = await sendMessageToBackground({
+// Records a banner as closed and returns the full list.
+export const dismissPromoBanner = async (
+  bannerId: string,
+): Promise<string[]> => {
+  const { dismissedPromoBannerIds, error } = await sendMessageToBackground({
     activePublicKey: null,
-    type: SERVICE_TYPES.DISMISS_ETHENA_LAUNCH_BANNER,
+    type: SERVICE_TYPES.DISMISS_PROMO_BANNER,
+    bannerId,
   });
 
   if (error) {
     throw new Error(error);
   }
 
-  return { isDismissed: !!isDismissed };
+  return dismissedPromoBannerIds ?? [];
 };
 
 export const saveThemePreference = async (

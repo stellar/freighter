@@ -437,12 +437,13 @@ export interface GetHiddenAssetsMessage extends BaseMessage {
   network: string;
 }
 
-export interface GetEthenaLaunchBannerDismissedMessage extends BaseMessage {
-  type: SERVICE_TYPES.GET_ETHENA_LAUNCH_BANNER_DISMISSED;
+export interface GetDismissedPromoBannersMessage extends BaseMessage {
+  type: SERVICE_TYPES.GET_DISMISSED_PROMO_BANNERS;
 }
 
-export interface DismissEthenaLaunchBannerMessage extends BaseMessage {
-  type: SERVICE_TYPES.DISMISS_ETHENA_LAUNCH_BANNER;
+export interface DismissPromoBannerMessage extends BaseMessage {
+  type: SERVICE_TYPES.DISMISS_PROMO_BANNER;
+  bannerId: string;
 }
 
 export interface SaveThemePreferenceMessage extends BaseMessage {
@@ -610,8 +611,8 @@ export type ServiceMessageRequest =
   | GetIsAccountMismatchMessage
   | ChangeAssetVisibilityMessage
   | GetHiddenAssetsMessage
-  | GetEthenaLaunchBannerDismissedMessage
-  | DismissEthenaLaunchBannerMessage
+  | GetDismissedPromoBannersMessage
+  | DismissPromoBannerMessage
   | SaveThemePreferenceMessage
   | GetRecentProtocolsMessage
   | AddRecentProtocolMessage

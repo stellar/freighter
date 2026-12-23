@@ -12,6 +12,12 @@ import {
   parseBannerPayload,
   parseScreenPayload,
 } from "popup/helpers/maintenance/parseMaintenanceContent";
+import { PROMO_BANNER_IMAGE_HOSTS } from "popup/constants/promoBanner";
+import {
+  readBannerFlags,
+  RejectedPromoBanner,
+} from "popup/helpers/promoBanner/readBannerFlags";
+import { PromoBanner } from "@shared/helpers/promoBanner/types";
 
 // ---------------------------------------------------------------------------
 // Feature flag configuration
@@ -84,6 +90,10 @@ type FeatureFlags = BooleanFeatureFlags &
 
 interface RemoteConfigState extends FeatureFlags {
   isInitialized: boolean;
+  // Valid `promo_banner_<id>` flags, for every network.
+  promoBanners: PromoBanner[];
+  // Banner flags that are on and failed validation or the naming rule.
+  rejectedPromoBanners: RejectedPromoBanner[];
 }
 
 const initialState: RemoteConfigState = {
@@ -103,6 +113,8 @@ const initialState: RemoteConfigState = {
   use_token_price_history: true,
   maintenance_banner: { enabled: false, payload: undefined },
   maintenance_screen: { enabled: false, payload: undefined },
+  promoBanners: [],
+  rejectedPromoBanners: [],
 };
 
 // ---------------------------------------------------------------------------
@@ -162,7 +174,21 @@ export const fetchFeatureFlags = createAsyncThunk(
       }
     });
 
-    return { ...initialState, ...updates, isInitialized: true };
+    // Banner flags are named per campaign, so they are found by prefix
+    // and not from a list.
+    const bannerFlags = readBannerFlags(
+      variants,
+      (value) => ON_VARIANT_VALUES.includes(value),
+      PROMO_BANNER_IMAGE_HOSTS,
+    );
+
+    return {
+      ...initialState,
+      ...updates,
+      promoBanners: bannerFlags.banners,
+      rejectedPromoBanners: bannerFlags.rejected,
+      isInitialized: true,
+    };
   },
 );
 
@@ -269,12 +295,31 @@ export const tokenPriceHistoryEnabledSelector = killSwitchSelector(
  */
 export const earnDepositSelector = killSwitchSelector("earn_deposit");
 
+const NO_PROMO_BANNERS: PromoBanner[] = [];
+
 /**
  * Whether Home shows the Positions tab and fetches what backs it: off in every
  * build (dev included) until Amplitude turns it on, like `earn_deposit`. Read
  * fail-closed too, so the tab never flashes in before the flags settle.
  */
 export const positionsEnabledSelector = killSwitchSelector("positions_enabled");
+
+/**
+ * Every valid remote banner, whatever its networks. Read banners through
+ * `promoBannersSelector` in `popup/helpers/promoBanner/selectors`, which
+ * keeps the ones for the active network and sorts them.
+ */
+export const allPromoBannersSelector = createSelector(
+  remoteConfigSelector,
+  // Falls back for a store that was preloaded without the banner fields.
+  (rc) => rc.promoBanners ?? NO_PROMO_BANNERS,
+);
+
+/** Banner flags that are switched on and were rejected. */
+export const rejectedPromoBannersSelector = createSelector(
+  remoteConfigSelector,
+  (rc) => rc.rejectedPromoBanners,
+);
 
 /**
  * Returns true once the Experiment flags have been fetched (or failed).
