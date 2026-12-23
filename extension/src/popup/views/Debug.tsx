@@ -11,6 +11,8 @@ import {
   saveBlockaidOverrideState,
 } from "@shared/api/internal";
 
+import { PromoBannerPreview } from "./Debug/PromoBannerPreview";
+
 import "./Debug/styles.scss";
 
 export const Debug = () => {
@@ -159,6 +161,8 @@ export const Debug = () => {
           </div>
         </Card>
       </div>
+
+      <PromoBannerPreview />
     </div>
   );
 };
