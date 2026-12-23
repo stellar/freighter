@@ -12,7 +12,9 @@ import {
   readBannerFlags,
   RejectedPromoBanner,
 } from "popup/helpers/promoBanner/readBannerFlags";
+import { REJECTED_PROMO_BANNER_REPORTS } from "constants/localStorageTypes";
 import {
+  REJECTED_BANNER_REPORT_INTERVAL_MS,
   reportRejectedBanner,
   resetRejectedBannerReports,
   useReportRejectedBanners,
@@ -110,11 +112,98 @@ describe("rejected banner reports", () => {
     ]);
   });
 
-  it("reports a banner at most once per open", () => {
+  it("reports the same mistake once, and a different mistake again", () => {
     reportRejectedBanner(broken);
     reportRejectedBanner(broken);
-    reportRejectedBanner({ ...broken, errors: ["something else"] });
     expect(Sentry.captureMessage).toHaveBeenCalledTimes(1);
+
+    reportRejectedBanner({ ...broken, errors: ["something else"] });
+    expect(Sentry.captureMessage).toHaveBeenCalledTimes(2);
+  });
+
+  describe("across opens", () => {
+    const START = 1_800_000_000_000;
+    let now: jest.SpyInstance<number, []>;
+
+    const reopen = () => resetRejectedBannerReports({ keepStored: true });
+
+    beforeEach(() => {
+      now = jest.spyOn(Date, "now").mockReturnValue(START);
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it("sends nothing when the wallet is reopened within a day", () => {
+      reportRejectedBanner(broken);
+      reopen();
+      now.mockReturnValue(START + REJECTED_BANNER_REPORT_INTERVAL_MS - 1);
+      reportRejectedBanner(broken);
+      expect(Sentry.captureMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports again after a day", () => {
+      reportRejectedBanner(broken);
+      reopen();
+      now.mockReturnValue(START + REJECTED_BANNER_REPORT_INTERVAL_MS);
+      reportRejectedBanner(broken);
+      expect(Sentry.captureMessage).toHaveBeenCalledTimes(2);
+    });
+
+    it("reports again when the clock was moved back", () => {
+      reportRejectedBanner(broken);
+      reopen();
+      now.mockReturnValue(START - 1);
+      reportRejectedBanner(broken);
+      expect(Sentry.captureMessage).toHaveBeenCalledTimes(2);
+    });
+
+    it("drops a stored report that is over a day old", () => {
+      reportRejectedBanner(badName);
+      reopen();
+      now.mockReturnValue(START + REJECTED_BANNER_REPORT_INTERVAL_MS);
+      reportRejectedBanner(broken);
+
+      const stored = JSON.parse(
+        localStorage.getItem(REJECTED_PROMO_BANNER_REPORTS) as string,
+      );
+      expect(Object.keys(stored)).toEqual([broken.flagKey]);
+    });
+
+    it("stores nothing for a banner it could not send", () => {
+      (Sentry.getClient as jest.Mock).mockReturnValue(undefined);
+      reportRejectedBanner(broken);
+      expect(localStorage.getItem(REJECTED_PROMO_BANNER_REPORTS)).toBeNull();
+    });
+
+    it("reports when the stored record is not readable", () => {
+      localStorage.setItem(REJECTED_PROMO_BANNER_REPORTS, "{not json");
+      reportRejectedBanner(broken);
+      localStorage.setItem(
+        REJECTED_PROMO_BANNER_REPORTS,
+        JSON.stringify({ [badName.flagKey]: "yesterday" }),
+      );
+      reportRejectedBanner(badName);
+      expect(Sentry.captureMessage).toHaveBeenCalledTimes(2);
+    });
+
+    it("reports once per open when storage is unavailable", () => {
+      jest.spyOn(localStorage, "getItem").mockImplementation(() => {
+        throw new Error("storage is off");
+      });
+      jest.spyOn(localStorage, "setItem").mockImplementation(() => {
+        throw new Error("storage is off");
+      });
+
+      reportRejectedBanner(broken);
+      reportRejectedBanner(broken);
+      expect(Sentry.captureMessage).toHaveBeenCalledTimes(1);
+
+      reopen();
+      reportRejectedBanner(broken);
+      expect(Sentry.captureMessage).toHaveBeenCalledTimes(2);
+    });
   });
 
   it("knows a badly named flag by its name", () => {

@@ -5,18 +5,82 @@ import * as Sentry from "@sentry/browser";
 import { rejectedPromoBannersSelector } from "popup/ducks/remoteConfig";
 import { settingsDataSharingSelector } from "popup/ducks/settings";
 
+import { REJECTED_PROMO_BANNER_REPORTS } from "constants/localStorageTypes";
+
 import { RejectedPromoBanner } from "./readBannerFlags";
 
 export const REJECTED_BANNER_REPORT_TITLE = "Promo banner payload rejected";
 const REJECTED_BANNER_FINGERPRINT = "promo-banner-payload-rejected";
 
-// The popup is created each time the wallet is opened, so this module's
-// lifetime is one open: a banner is reported at most once per open.
-const reportedFlagKeys = new Set<string>();
+// A wallet reports the same mistake in a banner once in this long. The popup
+// is created on every open, so without a limit one bad publish would send an
+// event per open from every wallet until the flag is fixed.
+export const REJECTED_BANNER_REPORT_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
-/** For tests: forgets which banners were reported. */
-export const resetRejectedBannerReports = (): void => {
-  reportedFlagKeys.clear();
+interface SentReport {
+  // The schema version and the failed rules. A banner published again with
+  // a different mistake has a different signature and is reported at once.
+  signature: string;
+  reportedAt: number;
+}
+
+type SentReports = Record<string, SentReport>;
+
+// What this open has reported, by flag name. The copy in localStorage is
+// shared by every extension page and outlives the popup. This one stands in
+// when storage cannot be read or written, which limits reports to one per
+// open.
+let reportsThisOpen: SentReports = {};
+
+const isSentReport = (value: unknown): value is SentReport =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as SentReport).signature === "string" &&
+  typeof (value as SentReport).reportedAt === "number";
+
+const readStoredReports = (): SentReports | null => {
+  try {
+    const stored = localStorage.getItem(REJECTED_PROMO_BANNER_REPORTS);
+    if (!stored) {
+      return {};
+    }
+    const parsed: unknown = JSON.parse(stored);
+    if (typeof parsed !== "object" || parsed === null) {
+      return {};
+    }
+    return Object.fromEntries(
+      Object.entries(parsed).filter(([, report]) => isSentReport(report)),
+    ) as SentReports;
+  } catch {
+    return null;
+  }
+};
+
+// A time in the future means the clock was moved back, so it counts as old.
+const isRecent = (report: SentReport, now: number): boolean => {
+  const age = now - report.reportedAt;
+  return age >= 0 && age < REJECTED_BANNER_REPORT_INTERVAL_MS;
+};
+
+const signatureOf = (rejected: RejectedPromoBanner): string =>
+  JSON.stringify([rejected.schemaVersion, rejected.errors]);
+
+/**
+ * For tests: forgets which banners were reported. With `keepStored` only
+ * this open's memory is cleared, which is what closing the popup does.
+ */
+export const resetRejectedBannerReports = ({
+  keepStored = false,
+}: { keepStored?: boolean } = {}): void => {
+  reportsThisOpen = {};
+  if (keepStored) {
+    return;
+  }
+  try {
+    localStorage.removeItem(REJECTED_PROMO_BANNER_REPORTS);
+  } catch {
+    // Nothing was stored.
+  }
 };
 
 // Reports a banner flag that is switched on and cannot be drawn. A rejected
@@ -25,7 +89,12 @@ export const resetRejectedBannerReports = (): void => {
 // the path to the bad value. It carries no payload and nothing about the
 // user's account.
 export const reportRejectedBanner = (rejected: RejectedPromoBanner): void => {
-  if (reportedFlagKeys.has(rejected.flagKey)) {
+  const now = Date.now();
+  const signature = signatureOf(rejected);
+  const sentReports = { ...reportsThisOpen, ...readStoredReports() };
+  const sent = sentReports[rejected.flagKey];
+
+  if (sent && sent.signature === signature && isRecent(sent, now)) {
     return;
   }
   // Sentry starts only in a build that has a key, and after the page that
@@ -34,14 +103,32 @@ export const reportRejectedBanner = (rejected: RejectedPromoBanner): void => {
   if (!Sentry.getClient()) {
     return;
   }
-  reportedFlagKeys.add(rejected.flagKey);
+
+  const report: SentReport = { signature, reportedAt: now };
+  reportsThisOpen[rejected.flagKey] = report;
+  try {
+    // Old entries go, so the record holds only banners that are broken now.
+    const recent = Object.entries(sentReports).filter(([, entry]) =>
+      isRecent(entry, now),
+    );
+    localStorage.setItem(
+      REJECTED_PROMO_BANNER_REPORTS,
+      JSON.stringify({
+        ...Object.fromEntries(recent),
+        [rejected.flagKey]: report,
+      }),
+    );
+  } catch {
+    // The report is remembered for this open only.
+  }
 
   // A flag with a bad name has no id, so it is known by its name.
   const bannerId = rejected.bannerId ?? rejected.flagKey;
 
   Sentry.withScope((scope) => {
     // One Sentry issue per banner, whatever the errors are, so one bad
-    // publish is one alert with a count of the wallets it reached.
+    // publish is one alert. Its event count is reports, about one per wallet
+    // per day. The users column is the wallets it reached.
     scope.setFingerprint([REJECTED_BANNER_FINGERPRINT, bannerId]);
     scope.setLevel("error");
     scope.setTag("banner_id", bannerId);

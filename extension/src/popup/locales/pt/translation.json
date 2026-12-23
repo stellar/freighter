@@ -758,6 +758,7 @@
   "Swap Settings": "Configurações de Troca",
   "Swap source token logo": "Logotipo do token de origem da troca",
   "Swap to": "Trocar para",
+  "Swap to {{code}}": "Swap to {{code}}",
   "Swap to {{code}} anyway": "Trocar para {{code}} mesmo assim",
   "Swap, buy or transfer {{code}} to continue.": "Troque, compre ou transfira {{code}} para continuar.",
   "Swapped!": "Trocado!",
