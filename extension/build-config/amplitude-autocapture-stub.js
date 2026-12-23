@@ -18,7 +18,7 @@
  * bundle and reject the build for "remotely hosted code".
  *
  * Since we never use autocapture, we alias the package to these no-ops via
- * webpack `resolve.alias` (see webpack.common.js). This deterministically strips
+ * `resolve.alias` (see build-config/shared.ts). This deterministically strips
  * the remotely-hosted-script strings from the bundle. Because nothing else
  * imports Amplitude's window messenger / background capture helpers from
  * `@amplitude/analytics-core`, tree-shaking also drops the related code that

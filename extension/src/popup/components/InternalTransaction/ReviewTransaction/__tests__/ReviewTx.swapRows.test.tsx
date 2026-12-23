@@ -19,8 +19,8 @@ const swapProps = {
   } as any,
   title: "You are swapping",
   sheetTitle: "Review swap",
-  onConfirm: jest.fn(),
-  onCancel: jest.fn(),
+  onConfirm: vi.fn(),
+  onCancel: vi.fn(),
   simulationState: {
     state: RequestState.SUCCESS,
     data: {
@@ -88,7 +88,7 @@ describe("ReviewTx swap rows", () => {
   });
 
   it("does not confirm while the transaction is still being built", () => {
-    const onConfirm = jest.fn();
+    const onConfirm = vi.fn();
     render(
       <Wrapper state={{}} routes={["/"]}>
         <ReviewTx

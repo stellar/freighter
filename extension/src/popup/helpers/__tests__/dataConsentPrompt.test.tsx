@@ -61,7 +61,7 @@ const firefox = (technical: boolean, personal: boolean) => ({
 });
 
 describe("useDataConsentPrompt", () => {
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it.each([
     ["nothing", firefox(false, false)],
@@ -69,7 +69,7 @@ describe("useDataConsentPrompt", () => {
   ])(
     "sends a Firefox user who granted %s to the prompt, then back home",
     async (_, grants) => {
-      jest.spyOn(ApiInternal, "claimDataConsentPrompt").mockResolvedValue(true);
+      vi.spyOn(ApiInternal, "claimDataConsentPrompt").mockResolvedValue(true);
       renderHome(grants);
 
       expect(
@@ -79,7 +79,7 @@ describe("useDataConsentPrompt", () => {
   );
 
   it("stays home once the prompt has been shown", async () => {
-    const claim = jest
+    const claim = vi
       .spyOn(ApiInternal, "claimDataConsentPrompt")
       .mockResolvedValue(false);
     renderHome(firefox(false, false));
@@ -89,7 +89,7 @@ describe("useDataConsentPrompt", () => {
   });
 
   it("stays home when the claim fails", async () => {
-    const claim = jest
+    const claim = vi
       .spyOn(ApiInternal, "claimDataConsentPrompt")
       .mockRejectedValue(new Error("no background"));
     renderHome(firefox(false, false));
@@ -105,7 +105,7 @@ describe("useDataConsentPrompt", () => {
     ],
     ["a Firefox user who granted everything", firefox(true, true)],
   ])("doesn't ask %s", async (_, grants) => {
-    const claim = jest.spyOn(ApiInternal, "claimDataConsentPrompt");
+    const claim = vi.spyOn(ApiInternal, "claimDataConsentPrompt");
     renderHome(grants);
 
     await act(async () => {});
@@ -113,7 +113,7 @@ describe("useDataConsentPrompt", () => {
   });
 
   it("doesn't claim before Home is ready", async () => {
-    const claim = jest.spyOn(ApiInternal, "claimDataConsentPrompt");
+    const claim = vi.spyOn(ApiInternal, "claimDataConsentPrompt");
     renderHome(firefox(false, false), false);
 
     await act(async () => {});
@@ -121,7 +121,7 @@ describe("useDataConsentPrompt", () => {
   });
 
   it("decides once the grants have been read, not before", async () => {
-    const claim = jest
+    const claim = vi
       .spyOn(ApiInternal, "claimDataConsentPrompt")
       .mockResolvedValue(true);
     renderHome({ status: "unknown", technical: false, personal: false });
@@ -141,9 +141,9 @@ describe("useDataConsentPrompt", () => {
 
   it("doesn't pull the user off a screen they moved to while it was claimed", async () => {
     let resolveClaim: (value: boolean) => void = () => {};
-    jest
-      .spyOn(ApiInternal, "claimDataConsentPrompt")
-      .mockReturnValue(new Promise((resolve) => (resolveClaim = resolve)));
+    vi.spyOn(ApiInternal, "claimDataConsentPrompt").mockReturnValue(
+      new Promise((resolve) => (resolveClaim = resolve)),
+    );
     renderHome(firefox(false, false));
 
     fireEvent.click(screen.getByText("Send"));

@@ -1,12 +1,13 @@
+import type { Mock } from "vitest";
 import { fetchBackendV2 } from "../fetchBackendV2";
 import { sendMessageToBackground } from "../extensionMessaging";
 import { SERVICE_TYPES } from "@shared/constants/services";
 
-jest.mock("../extensionMessaging");
-const mockedSend = sendMessageToBackground as jest.Mock;
+vi.mock("../extensionMessaging");
+const mockedSend = sendMessageToBackground as Mock;
 
 describe("fetchBackendV2", () => {
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => vi.clearAllMocks());
 
   it("sends a FETCH_BACKEND_V2 message with the given method/path/body", async () => {
     mockedSend.mockResolvedValue({ status: 200, body: { data: 1 } });

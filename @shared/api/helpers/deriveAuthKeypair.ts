@@ -15,7 +15,7 @@ export const AUTH_SALT = "freighter-auth-v1";
  * malformed mnemonic.
  *
  * Implementation note: stellar-hd-wallet@1.0.2's fromMnemonic() is an ESM
- * module whose internal bip39 default-import hits a Jest CJS interop edge case
+ * module whose internal bip39 default-import hits a CJS interop edge case
  * (bip39 sets __esModule:true without a .default export). We call bip39 named
  * exports directly — bip39 is already a transitive dep of stellar-hd-wallet,
  * and the derivation is byte-for-byte identical.

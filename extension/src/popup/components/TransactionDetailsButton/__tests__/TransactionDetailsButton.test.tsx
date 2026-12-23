@@ -5,7 +5,7 @@ import { TransactionDetailsButton } from "popup/components/TransactionDetailsBut
 
 describe("TransactionDetailsButton", () => {
   it("is a button that opens the details", () => {
-    const onClick = jest.fn();
+    const onClick = vi.fn();
     render(<TransactionDetailsButton onClick={onClick} testId="details-btn" />);
 
     const button = screen.getByRole("button", { name: "Transaction details" });
@@ -16,7 +16,7 @@ describe("TransactionDetailsButton", () => {
 
   it("keeps a caller's class for its spacing", () => {
     render(
-      <TransactionDetailsButton onClick={jest.fn()} className="Screen__btn" />,
+      <TransactionDetailsButton onClick={vi.fn()} className="Screen__btn" />,
     );
 
     expect(screen.getByRole("button")).toHaveClass(

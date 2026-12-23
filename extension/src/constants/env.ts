@@ -9,11 +9,11 @@ declare const APP_VERSION: string;
 const _APP_VERSION = APP_VERSION;
 
 /**
- * Build type derived from webpack flags at compile time.
+ * Build type set from the environment at compile time.
  * - "development" — `yarn start` (dev server)
- * - "beta" — `yarn build:extension:production --env BUILD_TYPE="beta"`
+ * - "beta" — `BUILD_TYPE=beta yarn build:extension:production`
  *   (production build with beta variant, used for CI beta releases)
- * - "production" — `yarn build:extension:production --env BUILD_TYPE="production"`
+ * - "production" — `yarn build:extension:production`
  */
 declare const BUILD_TYPE: string;
 const _BUILD_TYPE = BUILD_TYPE;

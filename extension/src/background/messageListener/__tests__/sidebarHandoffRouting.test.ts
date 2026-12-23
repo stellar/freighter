@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import browser from "webextension-polyfill";
 import { Store } from "redux";
 
@@ -36,7 +37,7 @@ import { freighterApiMessageListener } from "../freighterApiMessageListener";
 // hand-off is tried: to the sidebar (SIDEBAR_NAVIGATE + sidebarQueueUuids)
 // or to the popup window (windows.create).
 
-jest.mock("webextension-polyfill", () => ({
+vi.mock("webextension-polyfill", () => ({
   __esModule: true,
   default: {
     runtime: {
@@ -44,42 +45,48 @@ jest.mock("webextension-polyfill", () => ({
       getURL: (path: string) => `chrome-extension://fake-id${path}`,
     },
     windows: {
-      create: jest.fn(),
-      onRemoved: { addListener: jest.fn(), removeListener: jest.fn() },
+      create: vi.fn(),
+      onRemoved: { addListener: vi.fn(), removeListener: vi.fn() },
     },
-    tabs: { sendMessage: jest.fn() },
+    tabs: { sendMessage: vi.fn() },
   },
 }));
 
 // Control the hand-off outcome; keep the real connection wait.
-jest.mock("background/helpers/sidebarHandoff", () => ({
-  ...jest.requireActual("background/helpers/sidebarHandoff"),
-  shouldTrySidebarHandoff: jest.fn(),
-  requestSidebarHandoff: jest.fn(),
+vi.mock("background/helpers/sidebarHandoff", async () => ({
+  ...(await vi.importActual<typeof import("background/helpers/sidebarHandoff")>(
+    "background/helpers/sidebarHandoff",
+  )),
+  shouldTrySidebarHandoff: vi.fn(),
+  requestSidebarHandoff: vi.fn(),
 }));
 
 // Lets a test hold a request in preparation (requestAccess awaits these).
-jest.mock("background/helpers/account", () => {
-  const actual = jest.requireActual("background/helpers/account");
+vi.mock("background/helpers/account", async () => {
+  const actual = await vi.importActual<
+    typeof import("background/helpers/account")
+  >("background/helpers/account");
   return {
     ...actual,
-    getNetworkDetails: jest.fn((...args) => actual.getNetworkDetails(...args)),
+    getNetworkDetails: vi.fn(actual.getNetworkDetails),
   };
 });
-jest.mock("background/helpers/allowListAuthorization", () => ({
-  ...jest.requireActual("background/helpers/allowListAuthorization"),
-  isSenderAllowed: jest.fn(() => false),
+vi.mock("background/helpers/allowListAuthorization", async () => ({
+  ...(await vi.importActual<
+    typeof import("background/helpers/allowListAuthorization")
+  >("background/helpers/allowListAuthorization")),
+  isSenderAllowed: vi.fn(() => false),
 }));
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
-const mockShouldTry = shouldTrySidebarHandoff as jest.Mock;
-const mockGetNetworkDetails = getNetworkDetails as jest.Mock;
-const mockRequestHandoff = requestSidebarHandoff as jest.Mock;
-const mockWindowsCreate = browser.windows.create as jest.Mock;
-const mockSidePanelOpen = jest.fn();
+const mockShouldTry = shouldTrySidebarHandoff as Mock;
+const mockGetNetworkDetails = getNetworkDetails as Mock;
+const mockRequestHandoff = requestSidebarHandoff as Mock;
+const mockWindowsCreate = browser.windows.create as Mock;
+const mockSidePanelOpen = vi.fn();
 const panelClosedListeners = new Set<(info: { windowId: number }) => void>();
 (global as any).chrome = {
   sidePanel: {
@@ -146,7 +153,7 @@ const sendRequestAccessHeldInPreparation = () => {
     sender,
     { getState: () => ({ session: { publicKey: "" } }) } as unknown as Store,
     {
-      getItem: jest.fn(() => Promise.resolve(undefined)),
+      getItem: vi.fn(() => Promise.resolve(undefined)),
     } as unknown as DataStorageAccess,
   );
   return { uuid: () => `uuid-${uuidCounter}`, finishPreparation };
@@ -160,7 +167,7 @@ const flushPromises = async () => {
 
 // Mimic a sidebar page connecting: the port first, then its window ID.
 const connectSidebar = (windowId: number) => {
-  const port = { postMessage: jest.fn() } as unknown as browser.Runtime.Port;
+  const port = { postMessage: vi.fn() } as unknown as browser.Runtime.Port;
   setSidebarPort(port);
   setSidebarWindowId(windowId);
   return port;
@@ -184,8 +191,8 @@ const expectClosed = (port: browser.Runtime.Port) =>
 
 describe("openSigningWindow with the sidebar hand-off", () => {
   beforeEach(() => {
-    jest.useFakeTimers();
-    jest.clearAllMocks();
+    vi.useFakeTimers();
+    vi.clearAllMocks();
     clearSidebarPort();
     clearSidebarWindowId();
     clearPendingSidebarHandoffs();
@@ -199,8 +206,8 @@ describe("openSigningWindow with the sidebar hand-off", () => {
   });
 
   afterEach(() => {
-    jest.clearAllTimers();
-    jest.useRealTimers();
+    vi.clearAllTimers();
+    vi.useRealTimers();
     clearSidebarPort();
     clearSidebarWindowId();
     sidebarQueueUuids.clear();
@@ -343,7 +350,7 @@ describe("openSigningWindow with the sidebar hand-off", () => {
     });
     // The user opened it, so it stays open after the request.
     finishRequest(port, uuid);
-    jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+    vi.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
     expect(port.postMessage).not.toHaveBeenCalledWith({ type: SIDEBAR_CLOSE });
   });
 
@@ -367,7 +374,7 @@ describe("openSigningWindow with the sidebar hand-off", () => {
     expect(mockWindowsCreate).toHaveBeenCalledTimes(1);
   });
   it("skips the hand-off when a sidebar port is connected but has not reported its window yet", async () => {
-    const port = { postMessage: jest.fn() } as unknown as browser.Runtime.Port;
+    const port = { postMessage: vi.fn() } as unknown as browser.Runtime.Port;
     setSidebarPort(port);
     sendSignMessage();
     await flushPromises();
@@ -391,11 +398,11 @@ describe("openSigningWindow with the sidebar hand-off", () => {
       const { port, uuid } = await openByHandoff();
 
       finishRequest(port, uuid);
-      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS - 1);
+      vi.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS - 1);
       expect(port.postMessage).not.toHaveBeenCalledWith({
         type: SIDEBAR_CLOSE,
       });
-      jest.advanceTimersByTime(1);
+      vi.advanceTimersByTime(1);
       expectClosed(port);
     });
 
@@ -406,7 +413,7 @@ describe("openSigningWindow with the sidebar hand-off", () => {
       // The dApp sends its next request (connect, then sign).
       const nextUuid = sendSignMessage();
       await flushPromises();
-      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+      vi.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
 
       expect(mockRequestHandoff).toHaveBeenCalledTimes(1);
       expect(sidebarQueueUuids.has(nextUuid)).toBe(true);
@@ -415,7 +422,7 @@ describe("openSigningWindow with the sidebar hand-off", () => {
       });
 
       finishRequest(port, nextUuid);
-      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+      vi.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
       expectClosed(port);
     });
 
@@ -426,7 +433,7 @@ describe("openSigningWindow with the sidebar hand-off", () => {
       // The next request has arrived, but the background is still preparing
       // it when the delay runs out.
       const next = sendRequestAccessHeldInPreparation();
-      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+      vi.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
       expect(port.postMessage).not.toHaveBeenCalledWith({
         type: SIDEBAR_CLOSE,
       });
@@ -446,7 +453,7 @@ describe("openSigningWindow with the sidebar hand-off", () => {
 
       // A stale "done" while the request is still on screen.
       handleSidebarRequestDone(port);
-      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+      vi.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
 
       expect(sidebarQueueUuids.has(uuid)).toBe(true);
       expect(port.postMessage).not.toHaveBeenCalledWith({
@@ -457,9 +464,9 @@ describe("openSigningWindow with the sidebar hand-off", () => {
     it("sends a request that arrives once closing has started to the popup", async () => {
       const { port, uuid } = await openByHandoff();
       finishRequest(port, uuid);
-      jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+      vi.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
       expectClosed(port);
-      (port.postMessage as jest.Mock).mockClear();
+      (port.postMessage as Mock).mockClear();
 
       const lateUuid = sendSignMessage();
       await flushPromises();

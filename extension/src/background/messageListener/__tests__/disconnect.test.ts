@@ -12,22 +12,26 @@ import { DataStorageAccess } from "background/helpers/dataStorageAccess";
 import { freighterApiMessageListener } from "../freighterApiMessageListener";
 
 const { publicKeySelector, sessionSlice, timeoutAccountAccess } =
-  jest.requireActual("background/ducks/session");
+  await vi.importActual<typeof import("background/ducks/session")>(
+    "background/ducks/session",
+  );
 
 const ACTIVE_PUBLIC_KEY =
   "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF";
 const OTHER_PUBLIC_KEY =
   "GDF32CQINROD3E2LMCGZUDVMWTXCJFR5SBYVRJ7WAAIAS3P7DCVWZEFY";
 
-const mockPublicKeySelector = jest.fn();
+const mockPublicKeySelector = vi.hoisted(() => vi.fn());
 
-jest.mock("background/ducks/session", () => ({
-  ...jest.requireActual("background/ducks/session"),
+vi.mock("background/ducks/session", async () => ({
+  ...(await vi.importActual<typeof import("background/ducks/session")>(
+    "background/ducks/session",
+  )),
   publicKeySelector: (state: unknown) => mockPublicKeySelector(state),
 }));
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
 const makeLocalStore = (initial: Record<string, unknown>) => {
@@ -36,8 +40,8 @@ const makeLocalStore = (initial: Record<string, unknown>) => {
   return {
     data,
     store: {
-      getItem: jest.fn((key: string) => Promise.resolve(data[key])),
-      setItem: jest.fn((key: string, value: unknown) => {
+      getItem: vi.fn((key: string) => Promise.resolve(data[key])),
+      setItem: vi.fn((key: string, value: unknown) => {
         data[key] = value;
         return Promise.resolve();
       }),
@@ -65,7 +69,7 @@ describe("freighterApiMessageListener DISCONNECT", () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockPublicKeySelector.mockReturnValue(ACTIVE_PUBLIC_KEY);
   });
 
@@ -149,8 +153,8 @@ describe("freighterApiMessageListener DISCONNECT", () => {
 
   it("returns an internal error when storage fails", async () => {
     const store = {
-      getItem: jest.fn().mockRejectedValue(new Error("storage failure")),
-      setItem: jest.fn(),
+      getItem: vi.fn().mockRejectedValue(new Error("storage failure")),
+      setItem: vi.fn(),
     } as unknown as DataStorageAccess;
 
     const response = await disconnect(store, "https://example.com");

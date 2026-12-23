@@ -1,9 +1,10 @@
-// config/jest/setupTests.tsx globally stubs "helpers/metrics" (and
+// config/vitest/setup.tsx globally stubs "helpers/metrics" (and
 // "popup/App") for every test file so unrelated suites don't have to deal
 // with Amplitude/store internals. This file resolves to the same module
 // (by absolute path) via the relative "./metrics" import below, so we must
 // un-mock it here to exercise the real implementation.
-jest.unmock("helpers/metrics");
+import type { Mock } from "vitest";
+vi.unmock("helpers/metrics");
 
 import * as amplitude from "@amplitude/analytics-browser";
 import * as Sentry from "@sentry/browser";
@@ -16,63 +17,65 @@ import {
   resetAnalyticsUserIdReconciliation,
 } from "./metrics";
 
-jest.mock("@amplitude/analytics-browser", () => ({
-  init: jest.fn(),
-  reset: jest.fn(),
-  setUserId: jest.fn(),
-  identify: jest.fn(),
-  Identify: jest.fn().mockImplementation(() => ({ set: jest.fn() })),
-  setOptOut: jest.fn(),
-  track: jest.fn(),
-  flush: jest.fn(),
+vi.mock("@amplitude/analytics-browser", () => ({
+  init: vi.fn(),
+  reset: vi.fn(),
+  setUserId: vi.fn(),
+  identify: vi.fn(),
+  Identify: vi.fn(function () {
+    return { set: vi.fn() };
+  }),
+  setOptOut: vi.fn(),
+  track: vi.fn(),
+  flush: vi.fn(),
 }));
 
-jest.mock("@sentry/browser", () => ({
-  setUser: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  setUser: vi.fn(),
 }));
 
-jest.mock("@shared/api/internal", () => ({
-  getAnalyticsUserId: jest.fn(),
+vi.mock("@shared/api/internal", () => ({
+  getAnalyticsUserId: vi.fn(),
 }));
 
-jest.mock("popup/App", () => ({
+vi.mock("popup/App", () => ({
   store: {
-    getState: jest.fn().mockReturnValue({}),
-    subscribe: jest.fn(),
-    dispatch: jest.fn(),
+    getState: vi.fn().mockReturnValue({}),
+    subscribe: vi.fn(),
+    dispatch: vi.fn(),
   },
 }));
 
-jest.mock("helpers/experimentClient", () => ({
-  initExperimentClient: jest.fn(),
+vi.mock("helpers/experimentClient", () => ({
+  initExperimentClient: vi.fn(),
 }));
 
-jest.mock("popup/ducks/settings", () => ({
-  settingsDataSharingSelector: jest.fn().mockReturnValue(true),
-  settingsWalletLinkedIdSelector: jest.fn().mockReturnValue(true),
-  setDataCollectionGrants: jest.fn(() => ({ type: "grants" })),
-  settingsNetworkDetailsSelector: jest.fn().mockReturnValue({
+vi.mock("popup/ducks/settings", () => ({
+  settingsDataSharingSelector: vi.fn().mockReturnValue(true),
+  settingsWalletLinkedIdSelector: vi.fn().mockReturnValue(true),
+  setDataCollectionGrants: vi.fn(() => ({ type: "grants" })),
+  settingsNetworkDetailsSelector: vi.fn().mockReturnValue({
     network: "TESTNET",
   }),
 }));
 
-jest.mock("popup/ducks/accountServices", () => ({
-  publicKeySelector: jest.fn().mockReturnValue(""),
+vi.mock("popup/ducks/accountServices", () => ({
+  publicKeySelector: vi.fn().mockReturnValue(""),
 }));
 
-const mockGetAnalyticsUserId = getAnalyticsUserId as jest.Mock;
+const mockGetAnalyticsUserId = getAnalyticsUserId as Mock;
 
 describe("reconcileAnalyticsUserId (auth id migration)", () => {
   beforeAll(async () => {
     // Flip the module-level `hasInitialized` flag once so the
     // `hasInitialized && AMPLITUDE_KEY` guard in reconcileAnalyticsUserId
-    // can be exercised. AMPLITUDE_KEY is stubbed truthy in the jest env
-    // (see config/jest/setupTests.tsx).
+    // can be exercised. AMPLITUDE_KEY is stubbed truthy in the test env
+    // (see config/vitest/setup.tsx).
     await initAmplitude();
   });
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     localStorage.clear();
     // Clear the once-per-session guard so each case starts from an
     // un-reconciled session (mirrors a fresh unlock).
@@ -125,11 +128,10 @@ describe("reconcileAnalyticsUserId (auth id migration)", () => {
   });
 
   it("does NOT call Sentry.setUser when data-sharing is off, but still persists + re-identifies amplitude", async () => {
-    const { settingsDataSharingSelector } = jest.requireMock(
-      "popup/ducks/settings",
-    ) as {
-      settingsDataSharingSelector: jest.Mock;
-    };
+    const { settingsDataSharingSelector } =
+      (await import("popup/ducks/settings")) as unknown as {
+        settingsDataSharingSelector: Mock;
+      };
     settingsDataSharingSelector.mockReturnValue(false);
 
     localStorage.setItem(METRICS_USER_ID, "4873921");
@@ -145,11 +147,10 @@ describe("reconcileAnalyticsUserId (auth id migration)", () => {
   });
 
   it("calls Sentry.setUser when data-sharing is on", async () => {
-    const { settingsDataSharingSelector } = jest.requireMock(
-      "popup/ducks/settings",
-    ) as {
-      settingsDataSharingSelector: jest.Mock;
-    };
+    const { settingsDataSharingSelector } =
+      (await import("popup/ducks/settings")) as unknown as {
+        settingsDataSharingSelector: Mock;
+      };
     settingsDataSharingSelector.mockReturnValue(true);
 
     localStorage.setItem(METRICS_USER_ID, "4873921");

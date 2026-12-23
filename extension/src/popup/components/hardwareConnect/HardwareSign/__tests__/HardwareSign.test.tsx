@@ -1,3 +1,4 @@
+import type { MockedFunction } from "vitest";
 import React from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 
@@ -24,12 +25,14 @@ const OTHER_PUBLIC_KEY = Keypair.fromRawEd25519Seed(
   Buffer.alloc(32, 2),
 ).publicKey();
 
-const mockGetWalletPublicKey = jest.fn();
-const mockHardwareSignMessage = jest.fn();
-const mockHardwareSign = jest.fn();
+const mockGetWalletPublicKey = vi.hoisted(() => vi.fn());
+const mockHardwareSignMessage = vi.hoisted(() => vi.fn());
+const mockHardwareSign = vi.hoisted(() => vi.fn());
 
-jest.mock("popup/helpers/hardwareConnect", () => {
-  const actual = jest.requireActual("popup/helpers/hardwareConnect");
+vi.mock("popup/helpers/hardwareConnect", async () => {
+  const actual = await vi.importActual<
+    typeof import("popup/helpers/hardwareConnect")
+  >("popup/helpers/hardwareConnect");
   return {
     ...actual,
     getWalletPublicKey: {
@@ -44,15 +47,14 @@ jest.mock("popup/helpers/hardwareConnect", () => {
   };
 });
 
-jest.mock("@shared/api/internal", () => ({
-  handleSignedHwPayload: jest.fn().mockResolvedValue(undefined),
+vi.mock("@shared/api/internal", () => ({
+  DEFAULT_ALLOW_LIST: {},
+  handleSignedHwPayload: vi.fn().mockResolvedValue(undefined),
 }));
 
-const { handleSignedHwPayload } = jest.requireMock<
-  typeof import("@shared/api/internal")
->("@shared/api/internal");
+const { handleSignedHwPayload } = await import("@shared/api/internal");
 
-const mockHandleSignedHwPayload = handleSignedHwPayload as jest.MockedFunction<
+const mockHandleSignedHwPayload = handleSignedHwPayload as MockedFunction<
   typeof handleSignedHwPayload
 >;
 
@@ -60,14 +62,14 @@ const mockHandleSignedHwPayload = handleSignedHwPayload as jest.MockedFunction<
 // point of the hardware telemetry is that it produces the SAME event name and
 // properties as the software-key path, and popup/metrics/signing is where that
 // equivalence lives.
-jest.mock("helpers/metrics", () => {
-  const actual = jest.requireActual("helpers/metrics");
-  return { ...actual, emitMetric: jest.fn() };
+vi.mock("helpers/metrics", async () => {
+  const actual =
+    await vi.importActual<typeof import("helpers/metrics")>("helpers/metrics");
+  return { ...actual, emitMetric: vi.fn() };
 });
 
-const { emitMetric } =
-  jest.requireMock<typeof import("helpers/metrics")>("helpers/metrics");
-const mockEmitMetric = emitMetric as jest.MockedFunction<typeof emitMetric>;
+const { emitMetric } = await import("helpers/metrics");
+const mockEmitMetric = emitMetric as MockedFunction<typeof emitMetric>;
 
 const DAPP_URL = "https://example.com/sign";
 
@@ -125,7 +127,7 @@ const renderOverlay = (
 
 describe("HardwareSign message signing", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockHardwareSignMessage.mockImplementation(({ message }) =>
       Promise.resolve(deviceKeypair.sign(encodeSep53Message(message))),
     );
@@ -229,7 +231,7 @@ describe("HardwareSign message signing telemetry", () => {
   // popup/metrics/access.ts handlers are keyed on. The funnel therefore showed
   // hardware rejections with no matching approvals.
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockHardwareSignMessage.mockImplementation(({ message }) =>
       Promise.resolve(deviceKeypair.sign(encodeSep53Message(message))),
     );
@@ -429,7 +431,7 @@ describe("HardwareSign internal transaction telemetry", () => {
     );
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockGetWalletPublicKey.mockResolvedValue(TEST_PUBLIC_KEY);
     mockHardwareSign.mockResolvedValue(Buffer.alloc(64, 7));
   });

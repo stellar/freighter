@@ -4,7 +4,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { openTab } from "popup/helpers/navigate";
 import { SwapTokenMenu } from "../index";
 
-jest.mock("popup/helpers/navigate", () => ({ openTab: jest.fn() }));
+vi.mock("popup/helpers/navigate", () => ({ openTab: vi.fn() }));
 
 const EXPERT = "https://stellar.expert/explorer/public";
 
@@ -21,7 +21,7 @@ const viewOnExpert = (code: string, issuerKey: string) => {
 };
 
 describe("SwapTokenMenu", () => {
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => vi.clearAllMocks());
 
   it("opens a classic asset's stellar.expert page", () => {
     const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";

@@ -22,28 +22,28 @@ const swapDataNoPrices = {
 
 describe("SwapAmount priceless source asset", () => {
   beforeEach(() => {
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: { state: RequestState.IDLE, data: null, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
       isQuoteExpired: false,
     } as any);
-    jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+    vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: swapDataNoPrices,
         error: null,
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("does NOT crash when rendered in fiat mode with a priceless source asset", async () => {
-    const setInputType = jest.fn();
+    const setInputType = vi.fn();
 
     // Rendering with inputType="fiat" while the source asset has no price is
     // the crash scenario: priceValue is null and must not be non-null-asserted
@@ -77,10 +77,10 @@ describe("SwapAmount priceless source asset", () => {
           <SwapAmount
             inputType="fiat"
             setInputType={setInputType}
-            goBack={jest.fn()}
-            goToNext={jest.fn()}
-            goToEditSrc={jest.fn()}
-            goToEditDst={jest.fn()}
+            goBack={vi.fn()}
+            goToNext={vi.fn()}
+            goToEditSrc={vi.fn()}
+            goToEditDst={vi.fn()}
           />
         </Wrapper>,
       ),
@@ -123,11 +123,11 @@ describe("SwapAmount priceless source asset", () => {
       >
         <SwapAmount
           inputType="fiat"
-          setInputType={jest.fn()}
-          goBack={jest.fn()}
-          goToNext={jest.fn()}
-          goToEditSrc={jest.fn()}
-          goToEditDst={jest.fn()}
+          setInputType={vi.fn()}
+          goBack={vi.fn()}
+          goToNext={vi.fn()}
+          goToEditSrc={vi.fn()}
+          goToEditDst={vi.fn()}
         />
       </Wrapper>,
     );

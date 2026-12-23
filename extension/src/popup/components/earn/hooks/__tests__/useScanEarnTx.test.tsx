@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { captureException } from "@sentry/browser";
 import { Networks } from "stellar-sdk";
@@ -15,17 +16,23 @@ import { fetchJson } from "popup/helpers/fetch";
 
 import { useScanEarnTx } from "../useScanEarnTx";
 
-jest.mock("popup/helpers/fetch", () => ({
-  ...jest.requireActual("popup/helpers/fetch"),
-  fetchJson: jest.fn(),
+vi.mock("popup/helpers/fetch", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/fetch")>(
+    "popup/helpers/fetch",
+  )),
+  fetchJson: vi.fn(),
 }));
-jest.mock("@sentry/browser", () => ({
-  ...jest.requireActual("@sentry/browser"),
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", async () => ({
+  ...(await vi.importActual<typeof import("@sentry/browser")>(
+    "@sentry/browser",
+  )),
+  captureException: vi.fn(),
 }));
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
 }));
 
 const scanEarnTx = (networkDetails: NetworkDetails) => {
@@ -39,7 +46,7 @@ const scanEarnTx = (networkDetails: NetworkDetails) => {
 
 // Deposit's and Withdraw's simulate hooks both scan through this hook.
 describe("useScanEarnTx", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => vi.clearAllMocks());
 
   // Blockaid scans mainnet only, as for Send and Swap: elsewhere there is no
   // scan to fail, so nothing is asked for or reported, and Review goes on
@@ -60,7 +67,7 @@ describe("useScanEarnTx", () => {
 
   it("scans the prepared transaction on mainnet", async () => {
     const scan = { validation: { result_type: "Benign" } };
-    (fetchJson as jest.Mock).mockResolvedValue({ data: scan, error: null });
+    (fetchJson as Mock).mockResolvedValue({ data: scan, error: null });
 
     await expect(scanEarnTx(MAINNET_NETWORK_DETAILS)).resolves.toBe(scan);
 
@@ -82,7 +89,7 @@ describe("useScanEarnTx", () => {
 
   // Mainnet is decided by passphrase, never by the network's name.
   it("scans on a custom network that uses the mainnet passphrase", async () => {
-    (fetchJson as jest.Mock).mockResolvedValue({
+    (fetchJson as Mock).mockResolvedValue({
       data: { validation: { result_type: "Benign" } },
       error: null,
     });
@@ -114,7 +121,7 @@ describe("useScanEarnTx", () => {
 
   it("still reports a mainnet scan that fails", async () => {
     const failure = new Error("Failed to fetch");
-    (fetchJson as jest.Mock).mockRejectedValue(failure);
+    (fetchJson as Mock).mockRejectedValue(failure);
 
     await expect(scanEarnTx(MAINNET_NETWORK_DETAILS)).resolves.toBeNull();
 

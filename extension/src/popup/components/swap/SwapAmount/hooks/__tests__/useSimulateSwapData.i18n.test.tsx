@@ -1,3 +1,4 @@
+import type { MockInstance } from "vitest";
 import React from "react";
 import { act, renderHook } from "@testing-library/react";
 import {
@@ -17,16 +18,16 @@ import * as Blockaid from "popup/helpers/blockaid";
 
 import { useSimulateTxData } from "../useSimulateSwapData";
 
-jest.mock("react-i18next", () => ({
-  ...jest.requireActual("react-i18next"),
+vi.mock("react-i18next", async () => ({
+  ...(await vi.importActual<typeof import("react-i18next")>("react-i18next")),
   useTranslation: () => ({ t: (key: string) => `t:${key}` }),
 }));
 
-jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
+vi.mock("@shared/api/helpers/stellarSdkServer", () => ({
   stellarSdkServer: () => ({
     loadAccount: async (pk: string) => {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const { Account } = require("stellar-sdk");
+      const { Account } = await import("stellar-sdk");
       return new Account(pk, "1");
     },
   }),
@@ -91,7 +92,7 @@ const answer = (
     build: classicBuild,
   },
 ) =>
-  jest.fn(async ({ path, body }: { path: string; body: string }) => {
+  vi.fn(async ({ path, body }: { path: string; body: string }) => {
     if (path.startsWith("/swap/quotes")) {
       return { status: 200, body: { data: quotesResponse } };
     }
@@ -128,7 +129,7 @@ const renderSimulate = (
           sourceDecimals: 7,
           destDecimals: 7,
         },
-        onQuoteMoved: jest.fn(),
+        onQuoteMoved: vi.fn(),
       }),
     {
       wrapper: ({ children }) => (
@@ -151,15 +152,15 @@ const renderSimulate = (
   );
 
 describe("useSimulateTxData error copy", () => {
-  let fetchBackendV2: jest.SpyInstance;
+  let fetchBackendV2: MockInstance;
 
   beforeEach(() => {
-    jest.spyOn(Blockaid, "useScanTx").mockReturnValue({
-      scanTx: jest.fn().mockResolvedValue(null),
+    vi.spyOn(Blockaid, "useScanTx").mockReturnValue({
+      scanTx: vi.fn().mockResolvedValue(null),
     } as any);
-    fetchBackendV2 = jest.spyOn(FetchBackendV2, "fetchBackendV2");
+    fetchBackendV2 = vi.spyOn(FetchBackendV2, "fetchBackendV2");
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("translates the error for a build the decoder refuses", async () => {
     fetchBackendV2.mockImplementation(

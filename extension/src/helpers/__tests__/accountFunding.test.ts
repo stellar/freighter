@@ -1,26 +1,28 @@
 // The real funding-record storage, with the emit replaced, so the tests can
 // read what the detection does.
-jest.mock("helpers/metrics", () => {
-  const actual = jest.requireActual("helpers/metrics");
+import type { Mock } from "vitest";
+vi.mock("helpers/metrics", async () => {
+  const actual =
+    await vi.importActual<typeof import("helpers/metrics")>("helpers/metrics");
   return {
     ...actual,
-    emitMetric: jest.fn(() => true),
+    emitMetric: vi.fn(() => true),
   };
 });
-jest.mock("popup/App", () => ({
-  store: { getState: jest.fn(() => ({})), subscribe: jest.fn() },
+vi.mock("popup/App", () => ({
+  store: { getState: vi.fn(() => ({})), subscribe: vi.fn() },
 }));
-jest.mock("popup/ducks/accountServices", () => ({
-  publicKeySelector: jest.fn(),
+vi.mock("popup/ducks/accountServices", () => ({
+  publicKeySelector: vi.fn(),
 }));
-jest.mock("popup/ducks/settings", () => ({
-  settingsDataSharingSelector: jest.fn(() => true),
-  settingsWalletLinkedIdSelector: jest.fn(() => true),
-  settingsNetworkDetailsSelector: jest.fn(),
-  setDataCollectionGrants: jest.fn(() => ({ type: "grants" })),
+vi.mock("popup/ducks/settings", () => ({
+  settingsDataSharingSelector: vi.fn(() => true),
+  settingsWalletLinkedIdSelector: vi.fn(() => true),
+  settingsNetworkDetailsSelector: vi.fn(),
+  setDataCollectionGrants: vi.fn(() => ({ type: "grants" })),
 }));
-jest.mock("@amplitude/analytics-browser");
-jest.mock("constants/env", () => ({
+vi.mock("@amplitude/analytics-browser");
+vi.mock("constants/env", () => ({
   AMPLITUDE_KEY: "test-key",
   APP_VERSION: "9.9.9",
 }));
@@ -89,8 +91,8 @@ const setActive = (
   publicKey: string,
   networkDetails = MAINNET_NETWORK_DETAILS,
 ) => {
-  (publicKeySelector as unknown as jest.Mock).mockReturnValue(publicKey);
-  (settingsNetworkDetailsSelector as unknown as jest.Mock).mockReturnValue(
+  (publicKeySelector as unknown as Mock).mockReturnValue(publicKey);
+  (settingsNetworkDetailsSelector as unknown as Mock).mockReturnValue(
     networkDetails,
   );
 };
@@ -102,14 +104,14 @@ const activeValue = (
 ) => onAccountValue({ publicKey, networkDetails, input: value });
 
 const fundedEvents = () =>
-  (emitMetric as jest.Mock).mock.calls.filter(
+  (emitMetric as Mock).mock.calls.filter(
     ([name]) => name === METRIC_NAMES.accountFunded,
   );
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  vi.clearAllMocks();
   localStorage.clear();
-  (emitMetric as jest.Mock).mockReturnValue(true);
+  (emitMetric as Mock).mockReturnValue(true);
   setActive(KEY_A);
 });
 
@@ -260,12 +262,12 @@ describe("onAccountValue", () => {
 
   it("sets pending when analytics is disabled, then emits after it is enabled (VT-15)", () => {
     activeValue(UNFUNDED);
-    (emitMetric as jest.Mock).mockReturnValue(false);
+    (emitMetric as Mock).mockReturnValue(false);
     activeValue(FUNDED);
     expect(getFundingRecord("PUBLIC", KEY_A)?.status).toBe("pending");
 
-    (emitMetric as jest.Mock).mockClear();
-    (emitMetric as jest.Mock).mockReturnValue(true);
+    (emitMetric as Mock).mockClear();
+    (emitMetric as Mock).mockReturnValue(true);
     activeValue(FUNDED);
     expect(fundedEvents()).toHaveLength(1);
     expect(getFundingRecord("PUBLIC", KEY_A)?.status).toBe("funded");

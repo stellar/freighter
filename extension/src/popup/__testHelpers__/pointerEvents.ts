@@ -1,7 +1,7 @@
 // §N refs: wallet-eng-monorepo/design-docs/token-price-graphs/token-price-graphs-design.md
 
 /**
- * `jest-fixed-jsdom` has no `PointerEvent`, so `@testing-library/react`'s
+ * `jsdom` has no `PointerEvent`, so `@testing-library/react`'s
  * `fireEvent.pointerDown`/`pointerMove`/etc. fall back to constructing a bare
  * `Event`, which drops `clientX` and `pointerId` before they ever reach
  * React's pointer handlers. Extending `MouseEvent` — which jsdom does
@@ -34,11 +34,9 @@ export const installPointerEventPolyfill = (): void => {
   globalThis.PointerEvent = window.PointerEvent;
 };
 
-/** Stubs every svg's rect; restore with `jest.restoreAllMocks()` or the spy. */
+/** Stubs every svg's rect; restore with `vi.restoreAllMocks()` or the spy. */
 export const mockChartRect = (width = 640, height = 280) =>
-  // Linted as source (not under __tests__), so the jest global is unknown here.
-  // eslint-disable-next-line no-undef
-  jest.spyOn(SVGElement.prototype, "getBoundingClientRect").mockReturnValue({
+  vi.spyOn(SVGElement.prototype, "getBoundingClientRect").mockReturnValue({
     left: 0,
     top: 0,
     width,

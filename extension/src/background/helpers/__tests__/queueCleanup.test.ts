@@ -161,11 +161,11 @@ describe("queueCleanup", () => {
 
   describe("startQueueCleanup", () => {
     beforeEach(() => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
     });
 
     afterEach(() => {
-      jest.useRealTimers();
+      vi.useRealTimers();
     });
 
     it("cleans up expired items periodically", () => {
@@ -173,8 +173,8 @@ describe("queueCleanup", () => {
       const validTime = Date.now() - 1000;
 
       const responseQueue: ResponseQueue<unknown> = [
-        { response: jest.fn(), uuid: "expired", createdAt: expiredTime },
-        { response: jest.fn(), uuid: "valid", createdAt: validTime },
+        { response: vi.fn(), uuid: "expired", createdAt: expiredTime },
+        { response: vi.fn(), uuid: "valid", createdAt: validTime },
       ];
       const transactionQueue: TransactionQueue = [
         { transaction: {} as any, uuid: "expired", createdAt: expiredTime },
@@ -206,7 +206,7 @@ describe("queueCleanup", () => {
       expect(tokenQueue).toHaveLength(1);
 
       // Advance time to trigger cleanup
-      jest.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(1000);
 
       // Expired items should be removed
       expect(responseQueue).toHaveLength(1);
@@ -239,7 +239,7 @@ describe("queueCleanup", () => {
       // Add expired item
       const expiredTime = Date.now() - QUEUE_ITEM_TTL_MS - 1000;
       responseQueue.push({
-        response: jest.fn(),
+        response: vi.fn(),
         uuid: "expired",
         createdAt: expiredTime,
       });
@@ -248,7 +248,7 @@ describe("queueCleanup", () => {
       stopCleanup();
 
       // Advance time
-      jest.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(2000);
 
       // Item should still be there since cleanup was stopped
       expect(responseQueue).toHaveLength(1);
@@ -262,8 +262,8 @@ describe("queueCleanup", () => {
         { transaction: {} as any, uuid: "inactive-tx", createdAt: expiredTime },
       ];
       const responseQueue: ResponseQueue<unknown> = [
-        { response: jest.fn(), uuid: "active-tx", createdAt: expiredTime },
-        { response: jest.fn(), uuid: "inactive-tx", createdAt: expiredTime },
+        { response: vi.fn(), uuid: "active-tx", createdAt: expiredTime },
+        { response: vi.fn(), uuid: "inactive-tx", createdAt: expiredTime },
       ];
       const tokenQueue: TokenQueue = [];
       const blobQueue: BlobQueue = [];
@@ -284,7 +284,7 @@ describe("queueCleanup", () => {
       );
 
       // Advance time to trigger cleanup
-      jest.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(1000);
 
       // Active items should be preserved
       expect(transactionQueue).toHaveLength(1);

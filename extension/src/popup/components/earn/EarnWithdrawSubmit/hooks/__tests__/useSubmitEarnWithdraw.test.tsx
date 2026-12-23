@@ -1,3 +1,4 @@
+import type { Mock, MockInstance } from "vitest";
 import React from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { captureException } from "@sentry/browser";
@@ -72,45 +73,55 @@ const UTIL_RATE_ERROR = "HostError: Error(Contract, #1207)";
 
 const FAILED: WithdrawOutcome = { status: "failed", isLiquidityFailure: false };
 
-const mockSignSoroban = jest.fn();
-const mockGetTokenPrices = jest.fn();
-const mockFetchBalances = jest.fn();
-const mockFetch = jest.fn();
+const mockSignSoroban = vi.hoisted(() => vi.fn());
+const mockGetTokenPrices = vi.hoisted(() => vi.fn());
+const mockFetchBalances = vi.hoisted(() => vi.fn());
+const mockFetch = vi.fn();
 
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
   signFreighterSorobanTransaction: (...args: unknown[]) =>
     mockSignSoroban(...args),
   getTokenPrices: (...args: unknown[]) => mockGetTokenPrices(...args),
 }));
 
-jest.mock("helpers/hooks/useGetBalances", () => ({
-  ...jest.requireActual("helpers/hooks/useGetBalances"),
+vi.mock("helpers/hooks/useGetBalances", async () => ({
+  ...(await vi.importActual<typeof import("helpers/hooks/useGetBalances")>(
+    "helpers/hooks/useGetBalances",
+  )),
   useGetBalances: () => ({ fetchData: mockFetchBalances }),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
-jest.mock("popup/helpers/blendLiquidity", () => ({
-  ...jest.requireActual("popup/helpers/blendLiquidity"),
-  readBlendReserveLiquidity: jest.fn(),
+vi.mock("popup/helpers/blendLiquidity", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/blendLiquidity")>(
+    "popup/helpers/blendLiquidity",
+  )),
+  readBlendReserveLiquidity: vi.fn(),
 }));
 
-jest.mock("popup/helpers/blendWithdraw", () => ({
-  ...jest.requireActual("popup/helpers/blendWithdraw"),
-  buildAndSimulateBlendWithdraw: jest.fn(),
+vi.mock("popup/helpers/blendWithdraw", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/blendWithdraw")>(
+    "popup/helpers/blendWithdraw",
+  )),
+  buildAndSimulateBlendWithdraw: vi.fn(),
 }));
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
-const readMock = readBlendReserveLiquidity as jest.Mock;
-const buildMock = buildAndSimulateBlendWithdraw as jest.Mock;
+const readMock = readBlendReserveLiquidity as Mock;
+const buildMock = buildAndSimulateBlendWithdraw as Mock;
 
 const submittedXdrs = () =>
   mockFetch.mock.calls
@@ -249,7 +260,7 @@ const expectNoRead = () => {
  * once the withdrawal ends.
  */
 const breakSharedSteps = () =>
-  jest
+  vi
     .spyOn(ConfirmationPriceSnapshot, "startConfirmationPriceSnapshot")
     .mockImplementationOnce(() => {
       throw new Error(`No price source for USDC:${USDC_ISSUER}`);
@@ -259,7 +270,7 @@ describe("useSubmitEarnWithdraw", () => {
   const originalFetch = global.fetch;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockGetTokenPrices.mockResolvedValue({});
     mockSignSoroban.mockResolvedValue({
       signedTransaction: SOFTWARE_SIGNED_XDR,
@@ -322,10 +333,10 @@ describe("useSubmitEarnWithdraw", () => {
 
   describe("once the withdrawal lands", () => {
     const NOW = 1_765_400_000_000;
-    let now: jest.SpyInstance;
+    let now: MockInstance;
 
     beforeEach(() => {
-      now = jest.spyOn(Date, "now").mockReturnValue(NOW);
+      now = vi.spyOn(Date, "now").mockReturnValue(NOW);
     });
 
     afterEach(() => {
@@ -686,9 +697,7 @@ describe("useSubmitEarnWithdraw", () => {
     const IDS = { protocol: "blend", asset_code: "USDC", pool_id: SEED.poolId };
 
     const eventsNamed = (eventName: string) =>
-      (emitMetric as jest.Mock).mock.calls.filter(
-        ([name]) => name === eventName,
-      );
+      (emitMetric as Mock).mock.calls.filter(([name]) => name === eventName);
     /** The properties of the one event of this name. */
     const theOne = (eventName: string) => {
       const events = eventsNamed(eventName);

@@ -29,10 +29,10 @@ import {
 describe("Operations", () => {
   describe("InvokeHostFunction", () => {
     afterAll(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
-    jest.spyOn(internalApi, "getContractSpec").mockImplementation(() => {
+    vi.spyOn(internalApi, "getContractSpec").mockImplementation(() => {
       return Promise.resolve({
         definitions: {
           transfer: {
@@ -202,7 +202,7 @@ describe("Operations", () => {
     });
 
     it("renders transfer operations if contract spec is not available", async () => {
-      jest.spyOn(internalApi, "getContractSpec").mockImplementation(() => {
+      vi.spyOn(internalApi, "getContractSpec").mockImplementation(() => {
         return Promise.reject({});
       });
       const CONTRACT =
@@ -294,7 +294,7 @@ describe("Operations", () => {
       // gauge_schedule_reward(router, distributor, gauge,
       // start_at: Option<u64>, duration, tps). `required` omits start_at, so
       // indexing it positionally used to slide every later label up one row.
-      jest.spyOn(internalApi, "getContractSpec").mockImplementation(() => {
+      vi.spyOn(internalApi, "getContractSpec").mockImplementation(() => {
         return Promise.resolve({
           definitions: {
             gauge_schedule_reward: {
@@ -325,7 +325,7 @@ describe("Operations", () => {
       // router and gauge are the same address, so a row key derived from the
       // argument's value would collide and let React pair a label with the
       // wrong value on the re-render that resolves the names.
-      const consoleError = jest.spyOn(console, "error");
+      const consoleError = vi.spyOn(console, "error");
 
       const CONTRACT =
         "CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE";
@@ -435,7 +435,7 @@ describe("Operations", () => {
 
       let resolveRefetch: (spec: typeof SPEC) => void = () => {};
       let calls = 0;
-      const getContractSpec = jest
+      const getContractSpec = vi
         .spyOn(internalApi, "getContractSpec")
         .mockImplementation(() => {
           calls += 1;

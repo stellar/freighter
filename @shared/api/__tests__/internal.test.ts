@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { Networks } from "stellar-sdk";
 import {
   FUTURENET_NETWORK_DETAILS,
@@ -14,13 +15,13 @@ import { makeHistory } from "./fixtures/tokenPriceHistory";
 
 // §N refs: wallet-eng-monorepo/design-docs/token-price-graphs/token-price-graphs-design.md
 
-jest.mock("@shared/api/helpers/extensionMessaging");
-const mockedSend = sendMessageToBackground as jest.Mock;
+vi.mock("@shared/api/helpers/extensionMessaging");
+const mockedSend = sendMessageToBackground as Mock;
 
 describe("internalApi", () => {
   afterEach(() => {
-    jest.clearAllMocks();
-    jest.restoreAllMocks();
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
   describe("signing wrappers surface failure", () => {
     // The background answers with `{ error }` rather than throwing. These
@@ -111,7 +112,7 @@ describe("internalApi", () => {
     );
 
     it("resolves the error's message instead of rejecting when the send throws", async () => {
-      const consoleError = jest
+      const consoleError = vi
         .spyOn(console, "error")
         .mockImplementation(() => undefined);
       mockedSend.mockRejectedValue(new Error("Receiving end does not exist"));
@@ -123,7 +124,7 @@ describe("internalApi", () => {
     });
 
     it("stringifies a non-Error rejection", async () => {
-      jest.spyOn(console, "error").mockImplementation(() => undefined);
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
       mockedSend.mockRejectedValue("port closed");
 
       await expect(internalApi.resetWallet()).resolves.toEqual({
@@ -134,47 +135,45 @@ describe("internalApi", () => {
 
   describe("getAssetDomains", () => {
     it("should return a list of domains from a list of issuers", async () => {
-      jest
-        .spyOn(GetLedgerKeyAccounts, "getLedgerKeyAccounts")
-        .mockResolvedValue({
-          G1: {
-            account_id:
-              "GDF32CQINROD3E2LMCGZUDVMWTXCJFR5SBYVRJ7WAAIAS3P7DCVWZEFY",
-            home_domain: "stellar1.org",
-            balance: "1000000000000000000",
-            seq_num: "1",
-            num_sub_entries: 1,
-            inflation_dest: "G1",
-            flags: 1,
-            thresholds: "1000000000000000000",
-            signers: [
-              {
-                key: "GDF32CQINROD3E2LMCGZUDVMWTXCJFR5SBYVRJ7WAAIAS3P7DCVWZEFY",
-                weight: 1,
-              },
-            ],
-            sequence_number: 1,
-          },
-          G2: {
-            account_id:
-              "GBKWMR7TJ7BBICOOXRY2SWXKCWPTOHZPI6MP4LNNE5A73VP3WADGG3CH",
-            home_domain: "stellar2.org",
-            balance: "1000000000000000000",
-            seq_num: "1",
-            num_sub_entries: 1,
-            inflation_dest:
-              "GBKWMR7TJ7BBICOOXRY2SWXKCWPTOHZPI6MP4LNNE5A73VP3WADGG3CH",
-            flags: 1,
-            thresholds: "1000000000000000000",
-            signers: [
-              {
-                key: "GBKWMR7TJ7BBICOOXRY2SWXKCWPTOHZPI6MP4LNNE5A73VP3WADGG3CH",
-                weight: 1,
-              },
-            ],
-            sequence_number: 1,
-          },
-        });
+      vi.spyOn(GetLedgerKeyAccounts, "getLedgerKeyAccounts").mockResolvedValue({
+        G1: {
+          account_id:
+            "GDF32CQINROD3E2LMCGZUDVMWTXCJFR5SBYVRJ7WAAIAS3P7DCVWZEFY",
+          home_domain: "stellar1.org",
+          balance: "1000000000000000000",
+          seq_num: "1",
+          num_sub_entries: 1,
+          inflation_dest: "G1",
+          flags: 1,
+          thresholds: "1000000000000000000",
+          signers: [
+            {
+              key: "GDF32CQINROD3E2LMCGZUDVMWTXCJFR5SBYVRJ7WAAIAS3P7DCVWZEFY",
+              weight: 1,
+            },
+          ],
+          sequence_number: 1,
+        },
+        G2: {
+          account_id:
+            "GBKWMR7TJ7BBICOOXRY2SWXKCWPTOHZPI6MP4LNNE5A73VP3WADGG3CH",
+          home_domain: "stellar2.org",
+          balance: "1000000000000000000",
+          seq_num: "1",
+          num_sub_entries: 1,
+          inflation_dest:
+            "GBKWMR7TJ7BBICOOXRY2SWXKCWPTOHZPI6MP4LNNE5A73VP3WADGG3CH",
+          flags: 1,
+          thresholds: "1000000000000000000",
+          signers: [
+            {
+              key: "GBKWMR7TJ7BBICOOXRY2SWXKCWPTOHZPI6MP4LNNE5A73VP3WADGG3CH",
+              weight: 1,
+            },
+          ],
+          sequence_number: 1,
+        },
+      });
       const assetDomains = await internalApi.getAssetDomains({
         assetIssuerDomainsToFetch: [
           "GDF32CQINROD3E2LMCGZUDVMWTXCJFR5SBYVRJ7WAAIAS3P7DCVWZEFY",
@@ -189,9 +188,9 @@ describe("internalApi", () => {
       });
     });
     it("should return an empty object if the fetch fails", async () => {
-      jest
-        .spyOn(GetLedgerKeyAccounts, "getLedgerKeyAccounts")
-        .mockRejectedValue(new Error("Fetch failed"));
+      vi.spyOn(GetLedgerKeyAccounts, "getLedgerKeyAccounts").mockRejectedValue(
+        new Error("Fetch failed"),
+      );
       const assetDomains = await internalApi.getAssetDomains({
         assetIssuerDomainsToFetch: ["G1", "G2"],
         networkDetails: TESTNET_NETWORK_DETAILS,
@@ -199,7 +198,7 @@ describe("internalApi", () => {
       expect(assetDomains).toEqual({});
     });
     it("should return an empty object if not valid public keys are provided", async () => {
-      const getLedgerKeyAccountsSpy = jest.spyOn(
+      const getLedgerKeyAccountsSpy = vi.spyOn(
         GetLedgerKeyAccounts,
         "getLedgerKeyAccounts",
       );
@@ -221,9 +220,9 @@ describe("internalApi", () => {
     };
 
     it("returns the prepared transaction from a successful reply", async () => {
-      jest.spyOn(global, "fetch").mockResolvedValue({
+      vi.spyOn(global, "fetch").mockResolvedValue({
         ok: true,
-        json: jest.fn().mockResolvedValue({ preparedTransaction: "prepared" }),
+        json: vi.fn().mockResolvedValue({ preparedTransaction: "prepared" }),
       } as unknown as Response);
 
       await expect(internalApi.simulateTransaction(args)).resolves.toEqual({
@@ -236,11 +235,11 @@ describe("internalApi", () => {
     // as JSON threw, and the reason never reached the caller.
     it("returns a rejection's plain-text reply as text", async () => {
       const reply = "Error: Error - simulation incorrect: {}\n    at stack";
-      const json = jest.fn().mockRejectedValue(new SyntaxError("not JSON"));
-      jest.spyOn(global, "fetch").mockResolvedValue({
+      const json = vi.fn().mockRejectedValue(new SyntaxError("not JSON"));
+      vi.spyOn(global, "fetch").mockResolvedValue({
         ok: false,
         json,
-        text: jest.fn().mockResolvedValue(reply),
+        text: vi.fn().mockResolvedValue(reply),
       } as unknown as Response);
 
       await expect(internalApi.simulateTransaction(args)).resolves.toEqual({
@@ -253,9 +252,9 @@ describe("internalApi", () => {
 
   describe("simulateTokenTransfer", () => {
     it("includes the fee in stroops in the indexer request body", async () => {
-      const fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue({
+      const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue({
         ok: true,
-        json: jest.fn().mockResolvedValue({
+        json: vi.fn().mockResolvedValue({
           preparedTransaction: "prepared-xdr",
           simulationResponse: { minResourceFee: "100" },
         }),
@@ -846,10 +845,10 @@ describe("internalApi", () => {
   });
 
   describe("getTokenDetails", () => {
-    afterEach(() => jest.restoreAllMocks());
+    afterEach(() => vi.restoreAllMocks());
 
     it("treats a plain-text 400 as not a token, even when asked to throw", async () => {
-      jest.spyOn(global, "fetch").mockResolvedValue({
+      vi.spyOn(global, "fetch").mockResolvedValue({
         ok: false,
         status: 400,
         json: () => Promise.reject(new SyntaxError("Unexpected token S")),
@@ -868,7 +867,7 @@ describe("internalApi", () => {
   });
 
   describe("getAccountHistory", () => {
-    afterEach(() => jest.restoreAllMocks());
+    afterEach(() => vi.restoreAllMocks());
 
     const CUSTOM_NETWORK_DETAILS = {
       ...TESTNET_NETWORK_DETAILS,
@@ -891,16 +890,16 @@ describe("internalApi", () => {
       ].forEach((method) => {
         builder[method] = () => builder;
       });
-      jest
-        .spyOn(StellarSdkServerHelpers, "stellarSdkServer")
-        .mockReturnValue(builder as never);
+      vi.spyOn(StellarSdkServerHelpers, "stellarSdkServer").mockReturnValue(
+        builder as never,
+      );
     };
 
     it("resolves a failed read as an empty list by default", async () => {
-      jest.spyOn(console, "error").mockImplementation(() => {});
-      jest
-        .spyOn(global, "fetch")
-        .mockRejectedValue(new TypeError("Failed to fetch"));
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(global, "fetch").mockRejectedValue(
+        new TypeError("Failed to fetch"),
+      );
       failingHorizon();
 
       await expect(
@@ -914,8 +913,8 @@ describe("internalApi", () => {
     // For a caller that already shows History: an empty list would read as an
     // account with none and replace what it shows.
     it("rejects a failed read when asked to throw", async () => {
-      jest.spyOn(console, "error").mockImplementation(() => {});
-      jest.spyOn(global, "fetch").mockResolvedValue({
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(global, "fetch").mockResolvedValue({
         ok: false,
         status: 503,
         json: () => Promise.resolve("Service unavailable"),

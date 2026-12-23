@@ -203,7 +203,6 @@ test.describe("BlockAid Scan - Edge Cases", () => {
 
       // Click the warning banner to expand
       await page.getByTestId("blockaid-banner-change-trust").click();
-      await page.waitForTimeout(1000);
 
       // Should show asset-specific "Unable to scan token" text
       await expect(
@@ -257,7 +256,6 @@ test.describe("BlockAid Scan - Edge Cases", () => {
 
       // Click the warning banner to expand
       await page.getByText("Proceed with caution").click();
-      await page.waitForTimeout(1000);
 
       // Should show transaction-specific "Unable to scan transaction" text
       await expect(

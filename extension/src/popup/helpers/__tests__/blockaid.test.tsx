@@ -1,3 +1,4 @@
+import type { MockInstance } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import { renderHook } from "@testing-library/react";
@@ -33,12 +34,12 @@ const originalEnv = process.env;
 
 describe("BlockAid Helper Functions", () => {
   beforeEach(() => {
-    jest.resetModules();
+    vi.resetModules();
     process.env = { ...originalEnv };
   });
 
   afterEach(() => {
-    jest.resetModules();
+    vi.resetModules();
     process.env = originalEnv;
   });
 
@@ -145,14 +146,15 @@ describe("BlockAid Helper Functions", () => {
       ).toBe(true);
     });
 
-    it("should ignore debug override in production mode", () => {
+    it("should ignore debug override in production mode", async () => {
       process.env.DEV_EXTENSION = "false";
       process.env.PRODUCTION = "true";
-      jest.resetModules();
-      jest.doMock("@shared/helpers/dev", () => ({
+      vi.resetModules();
+      vi.doMock("@shared/helpers/dev", () => ({
         isDev: false,
       }));
-      const { shouldTreatTxAsUnableToScan: testFn } = require("../blockaid");
+      const { shouldTreatTxAsUnableToScan: testFn } =
+        await import("../blockaid");
       expect(
         testFn(
           { simulation: {} } as BlockAidScanTxResult,
@@ -268,14 +270,14 @@ describe("BlockAid Helper Functions", () => {
       });
     });
 
-    it("should ignore debug override in production mode", () => {
+    it("should ignore debug override in production mode", async () => {
       process.env.DEV_EXTENSION = "false";
       process.env.PRODUCTION = "true";
-      jest.resetModules();
-      jest.doMock("@shared/helpers/dev", () => ({
+      vi.resetModules();
+      vi.doMock("@shared/helpers/dev", () => ({
         isDev: false,
       }));
-      const { isTxSuspicious: testFn } = require("../blockaid");
+      const { isTxSuspicious: testFn } = await import("../blockaid");
       expect(
         testFn(
           {
@@ -356,14 +358,14 @@ describe("BlockAid Helper Functions", () => {
       ).toBe(true);
     });
 
-    it("should ignore debug override in production mode", () => {
+    it("should ignore debug override in production mode", async () => {
       process.env.DEV_EXTENSION = "false";
       process.env.PRODUCTION = "true";
-      jest.resetModules();
-      jest.doMock("@shared/helpers/dev", () => ({
+      vi.resetModules();
+      vi.doMock("@shared/helpers/dev", () => ({
         isDev: false,
       }));
-      const { isTxSuspicious: testFn } = require("../blockaid");
+      const { isTxSuspicious: testFn } = await import("../blockaid");
       expect(
         testFn(
           {
@@ -401,14 +403,15 @@ describe("BlockAid Helper Functions", () => {
       );
     });
 
-    it("should ignore debug override in production mode", () => {
+    it("should ignore debug override in production mode", async () => {
       process.env.DEV_EXTENSION = "false";
       process.env.PRODUCTION = "true";
-      jest.resetModules();
-      jest.doMock("@shared/helpers/dev", () => ({
+      vi.resetModules();
+      vi.doMock("@shared/helpers/dev", () => ({
         isDev: false,
       }));
-      const { shouldTreatTxAsUnableToScan: testFn } = require("../blockaid");
+      const { shouldTreatTxAsUnableToScan: testFn } =
+        await import("../blockaid");
       expect(
         testFn(
           { simulation: {} } as BlockAidScanTxResult,
@@ -486,11 +489,11 @@ describe("BlockAid Helper Functions", () => {
       });
     });
 
-    it("dev override wins over the network gate", () => {
+    it("dev override wins over the network gate", async () => {
       process.env.DEV_EXTENSION = "true";
-      jest.resetModules();
-      jest.doMock("@shared/helpers/dev", () => ({ isDev: true }));
-      const { getSiteSecurityStates: testFn } = require("../blockaid");
+      vi.resetModules();
+      vi.doMock("@shared/helpers/dev", () => ({ isDev: true }));
+      const { getSiteSecurityStates: testFn } = await import("../blockaid");
       expect(
         testFn(null, SecurityLevel.MALICIOUS, TESTNET_NETWORK_DETAILS),
       ).toEqual({
@@ -516,10 +519,10 @@ describe("BlockAid Helper Functions", () => {
   });
 
   describe("network-call gating (no fetch off mainnet)", () => {
-    let fetchSpy: jest.SpyInstance;
+    let fetchSpy: MockInstance;
 
     beforeEach(() => {
-      fetchSpy = jest
+      fetchSpy = vi
         .spyOn(global, "fetch")
         .mockResolvedValue(new Response("{}", { status: 200 }));
     });
@@ -530,16 +533,16 @@ describe("BlockAid Helper Functions", () => {
     });
 
     it("scanAssetBulk does not fetch off mainnet", async () => {
-      jest.resetModules();
-      const { scanAssetBulk } = require("../blockaid");
+      vi.resetModules();
+      const { scanAssetBulk } = await import("../blockaid");
       const result = await scanAssetBulk(["FOO-G..."], TESTNET_NETWORK_DETAILS);
       expect(result).toBeNull();
       expect(fetchSpy).not.toHaveBeenCalled();
     });
 
     it("reportAssetWarning does not fetch off mainnet", async () => {
-      jest.resetModules();
-      const { reportAssetWarning } = require("../blockaid");
+      vi.resetModules();
+      const { reportAssetWarning } = await import("../blockaid");
       const result = await reportAssetWarning({
         address: "FOO-G...",
         details: "x",
@@ -550,8 +553,8 @@ describe("BlockAid Helper Functions", () => {
     });
 
     it("reportTransactionWarning does not fetch off mainnet", async () => {
-      jest.resetModules();
-      const { reportTransactionWarning } = require("../blockaid");
+      vi.resetModules();
+      const { reportTransactionWarning } = await import("../blockaid");
       const result = await reportTransactionWarning({
         details: "x",
         requestId: "r",
@@ -608,7 +611,7 @@ describe("extractAssetScanWarnings", () => {
 describe("scanAssetBulk id filtering", () => {
   const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
   const CONTRACT = "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA";
-  let fetchSpy: jest.SpyInstance;
+  let fetchSpy: MockInstance;
 
   const scanRequests = () =>
     fetchSpy.mock.calls
@@ -616,7 +619,7 @@ describe("scanAssetBulk id filtering", () => {
       .filter((url) => url.includes("/scan-asset-bulk"));
 
   beforeEach(() => {
-    fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue(
+    fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ data: { results: {} } }), {
         status: 200,
         headers: { "content-type": "application/json" },

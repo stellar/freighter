@@ -11,7 +11,7 @@ import { ManageAssetRows } from "popup/components/manageAssets/ManageAssetRows";
 
 const ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 
-jest.mock("popup/components/account/AssetDetail/AssetDetailSheet", () => ({
+vi.mock("popup/components/account/AssetDetail/AssetDetailSheet", () => ({
   AssetDetailSheet: ({
     asset,
     onBalancesChanged,
@@ -50,13 +50,13 @@ jest.mock("popup/components/account/AssetDetail/AssetDetailSheet", () => ({
     ) : null,
 }));
 
-jest.mock("popup/components/manageAssets/ManageAssetRowButton", () => ({
+vi.mock("popup/components/manageAssets/ManageAssetRowButton", () => ({
   ManageAssetRowButton: ({ onClick }: { onClick: () => void }) => (
     <button data-testid="ManageAssetRowButton" onClick={onClick} />
   ),
 }));
 
-jest.mock("../ChangeTrustInternal", () => ({
+vi.mock("../ChangeTrustInternal", () => ({
   ChangeTrustInternal: () => <div data-testid="change-trust" />,
 }));
 
@@ -147,7 +147,7 @@ describe("ManageAssetRows row tap", () => {
 
 describe("ManageAssetRows after a hide or remove from the sheet", () => {
   it("tells its screen, which refreshes the rows", () => {
-    const onBalancesChanged = jest.fn();
+    const onBalancesChanged = vi.fn();
     renderRows(true, true, undefined, true, onBalancesChanged);
 
     fireEvent.click(screen.getByTestId("ManageAssetRow-USDC-body"));

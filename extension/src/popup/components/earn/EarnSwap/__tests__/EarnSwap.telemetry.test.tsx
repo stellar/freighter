@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -16,18 +17,18 @@ const USDC = `USDC:${USDC_ISSUER}`;
 
 // The steps' own events are covered with the shared components; stub them so
 // these tests are about what the sheet itself reports.
-jest.mock("popup/components/InternalTransaction/SubmitTransaction", () => ({
+vi.mock("popup/components/InternalTransaction/SubmitTransaction", () => ({
   TransactionConfirm: () => <div data-testid="stub-confirm" />,
 }));
 
-jest.mock("popup/components/swap/SwapAmount", () => ({
+vi.mock("popup/components/swap/SwapAmount", () => ({
   // Its token pill opens the source picker.
   SwapAmount: ({ goToEditSrc }: { goToEditSrc: () => void }) => (
     <button type="button" data-testid="stub-amount" onClick={goToEditSrc} />
   ),
 }));
 
-jest.mock("popup/components/swap/SwapAsset", () => ({
+vi.mock("popup/components/swap/SwapAsset", () => ({
   // A row for XLM, the token the user picks.
   SwapAsset: ({
     onClickAsset,
@@ -73,13 +74,15 @@ jest.mock("popup/components/swap/SwapAsset", () => ({
   ),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
-const emitScreenViewedMock = emitScreenViewed as jest.Mock;
+const emitScreenViewedMock = emitScreenViewed as Mock;
 const callsFor = (screenName: string) =>
   emitScreenViewedMock.mock.calls.filter(([name]) => name === screenName);
 
@@ -103,8 +106,8 @@ const renderSheet = () =>
         sourceAsset="native"
         destinationAsset={USDC}
         destinationTokenDetails={null}
-        onDone={jest.fn()}
-        onCancel={jest.fn()}
+        onDone={vi.fn()}
+        onCancel={vi.fn()}
       />
     </Wrapper>,
   );
@@ -116,7 +119,7 @@ const submitArgs = {
 };
 
 describe("EarnSwap telemetry", () => {
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => vi.clearAllMocks());
 
   it("reports the swap's screens as the Swap route does, tagged as Earn's", () => {
     renderSheet();

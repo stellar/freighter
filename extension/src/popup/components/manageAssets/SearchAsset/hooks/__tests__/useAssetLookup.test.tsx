@@ -1,30 +1,35 @@
+import type { Mock, MockInstance } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import { renderHook, act, waitFor } from "@testing-library/react";
 
 // The hook reads the App store singleton directly for the token-list cache.
-jest.mock("popup/App", () => ({
+vi.mock("popup/App", () => ({
   store: { getState: () => ({ cache: { tokenLists: [] } }) },
 }));
-jest.mock("@shared/api/helpers/token-list", () => ({
-  getCombinedAssetListData: jest.fn().mockResolvedValue([]),
+vi.mock("@shared/api/helpers/token-list", () => ({
+  getCombinedAssetListData: vi.fn().mockResolvedValue([]),
 }));
-jest.mock("@shared/api/helpers/getIconFromTokenList", () => ({
-  getIconFromTokenLists: jest.fn().mockResolvedValue({}),
+vi.mock("@shared/api/helpers/getIconFromTokenList", () => ({
+  getIconFromTokenLists: vi.fn().mockResolvedValue({}),
 }));
-jest.mock("popup/helpers/searchAsset", () => ({
-  ...jest.requireActual("popup/helpers/searchAsset"),
-  searchAsset: jest.fn(),
+vi.mock("popup/helpers/searchAsset", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/searchAsset")>(
+    "popup/helpers/searchAsset",
+  )),
+  searchAsset: vi.fn(),
 }));
 // Every row is unverified, so all of them go through one run of chunks.
-jest.mock("popup/helpers/assetList", () => ({
-  splitVerifiedAssetCurrency: jest.fn(({ assets }) =>
+vi.mock("popup/helpers/assetList", () => ({
+  splitVerifiedAssetCurrency: vi.fn(({ assets }) =>
     Promise.resolve({ verifiedAssets: [], unverifiedAssets: assets }),
   ),
 }));
-jest.mock("@sentry/browser", () => ({
-  ...jest.requireActual("@sentry/browser"),
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", async () => ({
+  ...(await vi.importActual<typeof import("@sentry/browser")>(
+    "@sentry/browser",
+  )),
+  captureException: vi.fn(),
 }));
 
 import { captureException } from "@sentry/browser";
@@ -39,7 +44,7 @@ const IMPERSONATOR = "GCDK6KWRHOQCWIVAYWMUEBXNH47E7HATCXJDWZPG6LPOQRYDOHXABANK";
 const CONTRACT = "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA";
 
 describe("useAssetLookup Blockaid scan", () => {
-  let fetchSpy: jest.SpyInstance;
+  let fetchSpy: MockInstance;
 
   const scannedIds = () =>
     fetchSpy.mock.calls.map(([url]) =>
@@ -49,7 +54,7 @@ describe("useAssetLookup Blockaid scan", () => {
   beforeEach(() => {
     // Like freighter-backend: a request without asset_ids fails validation
     // and has no `data`; otherwise every id gets a verdict.
-    fetchSpy = jest.spyOn(global, "fetch").mockImplementation(async (url) => {
+    fetchSpy = vi.spyOn(global, "fetch").mockImplementation(async (url) => {
       const ids = new URL(String(url)).searchParams.getAll("asset_ids");
       const body = ids.length
         ? {
@@ -69,14 +74,14 @@ describe("useAssetLookup Blockaid scan", () => {
 
   afterEach(() => {
     fetchSpy.mockRestore();
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   // Contract tokens aren't scanned, so 10 of them make a chunk with nothing
   // to send. Its empty request used to fail and stop the scan, leaving the
   // classic token after it without its malicious verdict.
   it("still scans the chunks after one with nothing to scan", async () => {
-    (searchAsset as jest.Mock).mockResolvedValue({
+    (searchAsset as Mock).mockResolvedValue({
       _embedded: {
         records: [
           ...Array.from({ length: 10 }, (_, i) => ({
@@ -117,7 +122,7 @@ describe("useAssetLookup Blockaid scan", () => {
   // scan, so whichever finished last wiped the other's verdicts, here the
   // impersonator's malicious one.
   it("keeps both lists' verdicts when the verified scan finishes last", async () => {
-    (searchAsset as jest.Mock).mockResolvedValue({
+    (searchAsset as Mock).mockResolvedValue({
       _embedded: {
         records: [
           { asset: `USDC-${ISSUER}-1` },
@@ -125,12 +130,11 @@ describe("useAssetLookup Blockaid scan", () => {
         ],
       },
     });
-    (splitVerifiedAssetCurrency as jest.Mock).mockImplementationOnce(
-      ({ assets }) =>
-        Promise.resolve({
-          verifiedAssets: assets.slice(0, 1),
-          unverifiedAssets: assets.slice(1),
-        }),
+    (splitVerifiedAssetCurrency as Mock).mockImplementationOnce(({ assets }) =>
+      Promise.resolve({
+        verifiedAssets: assets.slice(0, 1),
+        unverifiedAssets: assets.slice(1),
+      }),
     );
     fetchSpy.mockImplementation(async (url) => {
       const ids = new URL(String(url)).searchParams.getAll("asset_ids");
@@ -176,7 +180,7 @@ describe("useAssetLookup Blockaid scan", () => {
 
 describe("useAssetLookup superseded search", () => {
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   // A new search aborts the one before it, but that request runs in the
@@ -184,7 +188,7 @@ describe("useAssetLookup superseded search", () => {
   // to replace the new search's rows when it answered after them.
   it("keeps the new search's rows when the search it replaced answers late", async () => {
     let answerFirstSearch: (error: Error) => void = () => {};
-    (searchAsset as jest.Mock)
+    (searchAsset as Mock)
       .mockImplementationOnce(
         () =>
           new Promise((_resolve, reject) => {
@@ -236,7 +240,7 @@ describe("useAssetLookup superseded search", () => {
 
 describe("useAssetLookup search failure", () => {
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   // The Error itself carries the backend's status and message, such as a 404
@@ -245,7 +249,7 @@ describe("useAssetLookup search failure", () => {
     const failure = new Error(
       'Failed to fetch asset search - 503: {"message":"asset search temporarily unavailable"}',
     );
-    (searchAsset as jest.Mock).mockRejectedValueOnce(failure);
+    (searchAsset as Mock).mockRejectedValueOnce(failure);
     const store = makeDummyStore({ settings: { assetsLists: {} } });
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <Provider store={store}>{children}</Provider>

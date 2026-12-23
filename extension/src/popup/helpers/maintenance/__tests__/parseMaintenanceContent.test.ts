@@ -4,8 +4,8 @@ import {
 } from "../parseMaintenanceContent";
 
 // Mock the i18next localization config so we can control the detected language
-const mockI18n = { language: "en" };
-jest.mock("popup/helpers/localizationConfig", () => ({
+const mockI18n = vi.hoisted(() => ({ language: "en" }));
+vi.mock("popup/helpers/localizationConfig", () => ({
   __esModule: true,
   get default() {
     return mockI18n;

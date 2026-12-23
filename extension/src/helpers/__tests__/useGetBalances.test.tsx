@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import { renderHook, act } from "@testing-library/react";
@@ -16,19 +17,23 @@ import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { getIconUrlFromIssuer } from "@shared/api/helpers/getIconUrlFromIssuer";
 import { getCombinedAssetListData } from "@shared/api/helpers/token-list";
 
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  getAccountBalances: jest.fn(),
-  getHiddenAssets: jest.fn().mockResolvedValue({ hiddenAssets: [] }),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  getAccountBalances: vi.fn(),
+  getHiddenAssets: vi.fn().mockResolvedValue({ hiddenAssets: [] }),
 }));
-jest.mock("@shared/api/helpers/getIconUrlFromIssuer", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  getIconUrlFromIssuer: jest.fn(),
+vi.mock("@shared/api/helpers/getIconUrlFromIssuer", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  getIconUrlFromIssuer: vi.fn(),
 }));
-jest.mock("@shared/api/helpers/token-list", () => ({
-  getCombinedAssetListData: jest.fn().mockResolvedValue([]),
+vi.mock("@shared/api/helpers/token-list", () => ({
+  getCombinedAssetListData: vi.fn().mockResolvedValue([]),
 }));
-jest.mock("popup/helpers/account", () => ({
+vi.mock("popup/helpers/account", () => ({
   sortBalances: (b: any) => b,
   filterHiddenBalances: (_b: any) => _b,
 }));
@@ -209,8 +214,8 @@ describe("useGetBalances (flag routing)", () => {
     );
 
   beforeEach(() => {
-    (getAccountBalances as jest.Mock).mockReset();
-    (getAccountBalances as jest.Mock).mockResolvedValue({
+    (getAccountBalances as Mock).mockReset();
+    (getAccountBalances as Mock).mockResolvedValue({
       isFunded: true,
       subentryCount: 0,
       balances: {},
@@ -315,7 +320,7 @@ describe("useGetBalances (flag routing)", () => {
 
   it("passes localOnlyTokenIds through to the payload", async () => {
     const localOnlyTokenIds = ["CLOCALTOKENCONTRACTID"];
-    (getAccountBalances as jest.Mock).mockResolvedValue({
+    (getAccountBalances as Mock).mockResolvedValue({
       isFunded: true,
       subentryCount: 0,
       balances: {},

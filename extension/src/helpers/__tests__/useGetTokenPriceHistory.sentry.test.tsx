@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import { renderHook, act } from "@testing-library/react";
@@ -12,17 +13,17 @@ import { TokenChartSource } from "popup/components/account/TokenPriceChart/const
 
 // §N refs: wallet-eng-monorepo/design-docs/token-price-graphs/token-price-graphs-design.md
 
-jest.mock("@shared/api/helpers/extensionMessaging");
-const mockedSend = sendMessageToBackground as jest.Mock;
+vi.mock("@shared/api/helpers/extensionMessaging");
+const mockedSend = sendMessageToBackground as Mock;
 
-jest.mock("helpers/metrics", () => ({
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", () => ({
+  emitMetric: vi.fn(),
 }));
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
-const mockedCapture = captureException as jest.Mock;
+const mockedCapture = captureException as Mock;
 
 const renderTestHook = () => {
   const store = makeDummyStore({});

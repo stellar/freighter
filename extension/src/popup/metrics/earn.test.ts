@@ -1,3 +1,4 @@
+import type { MockedFunction } from "vitest";
 import { emitMetric } from "helpers/metrics";
 import { PriceFreshness, PriceSource } from "helpers/confirmationPriceSnapshot";
 import {
@@ -36,17 +37,17 @@ import {
   WITHDRAW_INFO_SOURCE,
 } from "./earn";
 
-jest.mock("helpers/metrics", () => ({
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", () => ({
+  emitMetric: vi.fn(),
 }));
 
-const mockEmitMetric = emitMetric as jest.MockedFunction<typeof emitMetric>;
+const mockEmitMetric = emitMetric as MockedFunction<typeof emitMetric>;
 
 const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
 
 describe("Earn funnel metrics", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("tags every earn event with its protocol", () => {
@@ -339,7 +340,7 @@ describe("Earn deposit volume", () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("carries a completed deposit's token, amount and USD value", () => {
@@ -448,7 +449,7 @@ describe("Earn withdrawal metrics", () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("reports a completed withdrawal with its token, pool and USD volume", () => {

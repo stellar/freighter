@@ -11,9 +11,11 @@ import {
 } from "../earnAssetIcons";
 
 // A token-list hit is also written to the background's icon cache.
-jest.mock("@shared/api/helpers/extensionMessaging", () => ({
-  ...jest.requireActual("@shared/api/helpers/extensionMessaging"),
-  sendMessageToBackground: jest.fn().mockResolvedValue({}),
+vi.mock("@shared/api/helpers/extensionMessaging", async () => ({
+  ...(await vi.importActual<
+    typeof import("@shared/api/helpers/extensionMessaging")
+  >("@shared/api/helpers/extensionMessaging")),
+  sendMessageToBackground: vi.fn().mockResolvedValue({}),
 }));
 
 const USDC_ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";

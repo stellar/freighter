@@ -182,13 +182,13 @@ describe("transactionSubmission removeTokenId", () => {
     });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("fulfills when the removal goes through", async () => {
-    jest
-      .spyOn(ApiInternal, "removeTokenId")
-      .mockResolvedValue([] as unknown as string[]);
+    vi.spyOn(ApiInternal, "removeTokenId").mockResolvedValue(
+      [] as unknown as string[],
+    );
 
     const store = makeAuthedStore();
     const res = await store.dispatch(
@@ -201,12 +201,10 @@ describe("transactionSubmission removeTokenId", () => {
   it("rejects with the error message when the removal fails", async () => {
     // Regression: the catch used to call rejectWithValue without returning it,
     // so the thunk resolved and every caller read a failed removal as success.
-    jest.spyOn(console, "error").mockImplementation(() => {});
-    jest
-      .spyOn(ApiInternal, "removeTokenId")
-      .mockRejectedValue(
-        new Error("Public key does not match active public key"),
-      );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(ApiInternal, "removeTokenId").mockRejectedValue(
+      new Error("Public key does not match active public key"),
+    );
 
     const store = makeAuthedStore();
     const res = await store.dispatch(

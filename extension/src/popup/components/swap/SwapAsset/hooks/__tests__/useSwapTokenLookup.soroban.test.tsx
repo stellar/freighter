@@ -1,46 +1,53 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import { renderHook, act } from "@testing-library/react";
 
 import { MAINNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 
-const mockState = {
+const mockState = vi.hoisted(() => ({
   cache: {
     tokenLists: [] as unknown[],
     popularTokens: {},
     icons: {} as Record<string, string | null>,
   },
-};
-jest.mock("popup/App", () => ({
+}));
+vi.mock("popup/App", () => ({
   store: { getState: () => mockState },
 }));
-jest.mock("@shared/api/helpers/token-list", () => ({
-  getCombinedAssetListData: jest.fn().mockResolvedValue([]),
+vi.mock("@shared/api/helpers/token-list", () => ({
+  getCombinedAssetListData: vi.fn().mockResolvedValue([]),
 }));
-jest.mock("popup/helpers/searchAsset", () => ({
-  searchAsset: jest.fn(),
+vi.mock("popup/helpers/searchAsset", () => ({
+  searchAsset: vi.fn(),
 }));
-jest.mock("popup/helpers/assetList", () => ({
-  splitVerifiedAssetCurrency: jest.fn(async ({ assets }) => ({
+vi.mock("popup/helpers/assetList", () => ({
+  splitVerifiedAssetCurrency: vi.fn(async ({ assets }) => ({
     verifiedAssets: [],
     unverifiedAssets: assets,
   })),
 }));
-jest.mock("popup/helpers/useHiddenAssets", () => ({
-  readHiddenAssets: jest.fn().mockResolvedValue({}),
+vi.mock("popup/helpers/useHiddenAssets", () => ({
+  readHiddenAssets: vi.fn().mockResolvedValue({}),
 }));
-jest.mock("popup/helpers/blockaid", () => ({
-  ...jest.requireActual("popup/helpers/blockaid"),
-  scanAssetBulk: jest.fn(),
+vi.mock("popup/helpers/blockaid", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/blockaid")>(
+    "popup/helpers/blockaid",
+  )),
+  scanAssetBulk: vi.fn(),
 }));
-jest.mock("@sentry/browser", () => ({ captureException: jest.fn() }));
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  getTokenDetails: jest.fn(),
+vi.mock("@sentry/browser", () => ({ captureException: vi.fn() }));
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  getTokenDetails: vi.fn(),
 }));
-jest.mock("@shared/helpers/soroban/token", () => ({
-  ...jest.requireActual("@shared/helpers/soroban/token"),
-  isSacContractExecutable: jest.fn().mockResolvedValue(false),
+vi.mock("@shared/helpers/soroban/token", async () => ({
+  ...(await vi.importActual<typeof import("@shared/helpers/soroban/token")>(
+    "@shared/helpers/soroban/token",
+  )),
+  isSacContractExecutable: vi.fn().mockResolvedValue(false),
 }));
 
 import { captureException } from "@sentry/browser";
@@ -82,7 +89,7 @@ const search = async (
 
 describe("useSwapTokenLookup with Soroban contract tokens", () => {
   beforeEach(() => {
-    (searchAsset as jest.Mock).mockResolvedValue({
+    (searchAsset as Mock).mockResolvedValue({
       _embedded: {
         records: [
           {
@@ -94,12 +101,12 @@ describe("useSwapTokenLookup with Soroban contract tokens", () => {
         ],
       },
     });
-    (scanAssetBulk as jest.Mock).mockResolvedValue({
+    (scanAssetBulk as Mock).mockResolvedValue({
       results: { [`TKN-${CONTRACT}`]: { result_type: "Malicious" } },
     });
   });
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     resetSwapIdleCacheForTests();
     mockState.cache.tokenLists = [];
     mockState.cache.icons = {};
@@ -128,7 +135,7 @@ describe("useSwapTokenLookup with Soroban contract tokens", () => {
   });
 
   it("names a found token with no code by its shortened contract ID", async () => {
-    (searchAsset as jest.Mock).mockResolvedValue({
+    (searchAsset as Mock).mockResolvedValue({
       _embedded: { records: [{ asset: CONTRACT, decimals: 7 }] },
     });
     const { result } = renderLookup();
@@ -180,15 +187,15 @@ describe("useSwapTokenLookup with a pasted contract ID", () => {
     "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 
   beforeEach(() => {
-    (scanAssetBulk as jest.Mock).mockResolvedValue({ results: {} });
+    (scanAssetBulk as Mock).mockResolvedValue({ results: {} });
   });
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     resetSwapIdleCacheForTests();
   });
 
   it("lists the token the backend describes, whether or not stellar.expert indexes it", async () => {
-    (getTokenDetails as jest.Mock).mockResolvedValue({
+    (getTokenDetails as Mock).mockResolvedValue({
       name: "Token",
       symbol: "TKN",
       decimals: 18,
@@ -213,12 +220,12 @@ describe("useSwapTokenLookup with a pasted contract ID", () => {
   });
 
   it("lists a SAC's id as its classic asset, which needs the trustline", async () => {
-    (getTokenDetails as jest.Mock).mockResolvedValue({
+    (getTokenDetails as Mock).mockResolvedValue({
       name: `USDC:${USDC_ISSUER}`,
       symbol: "USDC",
       decimals: 7,
     });
-    (isSacContractExecutable as jest.Mock).mockResolvedValue(true);
+    (isSacContractExecutable as Mock).mockResolvedValue(true);
     const { result } = renderLookup();
 
     const rows = await search(result, CONTRACT);
@@ -235,7 +242,7 @@ describe("useSwapTokenLookup with a pasted contract ID", () => {
   });
 
   it("shows no match when the id is not a token", async () => {
-    (getTokenDetails as jest.Mock).mockResolvedValue(null);
+    (getTokenDetails as Mock).mockResolvedValue(null);
     const { result } = renderLookup();
 
     const rows = await search(result, CONTRACT);
@@ -245,7 +252,7 @@ describe("useSwapTokenLookup with a pasted contract ID", () => {
   });
 
   it("falls back to held tokens, as a failed search does, when the lookup fails", async () => {
-    (getTokenDetails as jest.Mock).mockRejectedValue(new Error("502"));
+    (getTokenDetails as Mock).mockRejectedValue(new Error("502"));
     const { result } = renderLookup();
 
     await search(result, CONTRACT);

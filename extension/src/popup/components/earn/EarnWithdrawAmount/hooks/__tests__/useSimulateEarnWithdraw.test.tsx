@@ -1,3 +1,4 @@
+import type { Mock, MockInstance } from "vitest";
 import React from "react";
 import { act, renderHook } from "@testing-library/react";
 import { captureException } from "@sentry/browser";
@@ -26,23 +27,27 @@ import {
   useSimulateEarnWithdraw,
 } from "../useSimulateEarnWithdraw";
 
-jest.mock("popup/helpers/blendWithdraw", () => ({
-  ...jest.requireActual("popup/helpers/blendWithdraw"),
-  buildAndSimulateBlendWithdraw: jest.fn(),
+vi.mock("popup/helpers/blendWithdraw", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/blendWithdraw")>(
+    "popup/helpers/blendWithdraw",
+  )),
+  buildAndSimulateBlendWithdraw: vi.fn(),
 }));
-jest.mock("popup/helpers/blendLiquidity", () => ({
-  ...jest.requireActual("popup/helpers/blendLiquidity"),
-  readBlendReserveLiquidity: jest.fn(),
+vi.mock("popup/helpers/blendLiquidity", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/blendLiquidity")>(
+    "popup/helpers/blendLiquidity",
+  )),
+  readBlendReserveLiquidity: vi.fn(),
 }));
-jest.mock("popup/helpers/blockaid", () => ({
-  useScanTx: jest.fn(),
+vi.mock("popup/helpers/blockaid", () => ({
+  useScanTx: vi.fn(),
 }));
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 // The global mock returns keys as is, which would hide the token's code.
-jest.mock("react-i18next", () => ({
-  ...jest.requireActual("react-i18next"),
+vi.mock("react-i18next", async () => ({
+  ...(await vi.importActual<typeof import("react-i18next")>("react-i18next")),
   useTranslation: () => ({
     t: (key: string, values: Record<string, unknown> = {}) =>
       Object.entries(values).reduce(
@@ -106,9 +111,9 @@ const tap = (
   ...over,
 });
 
-const mockScanTx = jest.fn();
-const readMock = readBlendReserveLiquidity as jest.Mock;
-const buildMock = buildAndSimulateBlendWithdraw as jest.Mock;
+const mockScanTx = vi.fn();
+const readMock = readBlendReserveLiquidity as Mock;
+const buildMock = buildAndSimulateBlendWithdraw as Mock;
 
 const renderSimulate = () =>
   renderHook(() => useSimulateEarnWithdraw({ seed: SEED }), {
@@ -149,11 +154,11 @@ const expectNothingSaved = () => {
 };
 
 describe("useSimulateEarnWithdraw", () => {
-  let saveSimulation: jest.SpyInstance;
+  let saveSimulation: MockInstance;
 
   beforeEach(() => {
-    saveSimulation = jest.spyOn(TransactionSubmission, "saveSimulation");
-    (useScanTx as jest.Mock).mockReturnValue({ scanTx: mockScanTx });
+    saveSimulation = vi.spyOn(TransactionSubmission, "saveSimulation");
+    (useScanTx as Mock).mockReturnValue({ scanTx: mockScanTx });
     mockScanTx.mockResolvedValue(SCAN);
     readMock.mockResolvedValue(PLENTY);
     buildMock.mockResolvedValue({
@@ -163,8 +168,8 @@ describe("useSimulateEarnWithdraw", () => {
     });
   });
   afterEach(() => {
-    jest.clearAllMocks();
-    jest.restoreAllMocks();
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("asks for XLM before reading anything when none is left for the fee", async () => {

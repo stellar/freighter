@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import BigNumber from "bignumber.js";
@@ -10,9 +11,11 @@ import * as UseGetSendAmountData from "popup/components/send/SendAmount/hooks/us
 
 // Collectible/token sends with a destination probe the contract for muxed
 // support on mount; keep that off the network.
-jest.mock("helpers/muxedAddress", () => ({
-  ...jest.requireActual("helpers/muxedAddress"),
-  checkIsMuxedSupported: jest.fn().mockResolvedValue(true),
+vi.mock("helpers/muxedAddress", async () => ({
+  ...(await vi.importActual<typeof import("helpers/muxedAddress")>(
+    "helpers/muxedAddress",
+  )),
+  checkIsMuxedSupported: vi.fn().mockResolvedValue(true),
 }));
 
 const nativeBalance = {
@@ -35,7 +38,7 @@ const renderSend = (
   amount: string,
   overrides: Record<string, unknown> = {},
 ) => {
-  const fetchSimulationData = jest.fn().mockResolvedValue({ ok: true });
+  const fetchSimulationData = vi.fn().mockResolvedValue({ ok: true });
   render(
     <Wrapper
       state={
@@ -69,10 +72,10 @@ const renderSend = (
       routes={["/"]}
     >
       <SendAmount
-        goBack={jest.fn()}
-        goToNext={jest.fn()}
-        goToChooseDest={jest.fn()}
-        goToChooseAsset={jest.fn()}
+        goBack={vi.fn()}
+        goToNext={vi.fn()}
+        goToChooseDest={vi.fn()}
+        goToChooseAsset={vi.fn()}
         simulationState={
           { state: RequestState.IDLE, data: null, error: null } as any
         }
@@ -101,7 +104,7 @@ const saveFee = async () => {
 
 // Token and collectible sends also simulate on mount and when the fee sheet
 // opens without a prior result, so count only what Save adds.
-const saveFeeCountingOnlySave = async (fetchSimulationData: jest.Mock) => {
+const saveFeeCountingOnlySave = async (fetchSimulationData: Mock) => {
   fireEvent.click(screen.getByTestId("send-amount-btn-fee"));
   const input = await screen.findByTestId("edit-tx-settings-fee-input");
   const callsBeforeSave = fetchSimulationData.mock.calls.length;
@@ -114,12 +117,12 @@ const CONTRACT_ID = "CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE";
 
 describe("SendAmount memo save", () => {
   beforeEach(() => {
-    jest.spyOn(UseGetSendAmountData, "useGetSendAmountData").mockReturnValue({
+    vi.spyOn(UseGetSendAmountData, "useGetSendAmountData").mockReturnValue({
       state: { state: RequestState.SUCCESS, data: sendData, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("does not rebuild the transaction when no amount has been entered yet", async () => {
     const { fetchSimulationData } = renderSend("0");
@@ -156,12 +159,12 @@ describe("SendAmount memo save", () => {
 
 describe("SendAmount fee settings save", () => {
   beforeEach(() => {
-    jest.spyOn(UseGetSendAmountData, "useGetSendAmountData").mockReturnValue({
+    vi.spyOn(UseGetSendAmountData, "useGetSendAmountData").mockReturnValue({
       state: { state: RequestState.SUCCESS, data: sendData, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("does not rebuild the transaction when no amount has been entered yet", async () => {
     const { fetchSimulationData } = renderSend("0");
@@ -204,7 +207,7 @@ describe("SendAmount fee settings save", () => {
   });
 
   it("still rebuilds a Soroban token send before an amount is entered", async () => {
-    jest.spyOn(UseGetSendAmountData, "useGetSendAmountData").mockReturnValue({
+    vi.spyOn(UseGetSendAmountData, "useGetSendAmountData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: {
@@ -226,7 +229,7 @@ describe("SendAmount fee settings save", () => {
         },
         error: null,
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
     const { fetchSimulationData } = renderSend("0", {
       asset: `TKN:${CONTRACT_ID}`,

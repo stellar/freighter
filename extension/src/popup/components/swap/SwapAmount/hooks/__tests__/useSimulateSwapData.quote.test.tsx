@@ -1,3 +1,4 @@
+import type { Mock, MockInstance } from "vitest";
 import React from "react";
 import { captureException } from "@sentry/browser";
 import { act, renderHook } from "@testing-library/react";
@@ -27,16 +28,18 @@ import * as Soroban from "popup/helpers/soroban";
 
 import { useSimulateTxData } from "../useSimulateSwapData";
 
-jest.mock("@sentry/browser", () => ({
-  ...jest.requireActual("@sentry/browser"),
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", async () => ({
+  ...(await vi.importActual<typeof import("@sentry/browser")>(
+    "@sentry/browser",
+  )),
+  captureException: vi.fn(),
 }));
 
-jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
+vi.mock("@shared/api/helpers/stellarSdkServer", () => ({
   stellarSdkServer: () => ({
     loadAccount: async (pk: string) => {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const { Account } = require("stellar-sdk");
+      const { Account } = await import("stellar-sdk");
       return new Account(pk, "1");
     },
   }),
@@ -140,7 +143,7 @@ const answer = (
     build: classicBuild,
   },
 ) =>
-  jest.fn(async ({ path, body }: { path: string; body: string }) => {
+  vi.fn(async ({ path, body }: { path: string; body: string }) => {
     if (path.startsWith("/swap/quotes")) {
       return { status: 200, body: { data: quotesResponse } };
     }
@@ -153,12 +156,12 @@ const answer = (
     };
   });
 
-const txRequest = (spy: jest.SpyInstance) =>
+const txRequest = (spy: MockInstance) =>
   JSON.parse(
-    spy.mock.calls.find(([{ path }]) => path.startsWith("/swap/tx"))[0].body,
+    spy.mock.calls.find(([{ path }]) => path.startsWith("/swap/tx"))![0].body,
   );
 
-const quoteCalls = (spy: jest.SpyInstance) =>
+const quoteCalls = (spy: MockInstance) =>
   spy.mock.calls.filter(([{ path }]) => path.startsWith("/swap/quotes"));
 
 const TOKEN_CONTRACT = StrKey.encodeContract(Buffer.alloc(32, 9));
@@ -231,7 +234,7 @@ const renderSimulate = (
     path: [],
   },
   simParams: Partial<Parameters<typeof useSimulateTxData>[0]["simParams"]> = {},
-  onQuoteMoved: () => void = jest.fn(),
+  onQuoteMoved: () => void = vi.fn(),
 ) =>
   renderHook(
     () =>
@@ -274,21 +277,21 @@ const renderSimulate = (
   );
 
 describe("useSimulateTxData quote when no live quote exists", () => {
-  let fetchBackendV2: jest.SpyInstance;
-  let horizonGetBestPath: jest.SpyInstance;
+  let fetchBackendV2: MockInstance;
+  let horizonGetBestPath: MockInstance;
 
   beforeEach(() => {
-    jest.spyOn(Blockaid, "useScanTx").mockReturnValue({
-      scanTx: jest.fn().mockResolvedValue(null),
+    vi.spyOn(Blockaid, "useScanTx").mockReturnValue({
+      scanTx: vi.fn().mockResolvedValue(null),
     } as any);
-    fetchBackendV2 = jest.spyOn(FetchBackendV2, "fetchBackendV2");
-    horizonGetBestPath = jest
+    fetchBackendV2 = vi.spyOn(FetchBackendV2, "fetchBackendV2");
+    horizonGetBestPath = vi
       .spyOn(HorizonGetBestPath, "horizonGetBestPath")
       .mockRejectedValue(new Error("Horizon must not be called"));
   });
   afterEach(() => {
-    jest.restoreAllMocks();
-    jest.clearAllMocks();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
   });
 
   it("builds the path payment from the backend's classic route", async () => {
@@ -523,7 +526,7 @@ describe("useSimulateTxData quote when no live quote exists", () => {
 
   it("tells the screen once when the current build's quote moved", async () => {
     fetchBackendV2.mockImplementation(answer(quotes, { status: 409 }));
-    const onQuoteMoved = jest.fn();
+    const onQuoteMoved = vi.fn();
     const { result } = renderSimulate(storedQuote, {}, onQuoteMoved);
 
     await act(async () => {
@@ -548,7 +551,7 @@ describe("useSimulateTxData quote when no live quote exists", () => {
       const reply = await (isOlder ? moved(req) : respond(req));
       return new Promise((resolve) => builds.push(() => resolve(reply)));
     });
-    const onQuoteMoved = jest.fn();
+    const onQuoteMoved = vi.fn();
     const { result } = renderSimulate(undefined, {}, onQuoteMoved);
 
     let older: Promise<unknown>;
@@ -618,7 +621,7 @@ describe("useSimulateTxData quote when no live quote exists", () => {
   });
 
   it("does not report a decode failure from a superseded build", async () => {
-    (captureException as jest.Mock).mockClear();
+    (captureException as Mock).mockClear();
     let finishOlder: () => void = () => {};
     let builds = 0;
     const respond = answer(quotes);
@@ -731,7 +734,7 @@ describe("useSimulateTxData quote when no live quote exists", () => {
   );
 
   it("reports a 400 from the build, which only our own request can cause", async () => {
-    (captureException as jest.Mock).mockClear();
+    (captureException as Mock).mockClear();
     fetchBackendV2.mockImplementation(answer(quotes, { status: 400 }));
     const { result } = renderSimulate();
 
@@ -741,13 +744,13 @@ describe("useSimulateTxData quote when no live quote exists", () => {
 
     expect(result.current.state.state).toBe("ERROR");
     expect(captureException).toHaveBeenCalledTimes(1);
-    expect(String((captureException as jest.Mock).mock.calls[0][0])).toMatch(
+    expect(String((captureException as Mock).mock.calls[0][0])).toMatch(
       /swap tx - 400/,
     );
   });
 
   it("does not report a 409 quote_moved from the build", async () => {
-    (captureException as jest.Mock).mockClear();
+    (captureException as Mock).mockClear();
     fetchBackendV2.mockImplementation(answer(quotes, { status: 409 }));
     const { result } = renderSimulate();
 
@@ -856,7 +859,7 @@ describe("useSimulateTxData quote when no live quote exists", () => {
     });
 
     it("reads a picked token's decimals on chain and builds with them", async () => {
-      const getDecimals = jest
+      const getDecimals = vi
         .spyOn(Soroban, "getDecimalsForAsset")
         .mockResolvedValue(6);
       fetchBackendV2.mockImplementation(
@@ -911,9 +914,9 @@ describe("useSimulateTxData quote when no live quote exists", () => {
     });
 
     it("refuses up front, and reports, when a token's decimals can't be read", async () => {
-      jest
-        .spyOn(Soroban, "getDecimalsForAsset")
-        .mockRejectedValue(new Error("Unable to fetch decimals"));
+      vi.spyOn(Soroban, "getDecimalsForAsset").mockRejectedValue(
+        new Error("Unable to fetch decimals"),
+      );
       fetchBackendV2.mockImplementation(
         answer(lifiRoute("XLM", TOKEN_CONTRACT, "2.345678"), {
           status: 200,

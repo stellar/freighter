@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import {
@@ -35,7 +36,8 @@ import {
 // The suite-wide `t` returns its key verbatim, which is enough everywhere else
 // — but this file is about the VALUES interpolated into the chart's text
 // alternative, so it needs a `t` that actually substitutes them.
-jest.mock("react-i18next", () => ({
+vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: vi.fn() },
   useTranslation: () => ({
     t: (key: string, options?: Record<string, unknown>) =>
       options
@@ -49,11 +51,11 @@ jest.mock("react-i18next", () => ({
 
 installPointerEventPolyfill();
 
-jest.mock("@shared/api/helpers/extensionMessaging");
-const mockedSend = sendMessageToBackground as jest.Mock;
+vi.mock("@shared/api/helpers/extensionMessaging");
+const mockedSend = sendMessageToBackground as Mock;
 
-jest.mock("helpers/metrics", () => ({
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", () => ({
+  emitMetric: vi.fn(),
 }));
 
 const HISTORY_1D = makeHistory({ points: densePoints(97) });
@@ -95,7 +97,7 @@ const chartLabel = () =>
 describe("TokenPriceChart — the chart's text alternative", () => {
   afterEach(() => {
     mockedSend.mockReset();
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   it("announces the domain the chart plots, not a bucket end in the future", async () => {
@@ -115,17 +117,17 @@ describe("TokenPriceChart — the chart's text alternative", () => {
       ],
     });
 
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     respondByRange({ "1D": HISTORY_1D, ALL: inProgress });
     renderChart();
     await act(async () => {
       await Promise.resolve();
     });
 
-    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(screen.getByRole("tab", { name: "ALL" }));
     await act(async () => {
-      jest.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
+      vi.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
       await Promise.resolve();
     });
 
@@ -167,7 +169,7 @@ describe("TokenPriceChart — the chart's text alternative", () => {
 
   it("labels the inspected point with its plotted time, the last one clamped to now", async () => {
     const nowSeconds = Math.floor(Date.UTC(2025, 8, 21, 12, 3, 30) / 1000);
-    jest.useFakeTimers({ now: nowSeconds * 1000 });
+    vi.useFakeTimers({ now: nowSeconds * 1000 });
     respondByRange({
       "1D": makeHistory({
         range: "1D",

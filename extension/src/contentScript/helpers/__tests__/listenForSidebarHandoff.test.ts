@@ -1,13 +1,16 @@
+import type { Mock } from "vitest";
 import browser from "webextension-polyfill";
 
 import { SIDEBAR_HANDOFF_TYPES } from "@shared/constants/services";
 import { listenForSidebarHandoff } from "../listenForSidebarHandoff";
 
-jest.mock("webextension-polyfill", () => ({
-  runtime: {
-    id: "fake-id",
-    onMessage: { addListener: jest.fn() },
-    sendMessage: jest.fn(),
+vi.mock("webextension-polyfill", () => ({
+  default: {
+    runtime: {
+      id: "fake-id",
+      onMessage: { addListener: vi.fn() },
+      sendMessage: vi.fn(),
+    },
   },
 }));
 
@@ -29,10 +32,9 @@ describe("listenForSidebarHandoff", () => {
   let listener: Listener;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     listenForSidebarHandoff();
-    listener = (browser.runtime.onMessage.addListener as jest.Mock).mock
-      .calls[0][0];
+    listener = (browser.runtime.onMessage.addListener as Mock).mock.calls[0][0];
   });
 
   it("replies at once, without asking to open, when the page has no recent click", async () => {
@@ -47,7 +49,7 @@ describe("listenForSidebarHandoff", () => {
   it("asks to open, and replies only once the background has handled it", async () => {
     setUserActivation(true);
     let handled: (value: unknown) => void = () => undefined;
-    (browser.runtime.sendMessage as jest.Mock).mockReturnValue(
+    (browser.runtime.sendMessage as Mock).mockReturnValue(
       new Promise((resolve) => {
         handled = resolve;
       }),
@@ -73,7 +75,7 @@ describe("listenForSidebarHandoff", () => {
 
   it("still replies when the open message fails", async () => {
     setUserActivation(true);
-    (browser.runtime.sendMessage as jest.Mock).mockRejectedValue(
+    (browser.runtime.sendMessage as Mock).mockRejectedValue(
       new Error("Receiving end does not exist."),
     );
 

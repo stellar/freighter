@@ -54,14 +54,14 @@ const renderSend = () =>
       routes={["/"]}
     >
       <SendAmount
-        goBack={jest.fn()}
-        goToNext={jest.fn()}
-        goToChooseDest={jest.fn()}
-        goToChooseAsset={jest.fn()}
+        goBack={vi.fn()}
+        goToNext={vi.fn()}
+        goToChooseDest={vi.fn()}
+        goToChooseAsset={vi.fn()}
         simulationState={
           { state: RequestState.IDLE, data: null, error: null } as any
         }
-        fetchSimulationData={jest.fn().mockResolvedValue(undefined)}
+        fetchSimulationData={vi.fn().mockResolvedValue(undefined)}
         networkCongestion={"LOW" as any}
         recommendedFee="0.00001"
       />
@@ -69,12 +69,12 @@ const renderSend = () =>
   );
 
 describe("SendAmount fiat label", () => {
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("shows '--' for the fiat line when the asset has no price", () => {
-    jest.spyOn(UseGetSendAmountData, "useGetSendAmountData").mockReturnValue({
+    vi.spyOn(UseGetSendAmountData, "useGetSendAmountData").mockReturnValue({
       state: { state: RequestState.SUCCESS, data: sendData, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
 
     renderSend();

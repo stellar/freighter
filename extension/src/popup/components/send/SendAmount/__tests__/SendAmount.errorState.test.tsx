@@ -8,26 +8,26 @@ import * as UseGetSendAmountData from "popup/components/send/SendAmount/hooks/us
 
 describe("SendAmount RequestState.ERROR", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("renders the fetch-fail notification without throwing on RequestState.ERROR", () => {
-    jest.spyOn(UseGetSendAmountData, "useGetSendAmountData").mockReturnValue({
+    vi.spyOn(UseGetSendAmountData, "useGetSendAmountData").mockReturnValue({
       state: {
         state: RequestState.ERROR,
         data: null,
         error: new Error("boom"),
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
 
     render(
       <Wrapper state={{}} routes={["/"]}>
         <SendAmount
-          goBack={jest.fn()}
-          goToNext={jest.fn()}
-          goToChooseDest={jest.fn()}
-          goToChooseAsset={jest.fn()}
+          goBack={vi.fn()}
+          goToNext={vi.fn()}
+          goToChooseDest={vi.fn()}
+          goToChooseAsset={vi.fn()}
           simulationState={
             {
               state: RequestState.IDLE,
@@ -35,7 +35,7 @@ describe("SendAmount RequestState.ERROR", () => {
               error: null,
             } as any
           }
-          fetchSimulationData={jest.fn().mockResolvedValue(undefined)}
+          fetchSimulationData={vi.fn().mockResolvedValue(undefined)}
           networkCongestion={"LOW" as any}
           recommendedFee="0.00001"
         />

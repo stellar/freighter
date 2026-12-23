@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import { render, screen, waitFor, act } from "@testing-library/react";
@@ -9,8 +10,8 @@ import { resetCacheWriteClaims } from "helpers/cacheWrites";
 import { TOKEN_STATS_STALE_MS } from "popup/ducks/cache";
 import { TokenStats } from "popup/components/account/TokenStats";
 
-jest.mock("@shared/api/helpers/extensionMessaging");
-const mockedSend = sendMessageToBackground as jest.Mock;
+vi.mock("@shared/api/helpers/extensionMessaging");
+const mockedSend = sendMessageToBackground as Mock;
 
 const renderStats = (store = makeDummyStore({})) => ({
   store,
@@ -141,7 +142,7 @@ describe("TokenStats", () => {
 
   it("refetches once the cached entry falls outside the validity window", async () => {
     const now = 1_800_000_000_000;
-    jest.spyOn(Date, "now").mockReturnValue(now);
+    vi.spyOn(Date, "now").mockReturnValue(now);
     mockedSend.mockResolvedValue({
       status: 200,
       body: { data: { token: "native", holders: 7 } },
@@ -164,7 +165,7 @@ describe("TokenStats", () => {
 
     await waitFor(() => expect(screen.getByText("7")).toBeInTheDocument());
     expect(mockedSend).toHaveBeenCalledTimes(1);
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("does not let a closed card's response overwrite the reopened card's", async () => {

@@ -6,11 +6,11 @@ import {
 
 describe("sendMessageToContentScript", () => {
   beforeEach(() => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
   });
 
   afterEach(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   it("resolves DISCONNECT with an error when the extension never responds", async () => {
@@ -18,7 +18,7 @@ describe("sendMessageToContentScript", () => {
       type: EXTERNAL_SERVICE_TYPES.DISCONNECT,
     });
 
-    jest.advanceTimersByTime(2000);
+    vi.advanceTimersByTime(2000);
 
     await expect(response).resolves.toEqual({
       apiError: FreighterApiInternalError,

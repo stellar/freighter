@@ -18,7 +18,7 @@ const setReducedMotion = (matches: boolean) => {
     removeEventListener: (_: string, fn: (e: { matches: boolean }) => void) =>
       listeners.delete(fn),
   };
-  window.matchMedia = jest.fn().mockReturnValue(mql) as never;
+  window.matchMedia = vi.fn().mockReturnValue(mql) as never;
   return (next: boolean) => {
     mql.matches = next;
     listeners.forEach((fn) => fn({ matches: next }));
@@ -29,7 +29,7 @@ describe("Shimmer", () => {
   const originalMatchMedia = window.matchMedia;
   afterEach(() => {
     window.matchMedia = originalMatchMedia;
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("sizes itself, picks the variant class, and is hidden from assistive tech", () => {
@@ -65,7 +65,7 @@ describe("Shimmer", () => {
   it("joins the running sweep: delays differ by the time between mounts", () => {
     setReducedMotion(false);
     const t0 = performance.now();
-    const now = jest.spyOn(performance, "now");
+    const now = vi.spyOn(performance, "now");
 
     now.mockReturnValue(t0 + 1000);
     render(<Shimmer data-testid="a" width="1rem" height="1rem" />);

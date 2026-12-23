@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import {
@@ -24,24 +25,28 @@ import {
 } from "popup/metrics/positions";
 import { Wrapper } from "popup/__testHelpers__";
 
-jest.mock(
+vi.mock(
   "popup/components/earn/PositionActivity/hooks/usePositionActivity",
-  () => ({ usePositionActivity: jest.fn() }),
+  () => ({ usePositionActivity: vi.fn() }),
 );
-jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
-  stellarSdkServer: jest.fn(),
+vi.mock("@shared/api/helpers/stellarSdkServer", () => ({
+  stellarSdkServer: vi.fn(),
 }));
-jest.mock("popup/metrics/positions", () => ({
-  trackPositionActivityRowSelected: jest.fn(),
-  trackPositionActivityDetailsActionSelected: jest.fn(),
+vi.mock("popup/metrics/positions", () => ({
+  trackPositionActivityRowSelected: vi.fn(),
+  trackPositionActivityDetailsActionSelected: vi.fn(),
 }));
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitScreenViewed: vi.fn(),
 }));
-jest.mock("popup/helpers/navigate", () => ({
-  ...jest.requireActual("popup/helpers/navigate"),
-  openTab: jest.fn(),
+vi.mock("popup/helpers/navigate", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/navigate")>(
+    "popup/helpers/navigate",
+  )),
+  openTab: vi.fn(),
 }));
 
 /** History's copy of a transaction's envelope. */
@@ -104,10 +109,10 @@ const renderList = (decimals: number | null = 7) =>
 
 describe("PositionActivity", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    (usePositionActivity as jest.Mock).mockReturnValue(ITEMS);
+    vi.clearAllMocks();
+    (usePositionActivity as Mock).mockReturnValue(ITEMS);
     // Horizon never answers: the sheet's own tests cover what it brings.
-    (stellarSdkServer as jest.Mock).mockReturnValue({
+    (stellarSdkServer as Mock).mockReturnValue({
       transactions: () => ({
         transaction: () => ({ call: () => new Promise(() => undefined) }),
       }),
@@ -124,7 +129,7 @@ describe("PositionActivity", () => {
   });
 
   it("reads an amount it can't know as --, rather than a guess", () => {
-    (usePositionActivity as jest.Mock).mockReturnValue([
+    (usePositionActivity as Mock).mockReturnValue([
       item({ id: "4:0", type: PositionActivityType.WITHDRAW, amount: null }),
     ]);
     renderList();
@@ -169,7 +174,7 @@ describe("PositionActivity", () => {
   // whole without asking Horizon.
   it("opens a record from History's copy, with no Horizon read", () => {
     renderList();
-    (stellarSdkServer as jest.Mock).mockClear();
+    (stellarSdkServer as Mock).mockClear();
 
     fireEvent.click(screen.getAllByTestId("position-activity-row")[1]);
 
@@ -229,7 +234,7 @@ describe("PositionActivity", () => {
   describe("Transaction details", () => {
     // Every screen view, so a record's details never count as the other
     // flow's.
-    const detailsViews = () => (emitScreenViewed as jest.Mock).mock.calls;
+    const detailsViews = () => (emitScreenViewed as Mock).mock.calls;
 
     // The same view Review and the receipt send for a withdrawal's details,
     // as mobile sends it from Activity too.

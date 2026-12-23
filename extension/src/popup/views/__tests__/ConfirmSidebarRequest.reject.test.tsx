@@ -1,3 +1,4 @@
+import type { Mock, MockInstance } from "vitest";
 import React from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import {
@@ -19,15 +20,15 @@ import { ConfirmSidebarRequest } from "popup/views/ConfirmSidebarRequest";
 // newer request can reuse the screen while the rejection is pending; the
 // late close must not act on it.
 
-jest.mock("@shared/api/internal", () => ({
-  rejectSigningRequest: jest.fn(),
+vi.mock("@shared/api/internal", () => ({
+  rejectSigningRequest: vi.fn(),
 }));
 
-jest.mock("popup/helpers/isSidebarMode", () => ({
+vi.mock("popup/helpers/isSidebarMode", () => ({
   isSidebarMode: () => true,
 }));
 
-jest.mock("react-i18next", () => ({
+vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
@@ -59,22 +60,22 @@ const renderScreen = () =>
   );
 
 describe("ConfirmSidebarRequest Reject", () => {
-  let closeSpy: jest.SpyInstance;
+  let closeSpy: MockInstance;
   let finishRejecting: () => void;
 
   beforeEach(() => {
-    (rejectSigningRequest as jest.Mock).mockReturnValue(
+    (rejectSigningRequest as Mock).mockReturnValue(
       new Promise<void>((resolve) => {
         finishRejecting = resolve;
       }),
     );
-    closeSpy = jest.spyOn(window, "close").mockImplementation(() => undefined);
+    closeSpy = vi.spyOn(window, "close").mockImplementation(() => undefined);
   });
 
   afterEach(() => {
     cleanup();
     closeSpy.mockRestore();
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("rejects the request, then closes", async () => {

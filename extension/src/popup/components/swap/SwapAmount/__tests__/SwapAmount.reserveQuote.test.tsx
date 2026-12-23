@@ -1,3 +1,4 @@
+import type { MockInstance } from "vitest";
 import React from "react";
 import {
   render,
@@ -25,9 +26,11 @@ import * as UseNetworkFees from "popup/helpers/useNetworkFees";
 import * as HorizonGetBestPath from "popup/helpers/horizonGetBestPath";
 import * as XlmReserve from "popup/helpers/xlmReserve";
 
-jest.mock("@sentry/browser", () => ({
-  ...jest.requireActual("@sentry/browser"),
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", async () => ({
+  ...(await vi.importActual<typeof import("@sentry/browser")>(
+    "@sentry/browser",
+  )),
+  captureException: vi.fn(),
 }));
 
 const USDC_ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -72,30 +75,28 @@ const sendQuoteReply = {
 };
 
 describe("SwapAmount swap-for-reserve quote", () => {
-  let fetchBackendV2: jest.SpyInstance;
-  let horizonReceive: jest.SpyInstance;
+  let fetchBackendV2: MockInstance;
+  let horizonReceive: MockInstance;
 
   beforeEach(() => {
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+    vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
       state: { state: RequestState.SUCCESS, data: swapData, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: { state: RequestState.IDLE, data: null, error: null },
       isQuoteExpired: false,
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest
-      .spyOn(XlmReserve, "shouldShowXlmReservePreflight")
-      .mockReturnValue(true);
-    horizonReceive = jest
+    vi.spyOn(XlmReserve, "shouldShowXlmReservePreflight").mockReturnValue(true);
+    horizonReceive = vi
       .spyOn(HorizonGetBestPath, "horizonGetBestReceivePath")
       .mockRejectedValue(new Error("Horizon must not be called"));
-    fetchBackendV2 = jest
+    fetchBackendV2 = vi
       .spyOn(FetchBackendV2, "fetchBackendV2")
       .mockImplementation(async ({ body }) => {
         const { mode } = JSON.parse(body!);
@@ -110,8 +111,8 @@ describe("SwapAmount swap-for-reserve quote", () => {
       });
   });
   afterEach(() => {
-    jest.restoreAllMocks();
-    jest.clearAllMocks();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
   });
 
   const renderAndSwapForReserve = async (
@@ -144,11 +145,11 @@ describe("SwapAmount swap-for-reserve quote", () => {
       >
         <SwapAmount
           inputType="crypto"
-          setInputType={jest.fn()}
-          goBack={jest.fn()}
-          goToNext={jest.fn()}
-          goToEditSrc={jest.fn()}
-          goToEditDst={jest.fn()}
+          setInputType={vi.fn()}
+          goBack={vi.fn()}
+          goToNext={vi.fn()}
+          goToEditSrc={vi.fn()}
+          goToEditDst={vi.fn()}
         />
       </Wrapper>,
     );
@@ -191,7 +192,7 @@ describe("SwapAmount swap-for-reserve quote", () => {
 
   it("marks the swap classic again when it replaces a Soroban source", async () => {
     const contract = "CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV";
-    jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+    vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: {
@@ -212,7 +213,7 @@ describe("SwapAmount swap-for-reserve quote", () => {
         },
         error: null,
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
 
     await renderAndSwapForReserve({ asset: `TKN:${contract}`, isToken: true });

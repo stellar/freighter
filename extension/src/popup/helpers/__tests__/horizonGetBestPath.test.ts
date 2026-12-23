@@ -8,9 +8,10 @@ import {
 import { getAssetFromCanonical } from "helpers/stellar";
 import { cleanAmount } from "../formatters";
 
-jest.mock("stellar-sdk", () => {
-  const original = jest.requireActual("stellar-sdk");
-  const mockStrictSendPaths = jest.fn(
+vi.mock("stellar-sdk", async () => {
+  const original =
+    await vi.importActual<typeof import("stellar-sdk")>("stellar-sdk");
+  const mockStrictSendPaths = vi.fn(
     (
       _sourceAsset: Asset,
       _sourceAmount: string,
@@ -21,7 +22,7 @@ jest.mock("stellar-sdk", () => {
       };
     },
   );
-  const mockStrictReceivePaths = jest.fn(
+  const mockStrictReceivePaths = vi.fn(
     (_source: Asset[], _destAsset: Asset, _destAmount: string) => ({
       call: async () => ({ records: [] }),
     }),

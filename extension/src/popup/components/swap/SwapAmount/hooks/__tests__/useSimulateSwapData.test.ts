@@ -10,11 +10,11 @@ import {
 } from "../useSimulateSwapData";
 import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 
-jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
+vi.mock("@shared/api/helpers/stellarSdkServer", () => ({
   stellarSdkServer: () => ({
     loadAccount: async (pk: string) => {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const { Account } = require("stellar-sdk");
+      const { Account } = await import("stellar-sdk");
       return new Account(pk, "1");
     },
   }),

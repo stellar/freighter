@@ -183,7 +183,7 @@ export const popupMessageListener = (
   const isFromExtensionPage =
     isFromOwnExtension && (!sender.tab || isExtensionUrl);
 
-  // Under the webpack dev server the popup relays through the content script,
+  // Under the Vite dev server the popup relays through the content script,
   // so the message arrives with a dev-server tab sender and
   // isFromExtensionPage is false. Scope that carve-out to the dev-server
   // origin (DEV_SERVER_URL, injected at build time and empty in production)
@@ -719,7 +719,7 @@ export const popupMessageListener = (
 
     case SERVICE_TYPES.FETCH_BACKEND_V2: {
       // Dev-server carve-out (see isFromDevServer above): the popup relays
-      // through the content script under the webpack dev server, so the
+      // through the content script under the Vite dev server, so the
       // message arrives with a dev-server tab sender and isFromExtensionPage
       // is false. Without this, every v2 call (Discover, prices, collectibles,
       // ledger-key import) breaks in local dev. The gate stays intact in
@@ -741,7 +741,7 @@ export const popupMessageListener = (
       // Mirrors the FETCH_BACKEND_V2 guard immediately above: this handler
       // also derives from the auth keypair, so a dev-mode web page must not
       // be able to reach it either. Same origin-scoped dev-server carve-out
-      // for the webpack dev-server popup relay.
+      // for the Vite dev-server popup relay.
       if (!isFromExtensionPage && !isFromDevServer)
         return { error: "Unauthorized" };
       return (async () => {

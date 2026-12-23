@@ -22,8 +22,8 @@ const OPTIONS = [
   { assetId: "CUSDC", symbol: "USDC", pools: [] },
 ] as unknown as BlendEarnAssetOption[];
 
-const getPoolsSpy = jest.spyOn(BlendHelpers, "getBlendPools");
-const getOptionsSpy = jest.spyOn(BlendHelpers, "getBlendEarnOptions");
+const getPoolsSpy = vi.spyOn(BlendHelpers, "getBlendPools");
+const getOptionsSpy = vi.spyOn(BlendHelpers, "getBlendEarnOptions");
 
 /** A promise the test settles when it chooses. */
 function deferred<T>() {
@@ -40,7 +40,7 @@ const newStore = () => makeDummyStore({});
 
 describe("earnCatalog", () => {
   afterEach(() => {
-    jest.resetAllMocks();
+    vi.resetAllMocks();
   });
 
   it("saves what it reads to the session cache", async () => {

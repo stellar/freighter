@@ -11,14 +11,14 @@ const VERIFIED_TOKEN_ISSUER = validAssetList.assets[0].issuer;
 const VERIFIED_TOKEN_CODE = validAssetList.assets[0].code;
 const EXPECTED_ICON_URL = validAssetList.assets[0].icon;
 
-(jest
+(vi
   .spyOn(ExtensionMessaging, "sendMessageToBackground")
   .mockImplementation(() =>
     Promise.resolve({
       icons: {},
     }),
   ),
-  jest
+  vi
     .spyOn(TokenListHelpers, "getCombinedAssetListData")
     .mockImplementation(() => Promise.resolve([validAssetList])));
 

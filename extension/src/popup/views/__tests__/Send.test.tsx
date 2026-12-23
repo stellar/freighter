@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import {
   render,
@@ -42,32 +43,34 @@ import * as GetIconHelper from "@shared/api/helpers/getIconUrlFromIssuer";
 import { WalletType } from "@shared/constants/hardwareWallet";
 import { emitScreenViewed } from "helpers/metrics";
 
-jest.mock("lodash/debounce", () => jest.fn((fn) => fn));
+vi.mock("lodash/debounce", () => ({ default: vi.fn((fn) => fn) }));
 
 // Stub the screen-view emit so we can assert on it without running the real
 // buildCommonContext (which reads Redux slices this suite's stores don't fully
 // provide). Mirrors the Swap.selectionType test.
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
-const emitScreenViewedMock = emitScreenViewed as jest.Mock;
+const emitScreenViewedMock = emitScreenViewed as Mock;
 
-jest
-  .spyOn(GetIconHelper, "getIconUrlFromIssuer")
-  .mockImplementation(() => Promise.resolve("icon_url"));
+vi.spyOn(GetIconHelper, "getIconUrlFromIssuer").mockImplementation(() =>
+  Promise.resolve("icon_url"),
+);
 
-jest.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() => {
+vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() => {
   return Promise.resolve(mockBalances);
 });
 
-jest.spyOn(ApiInternal, "loadRecentAddresses").mockImplementation(() => {
+vi.spyOn(ApiInternal, "loadRecentAddresses").mockImplementation(() => {
   return Promise.resolve({ recentAddresses: [] });
 });
 
-jest.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() => {
+vi.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() => {
   return Promise.resolve({
     hiddenAssets: {},
     networkName: "",
@@ -75,20 +78,20 @@ jest.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() => {
   });
 });
 
-jest.spyOn(ApiInternal, "getAssetIcons").mockImplementation(() => {
+vi.spyOn(ApiInternal, "getAssetIcons").mockImplementation(() => {
   return Promise.resolve({});
 });
 
-jest.spyOn(ApiInternal, "getTokenPrices").mockImplementation(() => {
+vi.spyOn(ApiInternal, "getTokenPrices").mockImplementation(() => {
   return Promise.resolve({});
 });
 
-jest.spyOn(RouteHelpers, "reRouteOnboarding").mockImplementation(() => {});
-jest
-  .spyOn(AccountServices, "hardwareWalletTypeSelector")
-  .mockImplementation(() => WalletType.NONE);
+vi.spyOn(RouteHelpers, "reRouteOnboarding").mockImplementation(() => {});
+vi.spyOn(AccountServices, "hardwareWalletTypeSelector").mockImplementation(
+  () => WalletType.NONE,
+);
 
-jest.spyOn(UseGetCollectibles, "useGetCollectibles").mockImplementation(
+vi.spyOn(UseGetCollectibles, "useGetCollectibles").mockImplementation(
   () =>
     ({
       state: { collections: [] },
@@ -96,22 +99,22 @@ jest.spyOn(UseGetCollectibles, "useGetCollectibles").mockImplementation(
     }) as any,
 );
 
-jest
-  .spyOn(ExtensionMessaging, "sendMessageToBackground")
-  .mockImplementation(() => Promise.resolve({} as any));
+vi.spyOn(ExtensionMessaging, "sendMessageToBackground").mockImplementation(() =>
+  Promise.resolve({} as any),
+);
 
-jest
-  .spyOn(TokenList, "getCombinedAssetListData")
-  .mockImplementation(() => Promise.resolve([]));
+vi.spyOn(TokenList, "getCombinedAssetListData").mockImplementation(() =>
+  Promise.resolve([]),
+);
 
-jest.spyOn(ApiInternal, "signFreighterTransaction").mockImplementation(() => {
+vi.spyOn(ApiInternal, "signFreighterTransaction").mockImplementation(() => {
   return Promise.resolve({
     signedTransaction:
       "AAAAAgAAAADaBSz5rQFDZHNdV8//w/Yiy11vE1ZxGJ8QD8j7HUtNEwAAAGQAAAAAAAAAAQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAADaBSz5rQFDZHNdV8//w/Yiy11vE1ZxGJ8QD8j7HUtNEwAAAAAAAAAAAvrwgAAAAAAAAAABHUtNEwAAAEBY/jSiXJNsA2NpiXrOi6Ll6RiIY7v8QZEEZviM8HmmzeI4FBP9wGZm7YMorQue+DK9KI5BEXDt3hi0VOA9gD8A",
   });
 });
 
-jest.spyOn(UseNetworkFees, "useNetworkFees").mockImplementation(() => {
+vi.spyOn(UseNetworkFees, "useNetworkFees").mockImplementation(() => {
   return {
     recommendedFee: ".00001",
     networkCongestion: UseNetworkFees.NetworkCongestion.MEDIUM,
@@ -120,7 +123,7 @@ jest.spyOn(UseNetworkFees, "useNetworkFees").mockImplementation(() => {
   };
 });
 
-jest.spyOn(BlockaidHelpers, "useScanTx").mockImplementation(() => {
+vi.spyOn(BlockaidHelpers, "useScanTx").mockImplementation(() => {
   const setLoading = () => {};
   return {
     scanTx: () => Promise.resolve(null),
@@ -131,10 +134,12 @@ jest.spyOn(BlockaidHelpers, "useScanTx").mockImplementation(() => {
   };
 });
 
-jest.mock("stellar-sdk", () => {
-  const original = jest.requireActual("stellar-sdk");
+vi.mock("stellar-sdk", async () => {
+  const original =
+    await vi.importActual<typeof import("stellar-sdk")>("stellar-sdk");
   return {
     Asset: original.Asset,
+    BASE_FEE: original.BASE_FEE,
     StrKey: original.StrKey,
     Networks: original.Networks,
     Operation: original.Operation,
@@ -154,9 +159,8 @@ jest.mock("stellar-sdk", () => {
   };
 });
 
-jest
-  .spyOn(CheckSuspiciousAsset, "checkForSuspiciousAsset")
-  .mockImplementation(({ issuer }: { issuer: string }) => {
+vi.spyOn(CheckSuspiciousAsset, "checkForSuspiciousAsset").mockImplementation(
+  ({ issuer }: { issuer: string }) => {
     let isRevocable = false;
     let isNewAsset = false;
     let isInvalidDomain = false;
@@ -168,17 +172,23 @@ jest
     }
 
     return Promise.resolve({ isRevocable, isNewAsset, isInvalidDomain });
-  });
+  },
+);
 
-jest.mock("react-router-dom", () => {
-  const ReactRouter = jest.requireActual("react-router-dom");
+vi.mock("react-router-dom", async () => {
+  const ReactRouter =
+    await vi.importActual<typeof import("react-router-dom")>(
+      "react-router-dom",
+    );
   return {
     ...ReactRouter,
     Redirect: ({ to }: any) => <div>redirect {to}</div>,
   };
 });
 
-const publicKey = "GA4UFF2WJM7KHHG4R5D5D2MZQ6FWMDOSVITVF7C5OLD5NFP6RBBW2FGV";
+const publicKey = vi.hoisted(
+  () => "GA4UFF2WJM7KHHG4R5D5D2MZQ6FWMDOSVITVF7C5OLD5NFP6RBBW2FGV",
+);
 // A destination distinct from the active account - sending to your own address
 // is blocked ("You cannot send to yourself"), so payment-flow tests must use
 // a different recipient.
@@ -187,7 +197,7 @@ const destinationPublicKey =
 
 describe("Send", () => {
   beforeEach(() => {
-    jest.spyOn(BlockaidHelpers, "useScanTx").mockImplementation(() => {
+    vi.spyOn(BlockaidHelpers, "useScanTx").mockImplementation(() => {
       return {
         scanTx: () => Promise.resolve(null),
         isLoading: false,
@@ -198,7 +208,7 @@ describe("Send", () => {
     });
   });
   afterAll(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("renders", async () => {
@@ -449,7 +459,7 @@ describe("Send", () => {
     }));
     const frogs = owned[0].collection;
     const hiddenKey = `${frogs.address}:${frogs.collectibles[0].tokenId}`;
-    const collectiblesSpy = jest
+    const collectiblesSpy = vi
       .spyOn(UseGetCollectibles, "useGetCollectibles")
       .mockImplementation(
         () =>
@@ -458,7 +468,7 @@ describe("Send", () => {
             fetchData: () => Promise.resolve({ collections: owned }),
           }) as any,
       );
-    const hiddenSpy = jest
+    const hiddenSpy = vi
       .spyOn(ApiInternal, "getHiddenCollectibles")
       .mockResolvedValue({
         hiddenCollectibles: { [hiddenKey]: "hidden" },
@@ -512,7 +522,7 @@ describe("Send", () => {
   });
 
   it("sending non-native asset on Mainnet with Blockaid validation and asset warnings", async () => {
-    jest.spyOn(BlockaidHelpers, "scanAsset").mockImplementation(() =>
+    vi.spyOn(BlockaidHelpers, "scanAsset").mockImplementation(() =>
       Promise.resolve({
         address: "",
         chain: "stellar",
@@ -535,7 +545,7 @@ describe("Send", () => {
   });
 
   it("sending non-native asset on Mainnet with Blockaid simulation error", async () => {
-    jest.spyOn(BlockaidHelpers, "useScanTx").mockImplementation(() => {
+    vi.spyOn(BlockaidHelpers, "useScanTx").mockImplementation(() => {
       const scanTxResult = {
         simulation: {
           error: "Sim failed",

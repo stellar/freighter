@@ -12,9 +12,11 @@ import { PoolDetailsSheet } from "popup/components/earn/PoolDetailsSheet";
 import { openTab } from "popup/helpers/navigate";
 import { Wrapper } from "popup/__testHelpers__";
 
-jest.mock("popup/helpers/navigate", () => ({
-  ...jest.requireActual("popup/helpers/navigate"),
-  openTab: jest.fn(),
+vi.mock("popup/helpers/navigate", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/navigate")>(
+    "popup/helpers/navigate",
+  )),
+  openTab: vi.fn(),
 }));
 
 const pool: BlendCatalogPool = {
@@ -30,7 +32,7 @@ const pool: BlendCatalogPool = {
 };
 
 const renderSheet = (
-  onClose = jest.fn(),
+  onClose = vi.fn(),
   networkDetails = TESTNET_NETWORK_DETAILS,
 ) =>
   render(
@@ -49,7 +51,7 @@ const renderSheet = (
   );
 
 describe("PoolDetailsSheet", () => {
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => vi.clearAllMocks());
 
   it("renders the pool-agnostic description for any pool", () => {
     renderSheet();
@@ -67,7 +69,7 @@ describe("PoolDetailsSheet", () => {
   });
 
   it("opens Blend's mainnet app on Mainnet", () => {
-    renderSheet(jest.fn(), MAINNET_NETWORK_DETAILS);
+    renderSheet(vi.fn(), MAINNET_NETWORK_DETAILS);
     fireEvent.click(screen.getByTestId("earn-pool-app-link"));
     expect(openTab).toHaveBeenCalledWith("https://mainnet.blend.capital/");
   });

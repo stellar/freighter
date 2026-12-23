@@ -23,11 +23,13 @@ class MockImage {
 describe("imagePreloader", () => {
   beforeEach(() => {
     // Reset Image mock
-    (global as any).Image = jest.fn(() => new MockImage());
+    (global as any).Image = vi.fn(function () {
+      return new MockImage();
+    });
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe("preloadImages", () => {
@@ -37,7 +39,7 @@ describe("imagePreloader", () => {
 
     it("should preload a single image", async () => {
       const imageUrl = "https://example.com/image.png";
-      const ImageSpy = jest.spyOn(global, "Image" as any);
+      const ImageSpy = vi.spyOn(global, "Image" as any);
 
       await preloadImages([imageUrl]);
 
@@ -52,7 +54,7 @@ describe("imagePreloader", () => {
         "https://example.com/image2.png",
         "https://example.com/image3.png",
       ];
-      const ImageSpy = jest.spyOn(global, "Image" as any);
+      const ImageSpy = vi.spyOn(global, "Image" as any);
 
       await preloadImages(imageUrls);
 
@@ -68,7 +70,7 @@ describe("imagePreloader", () => {
         "https://example.com/image1.png",
         "https://example.com/image2.png",
       ];
-      const onProgress = jest.fn();
+      const onProgress = vi.fn();
 
       await preloadImages(imageUrls, { onProgress });
 
@@ -87,10 +89,10 @@ describe("imagePreloader", () => {
 
     it("should handle image load errors gracefully", async () => {
       const imageUrl = "https://example.com/error.png";
-      const ImageSpy = jest.spyOn(global, "Image" as any);
+      const ImageSpy = vi.spyOn(global, "Image" as any);
 
       // Create a mock that triggers onerror
-      ImageSpy.mockImplementation(() => {
+      ImageSpy.mockImplementation(function () {
         const img = new MockImage();
         setTimeout(() => {
           if (img.onerror) {
@@ -105,12 +107,12 @@ describe("imagePreloader", () => {
     });
 
     it("should timeout after specified timeout duration", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       const imageUrl = "https://example.com/slow.png";
       const timeout = 1000;
 
       // Create a mock that never calls onload or onerror
-      (global as any).Image = jest.fn(() => {
+      (global as any).Image = vi.fn(function () {
         const img = new MockImage();
         // Don't call onload or onerror
         img.onload = null;
@@ -121,18 +123,18 @@ describe("imagePreloader", () => {
       const preloadPromise = preloadImages([imageUrl], { timeout });
 
       // Fast-forward time to trigger timeout
-      jest.advanceTimersByTime(timeout);
+      vi.advanceTimersByTime(timeout);
 
       await preloadPromise;
 
-      jest.useRealTimers();
+      vi.useRealTimers();
     });
 
     it("should use default timeout when not specified", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       const imageUrl = "https://example.com/slow.png";
 
-      (global as any).Image = jest.fn(() => {
+      (global as any).Image = vi.fn(function () {
         const img = new MockImage();
         img.onload = null;
         img.onerror = null;
@@ -142,11 +144,11 @@ describe("imagePreloader", () => {
       const preloadPromise = preloadImages([imageUrl]);
 
       // Fast-forward to default timeout (5000ms)
-      jest.advanceTimersByTime(5000);
+      vi.advanceTimersByTime(5000);
 
       await preloadPromise;
 
-      jest.useRealTimers();
+      vi.useRealTimers();
     });
 
     it("should not call onProgress when not provided", async () => {

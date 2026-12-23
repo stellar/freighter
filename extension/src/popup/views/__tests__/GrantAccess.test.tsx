@@ -59,27 +59,29 @@ const mockLoadSettings = () =>
   });
 
 describe("Grant Access view", () => {
-  beforeEach(() => {
-    jest.spyOn(urlHelpers, "parsedSearchParam").mockImplementation(() => {
-      const original = jest.requireActual("../../../helpers/urls");
-      return { ...original, url: "example.com" };
+  beforeEach(async () => {
+    const original = await vi.importActual<
+      typeof import("../../../helpers/urls")
+    >("../../../helpers/urls");
+    vi.spyOn(urlHelpers, "parsedSearchParam").mockImplementation(() => {
+      return { ...original, url: "example.com" } as unknown as ReturnType<
+        typeof urlHelpers.parsedSearchParam
+      >;
     });
-    jest.spyOn(ApiInternal, "loadAccount").mockImplementation(mockLoadAccount);
-    jest
-      .spyOn(ApiInternal, "loadSettings")
-      .mockImplementation(mockLoadSettings);
+    vi.spyOn(ApiInternal, "loadAccount").mockImplementation(mockLoadAccount);
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(mockLoadSettings);
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   afterAll(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("renders", async () => {
-    jest.spyOn(blockAidHelpers, "useScanSite").mockImplementation(() => {
+    vi.spyOn(blockAidHelpers, "useScanSite").mockImplementation(() => {
       return {
         error: null,
         isLoading: false,
@@ -120,14 +122,14 @@ describe("Grant Access view", () => {
   });
 
   it("loads over Home in the sidebar, without a spinner of its own", async () => {
-    jest.spyOn(blockAidHelpers, "useScanSite").mockImplementation(() => ({
+    vi.spyOn(blockAidHelpers, "useScanSite").mockImplementation(() => ({
       error: null,
       isLoading: false,
       data: { is_malicious: false } as BlockAidScanSiteResult,
       scanSite: () =>
         Promise.resolve({ is_malicious: false } as BlockAidScanSiteResult),
     }));
-    const registerRequestLoading = jest.fn(() => () => undefined);
+    const registerRequestLoading = vi.fn(() => () => undefined);
     render(
       <Wrapper
         routes={[ROUTES.welcome]}
@@ -166,7 +168,7 @@ describe("Grant Access view", () => {
 
   // not applicable right now, but we may show this warning in the future
   it.skip("shows a benign label when scan site returns non malicious flag", async () => {
-    jest.spyOn(blockAidHelpers, "useScanSite").mockImplementation(() => {
+    vi.spyOn(blockAidHelpers, "useScanSite").mockImplementation(() => {
       return {
         error: null,
         isLoading: false,
@@ -209,7 +211,7 @@ describe("Grant Access view", () => {
   });
 
   it("shows a miss label when scan site returns a miss status", async () => {
-    jest.spyOn(global, "fetch").mockImplementation(() =>
+    vi.spyOn(global, "fetch").mockImplementation(() =>
       Promise.resolve({
         ok: true,
         headers: { get: () => "application/json" },
@@ -247,7 +249,7 @@ describe("Grant Access view", () => {
   });
 
   it("shows a malicious label when scan site returns a malicious flag", async () => {
-    jest.spyOn(global, "fetch").mockImplementation(() =>
+    vi.spyOn(global, "fetch").mockImplementation(() =>
       Promise.resolve({
         ok: true,
         headers: { get: () => "application/json" },
@@ -288,11 +290,9 @@ describe("Grant Access view", () => {
   });
 
   it("shows unable to scan label when scan site returns an error on Mainnet", async () => {
-    jest
-      .spyOn(global, "fetch")
-      .mockImplementation(() =>
-        Promise.reject(new Error("Failed to scan site")),
-      );
+    vi.spyOn(global, "fetch").mockImplementation(() =>
+      Promise.reject(new Error("Failed to scan site")),
+    );
 
     render(
       <Wrapper
@@ -330,7 +330,7 @@ describe("Grant Access view", () => {
     // regresses and a `/scan-dapp` (or any other) call leaks through, the
     // test doesn't attempt a real network request and become flaky in CI.
     // The assertion below still verifies no `/scan-dapp` call was made.
-    const fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue({
+    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValue({
       ok: true,
       status: 200,
       headers: new Headers({ "content-type": "application/json" }),
@@ -385,7 +385,7 @@ describe("Grant Access view", () => {
     ).toBe(false);
   });
   it("shows unable to scan label when scan site API returns an error", async () => {
-    jest.spyOn(global, "fetch").mockImplementation(() =>
+    vi.spyOn(global, "fetch").mockImplementation(() =>
       Promise.resolve({
         ok: false,
         json: async () => ({}),

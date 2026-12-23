@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { SERVICE_TYPES } from "@shared/constants/services";
 import {
   ResponseQueue,
@@ -8,8 +9,9 @@ import { grantAccess } from "../handlers/grantAccess";
 import { captureException } from "@sentry/browser";
 import * as accountHelpers from "background/helpers/account";
 
-const MOCK_PUBLIC_KEY =
-  "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF";
+const MOCK_PUBLIC_KEY = vi.hoisted(
+  () => "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF",
+);
 const MOCK_URL = "https://example.com";
 const MOCK_NETWORK_DETAILS = {
   network: "TESTNET",
@@ -19,52 +21,50 @@ const MOCK_NETWORK_DETAILS = {
   sorobanRpcUrl: "https://soroban-testnet.stellar.org",
 };
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
-jest.mock("background/helpers/account", () => ({
-  getNetworkDetails: jest.fn(),
-  setAllowListDomain: jest.fn(),
+vi.mock("background/helpers/account", () => ({
+  getNetworkDetails: vi.fn(),
+  setAllowListDomain: vi.fn(),
 }));
 
-jest.mock("background/ducks/session", () => ({
+vi.mock("background/ducks/session", () => ({
   publicKeySelector: () => MOCK_PUBLIC_KEY,
 }));
 
-jest.mock("helpers/urls", () => ({
+vi.mock("helpers/urls", () => ({
   getUrlHostname: (url: string) => url,
   getPunycodedDomain: (domain: string) => domain,
 }));
 
 describe("grantAccess handler", () => {
   let responseQueue: ResponseQueue<RequestAccessResponse>;
-  let mockResponseFn: jest.Mock;
+  let mockResponseFn: Mock;
   let mockLocalStore: {
-    getItem: jest.Mock;
-    setItem: jest.Mock;
+    getItem: Mock;
+    setItem: Mock;
   };
   let mockSessionStore: {
-    getState: jest.Mock;
+    getState: Mock;
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     responseQueue = [];
-    mockResponseFn = jest.fn().mockReturnValue({ publicKey: MOCK_PUBLIC_KEY });
+    mockResponseFn = vi.fn().mockReturnValue({ publicKey: MOCK_PUBLIC_KEY });
     mockLocalStore = {
-      getItem: jest.fn(),
-      setItem: jest.fn(),
+      getItem: vi.fn(),
+      setItem: vi.fn(),
     };
     mockSessionStore = {
-      getState: jest.fn().mockReturnValue({}),
+      getState: vi.fn().mockReturnValue({}),
     };
-    (accountHelpers.getNetworkDetails as jest.Mock).mockResolvedValue(
+    (accountHelpers.getNetworkDetails as Mock).mockResolvedValue(
       MOCK_NETWORK_DETAILS,
     );
-    (accountHelpers.setAllowListDomain as jest.Mock).mockResolvedValue([
-      MOCK_URL,
-    ]);
+    (accountHelpers.setAllowListDomain as Mock).mockResolvedValue([MOCK_URL]);
   });
 
   it("grants access and sets allowlist for valid queue item", async () => {
@@ -181,9 +181,9 @@ describe("grantAccess handler", () => {
   });
 
   it("finds the correct response by uuid in multi-item queue", async () => {
-    const mockResponseFn1 = jest.fn().mockReturnValue({ result: 1 });
-    const mockResponseFn2 = jest.fn().mockReturnValue({ result: 2 });
-    const mockResponseFn3 = jest.fn().mockReturnValue({ result: 3 });
+    const mockResponseFn1 = vi.fn().mockReturnValue({ result: 1 });
+    const mockResponseFn2 = vi.fn().mockReturnValue({ result: 2 });
+    const mockResponseFn3 = vi.fn().mockReturnValue({ result: 3 });
 
     responseQueue.push(
       { response: mockResponseFn1, uuid: "uuid-1", createdAt: Date.now() },

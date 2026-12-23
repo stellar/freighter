@@ -16,7 +16,7 @@ describe("SheetHeader", () => {
   });
 
   it("puts the title and the X on one row by default", async () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     const { container } = render(
       <SheetHeader title="Hide tokens" onClose={onClose} closeTestId="close" />,
     );
@@ -35,7 +35,7 @@ describe("SheetHeader", () => {
     const { container } = render(
       <SheetHeader
         leading={<button type="button">Settings</button>}
-        onClose={jest.fn()}
+        onClose={vi.fn()}
       />,
     );
 
@@ -63,7 +63,7 @@ describe("SheetHeader", () => {
         title="Deposited USDC"
         subtitle="Nov 19, 2026"
         subtitleTestId="subtitle"
-        onClose={jest.fn()}
+        onClose={vi.fn()}
       />,
     );
 
@@ -90,7 +90,7 @@ describe("SheetHeader", () => {
         title="Receive funds"
         layout={SheetHeaderLayout.Centered}
         iconTone={SheetHeaderIconTone.Primary}
-        onClose={jest.fn()}
+        onClose={vi.fn()}
       />,
     );
 
@@ -99,7 +99,7 @@ describe("SheetHeader", () => {
 
   it("leaves the icons' default colours alone without a tone", () => {
     const { container } = render(
-      <SheetHeader title="Hide tokens" onClose={jest.fn()} />,
+      <SheetHeader title="Hide tokens" onClose={vi.fn()} />,
     );
 
     expect((container.firstChild as HTMLElement).className).not.toMatch(

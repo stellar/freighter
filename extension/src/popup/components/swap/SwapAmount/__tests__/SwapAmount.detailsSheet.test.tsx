@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import BigNumber from "bignumber.js";
@@ -22,13 +23,16 @@ import {
 import { emitMetric } from "helpers/metrics";
 import { METRIC_NAMES } from "popup/constants/metricsNames";
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
 }));
 
 // Interpolates, so the fee inside "{{fee}} network fee" is checkable.
-jest.mock("react-i18next", () => ({
+vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: vi.fn() },
   useTranslation: () => ({
     t: (key: string, opts?: Record<string, unknown>) =>
       key.replace(/{{(\w+)}}/g, (_: string, name: string) =>
@@ -121,38 +125,38 @@ const renderSwapAmount = (transactionData: Record<string, unknown>) =>
     >
       <SwapAmount
         inputType="crypto"
-        setInputType={jest.fn()}
-        goBack={jest.fn()}
-        goToNext={jest.fn()}
-        goToEditSrc={jest.fn()}
-        goToEditDst={jest.fn()}
+        setInputType={vi.fn()}
+        goBack={vi.fn()}
+        goToNext={vi.fn()}
+        goToEditSrc={vi.fn()}
+        goToEditDst={vi.fn()}
       />
     </Wrapper>,
   );
 
 describe("SwapAmount details sheet", () => {
   beforeEach(() => {
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+    vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
       state: { state: RequestState.SUCCESS, data: swapData, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: { state: RequestState.IDLE, data: null, error: null },
       isQuoteExpired: false,
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest.spyOn(UseSwapLiveQuote, "useSwapLiveQuote").mockReturnValue({
-      cancelLiveQuote: jest.fn(),
+    vi.spyOn(UseSwapLiveQuote, "useSwapLiveQuote").mockReturnValue({
+      cancelLiveQuote: vi.fn(),
     } as any);
-    jest.spyOn(Internal, "getDiscoverData").mockResolvedValue([]);
-    jest.spyOn(TokenList, "getCombinedAssetListData").mockResolvedValue([]);
+    vi.spyOn(Internal, "getDiscoverData").mockResolvedValue([]);
+    vi.spyOn(TokenList, "getCombinedAssetListData").mockResolvedValue([]);
   });
 
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("opens Details from See details, then Route, then back", async () => {
     renderSwapAmount({});
@@ -288,13 +292,13 @@ describe("SwapAmount details sheet", () => {
       blockaidData: {},
     };
     const withBalances = (balances: unknown[]) =>
-      jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+      vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
         state: {
           state: RequestState.SUCCESS,
           data: { ...swapData, userBalances: { balances } },
           error: null,
         },
-        fetchData: jest.fn().mockResolvedValue(undefined),
+        fetchData: vi.fn().mockResolvedValue(undefined),
       } as any);
     const quotes = (route: Record<string, unknown>) => ({
       ...swapQuotes,
@@ -359,7 +363,7 @@ describe("SwapAmount details sheet", () => {
         });
 
       it("re-applies Max to leave the quote's resource fee", () => {
-        const metric = emitMetric as jest.Mock;
+        const metric = emitMetric as Mock;
         metric.mockClear();
         withBalances([xlm("100")]);
         renderSwapAmount(noQuoteYet);

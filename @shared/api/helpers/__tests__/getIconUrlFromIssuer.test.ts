@@ -3,13 +3,14 @@ import { getIconUrlFromIssuer } from "../getIconUrlFromIssuer";
 import * as ExtensionMessaging from "@shared/api/helpers/extensionMessaging";
 import * as ApiInternal from "@shared/api/internal";
 
-jest.mock("stellar-sdk", () => {
-  const original = jest.requireActual("stellar-sdk");
+vi.mock("stellar-sdk", async () => {
+  const original =
+    await vi.importActual<typeof import("stellar-sdk")>("stellar-sdk");
   return {
     ...original,
     StellarToml: {
       Resolver: {
-        resolve: jest.fn().mockResolvedValue({
+        resolve: vi.fn().mockResolvedValue({
           CURRENCIES: [
             {
               code: "USDC",
@@ -26,16 +27,17 @@ jest.mock("stellar-sdk", () => {
 
 describe("getIconUrlFromIssuer", () => {
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
   it("should return the icon url for a given issuer from the background cache", async () => {
-    jest
-      .spyOn(ExtensionMessaging, "sendMessageToBackground")
-      .mockImplementationOnce(() =>
-        Promise.resolve({
-          iconUrl: "http://bgdomain.com/baz.png",
-        } as any),
-      );
+    vi.spyOn(
+      ExtensionMessaging,
+      "sendMessageToBackground",
+    ).mockImplementationOnce(() =>
+      Promise.resolve({
+        iconUrl: "http://bgdomain.com/baz.png",
+      } as any),
+    );
     const iconUrl = await getIconUrlFromIssuer({
       key: "GBKWMR7TJ7BBICOOXRY2SWXKCWPTOHZPI6MP4LNNE5A73VP3WADGG3CH",
       code: "USDC",
@@ -45,12 +47,14 @@ describe("getIconUrlFromIssuer", () => {
   });
   it("should return the icon url for a given issuer from a passed home domain", async () => {
     // mock both calls to the background
-    jest
-      .spyOn(ExtensionMessaging, "sendMessageToBackground")
-      .mockImplementationOnce(() => Promise.resolve({} as any));
-    jest
-      .spyOn(ExtensionMessaging, "sendMessageToBackground")
-      .mockImplementationOnce(() => Promise.resolve({} as any));
+    vi.spyOn(
+      ExtensionMessaging,
+      "sendMessageToBackground",
+    ).mockImplementationOnce(() => Promise.resolve({} as any));
+    vi.spyOn(
+      ExtensionMessaging,
+      "sendMessageToBackground",
+    ).mockImplementationOnce(() => Promise.resolve({} as any));
     const iconUrl = await getIconUrlFromIssuer({
       key: "GBKWMR7TJ7BBICOOXRY2SWXKCWPTOHZPI6MP4LNNE5A73VP3WADGG3CH",
       code: "USDC",
@@ -61,14 +65,16 @@ describe("getIconUrlFromIssuer", () => {
   });
   it("should return the icon url for a given issuer from a passed home domain", async () => {
     // mock both calls to the background
-    jest
-      .spyOn(ExtensionMessaging, "sendMessageToBackground")
-      .mockImplementationOnce(() => Promise.resolve({} as any));
-    jest
-      .spyOn(ExtensionMessaging, "sendMessageToBackground")
-      .mockImplementationOnce(() => Promise.resolve({} as any));
+    vi.spyOn(
+      ExtensionMessaging,
+      "sendMessageToBackground",
+    ).mockImplementationOnce(() => Promise.resolve({} as any));
+    vi.spyOn(
+      ExtensionMessaging,
+      "sendMessageToBackground",
+    ).mockImplementationOnce(() => Promise.resolve({} as any));
 
-    const getAssetDomainsSpy = jest
+    const getAssetDomainsSpy = vi
       .spyOn(ApiInternal, "getAssetDomains")
       .mockImplementationOnce(() =>
         Promise.resolve({
@@ -96,11 +102,11 @@ describe("getIconUrlFromIssuer cache writes", () => {
   const ISSUER = "GBKWMR7TJ7BBICOOXRY2SWXKCWPTOHZPI6MP4LNNE5A73VP3WADGG3CH";
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("does not send CACHE_ASSET_ICON when cache is false", async () => {
-    const send = jest
+    const send = vi
       .spyOn(ExtensionMessaging, "sendMessageToBackground")
       .mockResolvedValue({} as any);
 
@@ -120,7 +126,7 @@ describe("getIconUrlFromIssuer cache writes", () => {
   });
 
   it("sends CACHE_ASSET_ICON by default", async () => {
-    const send = jest
+    const send = vi
       .spyOn(ExtensionMessaging, "sendMessageToBackground")
       .mockResolvedValue({} as any);
 
@@ -140,8 +146,7 @@ describe("getIconUrlFromIssuer cache writes", () => {
   });
 
   it("still returns the url when the cache write rejects", async () => {
-    jest
-      .spyOn(ExtensionMessaging, "sendMessageToBackground")
+    vi.spyOn(ExtensionMessaging, "sendMessageToBackground")
       .mockResolvedValueOnce({} as any)
       .mockRejectedValueOnce(new Error("QUOTA_BYTES quota exceeded"));
 

@@ -89,13 +89,13 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 22
-      - run: >
-          yarn && yarn build:freighter-api && yarn build:extension:production
-          --env AMPLITUDE_KEY="${{ secrets.AMPLITUDE_KEY }}"
-          AMPLITUDE_EXPERIMENT_DEPLOYMENT_KEY="${{
-          secrets.AMPLITUDE_EXPERIMENT_DEPLOYMENT_KEY }}" SENTRY_KEY="${{
-          secrets.SENTRY_KEY }}" BUILD_TYPE="production"
+      - run: yarn && yarn build:freighter-api && yarn build:extension:production
         env:
+          BUILD_TYPE: production
+          AMPLITUDE_KEY: ${{ secrets.AMPLITUDE_KEY }}
+          AMPLITUDE_EXPERIMENT_DEPLOYMENT_KEY:
+            ${{ secrets.AMPLITUDE_EXPERIMENT_DEPLOYMENT_KEY }}
+          SENTRY_KEY: ${{ secrets.SENTRY_KEY }}
           SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}

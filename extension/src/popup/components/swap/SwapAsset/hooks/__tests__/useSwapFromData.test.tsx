@@ -14,40 +14,46 @@ const mockUsdc = {
     issuer: { key: MOCK_USDC_ISSUER },
   },
 };
-const mockAqua = {
+const mockAqua = vi.hoisted(() => ({
   token: {
     type: "credit_alphanum4",
     code: "AQUA",
     issuer: { key: "GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA" },
   },
-};
-
-jest.mock("helpers/hooks/useGetAppData", () => ({
-  ...jest.requireActual("helpers/hooks/useGetAppData"),
-  useGetAppData: () => ({
-    fetchData: jest.fn().mockResolvedValue({
-      type: "resolved",
-      account: {
-        publicKey: "G1",
-        applicationState: "MNEMONIC_PHRASE_CONFIRMED",
-      },
-      settings: {
-        networkDetails: jest.requireActual("@shared/constants/stellar")
-          .TESTNET_NETWORK_DETAILS,
-      },
-    }),
-  }),
 }));
-jest.mock("helpers/hooks/useGetBalances", () => ({
+
+vi.mock("helpers/hooks/useGetAppData", async () => {
+  const { TESTNET_NETWORK_DETAILS: networkDetails } = await vi.importActual<
+    typeof import("@shared/constants/stellar")
+  >("@shared/constants/stellar");
+  return {
+    ...(await vi.importActual<typeof import("helpers/hooks/useGetAppData")>(
+      "helpers/hooks/useGetAppData",
+    )),
+    useGetAppData: () => ({
+      fetchData: vi.fn().mockResolvedValue({
+        type: "resolved",
+        account: {
+          publicKey: "G1",
+          applicationState: "MNEMONIC_PHRASE_CONFIRMED",
+        },
+        settings: {
+          networkDetails,
+        },
+      }),
+    }),
+  };
+});
+vi.mock("helpers/hooks/useGetBalances", () => ({
   useGetBalances: () => ({
-    fetchData: jest
+    fetchData: vi
       .fn()
       .mockResolvedValue({ balances: [mockUsdc, mockAqua], icons: {} }),
   }),
 }));
-jest.mock("helpers/hooks/useGetTokenPrices", () => ({
+vi.mock("helpers/hooks/useGetTokenPrices", () => ({
   useGetTokenPrices: () => ({
-    fetchData: jest.fn().mockResolvedValue({ tokenPrices: {} }),
+    fetchData: vi.fn().mockResolvedValue({ tokenPrices: {} }),
   }),
 }));
 

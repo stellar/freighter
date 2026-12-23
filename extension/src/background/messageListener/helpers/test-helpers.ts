@@ -16,7 +16,7 @@ import { AUTO_LOCK_TIMEOUT_MINUTES_ID } from "constants/localStorageTypes";
 
 const mockStore: Record<string, unknown> = {};
 const mockStorageApi = {
-  get: jest.fn(async (keys) => {
+  get: vi.fn(async (keys) => {
     const result: Record<string, unknown> = {};
 
     if (keys === null || keys === undefined) {
@@ -46,32 +46,32 @@ const mockStorageApi = {
     return result;
   }),
 
-  set: jest.fn(async (items) => {
+  set: vi.fn(async (items) => {
     Object.assign(mockStore, items);
   }),
 
-  remove: jest.fn(async (keys) => {
+  remove: vi.fn(async (keys) => {
     const keyArray = Array.isArray(keys) ? keys : [keys];
     for (const key of keyArray) {
       delete mockStore[key];
     }
   }),
 
-  clear: jest.fn(async () => {
+  clear: vi.fn(async () => {
     for (const key in mockStore) {
       delete mockStore[key];
     }
   }),
 
-  getBytesInUse: jest.fn(async () => 0),
+  getBytesInUse: vi.fn(async () => 0),
 
-  getKeys: jest.fn(async () => Object.keys(mockStore)),
+  getKeys: vi.fn(async () => Object.keys(mockStore)),
 
   // Just enough to satisfy the type
   onChanged: {
-    addListener: jest.fn(),
-    removeListener: jest.fn(),
-    hasListener: jest.fn().mockReturnValue(false),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    hasListener: vi.fn().mockReturnValue(false),
   } as any,
 };
 const mockDataStorage = dataStorageAccess(mockStorageApi);

@@ -1,3 +1,4 @@
+import type { MockInstance } from "vitest";
 import React from "react";
 import { render, act, screen, fireEvent } from "@testing-library/react";
 import {
@@ -92,11 +93,11 @@ const renderSwapAmount = (transactionData: Record<string, unknown>) =>
     >
       <SwapAmount
         inputType="crypto"
-        setInputType={jest.fn()}
-        goBack={jest.fn()}
-        goToNext={jest.fn()}
-        goToEditSrc={jest.fn()}
-        goToEditDst={jest.fn()}
+        setInputType={vi.fn()}
+        goBack={vi.fn()}
+        goToNext={vi.fn()}
+        goToEditSrc={vi.fn()}
+        goToEditDst={vi.fn()}
       />
     </Wrapper>,
   );
@@ -121,22 +122,22 @@ const builtTx = (req: any) =>
     .toXDR();
 
 describe("SwapAmount settings saved from review", () => {
-  let fetchBackendV2: jest.SpyInstance;
+  let fetchBackendV2: MockInstance;
 
   beforeEach(() => {
-    jest.useFakeTimers();
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.useFakeTimers();
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+    vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
       state: { state: RequestState.SUCCESS, data: swapData, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest.spyOn(Blockaid, "useScanTx").mockReturnValue({
-      scanTx: jest.fn().mockResolvedValue(null),
+    vi.spyOn(Blockaid, "useScanTx").mockReturnValue({
+      scanTx: vi.fn().mockResolvedValue(null),
     } as any);
-    fetchBackendV2 = jest
+    fetchBackendV2 = vi
       .spyOn(FetchBackendV2, "fetchBackendV2")
       .mockImplementation(async ({ path, body }: any) =>
         path.startsWith("/swap/quotes")
@@ -151,9 +152,9 @@ describe("SwapAmount settings saved from review", () => {
   });
 
   afterEach(() => {
-    jest.runOnlyPendingTimers();
-    jest.useRealTimers();
-    jest.restoreAllMocks();
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it("rebuilds with the fee and timeout just saved", async () => {
@@ -162,7 +163,7 @@ describe("SwapAmount settings saved from review", () => {
       destinationAsset: AQUA,
     });
     await act(async () => {
-      jest.advanceTimersByTime(600);
+      vi.advanceTimersByTime(600);
     });
 
     const settingsButton = container.querySelectorAll(
@@ -181,7 +182,7 @@ describe("SwapAmount settings saved from review", () => {
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
     });
     await act(async () => {
-      jest.advanceTimersByTime(10);
+      vi.advanceTimersByTime(10);
     });
 
     const builds = fetchBackendV2.mock.calls.filter(([{ path }]) =>

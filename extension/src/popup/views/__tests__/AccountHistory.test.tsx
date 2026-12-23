@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import {
   act,
@@ -36,22 +37,23 @@ import { AssetListResponse } from "@shared/constants/soroban/asset-list";
 import { SorobanTokenInterface } from "@shared/constants/soroban/token";
 
 // Mock the store to use test store state
-jest.mock("popup/App", () => ({
+vi.mock("popup/App", () => ({
   store: {
-    getState: jest.fn(() => ({ cache: {} })),
+    getState: vi.fn(() => ({ cache: {} })),
   },
 }));
 
 // Import the mocked store so we can update it
 import { store } from "popup/App";
 
-jest.mock("stellar-sdk", () => {
-  const original = jest.requireActual("stellar-sdk");
+vi.mock("stellar-sdk", async () => {
+  const original =
+    await vi.importActual<typeof import("stellar-sdk")>("stellar-sdk");
   return {
     ...original,
     StellarToml: {
       Resolver: {
-        resolve: jest.fn().mockResolvedValue({
+        resolve: vi.fn().mockResolvedValue({
           CURRENCIES: [
             {
               code: "USDC",
@@ -65,13 +67,13 @@ jest.mock("stellar-sdk", () => {
   };
 });
 
-jest.spyOn(ApiInternal, "getAssetIconCache").mockImplementation(() =>
+vi.spyOn(ApiInternal, "getAssetIconCache").mockImplementation(() =>
   Promise.resolve({
     icons: {},
   }),
 );
 
-jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
+vi.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
   Promise.resolve({
     hasPrivateKey: true,
     publicKey: "G1",
@@ -82,7 +84,7 @@ jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
   }),
 );
 
-jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
   Promise.resolve({
     networkDetails: TESTNET_NETWORK_DETAILS,
     networksList: DEFAULT_NETWORKS,
@@ -109,15 +111,15 @@ jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
   }),
 );
 
-const getAccountHistorySpy = jest
+const getAccountHistorySpy = vi
   .spyOn(ApiInternal, "getAccountHistory")
   .mockImplementation(() => Promise.resolve(mockAccountHistory as any));
 
-jest
-  .spyOn(ApiInternal, "getAccountBalances")
-  .mockImplementation(() => Promise.resolve(mockBalances));
+vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+  Promise.resolve(mockBalances),
+);
 
-jest.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
+vi.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
   Promise.resolve({
     hiddenAssets: {},
     networkName: "",
@@ -125,15 +127,15 @@ jest.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
   }),
 );
 
-jest
-  .spyOn(ApiInternal, "getAssetIcons")
-  .mockImplementation(() => Promise.resolve({}));
+vi.spyOn(ApiInternal, "getAssetIcons").mockImplementation(() =>
+  Promise.resolve({}),
+);
 
-const getCombinedAssetListDataSpy = jest
+const getCombinedAssetListDataSpy = vi
   .spyOn(TokenListHelpers, "getCombinedAssetListData")
   .mockImplementation(() => Promise.resolve([]));
 
-const homeDomainsSpy = jest
+const homeDomainsSpy = vi
   .spyOn(ApiInternal, "getAssetDomains")
   .mockImplementation(() =>
     Promise.resolve({
@@ -141,21 +143,21 @@ const homeDomainsSpy = jest
     }),
   );
 
-jest
-  .spyOn(ExtensionMessaging, "sendMessageToBackground")
-  .mockImplementation(() => Promise.resolve({} as any));
+vi.spyOn(ExtensionMessaging, "sendMessageToBackground").mockImplementation(() =>
+  Promise.resolve({} as any),
+);
 
 describe("AccountHistory", () => {
   beforeEach(() => {
     // Update mock to use test store's getState
-    (store.getState as jest.Mock).mockImplementation(() => {
+    (store.getState as Mock).mockImplementation(() => {
       const testStore = getTestStore();
       return testStore ? testStore.getState() : { cache: {} };
     });
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     // Restore the original mock implementations
     getAccountHistorySpy.mockImplementation(() =>
       Promise.resolve(mockAccountHistory as any),
@@ -243,7 +245,7 @@ describe("AccountHistory", () => {
     );
   });
   it("makes one request to get needed home domains", async () => {
-    jest.spyOn(ApiInternal, "getAccountHistory").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "getAccountHistory").mockImplementation(() =>
       Promise.resolve([
         ...mockAccountHistory,
         {
@@ -355,7 +357,7 @@ describe("AccountHistory", () => {
     });
   });
   it("renders sent collectible transactions", async () => {
-    jest.spyOn(ApiInternal, "getAccountHistory").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "getAccountHistory").mockImplementation(() =>
       Promise.resolve([
         {
           id: "260023552098807809",
@@ -513,7 +515,7 @@ describe("AccountHistory", () => {
   });
 
   it("renders collectible transaction with missing metadata", async () => {
-    jest.spyOn(ApiInternal, "getAccountHistory").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "getAccountHistory").mockImplementation(() =>
       Promise.resolve([
         {
           id: "260023552098807813",
@@ -648,11 +650,11 @@ describe("AccountHistory", () => {
   });
 
   it("uses icons from token lists for account history transactions", async () => {
-    jest
-      .spyOn(TokenListHelpers, "getCombinedAssetListData")
-      .mockImplementation(() => Promise.resolve([tokenList]));
+    vi.spyOn(TokenListHelpers, "getCombinedAssetListData").mockImplementation(
+      () => Promise.resolve([tokenList]),
+    );
 
-    const getIconFromTokenListsSpy = jest.spyOn(
+    const getIconFromTokenListsSpy = vi.spyOn(
       GetIconFromTokenList,
       "getIconFromTokenLists",
     );
@@ -781,18 +783,18 @@ describe("AccountHistory", () => {
       ],
     };
 
-    jest
-      .spyOn(TokenListHelpers, "getCombinedAssetListData")
-      .mockImplementation(() => Promise.resolve([tokenList]));
+    vi.spyOn(TokenListHelpers, "getCombinedAssetListData").mockImplementation(
+      () => Promise.resolve([tokenList]),
+    );
 
-    const getIconFromTokenListsSpy = jest.spyOn(
+    const getIconFromTokenListsSpy = vi.spyOn(
       GetIconFromTokenList,
       "getIconFromTokenLists",
     );
 
     // Mock getAttrsFromSorobanHorizonOp to return transfer attributes
     const sorobanHelpers = await import("popup/helpers/soroban");
-    jest.spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp").mockReturnValue({
+    vi.spyOn(sorobanHelpers, "getAttrsFromSorobanHorizonOp").mockReturnValue({
       fnName: SorobanTokenInterface.transfer,
       contractId,
       from: "G1",
@@ -801,7 +803,7 @@ describe("AccountHistory", () => {
     });
 
     // Mock getTokenDetails to return token details
-    jest.spyOn(ApiInternal, "getTokenDetails").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "getTokenDetails").mockImplementation(() =>
       Promise.resolve({
         symbol: tokenSymbol,
         decimals: 7,
@@ -832,9 +834,9 @@ describe("AccountHistory", () => {
       },
     ];
 
-    jest
-      .spyOn(ApiInternal, "getAccountHistory")
-      .mockImplementation(() => Promise.resolve(tokenTransferHistory as any));
+    vi.spyOn(ApiInternal, "getAccountHistory").mockImplementation(() =>
+      Promise.resolve(tokenTransferHistory as any),
+    );
 
     render(
       <Wrapper

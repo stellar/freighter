@@ -1,12 +1,12 @@
 import { cachedFetch } from "../cachedFetch";
 
 // Mock dataStorageAccess
-const mockStorage: { [key: string]: unknown } = {};
+const mockStorage: { [key: string]: unknown } = vi.hoisted(() => ({}));
 
-jest.mock("../dataStorageAccess", () => ({
+vi.mock("../dataStorageAccess", () => ({
   dataStorageAccess: () => ({
-    getItem: jest.fn((key: string) => Promise.resolve(mockStorage[key])),
-    setItem: jest.fn((key: string, value: unknown) => {
+    getItem: vi.fn((key: string) => Promise.resolve(mockStorage[key])),
+    setItem: vi.fn((key: string, value: unknown) => {
       mockStorage[key] = value;
       return Promise.resolve();
     }),
@@ -15,7 +15,7 @@ jest.mock("../dataStorageAccess", () => ({
 }));
 
 // Mock fetch
-const mockFetch = jest.fn();
+const mockFetch = vi.fn();
 global.fetch = mockFetch;
 
 describe("cachedFetch", () => {
@@ -28,7 +28,7 @@ describe("cachedFetch", () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     // Clear mock storage
     Object.keys(mockStorage).forEach((key) => delete mockStorage[key]);
   });

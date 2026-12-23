@@ -17,12 +17,12 @@ import {
 import { ROUTES } from "popup/constants/routes";
 
 // Mock functions for hidden collectibles
-const mockRefreshHiddenCollectibles = jest.fn().mockResolvedValue(undefined);
-const mockIsCollectibleHidden = jest.fn().mockReturnValue(false);
+const mockRefreshHiddenCollectibles = vi.fn().mockResolvedValue(undefined);
+const mockIsCollectibleHidden = vi.fn().mockReturnValue(false);
 
 describe("AccountCollectibles", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("renders collectibles", async () => {

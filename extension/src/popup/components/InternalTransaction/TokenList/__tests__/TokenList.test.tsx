@@ -6,11 +6,12 @@ import { defaultBlockaidScanAssetResult } from "@shared/helpers/stellar";
 
 import { TokenList } from "../index";
 
-jest.mock("react-i18next", () => ({
+vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: vi.fn() },
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-jest.mock("popup/components/account/AccountAssets", () => ({
+vi.mock("popup/components/account/AccountAssets", () => ({
   AssetIcon: () => <div data-testid="asset-icon" />,
 }));
 
@@ -63,7 +64,7 @@ const TOKEN_PRICES = {
 const defaultProps = {
   icons: {},
   tokenPrices: TOKEN_PRICES,
-  onClickAsset: jest.fn(),
+  onClickAsset: vi.fn(),
   hiddenAssets: [] as string[],
 };
 

@@ -26,15 +26,17 @@ import {
 import { AppDataType } from "helpers/hooks/useGetAppData";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  getAccountBalances: jest.fn(),
-  getAssetIcons: jest.fn().mockResolvedValue({}),
-  getHiddenAssets: jest.fn().mockResolvedValue({ hiddenAssets: [] }),
-  getAssetDomains: jest.fn().mockResolvedValue({
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  getAccountBalances: vi.fn(),
+  getAssetIcons: vi.fn().mockResolvedValue({}),
+  getHiddenAssets: vi.fn().mockResolvedValue({ hiddenAssets: [] }),
+  getAssetDomains: vi.fn().mockResolvedValue({
     GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM: "example2.com",
   }),
-  getTokenPrices: jest.fn().mockResolvedValue({
+  getTokenPrices: vi.fn().mockResolvedValue({
     native: {
       currentPrice: "1",
       percentagePriceChange24h: ".5",
@@ -48,11 +50,11 @@ jest.mock("@shared/api/internal", () => ({
 
 describe("useGetWalletsData", () => {
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   afterAll(() => {
-    jest.resetAllMocks();
+    vi.resetAllMocks();
   });
 
   const publicKey = TEST_PUBLIC_KEY;
@@ -188,7 +190,7 @@ describe("useGetWalletsData", () => {
       error: "",
     });
     // Once per account, so other tests keep the default
-    const getHiddenAssetsSpy = jest
+    const getHiddenAssetsSpy = vi
       .spyOn(ApiInternal, "getHiddenAssets")
       .mockImplementationOnce(hiddenAssetsFor)
       .mockImplementationOnce(hiddenAssetsFor);
@@ -244,7 +246,7 @@ describe("useGetWalletsData", () => {
   });
 
   it("should return wallets data and token prices on Mainnet in batches", async () => {
-    const getTokenPricesSpy = jest.spyOn(ApiInternal, "getTokenPrices");
+    const getTokenPricesSpy = vi.spyOn(ApiInternal, "getTokenPrices");
     const mainnetPreloadedState = {
       remoteConfig: SETTLED_REMOTE_CONFIG,
       auth: {

@@ -1,13 +1,21 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
-    "baseUrl": "src/",
+    "paths": {
+      "popup/*": ["./src/popup/*"],
+      "background": ["./src/background/index.ts"],
+      "background/*": ["./src/background/*"],
+      "helpers/*": ["./src/helpers/*"],
+      "constants/*": ["./src/constants/*"],
+      "contentScript/*": ["./src/contentScript/*"],
+      "types/*": ["./src/types/*"],
+      "@shared/*": ["../@shared/*"]
+    },
     "types": [
       "@types/chrome",
-      "@types/jest",
       "node",
-      "jest",
-      "@testing-library/jest-dom"
+      "vitest/globals",
+      "@testing-library/jest-dom/vitest"
     ]
   },
   "include": ["src", "public"],

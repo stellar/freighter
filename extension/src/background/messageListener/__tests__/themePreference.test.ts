@@ -4,7 +4,7 @@ import { saveThemePreference } from "../handlers/saveThemePreference";
 
 const makeStore = () =>
   ({
-    setItem: jest.fn().mockResolvedValue(undefined),
+    setItem: vi.fn().mockResolvedValue(undefined),
   }) as any;
 
 describe("saveThemePreference", () => {

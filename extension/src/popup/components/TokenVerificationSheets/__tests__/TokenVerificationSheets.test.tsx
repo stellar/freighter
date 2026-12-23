@@ -3,13 +3,13 @@ import { fireEvent, render, screen } from "@testing-library/react";
 
 import { VerifiedTokenInfoSheet, UnverifiedTokenInfoSheet } from "../index";
 
-jest.mock("react-i18next", () => ({
+vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
 describe("Token info sheets", () => {
   it("VerifiedTokenInfoSheet renders its copy when open", () => {
-    render(<VerifiedTokenInfoSheet isOpen onClose={jest.fn()} />);
+    render(<VerifiedTokenInfoSheet isOpen onClose={vi.fn()} />);
     expect(screen.getByText("Verified token")).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -19,7 +19,7 @@ describe("Token info sheets", () => {
   });
 
   it("UnverifiedTokenInfoSheet renders its caution copy when open", () => {
-    render(<UnverifiedTokenInfoSheet isOpen onClose={jest.fn()} />);
+    render(<UnverifiedTokenInfoSheet isOpen onClose={vi.fn()} />);
     expect(screen.getByText("Unverified token")).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -29,7 +29,7 @@ describe("Token info sheets", () => {
   });
 
   it("VerifiedTokenInfoSheet closes from its X, its only button", () => {
-    const mockOnClose = jest.fn();
+    const mockOnClose = vi.fn();
     render(<VerifiedTokenInfoSheet isOpen onClose={mockOnClose} />);
     const buttons = screen.getAllByRole("button");
     expect(buttons).toHaveLength(1);
@@ -38,7 +38,7 @@ describe("Token info sheets", () => {
   });
 
   it("UnverifiedTokenInfoSheet closes from its X, its only button", () => {
-    const mockOnClose = jest.fn();
+    const mockOnClose = vi.fn();
     render(<UnverifiedTokenInfoSheet isOpen onClose={mockOnClose} />);
     const buttons = screen.getAllByRole("button");
     expect(buttons).toHaveLength(1);

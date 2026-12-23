@@ -11,14 +11,16 @@ import { initialState as earnInitialState } from "popup/ducks/earn";
 import { initialState as transactionSubmissionInitialState } from "popup/ducks/transactionSubmission";
 import { TEST_USDC_CANONICAL, Wrapper } from "popup/__testHelpers__";
 
-jest.mock("@shared/api/helpers/blend", () => ({
-  getBlendSuppliedTokens: jest.fn().mockResolvedValue("0"),
+vi.mock("@shared/api/helpers/blend", () => ({
+  getBlendSuppliedTokens: vi.fn().mockResolvedValue("0"),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
 const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
@@ -42,33 +44,33 @@ const amountScreen = (refreshKey: number) => (
     routes={["/"]}
   >
     <EarnAmount
-      goBack={jest.fn()}
-      onClose={jest.fn()}
-      onConfirm={jest.fn()}
+      goBack={vi.fn()}
+      onClose={vi.fn()}
+      onConfirm={vi.fn()}
       refreshKey={refreshKey}
     />
   </Wrapper>
 );
 
 describe("EarnAmount balance refresh", () => {
-  const fetchData = jest.fn();
-  const loadCachedThenFresh = jest.fn();
+  const fetchData = vi.fn();
+  const loadCachedThenFresh = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     fetchData.mockResolvedValue(undefined);
     loadCachedThenFresh.mockResolvedValue(undefined);
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
+    vi.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
       state: { state: RequestState.LOADING, data: null, error: null },
       fetchData,
       loadCachedThenFresh,
     } as any);
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   // The screen stays mounted behind the picker, so a swap made from there
   // reaches it only through the key. Without it, the token the swap bought

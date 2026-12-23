@@ -32,11 +32,11 @@ const renderUseGetAppData = (preloadedAuthState: any) => {
 
 describe("useGetAppData — cache fast path requires hasPrivateKey (Bug A regression)", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("does NOT short-circuit on cached account when hasPrivateKey is false; re-routes to unlockAccount", async () => {
-    const loadAccountSpy = jest
+    const loadAccountSpy = vi
       .spyOn(ApiInternal, "loadAccount")
       .mockResolvedValueOnce({
         publicKey: "GCACHED",
@@ -44,7 +44,7 @@ describe("useGetAppData — cache fast path requires hasPrivateKey (Bug A regres
         allAccounts: [],
         applicationState: APPLICATION_STATE.MNEMONIC_PHRASE_CONFIRMED,
       } as any);
-    jest.spyOn(ApiInternal, "loadSettings").mockResolvedValueOnce({} as any);
+    vi.spyOn(ApiInternal, "loadSettings").mockResolvedValueOnce({} as any);
 
     const { result } = renderUseGetAppData({
       publicKey: "GCACHED",
@@ -64,7 +64,7 @@ describe("useGetAppData — cache fast path requires hasPrivateKey (Bug A regres
   });
 
   it("does short-circuit on cached account when both publicKey and hasPrivateKey are set", async () => {
-    const loadAccountSpy = jest.spyOn(ApiInternal, "loadAccount");
+    const loadAccountSpy = vi.spyOn(ApiInternal, "loadAccount");
 
     const { result } = renderUseGetAppData({
       publicKey: "GCACHED",
@@ -97,20 +97,20 @@ describe("useGetAppData — shouldOpenTab hands onboarding to a full tab", () =>
   };
 
   const mockSidebarMode = (isSidebarMode: boolean) =>
-    jest
+    vi
       .spyOn(IsSidebarModeHelpers, "isSidebarMode")
       .mockReturnValue(isSidebarMode);
 
   // A locked or wallet-less account never has a private key loaded, so the
   // fetch always ends in a re-route.
   const fetchReRoute = async (applicationState: APPLICATION_STATE) => {
-    jest.spyOn(ApiInternal, "loadAccount").mockResolvedValueOnce({
+    vi.spyOn(ApiInternal, "loadAccount").mockResolvedValueOnce({
       publicKey: "",
       hasPrivateKey: false,
       allAccounts: [],
       applicationState,
     } as any);
-    jest.spyOn(ApiInternal, "loadSettings").mockResolvedValueOnce({} as any);
+    vi.spyOn(ApiInternal, "loadSettings").mockResolvedValueOnce({} as any);
 
     const { result } = renderUseGetAppData({ applicationState });
 
@@ -123,7 +123,7 @@ describe("useGetAppData — shouldOpenTab hands onboarding to a full tab", () =>
 
   afterEach(() => {
     setInnerWidth(originalInnerWidth);
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("opens a tab for a wallet-less sidebar, whatever its width", async () => {
@@ -183,19 +183,19 @@ describe("useGetAppData — shouldOpenTab hands onboarding to a full tab", () =>
 
 describe("useGetAppData — an account switch during the fetch", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("keeps the account a request activates while a cold sidebar's first fetch is pending", async () => {
     let answerLoadAccount: (account: unknown) => void = () => undefined;
-    jest.spyOn(ApiInternal, "loadAccount").mockImplementationOnce(
+    vi.spyOn(ApiInternal, "loadAccount").mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           answerLoadAccount = resolve as (account: unknown) => void;
         }) as any,
     );
-    jest.spyOn(ApiInternal, "loadSettings").mockResolvedValueOnce({} as any);
-    jest.spyOn(ApiInternal, "loadBackendSettings").mockResolvedValue({} as any);
+    vi.spyOn(ApiInternal, "loadSettings").mockResolvedValueOnce({} as any);
+    vi.spyOn(ApiInternal, "loadBackendSettings").mockResolvedValue({} as any);
     const accountA = {
       publicKey: "GACCOUNTA",
       hasPrivateKey: true,
@@ -229,14 +229,14 @@ describe("useGetAppData — an account switch during the fetch", () => {
 
   it("keeps the account switched to rather than the one fetched before the switch", async () => {
     let answerLoadAccount: (account: unknown) => void = () => undefined;
-    jest.spyOn(ApiInternal, "loadAccount").mockImplementationOnce(
+    vi.spyOn(ApiInternal, "loadAccount").mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           answerLoadAccount = resolve as (account: unknown) => void;
         }) as any,
     );
-    jest.spyOn(ApiInternal, "loadSettings").mockResolvedValueOnce({} as any);
-    jest.spyOn(ApiInternal, "loadBackendSettings").mockResolvedValue({} as any);
+    vi.spyOn(ApiInternal, "loadSettings").mockResolvedValueOnce({} as any);
+    vi.spyOn(ApiInternal, "loadBackendSettings").mockResolvedValue({} as any);
     const accountA = {
       publicKey: "GACCOUNTA",
       hasPrivateKey: true,

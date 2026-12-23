@@ -2,17 +2,17 @@ import { TEMPORARY_STORE_ID } from "constants/localStorageTypes";
 
 import { userActivity } from "../handlers/userActivity";
 
-const mockGetIsHardwareWalletActive = jest.fn();
-jest.mock("background/helpers/account", () => ({
+const mockGetIsHardwareWalletActive = vi.hoisted(() => vi.fn());
+vi.mock("background/helpers/account", () => ({
   getIsHardwareWalletActive: (...args: unknown[]) =>
     mockGetIsHardwareWalletActive(...args),
 }));
 
 const makeSessionTimer = () =>
   ({
-    resetSession: jest.fn().mockResolvedValue(undefined),
-    startSession: jest.fn().mockResolvedValue(undefined),
-    stopSession: jest.fn().mockResolvedValue(undefined),
+    resetSession: vi.fn().mockResolvedValue(undefined),
+    startSession: vi.fn().mockResolvedValue(undefined),
+    stopSession: vi.fn().mockResolvedValue(undefined),
   }) as any;
 
 const makeSessionStore = (state: any) =>
@@ -22,7 +22,7 @@ const makeSessionStore = (state: any) =>
 
 const makeLocalStore = (temporaryStore: Record<string, string> = {}) =>
   ({
-    getItem: jest.fn((key: string) =>
+    getItem: vi.fn((key: string) =>
       Promise.resolve(key === TEMPORARY_STORE_ID ? temporaryStore : null),
     ),
   }) as any;

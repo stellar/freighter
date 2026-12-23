@@ -22,31 +22,33 @@ import { TokenChartSource } from "popup/components/account/TokenPriceChart/const
 
 // CopyText copies through copy-to-clipboard, which puts the text in a span on
 // <body> and runs execCommand("copy"); jsdom has no execCommand.
-const mockCopy = jest.fn();
-document.execCommand = jest.fn((command: string) => {
+const mockCopy = vi.fn();
+document.execCommand = vi.fn((command: string) => {
   if (command === "copy") {
     mockCopy(document.body.lastElementChild?.textContent);
   }
   return true;
 });
 
-jest.mock("popup/components/account/TokenPriceChart", () => ({
-  ...jest.requireActual("popup/components/account/TokenPriceChart"),
+vi.mock("popup/components/account/TokenPriceChart", async () => ({
+  ...(await vi.importActual<
+    typeof import("popup/components/account/TokenPriceChart")
+  >("popup/components/account/TokenPriceChart")),
   TokenPriceChart: () => <div data-testid="TokenPriceChart" />,
 }));
-jest.mock("popup/components/account/AssetAbout", () => ({
+vi.mock("popup/components/account/AssetAbout", () => ({
   AssetAbout: ({ assetDomain }: { assetDomain?: string }) => (
     <div data-testid="AssetAbout" data-domain={assetDomain} />
   ),
 }));
-jest.mock("popup/components/account/TokenStats", () => ({
+vi.mock("popup/components/account/TokenStats", () => ({
   TokenStats: () => <div data-testid="TokenStats" />,
 }));
 
-const getTokenPricesSpy = jest.spyOn(ApiInternal, "getTokenPrices");
-jest
-  .spyOn(ApiInternal, "getAssetDomains")
-  .mockImplementation(() => Promise.resolve({} as any));
+const getTokenPricesSpy = vi.spyOn(ApiInternal, "getTokenPrices");
+vi.spyOn(ApiInternal, "getAssetDomains").mockImplementation(() =>
+  Promise.resolve({} as any),
+);
 
 const SHX_ISSUER = "GDSTRSHXHGJ7ZIVRBXEYE5Q74XUVCUSEKEBR7UCHEUUEK72N7I7KJ6JH";
 const shx: NonHeldAssetDescriptor = {
@@ -120,7 +122,7 @@ describe("NonHeldAssetDetail", () => {
   });
 
   it("renders a Swap to footer only when the caller offers it", async () => {
-    const onSelect = jest.fn();
+    const onSelect = vi.fn();
     const { unmount } = renderDetail(shx, {
       swapTo: { code: "SHX", side: "to", onSelect },
     });
@@ -146,8 +148,8 @@ describe("NonHeldAssetDetail", () => {
   });
 
   it("offers Cancel and Swap to anyway for a flagged token; Cancel closes the view", async () => {
-    const onSelect = jest.fn();
-    const handleClose = jest.fn();
+    const onSelect = vi.fn();
+    const handleClose = vi.fn();
     render(
       <Wrapper routes={[ROUTES.account]} state={makeState(true)}>
         <NonHeldAssetDetail
@@ -166,8 +168,8 @@ describe("NonHeldAssetDetail", () => {
   });
 
   it("Swap to anyway opens the reasons sheet, whose own anyway picks the token", async () => {
-    const onSelect = jest.fn();
-    const handleClose = jest.fn();
+    const onSelect = vi.fn();
+    const handleClose = vi.fn();
     render(
       <Wrapper routes={[ROUTES.account]} state={makeState(true)}>
         <NonHeldAssetDetail
@@ -295,7 +297,7 @@ describe("NonHeldAssetDetail", () => {
   });
 
   it.each([null, 0])(
-    "shows the placeholder, not the record's price, when it is %p",
+    "shows the placeholder, not the record's price, when it is %s",
     async (spotPrice) => {
       renderDetail({ ...shx, spotPrice: spotPrice as unknown as number });
 
@@ -366,11 +368,9 @@ describe("NonHeldAssetDetail", () => {
   });
 
   it("falls back to the fetched domain when the descriptor carries an empty one", async () => {
-    jest
-      .spyOn(ApiInternal, "getAssetDomains")
-      .mockImplementation(() =>
-        Promise.resolve({ home_domain: "stronghold.co" } as any),
-      );
+    vi.spyOn(ApiInternal, "getAssetDomains").mockImplementation(() =>
+      Promise.resolve({ home_domain: "stronghold.co" } as any),
+    );
     renderDetail({ ...shx, domain: "" });
 
     await waitFor(() =>

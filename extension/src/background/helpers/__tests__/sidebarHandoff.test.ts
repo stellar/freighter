@@ -10,9 +10,9 @@ import {
   shouldTrySidebarHandoff,
 } from "background/helpers/sidebarHandoff";
 
-const mockTabsSendMessage = jest.fn();
+const mockTabsSendMessage = vi.hoisted(() => vi.fn());
 
-jest.mock("webextension-polyfill", () => ({
+vi.mock("webextension-polyfill", () => ({
   __esModule: true,
   default: {
     runtime: {
@@ -25,7 +25,7 @@ jest.mock("webextension-polyfill", () => ({
   },
 }));
 
-const mockOpen = jest.fn();
+const mockOpen = vi.fn();
 (global as any).chrome = { sidePanel: { open: mockOpen } };
 
 // jsdom's crypto has no randomUUID.
@@ -73,7 +73,7 @@ const openMessage = (nonce: unknown) => ({
 
 describe("sidebarHandoff", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     clearPendingSidebarHandoffs();
     mockOpen.mockResolvedValue(undefined);
   });
@@ -338,27 +338,27 @@ describe("sidebarHandoff", () => {
     });
 
     it("gives up when the page never connects, even with onClosed", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       try {
         const connected = waitForSidebarConnection(WINDOW_ID);
-        jest.advanceTimersByTime(SIDEBAR_CONNECT_FALLBACK_TIMEOUT_MS);
+        vi.advanceTimersByTime(SIDEBAR_CONNECT_FALLBACK_TIMEOUT_MS);
         await expect(connected).resolves.toBe(false);
         expect(listeners.size).toBe(0);
       } finally {
-        jest.useRealTimers();
+        vi.useRealTimers();
       }
     });
 
     describe("without chrome.sidePanel.onClosed", () => {
       beforeEach(() => {
         delete (global as any).chrome.sidePanel.onClosed;
-        jest.useFakeTimers();
+        vi.useFakeTimers();
       });
-      afterEach(() => jest.useRealTimers());
+      afterEach(() => vi.useRealTimers());
 
       it("falls back to a timer", async () => {
         const connected = waitForSidebarConnection(WINDOW_ID);
-        jest.advanceTimersByTime(SIDEBAR_CONNECT_FALLBACK_TIMEOUT_MS);
+        vi.advanceTimersByTime(SIDEBAR_CONNECT_FALLBACK_TIMEOUT_MS);
         await expect(connected).resolves.toBe(false);
       });
     });

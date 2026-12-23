@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import {
@@ -29,17 +30,17 @@ import { emitMetric } from "helpers/metrics";
 
 // §N refs: wallet-eng-monorepo/design-docs/token-price-graphs/token-price-graphs-design.md
 
-// jest-fixed-jsdom has no PointerEvent; without this, fireEvent.pointerDown/
+// jsdom has no PointerEvent; without this, fireEvent.pointerDown/
 // pointerMove/pointerUp below would silently drop clientX/pointerId.
 installPointerEventPolyfill();
 
-jest.mock("@shared/api/helpers/extensionMessaging");
-const mockedSend = sendMessageToBackground as jest.Mock;
+vi.mock("@shared/api/helpers/extensionMessaging");
+const mockedSend = sendMessageToBackground as Mock;
 
-jest.mock("helpers/metrics", () => ({
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", () => ({
+  emitMetric: vi.fn(),
 }));
-const mockedEmitMetric = emitMetric as jest.Mock;
+const mockedEmitMetric = emitMetric as Mock;
 
 const CLASSIC_TOKEN =
   "USDC:GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
@@ -129,7 +130,7 @@ describe("token_chart analytics payloads (frozen cross-platform fixture)", () =>
     // The `getBoundingClientRect` spy below is installed on a shared
     // prototype; left in place it would hand every later test in this file a
     // 320-wide SVG.
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("emits payloads that deep-equal the canonical fixture", async () => {
@@ -188,8 +189,8 @@ describe("token_chart analytics payloads (frozen cross-platform fixture)", () =>
           })
         : new Promise(() => {}),
     );
-    jest.useFakeTimers({ doNotFake: ["performance"] });
-    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    vi.useFakeTimers({ toNotFake: ["performance"] });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(
       <Provider store={store}>
         <TokenPriceChart
@@ -202,12 +203,12 @@ describe("token_chart analytics payloads (frozen cross-platform fixture)", () =>
     );
     await user.click(screen.getByRole("tab", { name: "1W" }));
     await act(async () => {
-      jest.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS);
+      vi.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS);
       // Flushes the now-resolved 1W fetch's promise chain under fake timers.
       await Promise.resolve();
       await Promise.resolve();
     });
-    jest.useRealTimers();
+    vi.useRealTimers();
 
     await waitFor(() =>
       expect(screen.getByTestId("TokenPriceChart__svg")).toBeInTheDocument(),
@@ -278,8 +279,8 @@ describe("token_chart analytics payloads (frozen cross-platform fixture)", () =>
     const store = makeDummyStore({});
     // Nothing resolves, so the only emissions possible are interaction events.
     mockedSend.mockImplementation(() => new Promise(() => {}));
-    jest.useFakeTimers({ doNotFake: ["performance"] });
-    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    vi.useFakeTimers({ toNotFake: ["performance"] });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(
       <Provider store={store}>
         <TokenPriceChart
@@ -295,9 +296,9 @@ describe("token_chart analytics payloads (frozen cross-platform fixture)", () =>
     await user.click(screen.getByRole("tab", { name: "1W" }));
     await user.click(screen.getByRole("tab", { name: "1M" }));
     act(() => {
-      jest.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS);
+      vi.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS);
     });
-    jest.useRealTimers();
+    vi.useRealTimers();
 
     expect(mockedEmitMetric.mock.calls).toEqual([
       ["token_chart.range_changed", { range: "1M" }],

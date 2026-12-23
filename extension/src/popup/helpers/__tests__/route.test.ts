@@ -9,9 +9,9 @@ import {
   resetOnboardingHandOffForTests,
 } from "popup/helpers/route";
 
-jest.mock("popup/helpers/navigate", () => ({
-  openTab: jest.fn(),
-  closeWindow: jest.fn(),
+vi.mock("popup/helpers/navigate", () => ({
+  openTab: vi.fn(),
+  closeWindow: vi.fn(),
 }));
 
 describe("reRouteOnboarding", () => {
@@ -20,12 +20,12 @@ describe("reRouteOnboarding", () => {
     resetOnboardingHandOffForTests();
     // In the sidebar a plain window.close() navigates home, which runs the
     // hand-off again, so it must never be the call that closes the window.
-    jest.spyOn(window, "close").mockImplementation(() => undefined);
+    vi.spyOn(window, "close").mockImplementation(() => undefined);
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
-    jest.clearAllMocks();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
   });
 
   it.each([

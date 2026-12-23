@@ -1,9 +1,12 @@
-jest.mock("webextension-polyfill", () => ({
-  runtime: {},
-  permissions: {
-    getAll: jest.fn(),
-    request: jest.fn(),
-    remove: jest.fn(),
+import type { Mock } from "vitest";
+vi.mock("webextension-polyfill", () => ({
+  default: {
+    runtime: {},
+    permissions: {
+      getAll: vi.fn(),
+      request: vi.fn(),
+      remove: vi.fn(),
+    },
   },
 }));
 
@@ -17,10 +20,10 @@ import {
   removeDataCollection,
 } from "popup/helpers/dataCollectionConsent";
 
-const getAll = browser.permissions.getAll as jest.Mock;
+const getAll = browser.permissions.getAll as Mock;
 
 describe("readDataCollectionGrants", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => vi.clearAllMocks());
 
   it("is unsupported when the browser has no built-in data consent (Chrome)", async () => {
     getAll.mockResolvedValue({ permissions: ["storage"], origins: [] });
@@ -64,7 +67,7 @@ describe("readDataCollectionGrants", () => {
   it("fails closed on Firefox when reading the grants throws", async () => {
     getAll.mockRejectedValue(new Error("boom"));
     (browser.runtime as { getBrowserInfo?: () => void }).getBrowserInfo =
-      jest.fn();
+      vi.fn();
     expect(await readDataCollectionGrants()).toEqual({
       status: "supported",
       technical: false,
@@ -80,10 +83,10 @@ describe("readDataCollectionGrants", () => {
 });
 
 describe("requestDataCollection / removeDataCollection", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => vi.clearAllMocks());
 
   it("requests the given types synchronously, so the user gesture survives", () => {
-    (browser.permissions.request as jest.Mock).mockResolvedValue(true);
+    (browser.permissions.request as Mock).mockResolvedValue(true);
     requestDataCollection([TECHNICAL_DATA]);
     // No await before this assertion: Firefox rejects a request made after
     // the click handler has yielded.
@@ -93,7 +96,7 @@ describe("requestDataCollection / removeDataCollection", () => {
   });
 
   it("removes the given types", async () => {
-    (browser.permissions.remove as jest.Mock).mockResolvedValue(true);
+    (browser.permissions.remove as Mock).mockResolvedValue(true);
     await removeDataCollection(PERSONAL_DATA);
     expect(browser.permissions.remove).toHaveBeenCalledWith({
       data_collection: PERSONAL_DATA,

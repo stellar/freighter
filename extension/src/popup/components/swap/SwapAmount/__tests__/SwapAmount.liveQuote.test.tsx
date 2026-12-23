@@ -1,3 +1,4 @@
+import type { MockInstance } from "vitest";
 import React from "react";
 import { render, act, screen, within, fireEvent } from "@testing-library/react";
 import BigNumber from "bignumber.js";
@@ -21,9 +22,11 @@ import * as HorizonGetBestPath from "popup/helpers/horizonGetBestPath";
 import * as XlmReserve from "popup/helpers/xlmReserve";
 import * as Blockaid from "popup/helpers/blockaid";
 
-jest.mock("@sentry/browser", () => ({
-  ...jest.requireActual("@sentry/browser"),
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", async () => ({
+  ...(await vi.importActual<typeof import("@sentry/browser")>(
+    "@sentry/browser",
+  )),
+  captureException: vi.fn(),
 }));
 
 const nativeBalance = {
@@ -99,53 +102,53 @@ const renderSwapAmount = (transactionData: Record<string, unknown>) =>
     >
       <SwapAmount
         inputType="crypto"
-        setInputType={jest.fn()}
-        goBack={jest.fn()}
-        goToNext={jest.fn()}
-        goToEditSrc={jest.fn()}
-        goToEditDst={jest.fn()}
+        setInputType={vi.fn()}
+        goBack={vi.fn()}
+        goToNext={vi.fn()}
+        goToEditSrc={vi.fn()}
+        goToEditDst={vi.fn()}
       />
     </Wrapper>,
   );
 
 describe("SwapAmount live receive-amount quote", () => {
-  let fetchBackendV2: jest.SpyInstance;
-  let horizonGetBestPath: jest.SpyInstance;
+  let fetchBackendV2: MockInstance;
+  let horizonGetBestPath: MockInstance;
 
   beforeEach(() => {
-    jest.useFakeTimers();
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.useFakeTimers();
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+    vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
       state: { state: RequestState.SUCCESS, data: swapData, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
     // The review-time simulation hook is still mounted; keep it inert.
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: { state: RequestState.IDLE, data: null, error: null },
       isQuoteExpired: false,
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    fetchBackendV2 = jest
+    fetchBackendV2 = vi
       .spyOn(FetchBackendV2, "fetchBackendV2")
       .mockResolvedValue(quotesReply([lifiRoute, classicRoute]));
-    horizonGetBestPath = jest
+    horizonGetBestPath = vi
       .spyOn(HorizonGetBestPath, "horizonGetBestPath")
       .mockRejectedValue(new Error("Horizon must not be called"));
   });
 
   afterEach(() => {
-    jest.runOnlyPendingTimers();
-    jest.useRealTimers();
-    jest.restoreAllMocks();
-    jest.clearAllMocks();
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
   });
 
   const settle = () =>
     act(async () => {
-      jest.advanceTimersByTime(600);
+      vi.advanceTimersByTime(600);
     });
 
   const cta = () => screen.getByTestId("swap-amount-btn-continue");
@@ -420,9 +423,9 @@ describe("SwapAmount live receive-amount quote", () => {
     });
 
     it("shows loading when the stored quote is for other inputs, with no quote in flight", () => {
-      jest.spyOn(UseSwapLiveQuote, "useSwapLiveQuote").mockReturnValue({
-        cancelLiveQuote: jest.fn(),
-        requote: jest.fn(),
+      vi.spyOn(UseSwapLiveQuote, "useSwapLiveQuote").mockReturnValue({
+        cancelLiveQuote: vi.fn(),
+        requote: vi.fn(),
       });
       renderSwapAmount({
         amount: "6",
@@ -472,8 +475,8 @@ describe("SwapAmount live receive-amount quote", () => {
 
   it("does not start the review while a live quote is in flight", async () => {
     fetchBackendV2.mockReturnValue(new Promise(() => {}));
-    const fetchSimulation = jest.fn().mockResolvedValue(undefined);
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    const fetchSimulation = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: { state: RequestState.IDLE, data: null, error: null },
       isQuoteExpired: false,
       fetchData: fetchSimulation,
@@ -496,10 +499,9 @@ describe("SwapAmount live receive-amount quote", () => {
     describe("after the backend says the quote moved (409)", () => {
       // Each build 409s, which the real hook reports through onQuoteMoved.
       const mockQuoteMovedBuilds = () => {
-        const fetchData = jest.fn();
-        jest
-          .spyOn(UseSimulateSwapData, "useSimulateTxData")
-          .mockImplementation(({ onQuoteMoved }: any) => {
+        const fetchData = vi.fn();
+        vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockImplementation(
+          ({ onQuoteMoved }: any) => {
             fetchData.mockImplementation(async () => {
               onQuoteMoved();
               return new Error(
@@ -511,7 +513,8 @@ describe("SwapAmount live receive-amount quote", () => {
               isQuoteExpired: true,
               fetchData,
             } as any;
-          });
+          },
+        );
         return fetchData;
       };
 
@@ -530,7 +533,7 @@ describe("SwapAmount live receive-amount quote", () => {
 
         // Nothing retries by itself.
         await act(async () => {
-          jest.advanceTimersByTime(60_000);
+          vi.advanceTimersByTime(60_000);
         });
         expect(fetchData).toHaveBeenCalledTimes(1);
         expect(fetchBackendV2).toHaveBeenCalledTimes(2);
@@ -572,10 +575,10 @@ describe("SwapAmount live receive-amount quote", () => {
     });
 
     it("ignores amount edits made while the review is being built", async () => {
-      jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+      vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
         state: { state: RequestState.IDLE, data: null, error: null },
         isQuoteExpired: false,
-        fetchData: jest.fn(() => new Promise(() => {})),
+        fetchData: vi.fn(() => new Promise(() => {})),
       } as any);
       renderSwapAmount({ amount: "5", destinationAsset: AQUA });
       await settle();
@@ -594,11 +597,11 @@ describe("SwapAmount live receive-amount quote", () => {
     });
 
     it("stays frozen until the newest of two overlapping builds finishes", async () => {
-      jest
-        .spyOn(XlmReserve, "shouldShowXlmReservePreflight")
-        .mockReturnValue(true);
+      vi.spyOn(XlmReserve, "shouldShowXlmReservePreflight").mockReturnValue(
+        true,
+      );
       let finishFirst: () => void = () => {};
-      const fetchData = jest
+      const fetchData = vi
         .fn()
         .mockImplementationOnce(
           () =>
@@ -607,7 +610,7 @@ describe("SwapAmount live receive-amount quote", () => {
             }),
         )
         .mockImplementation(() => new Promise(() => {}));
-      jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+      vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
         state: { state: RequestState.IDLE, data: null, error: null },
         isQuoteExpired: false,
         fetchData,
@@ -635,17 +638,17 @@ describe("SwapAmount live receive-amount quote", () => {
     });
 
     it("stays frozen while settings are open from the review", async () => {
-      jest
-        .spyOn(Blockaid, "useShouldTreatTxAsUnableToScan")
-        .mockReturnValue(() => false);
-      jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+      vi.spyOn(Blockaid, "useShouldTreatTxAsUnableToScan").mockReturnValue(
+        () => false,
+      );
+      vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
         state: {
           state: RequestState.SUCCESS,
           data: { transactionXdr: "AAAA", dstAmountPriceUsd: "0" },
           error: null,
         },
         isQuoteExpired: false,
-        fetchData: jest.fn().mockResolvedValue(undefined),
+        fetchData: vi.fn().mockResolvedValue(undefined),
       } as any);
       renderSwapAmount({ amount: "5", destinationAsset: AQUA });
       await settle();
@@ -672,7 +675,7 @@ describe("SwapAmount live receive-amount quote", () => {
     // must not re-quote (the stored quote is for the same inputs), and the
     // CTA must settle on the stored quote after a cancel rather than stay
     // pending.
-    jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+    vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: {
@@ -689,16 +692,16 @@ describe("SwapAmount live receive-amount quote", () => {
         },
         error: null,
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: { transactionXdr: "AAAA", scanResult: null },
         error: null,
       },
       isQuoteExpired: false,
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
     renderSwapAmount({ amount: "1,000", destinationAsset: AQUA });
     await settle();
@@ -728,7 +731,7 @@ describe("SwapAmount live receive-amount quote", () => {
   });
 
   it("quotes a percentage of a tiny balance as a plain decimal", async () => {
-    jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+    vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: {
@@ -750,7 +753,7 @@ describe("SwapAmount live receive-amount quote", () => {
         },
         error: null,
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
     renderSwapAmount({ asset: USDC, amount: "0", destinationAsset: AQUA });
 

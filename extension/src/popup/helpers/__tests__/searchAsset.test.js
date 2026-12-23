@@ -43,7 +43,7 @@ const SEP_0042_ASSET_LIST_SCHEMA = {
 
 describe("searchAsset", () => {
   beforeEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
     // The SEP-0042 schema is memoized after the first fetch, so clear it
     // between cases (each mocks its own fetch response).
     __resetSep0042SchemaCache();
@@ -101,7 +101,7 @@ describe("searchAsset", () => {
   });
   it("schemaValidatedAssetList should return list if valid", async () => {
     // Mock the schema fetch
-    jest.spyOn(global, "fetch").mockImplementation((url) => {
+    vi.spyOn(global, "fetch").mockImplementation((url) => {
       if (url.includes("assetlist.schema.json")) {
         return Promise.resolve({
           ok: true,
@@ -115,7 +115,7 @@ describe("searchAsset", () => {
     expect(assets).toStrictEqual(validAssetList.assets);
   });
   it("schemaValidatedAssetList should return empty list if schema fetch fails", async () => {
-    jest.spyOn(global, "fetch").mockImplementation(() =>
+    vi.spyOn(global, "fetch").mockImplementation(() =>
       Promise.resolve({
         ok: false,
       }),
@@ -125,7 +125,7 @@ describe("searchAsset", () => {
   });
   it("schemaValidatedAssetList should return empty list and errors if validation fails", async () => {
     // Mock the schema fetch
-    jest.spyOn(global, "fetch").mockImplementation((url) => {
+    vi.spyOn(global, "fetch").mockImplementation((url) => {
       if (url.includes("assetlist.schema.json")) {
         return Promise.resolve({
           ok: true,

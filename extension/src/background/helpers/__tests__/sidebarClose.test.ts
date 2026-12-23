@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import browser from "webextension-polyfill";
 
 import { SIDEBAR_CLOSE } from "@shared/constants/services";
@@ -17,8 +18,8 @@ import { clearSidebarPort, setSidebarPort } from "../sidebarPort";
 // runs out (a memo check, say).
 
 const makePort = () =>
-  ({ postMessage: jest.fn() }) as unknown as browser.Runtime.Port & {
-    postMessage: jest.Mock;
+  ({ postMessage: vi.fn() }) as unknown as browser.Runtime.Port & {
+    postMessage: Mock;
   };
 
 const closeMessages = (port: ReturnType<typeof makePort>) =>
@@ -30,7 +31,7 @@ describe("sidebarClose with requests still being prepared", () => {
   let port: ReturnType<typeof makePort>;
 
   beforeEach(() => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     port = makePort();
     setSidebarPort(port);
     markSidebarOpenedByHandoff();
@@ -40,12 +41,12 @@ describe("sidebarClose with requests still being prepared", () => {
     resetSidebarCloseState();
     clearSidebarPort();
     sidebarQueueUuids.clear();
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   it("closes after the delay when nothing is on its way", () => {
     handleSidebarRequestDone(port);
-    jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+    vi.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
 
     expect(closeMessages(port)).toHaveLength(1);
   });
@@ -53,7 +54,7 @@ describe("sidebarClose with requests still being prepared", () => {
   it("waits for a request being prepared, then closes if it didn't come here", () => {
     const release = beginRequestPreparation();
     handleSidebarRequestDone(port);
-    jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+    vi.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
     expect(closeMessages(port)).toHaveLength(0);
 
     // It ended without a window, or opened a popup.
@@ -65,7 +66,7 @@ describe("sidebarClose with requests still being prepared", () => {
   it("stays open when the prepared request is routed here", () => {
     const release = beginRequestPreparation();
     handleSidebarRequestDone(port);
-    jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+    vi.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
 
     // What openSigningWindow does for the sidebar, before the release.
     cancelSidebarClose();
@@ -79,7 +80,7 @@ describe("sidebarClose with requests still being prepared", () => {
     const first = beginRequestPreparation();
     const second = beginRequestPreparation();
     handleSidebarRequestDone(port);
-    jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+    vi.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
 
     first();
     first();
@@ -92,7 +93,7 @@ describe("sidebarClose with requests still being prepared", () => {
   it("doesn't close a sidebar that disconnected meanwhile", () => {
     const release = beginRequestPreparation();
     handleSidebarRequestDone(port);
-    jest.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
+    vi.advanceTimersByTime(SIDEBAR_CLOSE_DELAY_MS);
 
     resetSidebarCloseState();
     clearSidebarPort();

@@ -14,12 +14,14 @@ import { ETHENA_LAUNCH_PROMO_STATUS } from "constants/ethenaLaunchPromo";
 
 // Distinct keys per derivation index, so the recovery preload loop stores a
 // separate account for each one rather than collapsing into a single entry.
-jest.mock("stellar-hd-wallet", () => ({
-  generateMnemonic: () => "mocked mnemonic phrase",
-  fromMnemonic: () => ({
-    getPublicKey: (index: number) => `pubKey${index}`,
-    getSecret: (index: number) => `secret${index}`,
-  }),
+vi.mock("stellar-hd-wallet", () => ({
+  default: {
+    generateMnemonic: () => "mocked mnemonic phrase",
+    fromMnemonic: () => ({
+      getPublicKey: (index: number) => `pubKey${index}`,
+      getSecret: (index: number) => `secret${index}`,
+    }),
+  },
 }));
 
 const testAlarm = new MockBrowserAlarm(() => {});
@@ -48,7 +50,7 @@ describe("Recover account message listener", () => {
     // all of them — the case where the bug was visible.
     // `ok` answers storeAccount's account subscription POST too, which
     // otherwise logs a failed subscription for every stored account.
-    global.fetch = jest.fn(() =>
+    global.fetch = vi.fn(() =>
       Promise.resolve({
         ok: true,
         json: () => Promise.resolve({ account_id: "funded" }),
@@ -57,7 +59,7 @@ describe("Recover account message listener", () => {
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   // Regression: the preload loop used to store derivation indices 1..n with

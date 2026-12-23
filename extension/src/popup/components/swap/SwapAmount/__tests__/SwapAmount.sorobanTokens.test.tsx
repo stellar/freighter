@@ -1,3 +1,4 @@
+import type { MockInstance } from "vitest";
 import React from "react";
 import { render } from "@testing-library/react";
 import BigNumber from "bignumber.js";
@@ -41,7 +42,7 @@ const renderSwapAmount = (
   transactionData: Record<string, unknown>,
   balances: unknown[] = [nativeBalance],
 ) => {
-  jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+  vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
     state: {
       state: RequestState.SUCCESS,
       data: {
@@ -54,7 +55,7 @@ const renderSwapAmount = (
       },
       error: null,
     },
-    fetchData: jest.fn().mockResolvedValue(undefined),
+    fetchData: vi.fn().mockResolvedValue(undefined),
   } as any);
   return render(
     <Wrapper
@@ -84,36 +85,37 @@ const renderSwapAmount = (
     >
       <SwapAmount
         inputType="crypto"
-        setInputType={jest.fn()}
-        goBack={jest.fn()}
-        goToNext={jest.fn()}
-        goToEditSrc={jest.fn()}
-        goToEditDst={jest.fn()}
+        setInputType={vi.fn()}
+        goBack={vi.fn()}
+        goToNext={vi.fn()}
+        goToEditSrc={vi.fn()}
+        goToEditDst={vi.fn()}
       />
     </Wrapper>,
   );
 };
 
 describe("SwapAmount with Soroban contract tokens", () => {
-  let simulate: jest.SpyInstance;
+  let simulate: MockInstance;
 
   beforeEach(() => {
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    simulate = jest
+    simulate = vi
       .spyOn(UseSimulateSwapData, "useSimulateTxData")
       .mockReturnValue({
         state: { state: RequestState.IDLE, data: null, error: null },
         isQuoteExpired: false,
-        fetchData: jest.fn().mockResolvedValue(undefined),
+        fetchData: vi.fn().mockResolvedValue(undefined),
       } as any);
-    jest
-      .spyOn(FetchBackendV2, "fetchBackendV2")
-      .mockResolvedValue({ status: 503, body: {} });
+    vi.spyOn(FetchBackendV2, "fetchBackendV2").mockResolvedValue({
+      status: 503,
+      body: {},
+    });
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   const lastSimParams = () =>
     simulate.mock.calls[simulate.mock.calls.length - 1][0].simParams;

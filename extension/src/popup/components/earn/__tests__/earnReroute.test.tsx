@@ -21,29 +21,28 @@ const mockRerouteState = {
   },
 };
 
-jest.mock(
+vi.mock(
   "popup/components/earn/EarnTokenPicker/hooks/useGetEarnTokensData",
   () => ({
     useGetEarnTokensData: () => ({
       state: mockRerouteState,
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     }),
   }),
 );
 
-jest.mock(
-  "popup/components/earn/EarnAmount/hooks/useGetEarnAmountData",
-  () => ({
-    useGetEarnAmountData: () => ({
-      state: mockRerouteState,
-      fetchData: jest.fn(),
-      loadCachedThenFresh: jest.fn(),
-    }),
+vi.mock("popup/components/earn/EarnAmount/hooks/useGetEarnAmountData", () => ({
+  useGetEarnAmountData: () => ({
+    state: mockRerouteState,
+    fetchData: vi.fn(),
+    loadCachedThenFresh: vi.fn(),
   }),
-);
+}));
 
-jest.mock("popup/helpers/useNetworkFees", () => ({
-  ...jest.requireActual("popup/helpers/useNetworkFees"),
+vi.mock("popup/helpers/useNetworkFees", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/useNetworkFees")>(
+    "popup/helpers/useNetworkFees",
+  )),
   useNetworkFees: () => ({ recommendedFee: "0.00001" }),
 }));
 
@@ -76,9 +75,9 @@ describe("Earn reroutes", () => {
   it("the token picker remembers where it was", async () => {
     renderAt(
       <EarnTokenPicker
-        onClose={jest.fn()}
-        onSelect={jest.fn()}
-        onSwapRequested={jest.fn()}
+        onClose={vi.fn()}
+        onSelect={vi.fn()}
+        onSwapRequested={vi.fn()}
       />,
     );
 
@@ -89,11 +88,7 @@ describe("Earn reroutes", () => {
 
   it("the amount screen remembers where it was", async () => {
     renderAt(
-      <EarnAmount
-        goBack={jest.fn()}
-        onClose={jest.fn()}
-        onConfirm={jest.fn()}
-      />,
+      <EarnAmount goBack={vi.fn()} onClose={vi.fn()} onConfirm={vi.fn()} />,
     );
 
     await screen.findByTestId("unlock-probe");

@@ -11,15 +11,15 @@ describe("useIsLargeWidthScreen", () => {
 
     Object.defineProperty(window, "matchMedia", {
       writable: true,
-      value: jest.fn().mockImplementation((query: string) => ({
+      value: vi.fn().mockImplementation((query: string) => ({
         matches: currentMatches,
         media: query,
-        addEventListener: jest.fn(
+        addEventListener: vi.fn(
           (_event: string, handler: (e: { matches: boolean }) => void) => {
             listeners.push(handler);
           },
         ),
-        removeEventListener: jest.fn(
+        removeEventListener: vi.fn(
           (_event: string, handler: (e: { matches: boolean }) => void) => {
             listeners = listeners.filter((l) => l !== handler);
           },

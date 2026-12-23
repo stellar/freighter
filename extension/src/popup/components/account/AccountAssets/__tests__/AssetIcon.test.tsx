@@ -8,7 +8,7 @@ const XLM_CODED_ISSUER =
   "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
 const FETCHED_ICON = "https://example.test/icon.png";
 
-// Bundled images resolve to this stub under the Jest file mock, so a rendered
+// Bundled images resolve to this stub under the test file mock, so a rendered
 // src of "test-file-stub" means the bundled Stellar logo was chosen.
 const BUNDLED_LOGO = "test-file-stub";
 

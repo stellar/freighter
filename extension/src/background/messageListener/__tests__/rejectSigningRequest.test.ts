@@ -5,12 +5,12 @@ import {
 import * as Sentry from "@sentry/browser";
 import { sidebarQueueUuids } from "background/helpers/queueCleanup";
 
-jest.mock("@sentry/browser");
+vi.mock("@sentry/browser");
 
 const now = Date.now();
 
 const makeResponseQueueItem = (uuid: string) => {
-  const response = jest.fn();
+  const response = vi.fn();
   return { uuid, response, createdAt: now };
 };
 
@@ -45,7 +45,7 @@ const buildEmptyQueues = () => ({
 
 describe("rejectSigningRequest", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("calls response with undefined and returns {} when UUID is found in responseQueue", () => {
@@ -141,7 +141,7 @@ describe("rejectSigningRequest and the sidebar", () => {
 
 describe("removeUuidFromAllQueues", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("returns true when a matching response is found, false when not", () => {

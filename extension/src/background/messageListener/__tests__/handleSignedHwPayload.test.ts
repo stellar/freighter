@@ -6,23 +6,23 @@ import {
   unlockHardwareWallet,
 } from "background/ducks/session";
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
 const makeSessionTimer = (onReset?: () => void) =>
   ({
-    resetSession: jest.fn().mockImplementation(async () => {
+    resetSession: vi.fn().mockImplementation(async () => {
       onReset?.();
     }),
-    startSession: jest.fn().mockResolvedValue(undefined),
-    stopSession: jest.fn().mockResolvedValue(undefined),
+    startSession: vi.fn().mockResolvedValue(undefined),
+    stopSession: vi.fn().mockResolvedValue(undefined),
   }) as any;
 
 describe("handleSignedHwPayload", () => {
   it("resets the session before resolving the queued hardware-wallet payload", async () => {
     const callOrder: string[] = [];
-    const response = jest.fn(() => callOrder.push("response"));
+    const response = vi.fn(() => callOrder.push("response"));
     const sessionTimer = makeSessionTimer(() => callOrder.push("reset"));
     const responseQueue = [{ uuid: "uuid-1", response }];
 
@@ -43,7 +43,7 @@ describe("handleSignedHwPayload", () => {
   });
 
   it("forwards the signer address alongside the payload", async () => {
-    const response = jest.fn();
+    const response = vi.fn();
     const sessionTimer = makeSessionTimer();
     const responseQueue = [{ uuid: "uuid-1", response }];
 
@@ -87,7 +87,7 @@ describe("handleSignedHwPayload", () => {
 
     const result = await handleSignedHwPayload({
       request: { uuid: "uuid-missing", signedPayload: "signed-xdr" } as any,
-      responseQueue: [{ uuid: "uuid-other", response: jest.fn() }] as any,
+      responseQueue: [{ uuid: "uuid-other", response: vi.fn() }] as any,
       sessionTimer,
     });
 

@@ -59,8 +59,8 @@ const buildDepositXdr = () =>
 
 const renderReview = ({
   scanResult,
-  onConfirm = jest.fn(),
-  onCancel = jest.fn(),
+  onConfirm = vi.fn(),
+  onCancel = vi.fn(),
   networkDetails = MAINNET_NETWORK_DETAILS,
 }: {
   scanResult?: unknown;
@@ -102,14 +102,14 @@ const renderReview = ({
         networkDetails={networkDetails}
         onCancel={onCancel}
         onConfirm={onConfirm}
-        onEditSettings={jest.fn()}
+        onEditSettings={vi.fn()}
       />
     </Wrapper>,
   );
 
 describe("EarnReview Blockaid transaction verdict", () => {
   it("leaves the review untouched for a benign transaction", async () => {
-    const onConfirm = jest.fn();
+    const onConfirm = vi.fn();
     renderReview({
       scanResult: { validation: { result_type: "Benign" } },
       onConfirm,
@@ -133,7 +133,7 @@ describe("EarnReview Blockaid transaction verdict", () => {
   it("recolors the action row for a malicious transaction", async () => {
     // The regression this closes: the scan verdict was computed and discarded,
     // so a flagged deposit confirmed on a plain primary button.
-    const onConfirm = jest.fn();
+    const onConfirm = vi.fn();
     renderReview({
       scanResult: { validation: { result_type: "Malicious" } },
       onConfirm,
@@ -196,7 +196,7 @@ describe("EarnReview Blockaid transaction verdict", () => {
     // Unable-to-scan is weaker than a verdict: the banner tells the user the
     // scan came back empty, but with nothing actually flagged the action row
     // stays neutral. Deliberately unlike ReviewTx, which tints on this state.
-    const onConfirm = jest.fn();
+    const onConfirm = vi.fn();
     renderReview({ scanResult: null, onConfirm });
 
     expect(
@@ -220,7 +220,7 @@ describe("EarnReview Blockaid transaction verdict", () => {
   });
 
   it("shows no banner off mainnet, where Blockaid scans nothing, as Send and Swap do", async () => {
-    const onConfirm = jest.fn();
+    const onConfirm = vi.fn();
     renderReview({
       scanResult: null,
       onConfirm,
@@ -286,8 +286,8 @@ describe("EarnReview Blockaid transaction verdict", () => {
   });
 
   it("confirms anyway from the reasons sheet on a verdict, as mobile does", async () => {
-    const onConfirm = jest.fn();
-    const onCancel = jest.fn();
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
     renderReview({ scanResult: maliciousScan, onConfirm, onCancel });
 
     await userEvent.click(screen.getByTestId("earn-review-blockaid-warning"));
@@ -307,7 +307,7 @@ describe("EarnReview Blockaid transaction verdict", () => {
   });
 
   it("returns to the review from the reasons sheet's Cancel", async () => {
-    const onCancel = jest.fn();
+    const onCancel = vi.fn();
     renderReview({ scanResult: maliciousScan, onCancel });
 
     await userEvent.click(screen.getByTestId("earn-review-blockaid-warning"));
@@ -322,7 +322,7 @@ describe("EarnReview Blockaid transaction verdict", () => {
   it("only continues back to the review when the scan could not complete", async () => {
     // No verdict to acknowledge, so the sheet never signs: the review's own
     // Confirm stays the one way to sign, as on mobile.
-    const onConfirm = jest.fn();
+    const onConfirm = vi.fn();
     renderReview({ scanResult: null, onConfirm });
 
     await userEvent.click(screen.getByTestId("earn-review-blockaid-warning"));

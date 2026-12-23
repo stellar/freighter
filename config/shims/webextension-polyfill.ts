@@ -1,6 +1,6 @@
 /**
- * Dev-only stub for `webextension-polyfill`, swapped in by webpack.dev.js
- * (NormalModuleReplacementPlugin). The popup served at localhost:9000 runs as a
+ * Dev-only stub for `webextension-polyfill`, aliased in by the Vite dev server
+ * (extension/build-config/popup.mts). The popup served at localhost:9000 runs as a
  * plain web page with no extension runtime, so `browser.*` APIs the UI touches
  * at mount must resolve to no-ops — otherwise listeners registered in effects
  * (e.g. SessionLockListener's `runtime.onMessage`, SidebarSigningListener's
@@ -25,6 +25,14 @@ const makePort = (name = "") => ({
 });
 
 export default {
+  storage: {
+    local: {
+      get: () => Promise.resolve({}),
+      set: () => Promise.resolve(),
+      remove: () => Promise.resolve(),
+    },
+    onChanged: noopEvent,
+  },
   tabs: {
     create: ({ url }: { url: string }) => window.open(url),
   },

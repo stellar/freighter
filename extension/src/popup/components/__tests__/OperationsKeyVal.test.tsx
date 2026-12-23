@@ -30,10 +30,10 @@ const OWNER_CONTRACT =
 describe("Operations KeyVal", () => {
   describe("InvokeHostFunction", () => {
     afterAll(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
-    jest.spyOn(internalApi, "getContractSpec").mockImplementation(() => {
+    vi.spyOn(internalApi, "getContractSpec").mockImplementation(() => {
       return Promise.resolve({
         definitions: {
           create: {
@@ -231,15 +231,15 @@ describe("Operations KeyVal", () => {
         matchMediaListeners = [];
         Object.defineProperty(window, "matchMedia", {
           writable: true,
-          value: jest.fn().mockImplementation((query: string) => ({
+          value: vi.fn().mockImplementation((query: string) => ({
             matches: currentMatches,
             media: query,
-            addEventListener: jest.fn(
+            addEventListener: vi.fn(
               (_event: string, handler: (e: { matches: boolean }) => void) => {
                 matchMediaListeners.push(handler);
               },
             ),
-            removeEventListener: jest.fn(),
+            removeEventListener: vi.fn(),
           })),
         });
       }

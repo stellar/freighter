@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { Provider } from "react-redux";
 import {
@@ -37,17 +38,17 @@ import {
 
 // §N refs: wallet-eng-monorepo/design-docs/token-price-graphs/token-price-graphs-design.md
 
-// jest-fixed-jsdom has no PointerEvent; without this, fireEvent.pointerDown/
+// jsdom has no PointerEvent; without this, fireEvent.pointerDown/
 // pointerMove/pointerUp below would silently drop clientX/pointerId.
 installPointerEventPolyfill();
 
-jest.mock("@shared/api/helpers/extensionMessaging");
-const mockedSend = sendMessageToBackground as jest.Mock;
+vi.mock("@shared/api/helpers/extensionMessaging");
+const mockedSend = sendMessageToBackground as Mock;
 
-jest.mock("helpers/metrics", () => ({
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", () => ({
+  emitMetric: vi.fn(),
 }));
-const mockedEmitMetric = emitMetric as jest.Mock;
+const mockedEmitMetric = emitMetric as Mock;
 const brushedCalls = () =>
   mockedEmitMetric.mock.calls.filter(
     ([event]) => event === "token_chart.brushed",
@@ -144,7 +145,7 @@ describe("TokenPriceChart", () => {
 
   afterEach(() => {
     mockedSend.mockReset();
-    jest.useRealTimers();
+    vi.useRealTimers();
     resetCacheWriteClaims();
   });
 
@@ -349,7 +350,7 @@ describe("TokenPriceChart", () => {
   });
 
   it("keeps the timeframe selector visible on a per-range empty result", async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     respondByRange({ "1D": HISTORY_1D, "1H": EMPTY_1H });
     renderChart();
 
@@ -359,12 +360,12 @@ describe("TokenPriceChart", () => {
     expect(screen.getByTestId("TokenPriceChart__polyline")).toBeDefined();
 
     // Switch to a range with no data.
-    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(screen.getByRole("tab", { name: "1H" }));
 
     // The switch is debounced ~250ms before fetching.
     await act(async () => {
-      jest.advanceTimersByTime(300);
+      vi.advanceTimersByTime(300);
       await Promise.resolve();
     });
 
@@ -381,7 +382,7 @@ describe("TokenPriceChart", () => {
   });
 
   it("shows the loading ghost the instant an uncached range is selected", async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     respondByRange({ "1D": HISTORY_1D, "1W": HISTORY_1W });
     renderChart();
 
@@ -391,7 +392,7 @@ describe("TokenPriceChart", () => {
     expect(screen.getByTestId("TokenPriceChart__polyline")).toBeDefined();
     expect(screen.getByRole("img")).toBeDefined();
 
-    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(screen.getByRole("tab", { name: "1W" }));
 
     // Timers have NOT advanced: the fetch is still inside the 250ms debounce.
@@ -415,7 +416,7 @@ describe("TokenPriceChart", () => {
 
     // The debounce still gates the network call, and 1W lands normally.
     await act(async () => {
-      jest.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
+      vi.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
       await Promise.resolve();
     });
     expect(screen.getByTestId("TokenPriceChart__polyline")).toBeDefined();
@@ -424,7 +425,7 @@ describe("TokenPriceChart", () => {
   });
 
   it("renders a cached range immediately — no debounce, no request", async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     respondByRange({ "1D": HISTORY_1D, "1W": HISTORY_1W });
     renderChart();
 
@@ -432,10 +433,10 @@ describe("TokenPriceChart", () => {
       await Promise.resolve();
     });
 
-    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(screen.getByRole("tab", { name: "1W" }));
     await act(async () => {
-      jest.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
+      vi.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
       await Promise.resolve();
     });
     expect(requestCountForRange("1W")).toBe(1);
@@ -454,7 +455,7 @@ describe("TokenPriceChart", () => {
     // ...and the settled state after the window elapses is still the cached
     // range, with no request issued for it.
     await act(async () => {
-      jest.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
+      vi.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
       await Promise.resolve();
     });
     expect(requestCountForRange("1D")).toBe(1);
@@ -467,7 +468,7 @@ describe("TokenPriceChart", () => {
     // cache hit tweens from the outgoing line, and a fetch shows the shimmer
     // and then lifts the new series out of the flat centre line where the
     // hairline sat — the previous range's line is never held under the new tab.
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     const pendingFrames = new Map<number, FrameRequestCallback>();
     let nextFrameId = 0;
     const originalRaf = window.requestAnimationFrame;
@@ -512,7 +513,7 @@ describe("TokenPriceChart", () => {
       expect(isFlatAtCentre(points1D)).toBe(false);
       expect(pendingFrames.size).toBe(0);
 
-      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
       // Uncached: the chart drops to the ghost, so there is no line on screen
       // to morph from and nothing is scheduled.
@@ -521,7 +522,7 @@ describe("TokenPriceChart", () => {
       expect(pendingFrames.size).toBe(0);
 
       await act(async () => {
-        jest.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
+        vi.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
         await Promise.resolve();
       });
       expect(isFlatAtCentre(linePoints())).toBe(true);
@@ -935,7 +936,7 @@ describe("TokenPriceChart", () => {
   });
 
   it("reports no number when a range other than 1D fails", async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     mockedSend.mockImplementation(({ path }: { path: string }) =>
       path.includes("range=1D")
         ? Promise.resolve({ status: 200, body: { data: HISTORY_1D } })
@@ -947,10 +948,10 @@ describe("TokenPriceChart", () => {
       await Promise.resolve();
     });
 
-    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(screen.getByRole("tab", { name: "1Y" }));
     await act(async () => {
-      jest.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
+      vi.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
       await Promise.resolve();
     });
 
@@ -1024,7 +1025,7 @@ describe("TokenPriceChart", () => {
       change: { absolute: "0.06", percent: "30.00" },
     });
 
-    afterEach(() => jest.restoreAllMocks());
+    afterEach(() => vi.restoreAllMocks());
 
     it("while inspecting, reports the inspected price and the close-to-close delta, then reverts on release", async () => {
       respondByRange({ "1D": INSPECTABLE_HISTORY });
@@ -1229,7 +1230,7 @@ describe("TokenPriceChart", () => {
 
     it("a move that snaps to the already-inspected index does not re-render", async () => {
       respondByRange({ "1D": INSPECTABLE_HISTORY });
-      const onRender = jest.fn();
+      const onRender = vi.fn();
       render(
         <React.Profiler id="chart" onRender={onRender}>
           <Provider store={makeDummyStore({})}>
@@ -1298,10 +1299,8 @@ describe("TokenPriceChart", () => {
 
       mockChartRect();
       const svg = screen.getByTestId("TokenPriceChart__svg");
-      const errorSpy = jest
-        .spyOn(console, "error")
-        .mockImplementation(() => {});
-      const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
       fireEvent.pointerDown(svg, {
         pointerType: "touch",
@@ -1326,7 +1325,7 @@ describe("TokenPriceChart", () => {
     });
 
     it("a range switch clears the inspection", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       respondByRange({ "1D": INSPECTABLE_HISTORY, "1W": HISTORY_1W });
       renderChart();
 
@@ -1344,10 +1343,10 @@ describe("TokenPriceChart", () => {
         screen.getByTestId("TokenPriceChart__inspect-timestamp"),
       ).toBeDefined();
 
-      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       await user.click(screen.getByRole("tab", { name: "1W" }));
       await act(async () => {
-        jest.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
+        vi.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
         await Promise.resolve();
       });
 
@@ -1360,7 +1359,7 @@ describe("TokenPriceChart", () => {
     });
 
     it("an uncached switch mid-drag drops the inspection through the skeleton and after returning", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       respondByRange({ "1D": INSPECTABLE_HISTORY, "1W": HISTORY_1W });
       renderChart();
       await act(async () => {
@@ -1375,7 +1374,7 @@ describe("TokenPriceChart", () => {
       });
       expect(reportedDelta?.inspectedPrice).toBe("0.22");
 
-      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       await user.click(screen.getByRole("tab", { name: "1W" }));
       expect(
         screen.getByTestId("TokenPriceChart__loading"),
@@ -1385,14 +1384,14 @@ describe("TokenPriceChart", () => {
       );
 
       await act(async () => {
-        jest.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
+        vi.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
         await Promise.resolve();
       });
       expect(screen.getByTestId("TokenPriceChart__svg")).toBeInTheDocument();
 
       await user.click(screen.getByRole("tab", { name: "1D" }));
       await act(async () => {
-        jest.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS);
+        vi.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS);
         await Promise.resolve();
       });
 
@@ -1408,17 +1407,17 @@ describe("TokenPriceChart", () => {
     it("a cached range switch clears the inspection while the chart stays mounted", async () => {
       // A cached switch never shows the loading ghost, so only the series
       // identity guard can drop the index snapped against the old series.
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       respondByRange({ "1D": INSPECTABLE_HISTORY, "1W": HISTORY_1W });
       renderChart();
       await act(async () => {
         await Promise.resolve();
       });
 
-      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       await user.click(screen.getByRole("tab", { name: "1W" }));
       await act(async () => {
-        jest.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
+        vi.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
         await Promise.resolve();
       });
 
@@ -1436,7 +1435,7 @@ describe("TokenPriceChart", () => {
 
       await user.click(screen.getByRole("tab", { name: "1D" }));
       await act(async () => {
-        jest.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS);
+        vi.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS);
         await Promise.resolve();
       });
 
@@ -1452,17 +1451,17 @@ describe("TokenPriceChart", () => {
     });
 
     it("ends the inspection the instant another cached range is selected, before the debounce lands", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       respondByRange({ "1D": INSPECTABLE_HISTORY, "1W": HISTORY_1W });
       renderChart();
       await act(async () => {
         await Promise.resolve();
       });
 
-      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       await user.click(screen.getByRole("tab", { name: "1W" }));
       await act(async () => {
-        jest.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
+        vi.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
         await Promise.resolve();
       });
 
@@ -1496,7 +1495,7 @@ describe("TokenPriceChart", () => {
       // Let the deferred fetch and its effects settle, then confirm the
       // reported delta agrees.
       await act(async () => {
-        jest.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS);
+        vi.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS);
         await Promise.resolve();
       });
       expect(reportedDelta).toEqual(

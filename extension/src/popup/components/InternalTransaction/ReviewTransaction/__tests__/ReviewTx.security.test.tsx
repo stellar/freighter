@@ -50,8 +50,8 @@ const swapProps = {
   } as any,
   title: "You are swapping",
   sheetTitle: "Review swap",
-  onConfirm: jest.fn(),
-  onCancel: jest.fn(),
+  onConfirm: vi.fn(),
+  onCancel: vi.fn(),
   simulationState: {
     state: RequestState.SUCCESS,
     data: { transactionXdr: "AAAA", dstAmountPriceUsd: "0", scanResult: null },
@@ -284,7 +284,7 @@ describe("ReviewTx Blockaid security banner (single, by priority) + badges", () 
   });
 
   it("submits directly from the 'Do not proceed' pane via 'Confirm anyway' (no 'Continue' bounce)", () => {
-    const onConfirm = jest.fn();
+    const onConfirm = vi.fn();
     render(
       <Wrapper state={{}} routes={["/"]}>
         <ReviewTx
@@ -504,7 +504,7 @@ describe("ReviewTx Blockaid security banner (single, by priority) + badges", () 
   });
 
   it("opens the in-flow sheet and confirms from a flagged Send transaction (no swap token)", () => {
-    const onConfirm = jest.fn();
+    const onConfirm = vi.fn();
     render(
       <Wrapper state={{}} routes={["/"]}>
         <ReviewTx
@@ -517,7 +517,7 @@ describe("ReviewTx Blockaid security banner (single, by priority) + badges", () 
           title="You are sending"
           sheetTitle="Review send"
           onConfirm={onConfirm}
-          onCancel={jest.fn()}
+          onCancel={vi.fn()}
           simulationState={
             {
               state: RequestState.SUCCESS,

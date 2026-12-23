@@ -12,9 +12,11 @@ import {
 } from "@shared/constants/stellar";
 import { APPLICATION_STATE as ApplicationState } from "@shared/constants/applicationState";
 
-jest.mock("react-router-dom", () => ({
-  ...jest.requireActual("react-router-dom"),
-  useLocation: jest.fn(() => ({
+vi.mock("react-router-dom", async () => ({
+  ...(await vi.importActual<typeof import("react-router-dom")>(
+    "react-router-dom",
+  )),
+  useLocation: vi.fn(() => ({
     pathname: "/manage-assets/search-asset",
     search: "",
     hash: "",
@@ -24,11 +26,11 @@ jest.mock("react-router-dom", () => ({
 }));
 
 // A search with one result, so the rows render.
-jest.mock(
+vi.mock(
   "popup/components/manageAssets/SearchAsset/hooks/useAssetLookup",
   () => ({
     useAssetLookup: () => ({
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
       state: {
         state: "SUCCESS",
         data: {
@@ -43,7 +45,7 @@ jest.mock(
 );
 
 // Stands in for a Hide from a row's detail sheet.
-jest.mock("popup/components/manageAssets/ManageAssetRows", () => ({
+vi.mock("popup/components/manageAssets/ManageAssetRows", () => ({
   ManageAssetRows: ({
     onBalancesChanged,
   }: {
@@ -61,10 +63,10 @@ jest.mock("popup/components/manageAssets/ManageAssetRows", () => ({
 
 describe("SearchAsset: a hide from a row's detail sheet", () => {
   it("refreshes the hidden map and keeps the typed search", async () => {
-    const balancesSpy = jest
+    const balancesSpy = vi
       .spyOn(ApiInternal, "getAccountBalances")
       .mockImplementation(() => Promise.resolve(mockBalances));
-    const hiddenSpy = jest
+    const hiddenSpy = vi
       .spyOn(ApiInternal, "getHiddenAssets")
       .mockImplementation(() =>
         Promise.resolve({ hiddenAssets: {}, error: "" }),

@@ -1,6 +1,7 @@
 /**
  * Tests for collectiblesCache utility functions
  */
+import type { MockedFunction } from "vitest";
 import {
   getCachedCollections,
   isContractInCache,
@@ -12,21 +13,19 @@ import { Collection } from "@shared/api/types/types";
 import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 
 // Mock the store import
-jest.mock("popup/App", () => ({
+vi.mock("popup/App", () => ({
   store: {
-    getState: jest.fn(),
+    getState: vi.fn(),
   },
 }));
 
 import { store } from "popup/App";
 
-const mockGetState = store.getState as jest.MockedFunction<
-  typeof store.getState
->;
+const mockGetState = store.getState as MockedFunction<typeof store.getState>;
 
 describe("collectiblesCache", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe("getCachedCollections", () => {

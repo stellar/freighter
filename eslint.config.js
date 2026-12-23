@@ -19,16 +19,10 @@ export default [
       "/build/",
       "/config/",
       "**/.github/**/*",
-      "**/webpack.extension.js",
-      "**/webpack.production.js",
-      "**/webpack.common.js",
-      "**/webpack.dev.js",
       "**/__tests__/**/*",
       "**/build/**/*",
       "**/e2e-tests/**/*",
       "**/.docusaurus/**/*",
-      "**/jest.config.js",
-      "**/babel.config.js",
       "**/testNodeCompat.js",
       "**/prettier.config.js",
     ],
@@ -48,6 +42,7 @@ export default [
         RequestInit: "readonly",
         PointerEventInit: "readonly",
         chrome: "readonly",
+        __PACKAGE_VERSION__: "readonly",
       },
     },
     plugins: {
@@ -99,6 +94,14 @@ export default [
 
       "asset-identity/no-asset-code-comparison": "error",
     },
+  },
+  {
+    files: [
+      "**/*.test.{ts,tsx}",
+      "**/__testHelpers__/**/*.{ts,tsx}",
+      "**/test-helpers.ts",
+    ],
+    languageOptions: { globals: globals.vitest },
   },
   {
     files: ["@shared/helpers/assetIdentity.ts"],

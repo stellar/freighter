@@ -5,14 +5,16 @@ import { Wrapper } from "popup/__testHelpers__";
 import { AddTokenPrompt } from "popup/components/AddTokenPrompt";
 import { openTab } from "popup/helpers/navigate";
 
-jest.mock("popup/helpers/navigate", () => ({
-  ...jest.requireActual("popup/helpers/navigate"),
-  openTab: jest.fn(),
+vi.mock("popup/helpers/navigate", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/navigate")>(
+    "popup/helpers/navigate",
+  )),
+  openTab: vi.fn(),
 }));
 
 // The global mock returns keys as they are. This one fills in {{code}}, so
 // the prompt's own copy is checked with the token it was given.
-jest.mock("react-i18next", () => {
+vi.mock("react-i18next", () => {
   const fill = (key: string, values?: { code?: string }) =>
     values?.code ? key.split("{{code}}").join(values.code) : key;
   return {
@@ -38,8 +40,8 @@ const BODY =
 const renderPrompt = (
   props: Partial<React.ComponentProps<typeof AddTokenPrompt>> = {},
 ) => {
-  const onAdd = jest.fn();
-  const onClose = jest.fn();
+  const onAdd = vi.fn();
+  const onClose = vi.fn();
   render(
     <Wrapper state={{}} routes={["/"]}>
       <AddTokenPrompt

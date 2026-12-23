@@ -2,13 +2,12 @@
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "sourceRoot": "./src",
-    "baseUrl": "./src",
     "declaration": true,
     "declarationDir": "build/",
     "outDir": "build/",
     "rootDir": "../..",
     "paths": {
-      "@shared/*": ["../../../@shared/*"]
+      "@shared/*": ["../../@shared/*"]
     },
     "types": ["@testing-library/jest-dom", "node"]
   },

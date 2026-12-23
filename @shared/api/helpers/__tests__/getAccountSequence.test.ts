@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { Keypair } from "stellar-sdk";
 
 import { MAINNET_NETWORK_DETAILS } from "@shared/constants/stellar";
@@ -5,8 +6,8 @@ import { MAINNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 import { getAccountSequence } from "../getAccountSequence";
 import { fetchBackendV2 } from "../fetchBackendV2";
 
-jest.mock("../fetchBackendV2");
-const mockedFetch = fetchBackendV2 as jest.Mock;
+vi.mock("../fetchBackendV2");
+const mockedFetch = fetchBackendV2 as Mock;
 
 const PUBLIC_KEY = Keypair.random().publicKey();
 const MISSING = "The account's sequence is missing from the backend reply";
@@ -29,7 +30,7 @@ const read = () =>
   });
 
 describe("getAccountSequence", () => {
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => vi.clearAllMocks());
 
   it("asks backend-v2 for the one account on the network", async () => {
     reply({ seq_num: "1" });
@@ -63,7 +64,7 @@ describe("getAccountSequence", () => {
   });
 
   it.each([[5], ["-1"], ["1e3"], [""]])(
-    "fails on a seq_num that isn't a digit string (%p)",
+    "fails on a seq_num that isn't a digit string (%s)",
     async (seq) => {
       reply({ seq_num: seq });
 

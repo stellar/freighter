@@ -35,8 +35,9 @@ const TEST_TX = {
   ],
 };
 
-jest.mock("stellar-sdk", () => {
-  const original = jest.requireActual("stellar-sdk");
+vi.mock("stellar-sdk", async () => {
+  const original =
+    await vi.importActual<typeof import("stellar-sdk")>("stellar-sdk");
   return {
     Asset: original.Asset,
     BASE_FEE: original.BASE_FEE,
@@ -68,28 +69,34 @@ jest.mock("stellar-sdk", () => {
   };
 });
 
-jest.mock("@ledgerhq/hw-transport-webhid", () => {
-  const original = jest.requireActual("@ledgerhq/hw-transport-webhid");
+vi.mock("@ledgerhq/hw-transport-webhid", async () => {
+  const original = await vi.importActual<
+    typeof import("@ledgerhq/hw-transport-webhid")
+  >("@ledgerhq/hw-transport-webhid");
   return {
-    ...original,
-    create: () => Promise.resolve({ close: () => Promise.resolve() }),
-    list: () => Promise.resolve([{ close: () => Promise.resolve() }]),
-    request: () => Promise.resolve({ close: () => Promise.resolve() }),
+    default: {
+      ...original,
+      create: () => Promise.resolve({ close: () => Promise.resolve() }),
+      list: () => Promise.resolve([{ close: () => Promise.resolve() }]),
+      request: () => Promise.resolve({ close: () => Promise.resolve() }),
+    },
   };
 });
 
-jest.mock("@ledgerhq/hw-app-str", () => {
-  return jest.fn().mockImplementation(() => {
-    return {
-      getPublicKey: () =>
-        Promise.resolve({
-          rawPublicKey: jest.fn(),
-        }),
-      // v17: xdr.Signature validates its input too, so hand back bytes.
-      signTransaction: () =>
-        Promise.resolve({ signature: new Uint8Array(64).fill(1) }),
-    };
-  });
+vi.mock("@ledgerhq/hw-app-str", () => {
+  return {
+    default: vi.fn().mockImplementation(function () {
+      return {
+        getPublicKey: () =>
+          Promise.resolve({
+            rawPublicKey: vi.fn(),
+          }),
+        // v17: xdr.Signature validates its input too, so hand back bytes.
+        signTransaction: () =>
+          Promise.resolve({ signature: new Uint8Array(64).fill(1) }),
+      };
+    }),
+  };
 });
 
 // Ledger account matching keys used by ManageAssetRows tests
@@ -142,28 +149,27 @@ const renderComponent = (props: Record<string, unknown> = {}) =>
         addTrustline
         publicKey={LEDGER_PUBLIC_KEY}
         networkDetails={TESTNET_NETWORK_DETAILS}
-        onCancel={jest.fn()}
+        onCancel={vi.fn()}
         {...props}
       />
     </Wrapper>,
   );
 
 describe("ChangeTrustInternal", () => {
-  jest
-    .spyOn(GetManageAssetXDR, "getManageAssetXDR")
-    .mockImplementation(() =>
-      Promise.resolve(
-        "AAAAAgAAAABVZkfzT8IUCc68cala6hWfNx8vR5j+La0nQf3V+7AGYwAAAGQACLrWAAAAIQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAABgAAAAFVU0RDAAAAAEI+fQXy7K+/7BkrIVo/G+lq7bjY5wJUq+NBPgIH3layf/////////8AAAAAAAAAAA==",
-      ),
-    );
+  vi.spyOn(GetManageAssetXDR, "getManageAssetXDR").mockImplementation(() =>
+    Promise.resolve(
+      "AAAAAgAAAABVZkfzT8IUCc68cala6hWfNx8vR5j+La0nQf3V+7AGYwAAAGQACLrWAAAAIQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAABgAAAAFVU0RDAAAAAEI+fQXy7K+/7BkrIVo/G+lq7bjY5wJUq+NBPgIH3layf/////////8AAAAAAAAAAA==",
+    ),
+  );
 
-  jest
-    .spyOn(CheckForSuspiciousAsset, "checkForSuspiciousAsset")
-    .mockImplementation(() =>
-      Promise.resolve({ isRevocable: false, isInvalidDomain: false }),
-    );
+  vi.spyOn(
+    CheckForSuspiciousAsset,
+    "checkForSuspiciousAsset",
+  ).mockImplementation(() =>
+    Promise.resolve({ isRevocable: false, isInvalidDomain: false }),
+  );
 
-  jest.spyOn(BlockaidHelpers, "scanAsset").mockImplementation(() =>
+  vi.spyOn(BlockaidHelpers, "scanAsset").mockImplementation(() =>
     Promise.resolve({
       result_type: "Benign",
       address: "",
@@ -173,7 +179,7 @@ describe("ChangeTrustInternal", () => {
     } as any),
   );
 
-  jest.spyOn(StellarSdkServer, "stellarSdkServer").mockImplementation(
+  vi.spyOn(StellarSdkServer, "stellarSdkServer").mockImplementation(
     () =>
       ({
         accounts: {
@@ -184,19 +190,19 @@ describe("ChangeTrustInternal", () => {
       }) as any,
   );
 
-  jest
-    .spyOn(ApiInternal, "getAccountBalances")
-    .mockImplementation(() => Promise.resolve(mockBalances));
+  vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+    Promise.resolve(mockBalances),
+  );
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("calls onSuccess (not onCancel) after a successful submit", async () => {
-    const onSuccess = jest.fn();
-    const onCancel = jest.fn();
+    const onSuccess = vi.fn();
+    const onCancel = vi.fn();
 
-    jest.spyOn(global, "fetch").mockImplementation(() =>
+    vi.spyOn(global, "fetch").mockImplementation(() =>
       Promise.resolve({
         ok: true,
         json: async () => ({
@@ -208,7 +214,7 @@ describe("ChangeTrustInternal", () => {
       } as any),
     );
 
-    jest.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
       Promise.resolve({
         hiddenAssets: {},
         error: "",
@@ -270,16 +276,16 @@ describe("ChangeTrustInternal", () => {
   };
 
   it("clears a stored hidden flag for the asset after a successful add", async () => {
-    jest
-      .spyOn(global, "fetch")
-      .mockImplementation(() => Promise.resolve(SUCCESSFUL_SUBMIT_RESPONSE));
-    jest.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
+    vi.spyOn(global, "fetch").mockImplementation(() =>
+      Promise.resolve(SUCCESSFUL_SUBMIT_RESPONSE),
+    );
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
       Promise.resolve({
         hiddenAssets: { [`${ASSET.code}:${ASSET.issuer}`]: "hidden" },
         error: "",
       }),
     );
-    const changeVisibility = jest
+    const changeVisibility = vi
       .spyOn(ApiInternal, "changeAssetVisibility")
       .mockImplementation(() =>
         Promise.resolve({ hiddenAssets: {}, error: "" }),
@@ -298,17 +304,17 @@ describe("ChangeTrustInternal", () => {
   });
 
   it("notifies the caller only once the hidden flag is cleared", async () => {
-    jest
-      .spyOn(global, "fetch")
-      .mockImplementation(() => Promise.resolve(SUCCESSFUL_SUBMIT_RESPONSE));
-    jest.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
+    vi.spyOn(global, "fetch").mockImplementation(() =>
+      Promise.resolve(SUCCESSFUL_SUBMIT_RESPONSE),
+    );
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
       Promise.resolve({
         hiddenAssets: { [`${ASSET.code}:${ASSET.issuer}`]: "hidden" },
         error: "",
       }),
     );
     let finishWrite = () => {};
-    const changeVisibility = jest
+    const changeVisibility = vi
       .spyOn(ApiInternal, "changeAssetVisibility")
       .mockImplementation(
         () =>
@@ -316,7 +322,7 @@ describe("ChangeTrustInternal", () => {
             finishWrite = () => resolve({ hiddenAssets: {}, error: "" });
           }),
       );
-    const onTransactionSuccess = jest.fn();
+    const onTransactionSuccess = vi.fn();
 
     renderComponent({ addTrustline: true, onTransactionSuccess });
     await submitAndAwaitSuccess();
@@ -332,15 +338,15 @@ describe("ChangeTrustInternal", () => {
   });
 
   it("leaves the hidden map alone when the added asset was not hidden", async () => {
-    jest
-      .spyOn(global, "fetch")
-      .mockImplementation(() => Promise.resolve(SUCCESSFUL_SUBMIT_RESPONSE));
-    const getHidden = jest
+    vi.spyOn(global, "fetch").mockImplementation(() =>
+      Promise.resolve(SUCCESSFUL_SUBMIT_RESPONSE),
+    );
+    const getHidden = vi
       .spyOn(ApiInternal, "getHiddenAssets")
       .mockImplementation(() =>
         Promise.resolve({ hiddenAssets: {}, error: "" }),
       );
-    const changeVisibility = jest
+    const changeVisibility = vi
       .spyOn(ApiInternal, "changeAssetVisibility")
       .mockImplementation(() =>
         Promise.resolve({ hiddenAssets: {}, error: "" }),
@@ -354,15 +360,13 @@ describe("ChangeTrustInternal", () => {
   });
 
   it("leaves the hidden map alone after a successful remove", async () => {
-    jest
-      .spyOn(global, "fetch")
-      .mockImplementation(() => Promise.resolve(SUCCESSFUL_SUBMIT_RESPONSE));
-    jest
-      .spyOn(ApiInternal, "getHiddenAssets")
-      .mockImplementation(() =>
-        Promise.resolve({ hiddenAssets: {}, error: "" }),
-      );
-    const changeVisibility = jest
+    vi.spyOn(global, "fetch").mockImplementation(() =>
+      Promise.resolve(SUCCESSFUL_SUBMIT_RESPONSE),
+    );
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
+      Promise.resolve({ hiddenAssets: {}, error: "" }),
+    );
+    const changeVisibility = vi
       .spyOn(ApiInternal, "changeAssetVisibility")
       .mockImplementation(() =>
         Promise.resolve({ hiddenAssets: {}, error: "" }),
@@ -375,9 +379,9 @@ describe("ChangeTrustInternal", () => {
   });
 
   it("calls onCancel on Done when onSuccess is not provided (backward-compatible default)", async () => {
-    const onCancel = jest.fn();
+    const onCancel = vi.fn();
 
-    jest.spyOn(global, "fetch").mockImplementation(() =>
+    vi.spyOn(global, "fetch").mockImplementation(() =>
       Promise.resolve({
         ok: true,
         json: async () => ({
@@ -388,7 +392,7 @@ describe("ChangeTrustInternal", () => {
       } as any),
     );
 
-    jest.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
       Promise.resolve({
         hiddenAssets: {},
         error: "",

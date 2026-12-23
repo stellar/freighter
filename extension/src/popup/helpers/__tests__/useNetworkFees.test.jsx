@@ -12,12 +12,12 @@ import { useSelector } from "react-redux";
 import { stellarSdkServer } from "@shared/api/helpers/stellarSdkServer";
 import { stroopToXlm } from "helpers/stellar";
 
-jest.mock("react-redux", () => ({
-  useSelector: jest.fn(),
+vi.mock("react-redux", () => ({
+  useSelector: vi.fn(),
 }));
 
-jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
-  stellarSdkServer: jest.fn(),
+vi.mock("@shared/api/helpers/stellarSdkServer", () => ({
+  stellarSdkServer: vi.fn(),
 }));
 
 function TestComponent({ callback }) {
@@ -35,7 +35,7 @@ describe("getNetworkCongestionTranslation", () => {
 
   beforeEach(() => {
     // Mock translation function that returns the key as-is
-    mockT = jest.fn((key) => key);
+    mockT = vi.fn((key) => key);
   });
 
   it("returns translated 'Low' for NetworkCongestion.LOW", () => {
@@ -73,7 +73,7 @@ describe("getNetworkCongestionTranslation", () => {
 
   it("uses translations from the t function", () => {
     // Mock t function to return translated values
-    const mockTWithTranslations = jest.fn((key) => {
+    const mockTWithTranslations = vi.fn((key) => {
       const translations = {
         Low: "Baixo",
         Medium: "Médio",
@@ -93,7 +93,7 @@ describe("getNetworkCongestionTranslation", () => {
 
 describe("useNetworkFees (React 18 compatible)", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     // The fee cache is module-scoped and survives between tests; clear it so
     // each test starts cold (isLoading begins true).
     resetFeeCacheForTests();
@@ -105,7 +105,7 @@ describe("useNetworkFees (React 18 compatible)", () => {
       networkPassphrase: "Test SDF Network ; September 2015",
     });
 
-    const feeStatsMock = jest.fn().mockResolvedValue({
+    const feeStatsMock = vi.fn().mockResolvedValue({
       max_fee: { mode: "300" },
       ledger_capacity_usage: "0.6",
     });
@@ -150,7 +150,7 @@ describe("useNetworkFees (React 18 compatible)", () => {
     });
 
     stellarSdkServer.mockReturnValue({
-      feeStats: jest.fn().mockRejectedValue(new Error("Network failure")),
+      feeStats: vi.fn().mockRejectedValue(new Error("Network failure")),
     });
 
     let hookResult;
@@ -182,7 +182,7 @@ describe("useNetworkFees (React 18 compatible)", () => {
     });
 
     stellarSdkServer.mockReturnValue({
-      feeStats: jest.fn().mockResolvedValue({
+      feeStats: vi.fn().mockResolvedValue({
         max_fee: { mode: "300" },
         ledger_capacity_usage: "0.6",
       }),

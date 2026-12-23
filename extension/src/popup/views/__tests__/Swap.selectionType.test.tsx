@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import {
   render,
@@ -22,17 +23,19 @@ import * as XlmReserve from "popup/helpers/xlmReserve";
 import * as UseSwapFromData from "popup/components/swap/SwapAsset/hooks/useSwapFromData";
 import * as UseSwapTokenLookup from "popup/components/swap/SwapAsset/hooks/useSwapTokenLookup";
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
   // The Swap view emits screen.viewed on mount; the real emitScreenViewed runs
   // buildCommonContext, which reads the Redux auth slice this test's minimal
   // store doesn't provide. This test covers picker-selection wiring, not
   // screen-view analytics, so stub the emit.
-  emitScreenViewed: jest.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
-const emitMetricMock = emitMetric as jest.Mock;
+const emitMetricMock = emitMetric as Mock;
 
 const nativeBalance = {
   token: { type: "native", code: "XLM" },
@@ -106,33 +109,33 @@ const renderSwap = (
 
 describe("Swap selectionType wiring", () => {
   beforeEach(() => {
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: { transactionXdr: "AAAA", scanResult: null },
         error: null,
       },
       isQuoteExpired: false,
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+    vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
       state: { state: RequestState.SUCCESS, data: swapData, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest
-      .spyOn(XlmReserve, "shouldShowXlmReservePreflight")
-      .mockReturnValue(false);
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    vi.spyOn(XlmReserve, "shouldShowXlmReservePreflight").mockReturnValue(
+      false,
+    );
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: resolvedFromState,
-      fetchData: jest.fn().mockResolvedValue(undefined),
-      filterBalances: jest.fn(),
+      fetchData: vi.fn().mockResolvedValue(undefined),
+      filterBalances: vi.fn(),
     } as any);
-    jest.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
-      fetchData: jest.fn().mockResolvedValue(undefined),
+    vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
+      fetchData: vi.fn().mockResolvedValue(undefined),
       state: {
         state: RequestState.SUCCESS,
         data: emptyLookupResult,
@@ -142,7 +145,7 @@ describe("Swap selectionType wiring", () => {
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
     emitMetricMock.mockClear();
   });
 
@@ -196,7 +199,7 @@ describe("Swap selectionType wiring", () => {
       total: new BigNumber("100"),
       available: new BigNumber("100"),
     };
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: {
         ...resolvedFromState,
         data: {
@@ -205,8 +208,8 @@ describe("Swap selectionType wiring", () => {
           filteredBalances: [usdcBalance],
         },
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
-      filterBalances: jest.fn(),
+      fetchData: vi.fn().mockResolvedValue(undefined),
+      filterBalances: vi.fn(),
     } as any);
 
     renderSwap();
@@ -247,7 +250,7 @@ describe("Swap selectionType wiring", () => {
       total: new BigNumber("100"),
       available: new BigNumber("100"),
     };
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: {
         ...resolvedFromState,
         data: {
@@ -256,8 +259,8 @@ describe("Swap selectionType wiring", () => {
           filteredBalances: [usdcBalance],
         },
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
-      filterBalances: jest.fn(),
+      fetchData: vi.fn().mockResolvedValue(undefined),
+      filterBalances: vi.fn(),
     } as any);
 
     renderSwap();
@@ -295,7 +298,7 @@ describe("Swap selectionType wiring", () => {
       total: new BigNumber("100"),
       available: new BigNumber("100"),
     };
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: {
         ...resolvedFromState,
         data: {
@@ -304,11 +307,11 @@ describe("Swap selectionType wiring", () => {
           filteredBalances: [usdcBalance],
         },
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
-      filterBalances: jest.fn(),
+      fetchData: vi.fn().mockResolvedValue(undefined),
+      filterBalances: vi.fn(),
     } as any);
-    jest.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
-      fetchData: jest.fn().mockResolvedValue(undefined),
+    vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
+      fetchData: vi.fn().mockResolvedValue(undefined),
       state: {
         state: RequestState.SUCCESS,
         data: {
@@ -379,7 +382,7 @@ describe("Swap selectionType wiring", () => {
       available: new BigNumber("100"),
     };
     // Held USDC drives the source picker's "Your tokens" list.
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: {
         ...resolvedFromState,
         data: {
@@ -388,8 +391,8 @@ describe("Swap selectionType wiring", () => {
           filteredBalances: [usdcBalance],
         },
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
-      filterBalances: jest.fn(),
+      fetchData: vi.fn().mockResolvedValue(undefined),
+      filterBalances: vi.fn(),
     } as any);
 
     // Destination is already USDC (set via the destination_asset query param).
@@ -456,7 +459,7 @@ describe("Swap selectionType wiring", () => {
       getTestStore()!.getState().transactionSubmission.transactionData.isToken;
 
     const pickDestination = async (code: string) => {
-      jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+      vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
         state: {
           ...resolvedFromState,
           data: {
@@ -465,11 +468,11 @@ describe("Swap selectionType wiring", () => {
             filteredBalances: [tokenBalance, usdcBalance],
           },
         },
-        fetchData: jest.fn().mockResolvedValue(undefined),
-        filterBalances: jest.fn(),
+        fetchData: vi.fn().mockResolvedValue(undefined),
+        filterBalances: vi.fn(),
       } as any);
-      jest.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
-        fetchData: jest.fn().mockResolvedValue(undefined),
+      vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
+        fetchData: vi.fn().mockResolvedValue(undefined),
         state: {
           state: RequestState.SUCCESS,
           data: {

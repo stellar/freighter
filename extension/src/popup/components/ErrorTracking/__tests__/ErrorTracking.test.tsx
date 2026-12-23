@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { act, render } from "@testing-library/react";
 import * as Sentry from "@sentry/browser";
@@ -7,15 +8,15 @@ import { ROUTES } from "popup/constants/routes";
 import { setDataCollectionGrants } from "popup/ducks/settings";
 import { ErrorTracking } from "popup/components/ErrorTracking";
 
-jest.mock("constants/env", () => ({
-  ...jest.requireActual("constants/env"),
+vi.mock("constants/env", async () => ({
+  ...(await vi.importActual<typeof import("constants/env")>("constants/env")),
   SENTRY_KEY: "test-sentry-key",
 }));
-jest.mock("@sentry/browser", () => ({
-  init: jest.fn(),
-  setUser: jest.fn(),
-  browserTracingIntegration: jest.fn(),
-  close: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  init: vi.fn(),
+  setUser: vi.fn(),
+  browserTracingIntegration: vi.fn(),
+  close: vi.fn(),
 }));
 
 describe("ErrorTracking", () => {
@@ -36,8 +37,8 @@ describe("ErrorTracking", () => {
         <ErrorTracking />
       </Wrapper>,
     );
-    const { beforeSend, beforeSendTransaction } = (Sentry.init as jest.Mock)
-      .mock.calls[0][0];
+    const { beforeSend, beforeSendTransaction } = (Sentry.init as Mock).mock
+      .calls[0][0];
     expect(beforeSend({ message: "before" })).not.toBeNull();
 
     act(() => {
@@ -88,7 +89,7 @@ describe("ErrorTracking page URLs", () => {
   });
 
   const hooksFor = (status: "supported" | "unsupported") => {
-    (Sentry.init as jest.Mock).mockClear();
+    (Sentry.init as Mock).mockClear();
     render(
       <Wrapper
         routes={[ROUTES.account]}
@@ -102,7 +103,7 @@ describe("ErrorTracking page URLs", () => {
         <ErrorTracking />
       </Wrapper>,
     );
-    return (Sentry.init as jest.Mock).mock.calls[0][0];
+    return (Sentry.init as Mock).mock.calls[0][0];
   };
 
   it("drops the request payload from every page URL on Firefox, keeping the route", () => {
@@ -168,7 +169,7 @@ describe("ErrorTracking page URLs", () => {
       ],
     });
     const hooksWithPersonal = (personal: boolean) => {
-      (Sentry.init as jest.Mock).mockClear();
+      (Sentry.init as Mock).mockClear();
       render(
         <Wrapper
           routes={[ROUTES.account]}
@@ -186,7 +187,7 @@ describe("ErrorTracking page URLs", () => {
           <ErrorTracking />
         </Wrapper>,
       );
-      return (Sentry.init as jest.Mock).mock.calls[0][0];
+      return (Sentry.init as Mock).mock.calls[0][0];
     };
 
     const withoutGrant = hooksWithPersonal(false);
@@ -217,7 +218,7 @@ describe("ErrorTracking page URLs", () => {
       },
     });
     const hooksWithPersonal = (personal: boolean) => {
-      (Sentry.init as jest.Mock).mockClear();
+      (Sentry.init as Mock).mockClear();
       render(
         <Wrapper
           routes={[ROUTES.account]}
@@ -235,7 +236,7 @@ describe("ErrorTracking page URLs", () => {
           <ErrorTracking />
         </Wrapper>,
       );
-      return (Sentry.init as jest.Mock).mock.calls[0][0];
+      return (Sentry.init as Mock).mock.calls[0][0];
     };
 
     const withoutGrant = hooksWithPersonal(false).beforeSend(simulationError());

@@ -62,7 +62,7 @@ describe("BlockaidBanner", () => {
   });
 
   it("renders the malicious (red) variant and fires onClick", () => {
-    const onClick = jest.fn();
+    const onClick = vi.fn();
     renderBanner({
       securityLevel: SecurityLevel.MALICIOUS,
       entity: "transaction",

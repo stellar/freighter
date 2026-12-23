@@ -1,9 +1,10 @@
+import type { Mock } from "vitest";
 import { getLedgerKeyAccounts } from "../getLedgerKeyAccounts";
 import { sendMessageToBackground } from "../extensionMessaging";
 import { SERVICE_TYPES } from "@shared/constants/services";
 
-jest.mock("../extensionMessaging");
-const mockedSend = sendMessageToBackground as jest.Mock;
+vi.mock("../extensionMessaging");
+const mockedSend = sendMessageToBackground as Mock;
 
 it("posts public_keys to /ledger-key/accounts via FETCH_BACKEND_V2 (with network query)", async () => {
   mockedSend.mockResolvedValue({

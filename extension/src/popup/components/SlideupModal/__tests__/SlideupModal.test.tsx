@@ -89,12 +89,12 @@ const TrackedHarness = ({
 
 describe("SlideupModal", () => {
   beforeEach(() => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
   });
 
   afterEach(() => {
-    jest.runOnlyPendingTimers();
-    jest.useRealTimers();
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
   });
 
   it("exposes dialog semantics with an accessible name", () => {
@@ -119,14 +119,14 @@ describe("SlideupModal", () => {
 
     fireEvent.keyDown(document, { key: "Escape" });
     act(() => {
-      jest.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS);
+      vi.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS);
     });
 
     expect(document.activeElement).toBe(trigger);
   });
 
   it("closes on Escape while open, and ignores it while closed", () => {
-    const setIsModalOpen = jest.fn();
+    const setIsModalOpen = vi.fn();
 
     const { rerender } = render(
       <SlideupModal
@@ -142,7 +142,7 @@ describe("SlideupModal", () => {
     // swallow the key from the open one.
     fireEvent.keyDown(document, { key: "Escape" });
     act(() => {
-      jest.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS);
+      vi.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS);
     });
     expect(setIsModalOpen).not.toHaveBeenCalled();
 
@@ -158,7 +158,7 @@ describe("SlideupModal", () => {
 
     fireEvent.keyDown(document, { key: "Escape" });
     act(() => {
-      jest.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS);
+      vi.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS);
     });
     expect(setIsModalOpen).toHaveBeenCalledWith(false);
   });
@@ -177,7 +177,7 @@ describe("SlideupModal", () => {
     fireEvent.click(trigger);
 
     act(() => {
-      jest.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS);
+      vi.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS);
     });
 
     expect(screen.getByRole("dialog", { hidden: true })).toHaveClass("open");
@@ -197,7 +197,7 @@ describe("SlideupModal", () => {
     expect(screen.getByTestId("sheet-button")).toBeInTheDocument();
 
     act(() => {
-      jest.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS);
+      vi.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS);
     });
 
     expect(screen.queryByTestId("sheet-button")).not.toBeInTheDocument();
@@ -211,8 +211,8 @@ describe("SlideupModal", () => {
     // second instance mounted for the animation, re-running its fetches and
     // firing its unmount effects twice -- a spurious `signing.rejected` from
     // ChangeTrustInternal. Count the mounts.
-    const onMount = jest.fn();
-    const onUnmount = jest.fn();
+    const onMount = vi.fn();
+    const onUnmount = vi.fn();
 
     render(<TrackedHarness onMount={onMount} onUnmount={onUnmount} />);
 
@@ -226,7 +226,7 @@ describe("SlideupModal", () => {
     expect(onUnmount).not.toHaveBeenCalled();
 
     act(() => {
-      jest.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS);
+      vi.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS);
     });
 
     // Torn down once, at the end of the animation rather than its start.
@@ -235,8 +235,8 @@ describe("SlideupModal", () => {
   });
 
   it("keeps the same child instance when reopened mid-slide-out", () => {
-    const onMount = jest.fn();
-    const onUnmount = jest.fn();
+    const onMount = vi.fn();
+    const onUnmount = vi.fn();
 
     render(<TrackedHarness onMount={onMount} onUnmount={onUnmount} />);
 
@@ -246,7 +246,7 @@ describe("SlideupModal", () => {
     fireEvent.click(trigger);
 
     act(() => {
-      jest.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS);
+      vi.advanceTimersByTime(SLIDEUP_MODAL_TRANSITION_MS);
     });
 
     expect(screen.getByTestId("tracked")).toBeInTheDocument();

@@ -10,10 +10,10 @@ const LONG_KEY_CONTRACT =
 
 const makeLocalStore = (assetIconCache: unknown) =>
   ({
-    getItem: jest.fn(async () => assetIconCache),
-    setItem: jest.fn(async () => undefined),
-    remove: jest.fn(),
-    clear: jest.fn(),
+    getItem: vi.fn(async () => assetIconCache),
+    setItem: vi.fn(async () => undefined),
+    remove: vi.fn(),
+    clear: vi.fn(),
   }) as any;
 
 const cache = async (iconUrl: unknown, existing: unknown = {}) => {
@@ -166,17 +166,17 @@ describe("cacheAssetIcon", () => {
     // the handlers would otherwise all read the same snapshot.
     const data: Record<string, unknown> = {};
     const localStore = {
-      getItem: jest.fn(async (key: string) => {
+      getItem: vi.fn(async (key: string) => {
         const snapshot = data[key];
         await new Promise((resolve) => setTimeout(resolve, 0));
         return snapshot;
       }),
-      setItem: jest.fn(async (key: string, value: unknown) => {
+      setItem: vi.fn(async (key: string, value: unknown) => {
         data[key] = value;
       }),
-      remove: jest.fn(),
-      clear: jest.fn(),
-      getAllKeys: jest.fn(),
+      remove: vi.fn(),
+      clear: vi.fn(),
+      getAllKeys: vi.fn(),
     };
     const send = (assetCanonical: string, iconUrl: string) =>
       cacheAssetIcon({

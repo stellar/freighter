@@ -1,3 +1,4 @@
+import type { Mock, Mocked } from "vitest";
 import browser from "webextension-polyfill";
 import * as internal from "@shared/api/internal";
 import * as metrics from "helpers/metrics";
@@ -12,39 +13,41 @@ import {
 } from "popup/helpers/themePreference";
 import * as themeMetrics from "popup/metrics/theme";
 
-jest.mock("@shared/api/internal", () => ({ saveThemePreference: jest.fn() }));
-jest.mock("helpers/metrics", () => ({ syncPreferredThemeTrait: jest.fn() }));
-jest.mock("popup/metrics/theme", () => ({ emitThemeChanged: jest.fn() }));
-jest.mock("webextension-polyfill", () => {
+vi.mock("@shared/api/internal", () => ({ saveThemePreference: vi.fn() }));
+vi.mock("helpers/metrics", () => ({ syncPreferredThemeTrait: vi.fn() }));
+vi.mock("popup/metrics/theme", () => ({ emitThemeChanged: vi.fn() }));
+vi.mock("webextension-polyfill", () => {
   const listeners: Array<(changes: object, areaName: string) => void> = [];
   return {
-    storage: {
-      local: { get: jest.fn() },
-      onChanged: {
-        addListener: (l: (typeof listeners)[number]) => listeners.push(l),
-        emit: (changes: object, areaName: string) =>
-          listeners.forEach((l) => l(changes, areaName)),
+    default: {
+      storage: {
+        local: { get: vi.fn() },
+        onChanged: {
+          addListener: (l: (typeof listeners)[number]) => listeners.push(l),
+          emit: (changes: object, areaName: string) =>
+            listeners.forEach((l) => l(changes, areaName)),
+        },
       },
     },
   };
 });
 
-const mockedInternal = internal as jest.Mocked<typeof internal>;
-const mockedStorageGet = browser.storage.local.get as jest.Mock;
-const mockedMetrics = metrics as jest.Mocked<typeof metrics>;
-const mockedThemeMetrics = themeMetrics as jest.Mocked<typeof themeMetrics>;
+const mockedInternal = internal as Mocked<typeof internal>;
+const mockedStorageGet = browser.storage.local.get as Mock;
+const mockedMetrics = metrics as Mocked<typeof metrics>;
+const mockedThemeMetrics = themeMetrics as Mocked<typeof themeMetrics>;
 
 describe("themePreference", () => {
   beforeEach(() => {
-    window.matchMedia = jest.fn().mockImplementation(() => ({
+    window.matchMedia = vi.fn().mockImplementation(() => ({
       matches: false,
-      addEventListener: jest.fn(),
+      addEventListener: vi.fn(),
     }));
     initColorScheme();
   });
 
   afterEach(() => {
-    jest.resetAllMocks();
+    vi.resetAllMocks();
     setThemePreference("system");
     document.body.className = "";
   });

@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { EditSettings } from "../index";
 
-jest.mock("react-i18next", () => ({
+vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: vi.fn() },
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
@@ -13,12 +14,12 @@ describe("EditSettings", () => {
     defaultFee: "0.00001",
     timeout: 30,
     congestion: "Low",
-    onClose: jest.fn(),
-    onSubmit: jest.fn(),
+    onClose: vi.fn(),
+    onSubmit: vi.fn(),
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("resets the fee input to the default fee", () => {

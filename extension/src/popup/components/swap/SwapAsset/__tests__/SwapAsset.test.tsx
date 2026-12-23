@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import {
   act,
@@ -21,9 +22,9 @@ import * as Soroban from "popup/helpers/soroban";
 import { SwapAsset } from "popup/components/swap/SwapAsset";
 import { SecurityLevel } from "popup/constants/blockaid";
 
-jest.mock("@sentry/browser", () => ({ captureException: jest.fn() }));
+vi.mock("@sentry/browser", () => ({ captureException: vi.fn() }));
 
-jest.mock("popup/components/account/AssetDetail/AssetDetailSheet", () => ({
+vi.mock("popup/components/account/AssetDetail/AssetDetailSheet", () => ({
   AssetDetailSheet: ({
     asset,
     swapTo,
@@ -96,13 +97,13 @@ const emptyLookupResult = {
 
 describe("SwapAsset selectionType", () => {
   beforeEach(() => {
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: resolvedFromState,
-      fetchData: jest.fn().mockResolvedValue(undefined),
-      filterBalances: jest.fn(),
+      fetchData: vi.fn().mockResolvedValue(undefined),
+      filterBalances: vi.fn(),
     } as any);
-    jest.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
-      fetchData: jest.fn().mockResolvedValue(undefined),
+    vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
+      fetchData: vi.fn().mockResolvedValue(undefined),
       state: {
         state: RequestState.SUCCESS,
         data: emptyLookupResult,
@@ -111,7 +112,7 @@ describe("SwapAsset selectionType", () => {
     } as any);
   });
 
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("source: renders the 'Swap from' header and the Your tokens list", () => {
     render(
@@ -119,8 +120,8 @@ describe("SwapAsset selectionType", () => {
         <SwapAsset
           selectionType="source"
           hiddenAssets={[]}
-          onClickAsset={jest.fn()}
-          goBack={jest.fn()}
+          onClickAsset={vi.fn()}
+          goBack={vi.fn()}
         />
       </Wrapper>,
     );
@@ -137,8 +138,8 @@ describe("SwapAsset selectionType", () => {
         <SwapAsset
           selectionType="destination"
           hiddenAssets={[]}
-          onClickAsset={jest.fn()}
-          goBack={jest.fn()}
+          onClickAsset={vi.fn()}
+          goBack={vi.fn()}
         />
       </Wrapper>,
     );
@@ -149,8 +150,8 @@ describe("SwapAsset selectionType", () => {
   });
 
   it("destination: forwards the widened descriptor (canonical, isContract, details) on pick", () => {
-    jest.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
-      fetchData: jest.fn().mockResolvedValue(undefined),
+    vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
+      fetchData: vi.fn().mockResolvedValue(undefined),
       state: {
         state: RequestState.SUCCESS,
         data: {
@@ -178,14 +179,14 @@ describe("SwapAsset selectionType", () => {
       },
     } as any);
 
-    const onClickAsset = jest.fn();
+    const onClickAsset = vi.fn();
     render(
       <Wrapper state={{}} routes={["/"]}>
         <SwapAsset
           selectionType="destination"
           hiddenAssets={[]}
           onClickAsset={onClickAsset}
-          goBack={jest.fn()}
+          goBack={vi.fn()}
         />
       </Wrapper>,
     );
@@ -212,8 +213,8 @@ describe("SwapAsset selectionType", () => {
         <SwapAsset
           selectionType="destination"
           hiddenAssets={[]}
-          onClickAsset={jest.fn()}
-          goBack={jest.fn()}
+          onClickAsset={vi.fn()}
+          goBack={vi.fn()}
         />
       </Wrapper>,
     );
@@ -243,8 +244,8 @@ describe("SwapAsset selectionType", () => {
         <SwapAsset
           selectionType="source"
           hiddenAssets={[]}
-          onClickAsset={jest.fn()}
-          goBack={jest.fn()}
+          onClickAsset={vi.fn()}
+          goBack={vi.fn()}
         />
       </Wrapper>,
     );
@@ -262,7 +263,7 @@ describe("SwapAsset selectionType", () => {
       token: { code: "USDC", issuer: { key: "GUSD" } },
       total: "10",
     };
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: {
         ...resolvedFromState,
         data: {
@@ -270,11 +271,11 @@ describe("SwapAsset selectionType", () => {
           balances: { balances: [heldUsdc], icons: {} },
         },
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
-      filterBalances: jest.fn(),
+      fetchData: vi.fn().mockResolvedValue(undefined),
+      filterBalances: vi.fn(),
     } as any);
-    const lookupFetchData = jest.fn().mockResolvedValue(undefined);
-    jest.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
+    const lookupFetchData = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
       fetchData: lookupFetchData,
       state: {
         state: RequestState.SUCCESS,
@@ -288,8 +289,8 @@ describe("SwapAsset selectionType", () => {
         <SwapAsset
           selectionType="destination"
           hiddenAssets={[]}
-          onClickAsset={jest.fn()}
-          goBack={jest.fn()}
+          onClickAsset={vi.fn()}
+          goBack={vi.fn()}
         />
       </Wrapper>,
     );
@@ -326,14 +327,14 @@ describe("SwapAsset destination: a contract token the account doesn't hold", () 
     requiresTrustline: true,
   };
 
-  const renderPicker = (onClickAsset = jest.fn()) => {
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+  const renderPicker = (onClickAsset = vi.fn()) => {
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: resolvedFromState,
-      fetchData: jest.fn().mockResolvedValue(undefined),
-      filterBalances: jest.fn(),
+      fetchData: vi.fn().mockResolvedValue(undefined),
+      filterBalances: vi.fn(),
     } as any);
-    jest.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
-      fetchData: jest.fn().mockResolvedValue(undefined),
+    vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
+      fetchData: vi.fn().mockResolvedValue(undefined),
       state: {
         state: RequestState.SUCCESS,
         data: {
@@ -358,17 +359,17 @@ describe("SwapAsset destination: a contract token the account doesn't hold", () 
           selectionType="destination"
           hiddenAssets={[]}
           onClickAsset={onClickAsset}
-          goBack={jest.fn()}
+          goBack={vi.fn()}
         />
       </Wrapper>,
     );
     return onClickAsset;
   };
 
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("reads its decimals from the backend before the pick applies", async () => {
-    const getDecimals = jest
+    const getDecimals = vi
       .spyOn(Soroban, "getDecimalsForAsset")
       .mockResolvedValue(18);
     const onClickAsset = renderPicker();
@@ -386,9 +387,9 @@ describe("SwapAsset destination: a contract token the account doesn't hold", () 
   });
 
   it("refuses the pick when the decimals can't be read, and says so", async () => {
-    jest
-      .spyOn(Soroban, "getDecimalsForAsset")
-      .mockRejectedValue(new Error("rpc down"));
+    vi.spyOn(Soroban, "getDecimalsForAsset").mockRejectedValue(
+      new Error("rpc down"),
+    );
     const onClickAsset = renderPicker();
 
     fireEvent.click(screen.getByTestId("SwapTokenRow-TKN-body"));
@@ -403,9 +404,9 @@ describe("SwapAsset destination: a contract token the account doesn't hold", () 
   });
 
   it("clears the pick error when the search term changes", async () => {
-    jest
-      .spyOn(Soroban, "getDecimalsForAsset")
-      .mockRejectedValue(new Error("rpc down"));
+    vi.spyOn(Soroban, "getDecimalsForAsset").mockRejectedValue(
+      new Error("rpc down"),
+    );
     renderPicker();
 
     fireEvent.click(screen.getByTestId("SwapTokenRow-TKN-body"));
@@ -433,7 +434,7 @@ describe("SwapAsset destination: a contract token the account doesn't hold", () 
     const tapThenSearch = async () => {
       let settle: { resolve: (n: number) => void; reject: (e: Error) => void } =
         { resolve: () => {}, reject: () => {} };
-      const getDecimals = jest
+      const getDecimals = vi
         .spyOn(Soroban, "getDecimalsForAsset")
         .mockImplementation(
           () =>
@@ -478,7 +479,7 @@ describe("SwapAsset destination: a contract token the account doesn't hold", () 
 
   it("ignores a repeat tap while the read is pending", async () => {
     let resolve: (n: number) => void = () => {};
-    const getDecimals = jest
+    const getDecimals = vi
       .spyOn(Soroban, "getDecimalsForAsset")
       .mockReturnValue(new Promise((r) => (resolve = r)));
     const onClickAsset = renderPicker();
@@ -493,9 +494,9 @@ describe("SwapAsset destination: a contract token the account doesn't hold", () 
 
   it("drops a late read when a newer pick was made", async () => {
     let resolve: (n: number) => void = () => {};
-    jest
-      .spyOn(Soroban, "getDecimalsForAsset")
-      .mockReturnValue(new Promise((r) => (resolve = r)));
+    vi.spyOn(Soroban, "getDecimalsForAsset").mockReturnValue(
+      new Promise((r) => (resolve = r)),
+    );
     const onClickAsset = renderPicker();
 
     fireEvent.click(screen.getByTestId("SwapTokenRow-TKN-body"));
@@ -518,11 +519,11 @@ describe("SwapAsset destination: a held contract token found by another code", (
     decimals: 18,
   };
 
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("picks the held balance, without reading its decimals", async () => {
-    const getDecimals = jest.spyOn(Soroban, "getDecimalsForAsset");
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    const getDecimals = vi.spyOn(Soroban, "getDecimalsForAsset");
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: {
         ...resolvedFromState,
         data: {
@@ -530,11 +531,11 @@ describe("SwapAsset destination: a held contract token found by another code", (
           balances: { balances: [heldSoroban], icons: {} },
         },
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
-      filterBalances: jest.fn(),
+      fetchData: vi.fn().mockResolvedValue(undefined),
+      filterBalances: vi.fn(),
     } as any);
-    jest.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
-      fetchData: jest.fn().mockResolvedValue(undefined),
+    vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
+      fetchData: vi.fn().mockResolvedValue(undefined),
       state: {
         state: RequestState.SUCCESS,
         data: {
@@ -562,7 +563,7 @@ describe("SwapAsset destination: a held contract token found by another code", (
         error: null,
       },
     } as any);
-    const onClickAsset = jest.fn();
+    const onClickAsset = vi.fn();
     render(
       <Wrapper
         state={{ settings: { networkDetails: MAINNET_NETWORK_DETAILS } }}
@@ -572,7 +573,7 @@ describe("SwapAsset destination: a held contract token found by another code", (
           selectionType="destination"
           hiddenAssets={[]}
           onClickAsset={onClickAsset}
-          goBack={jest.fn()}
+          goBack={vi.fn()}
         />
       </Wrapper>,
     );
@@ -598,20 +599,20 @@ describe("SwapAsset destination: a held contract token found by another code", (
 describe("SwapAsset destination: a pick before the account data resolves", () => {
   const CONTRACT = "CBI7UCH5KGSVQRO5H4SUCZUTZABCITZLRHQQZTWL2TK4RZ72TAR6IHRV";
 
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("reads the decimals with the active account's key", async () => {
-    const getDecimals = jest
+    const getDecimals = vi
       .spyOn(Soroban, "getDecimalsForAsset")
       .mockResolvedValue(18);
     // IDLE, not LOADING: a loading account shows the loader instead of rows.
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: { state: RequestState.IDLE, data: null, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
-      filterBalances: jest.fn(),
+      fetchData: vi.fn().mockResolvedValue(undefined),
+      filterBalances: vi.fn(),
     } as any);
-    jest.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
-      fetchData: jest.fn().mockResolvedValue(undefined),
+    vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
+      fetchData: vi.fn().mockResolvedValue(undefined),
       state: {
         state: RequestState.SUCCESS,
         data: {
@@ -638,7 +639,7 @@ describe("SwapAsset destination: a pick before the account data resolves", () =>
         error: null,
       },
     } as any);
-    const onClickAsset = jest.fn();
+    const onClickAsset = vi.fn();
     render(
       <Wrapper
         state={{
@@ -655,7 +656,7 @@ describe("SwapAsset destination: a pick before the account data resolves", () =>
           selectionType="destination"
           hiddenAssets={[]}
           onClickAsset={onClickAsset}
-          goBack={jest.fn()}
+          goBack={vi.fn()}
         />
       </Wrapper>,
     );
@@ -685,13 +686,13 @@ describe("SwapAsset destination: View details", () => {
   };
 
   const mockLookup = (popular: any[], yourTokens: any[] = []) => {
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: resolvedFromState,
-      fetchData: jest.fn().mockResolvedValue(undefined),
-      filterBalances: jest.fn(),
+      fetchData: vi.fn().mockResolvedValue(undefined),
+      filterBalances: vi.fn(),
     } as any);
-    jest.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
-      fetchData: jest.fn().mockResolvedValue(undefined),
+    vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
+      fetchData: vi.fn().mockResolvedValue(undefined),
       state: {
         state: RequestState.SUCCESS,
         data: {
@@ -711,12 +712,12 @@ describe("SwapAsset destination: View details", () => {
 
   beforeEach(() => mockLookup([usdcRecord]));
 
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   const renderPicker = (
     priceHistory: boolean,
     mainnet = true,
-    onClickAsset: jest.Mock = jest.fn(),
+    onClickAsset: Mock = vi.fn(),
   ) =>
     render(
       <Wrapper
@@ -738,13 +739,13 @@ describe("SwapAsset destination: View details", () => {
           selectionType="destination"
           hiddenAssets={[]}
           onClickAsset={onClickAsset}
-          goBack={jest.fn()}
+          goBack={vi.fn()}
         />
       </Wrapper>,
     );
 
   it("Swap to in the sheet picks the token as the row would, and closes the sheet", async () => {
-    const onClickAsset = jest.fn();
+    const onClickAsset = vi.fn();
     renderPicker(true, true, onClickAsset);
 
     fireEvent.click(
@@ -805,8 +806,8 @@ describe("SwapAsset destination: View details", () => {
   });
 
   it("hiding from the sheet reloads the picker and tells the caller which token left", async () => {
-    const onAssetHiddenOrRemoved = jest.fn();
-    const fromFetchData = jest.fn().mockResolvedValue(undefined);
+    const onAssetHiddenOrRemoved = vi.fn();
+    const fromFetchData = vi.fn().mockResolvedValue(undefined);
     const heldUsdc = {
       ...usdcRecord,
       isHeld: true,
@@ -814,7 +815,7 @@ describe("SwapAsset destination: View details", () => {
       tokenAmount: "12.5",
     };
     mockLookup([], [heldUsdc]);
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: {
         ...resolvedFromState,
         data: {
@@ -831,7 +832,7 @@ describe("SwapAsset destination: View details", () => {
         },
       },
       fetchData: fromFetchData,
-      filterBalances: jest.fn(),
+      filterBalances: vi.fn(),
     } as any);
     render(
       <Wrapper
@@ -850,8 +851,8 @@ describe("SwapAsset destination: View details", () => {
         <SwapAsset
           selectionType="destination"
           hiddenAssets={[]}
-          onClickAsset={jest.fn()}
-          goBack={jest.fn()}
+          onClickAsset={vi.fn()}
+          goBack={vi.fn()}
           onAssetHiddenOrRemoved={onAssetHiddenOrRemoved}
         />
       </Wrapper>,
@@ -874,14 +875,14 @@ describe("SwapAsset destination: View details", () => {
       balances: { balances: [], icons: {} },
       tokenPrices: {},
     };
-    const fromFetchData = jest.fn().mockResolvedValue(reloaded);
-    const lookupFetchData = jest.fn().mockResolvedValue(undefined);
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    const fromFetchData = vi.fn().mockResolvedValue(reloaded);
+    const lookupFetchData = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: resolvedFromState,
       fetchData: fromFetchData,
-      filterBalances: jest.fn(),
+      filterBalances: vi.fn(),
     } as any);
-    jest.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
+    vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
       fetchData: lookupFetchData,
       state: {
         state: RequestState.SUCCESS,
@@ -926,14 +927,14 @@ describe("SwapAsset destination: View details", () => {
       tokenPrices: {},
     };
     let resolveReload: (v: unknown) => void = () => undefined;
-    const fromFetchData = jest.fn().mockResolvedValue(undefined);
-    const lookupFetchData = jest.fn().mockResolvedValue(undefined);
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    const fromFetchData = vi.fn().mockResolvedValue(undefined);
+    const lookupFetchData = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: resolvedFromState,
       fetchData: fromFetchData,
-      filterBalances: jest.fn(),
+      filterBalances: vi.fn(),
     } as any);
-    jest.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
+    vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
       fetchData: lookupFetchData,
       state: {
         state: RequestState.SUCCESS,
@@ -982,10 +983,10 @@ describe("SwapAsset destination: View details", () => {
   });
 
   it("shows the loader, not pickable rows, while the account data reloads", () => {
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: { state: RequestState.LOADING, data: null, error: null },
-      fetchData: jest.fn().mockResolvedValue(undefined),
-      filterBalances: jest.fn(),
+      fetchData: vi.fn().mockResolvedValue(undefined),
+      filterBalances: vi.fn(),
     } as any);
     const { container } = renderPicker(true);
 
@@ -1003,7 +1004,7 @@ describe("SwapAsset destination: View details", () => {
     };
     mockLookup([], [heldUsdc]);
     // A funded account, or the picker treats it as new and hides Your tokens.
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: {
         ...resolvedFromState,
         data: {
@@ -1019,8 +1020,8 @@ describe("SwapAsset destination: View details", () => {
           },
         },
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
-      filterBalances: jest.fn(),
+      fetchData: vi.fn().mockResolvedValue(undefined),
+      filterBalances: vi.fn(),
     } as any);
     renderPicker(true);
 
@@ -1138,7 +1139,7 @@ describe("SwapAsset source: View details", () => {
   };
 
   beforeEach(() => {
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: {
         ...resolvedFromState,
         data: {
@@ -1148,21 +1149,18 @@ describe("SwapAsset source: View details", () => {
           filteredBalances: [heldUsdc],
         },
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
-      filterBalances: jest.fn(),
+      fetchData: vi.fn().mockResolvedValue(undefined),
+      filterBalances: vi.fn(),
     } as any);
-    jest.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
-      fetchData: jest.fn().mockResolvedValue(undefined),
+    vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
+      fetchData: vi.fn().mockResolvedValue(undefined),
       state: { state: RequestState.IDLE, data: null, error: null },
     } as any);
   });
 
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
-  const renderSourcePicker = (
-    priceHistory: boolean,
-    onClickAsset = jest.fn(),
-  ) =>
+  const renderSourcePicker = (priceHistory: boolean, onClickAsset = vi.fn()) =>
     render(
       <Wrapper
         state={{
@@ -1181,13 +1179,13 @@ describe("SwapAsset source: View details", () => {
           selectionType="source"
           hiddenAssets={[]}
           onClickAsset={onClickAsset}
-          goBack={jest.fn()}
+          goBack={vi.fn()}
         />
       </Wrapper>,
     );
 
   it("Swap from in the sheet picks the held token as its row would, and closes the sheet", () => {
-    const onClickAsset = jest.fn();
+    const onClickAsset = vi.fn();
     renderSourcePicker(true, onClickAsset);
 
     fireEvent.click(screen.getByTestId("SwapTokenRow-USDC-view-details"));
@@ -1205,7 +1203,7 @@ describe("SwapAsset source: View details", () => {
   });
 
   it("Swap from in the sheet reports the search section when opened during a search", () => {
-    const onClickAsset = jest.fn();
+    const onClickAsset = vi.fn();
     renderSourcePicker(true, onClickAsset);
     fireEvent.change(screen.getByTestId("swap-from-search"), {
       target: { value: "US" },
@@ -1222,8 +1220,8 @@ describe("SwapAsset source: View details", () => {
   });
 
   it("with a search typed, a hide reloads the source list with that search applied", async () => {
-    const fromFetchData = jest.fn().mockResolvedValue(undefined);
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    const fromFetchData = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: {
         ...resolvedFromState,
         data: {
@@ -1233,7 +1231,7 @@ describe("SwapAsset source: View details", () => {
         },
       },
       fetchData: fromFetchData,
-      filterBalances: jest.fn(),
+      filterBalances: vi.fn(),
     } as any);
     renderSourcePicker(true);
     fireEvent.change(screen.getByTestId("swap-from-search"), {
@@ -1279,16 +1277,16 @@ describe("SwapAsset destination: contract tokens", () => {
     requiresTrustline: true,
   };
 
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   const renderPicker = (networkDetails: typeof MAINNET_NETWORK_DETAILS) => {
-    jest.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
+    vi.spyOn(UseSwapFromData, "useGetSwapFromData").mockReturnValue({
       state: resolvedFromState,
-      fetchData: jest.fn().mockResolvedValue(undefined),
-      filterBalances: jest.fn(),
+      fetchData: vi.fn().mockResolvedValue(undefined),
+      filterBalances: vi.fn(),
     } as any);
-    jest.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
-      fetchData: jest.fn().mockResolvedValue(undefined),
+    vi.spyOn(UseSwapTokenLookup, "useSwapTokenLookup").mockReturnValue({
+      fetchData: vi.fn().mockResolvedValue(undefined),
       state: {
         state: RequestState.SUCCESS,
         data: {
@@ -1309,8 +1307,8 @@ describe("SwapAsset destination: contract tokens", () => {
         <SwapAsset
           selectionType="destination"
           hiddenAssets={[]}
-          onClickAsset={jest.fn()}
-          goBack={jest.fn()}
+          onClickAsset={vi.fn()}
+          goBack={vi.fn()}
         />
       </Wrapper>,
     );

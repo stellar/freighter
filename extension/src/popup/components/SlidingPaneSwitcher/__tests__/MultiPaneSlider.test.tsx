@@ -9,7 +9,7 @@ describe("MultiPaneSlider", () => {
   // The Account view does this when a `?tab=` link names a tab that is then
   // gated off: it switches away and straight back before the slide finishes.
   it("settles on one pane when the active index returns before the slide ends", () => {
-    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const { container, rerender } = render(
         <MultiPaneSlider panes={panes} activeIndex={0} />,

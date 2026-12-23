@@ -4,11 +4,11 @@ describe("isCacheValid", () => {
   const NOW = 1_800_000_000_000;
 
   beforeEach(() => {
-    jest.spyOn(Date, "now").mockReturnValue(NOW);
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("defaults to the 3-minute window when no override is given", () => {

@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import {
   schemaValidatedAssetList,
   __resetSep0042SchemaCache,
@@ -5,8 +6,8 @@ import {
 import { AssetListResponse } from "@shared/constants/soroban/asset-list";
 import { SEP0042_ASSETLIST_SCHEMA } from "./fixtures/sep0042-assetlist.schema";
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
 import { captureException } from "@sentry/browser";
@@ -39,17 +40,17 @@ const baseList = (overrides: Record<string, unknown> = {}): AssetListResponse =>
 
 describe("schemaValidatedAssetList", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     // The schema is memoized across validations, so clear the cache between
     // cases (each mocks its own fetch response).
     __resetSep0042SchemaCache();
     // The SEP-0042 schema is fetched over the network; return the fixture
     // so validation is deterministic and offline.
-    global.fetch = jest.fn().mockResolvedValue({
+    global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => SEP0042_ASSETLIST_SCHEMA,
-    }) as jest.Mock;
+    }) as Mock;
   });
 
   it("accepts 'mainnet' as a network value", async () => {
@@ -113,7 +114,7 @@ describe("schemaValidatedAssetList", () => {
   });
 
   it("returns empty assets and null errors when the schema cannot be fetched", async () => {
-    (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 500 });
+    (global.fetch as Mock).mockResolvedValue({ ok: false, status: 500 });
     const result = await schemaValidatedAssetList(baseList());
     expect(result.assets).toHaveLength(0);
     expect(result.errors).toBeNull();

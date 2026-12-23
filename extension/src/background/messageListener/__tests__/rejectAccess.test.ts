@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { SERVICE_TYPES } from "@shared/constants/services";
 import {
   ResponseQueue,
@@ -10,24 +11,24 @@ import { captureException } from "@sentry/browser";
 const MOCK_PUBLIC_KEY =
   "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF";
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
 describe("rejectAccess handler", () => {
   let responseQueue: ResponseQueue<RejectAccessResponse>;
-  let mockResponseFn: jest.Mock;
+  let mockResponseFn: Mock;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     responseQueue = [];
-    mockResponseFn = jest.fn();
+    mockResponseFn = vi.fn();
   });
 
   it("finds the correct response by uuid and rejects it", () => {
-    const mockResponseFn1 = jest.fn();
-    const mockResponseFn2 = jest.fn();
-    const mockResponseFn3 = jest.fn();
+    const mockResponseFn1 = vi.fn();
+    const mockResponseFn2 = vi.fn();
+    const mockResponseFn3 = vi.fn();
 
     responseQueue.push(
       { response: mockResponseFn1, uuid: "uuid-1", createdAt: Date.now() },
@@ -102,9 +103,9 @@ describe("rejectAccess handler", () => {
   });
 
   it("removes only the matched item from a multi-item queue", () => {
-    const mockResponseFn1 = jest.fn();
-    const mockResponseFn2 = jest.fn();
-    const mockResponseFn3 = jest.fn();
+    const mockResponseFn1 = vi.fn();
+    const mockResponseFn2 = vi.fn();
+    const mockResponseFn3 = vi.fn();
 
     responseQueue.push(
       { response: mockResponseFn1, uuid: "aaa", createdAt: Date.now() },
@@ -150,8 +151,8 @@ describe("rejectAccess handler", () => {
   });
 
   it("processes first matching uuid when multiple items have same uuid", () => {
-    const mockResponseFn1 = jest.fn();
-    const mockResponseFn2 = jest.fn();
+    const mockResponseFn1 = vi.fn();
+    const mockResponseFn2 = vi.fn();
 
     responseQueue.push(
       { response: mockResponseFn1, uuid: "uuid-1", createdAt: Date.now() },

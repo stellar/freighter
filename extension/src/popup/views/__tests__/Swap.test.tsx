@@ -97,43 +97,41 @@ const swapMaliciousMockBalances = {
   isFunded: true,
   subentryCount: 1,
 };
-jest
-  .spyOn(ApiInternal, "getHiddenAssets")
-  .mockImplementation(() =>
-    Promise.resolve({ hiddenAssets: {}, networkName: "", error: "" }),
-  );
+vi.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
+  Promise.resolve({ hiddenAssets: {}, networkName: "", error: "" }),
+);
 
-jest
-  .spyOn(ApiInternal, "getAccountBalances")
-  .mockImplementation(() => Promise.resolve(swapMockBalances));
+vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+  Promise.resolve(swapMockBalances),
+);
 
-jest
-  .spyOn(ApiInternal, "getAssetIcons")
-  .mockImplementation(() => Promise.resolve({}));
+vi.spyOn(ApiInternal, "getAssetIcons").mockImplementation(() =>
+  Promise.resolve({}),
+);
 
-jest
-  .spyOn(ApiInternal, "getAccountHistory")
-  .mockImplementation(() => Promise.resolve([]));
+vi.spyOn(ApiInternal, "getAccountHistory").mockImplementation(() =>
+  Promise.resolve([]),
+);
 
-jest
-  .spyOn(GetIconHelper, "getIconUrlFromIssuer")
-  .mockImplementation(() => Promise.resolve("icon_url"));
+vi.spyOn(GetIconHelper, "getIconUrlFromIssuer").mockImplementation(() =>
+  Promise.resolve("icon_url"),
+);
 
-jest.spyOn(ApiInternal, "signFreighterTransaction").mockImplementation(() =>
+vi.spyOn(ApiInternal, "signFreighterTransaction").mockImplementation(() =>
   Promise.resolve({
     signedTransaction:
       "AAAAAgAAAADaBSz5rQFDZHNdV8//w/Yiy11vE1ZxGJ8QD8j7HUtNEwAAAGQAAAAAAAAAAQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAADaBSz5rQFDZHNdV8//w/Yiy11vE1ZxGJ8QD8j7HUtNEwAAAAAAAAAAAvrwgAAAAAAAAAABHUtNEwAAAEBY/jSiXJNsA2NpiXrOi6Ll6RiIY7v8QZEEZviM8HmmzeI4FBP9wGZm7YMorQue+DK9KI5BEXDt3hi0VOA9gD8A",
   }),
 );
 
-jest.spyOn(UseNetworkFees, "useNetworkFees").mockImplementation(() => ({
+vi.spyOn(UseNetworkFees, "useNetworkFees").mockImplementation(() => ({
   recommendedFee: "0.00001",
   networkCongestion: UseNetworkFees.NetworkCongestion.MEDIUM,
   fetchData: () => Promise.resolve({ recommendedFee: "00.1" }),
   isLoading: false,
 }));
 
-jest.spyOn(BlockaidHelpers, "useScanTx").mockImplementation(() => {
+vi.spyOn(BlockaidHelpers, "useScanTx").mockImplementation(() => {
   return {
     scanTx: () => Promise.resolve(null),
     isLoading: false,
@@ -143,7 +141,7 @@ jest.spyOn(BlockaidHelpers, "useScanTx").mockImplementation(() => {
   };
 });
 
-jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
+vi.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
   Promise.resolve({
     hasPrivateKey: true,
     publicKey: "G1",
@@ -154,7 +152,7 @@ jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
   }),
 );
 
-jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
   Promise.resolve({
     networkDetails: TESTNET_NETWORK_DETAILS,
     networksList: DEFAULT_NETWORKS,
@@ -181,9 +179,9 @@ jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
   }),
 );
 
-jest.mock("popup/helpers/horizonGetBestPath", () => ({
+vi.mock("popup/helpers/horizonGetBestPath", () => ({
   get horizonGetBestPath() {
-    return jest.fn(() => ({
+    return vi.fn(() => ({
       path: [
         {
           asset_code: "TEST",
@@ -205,12 +203,14 @@ jest.mock("popup/helpers/horizonGetBestPath", () => ({
   },
 }));
 
-jest.mock("lodash/debounce", () => jest.fn((fn) => fn));
+vi.mock("lodash/debounce", () => ({ default: vi.fn((fn) => fn) }));
 
-jest.mock("stellar-sdk", () => {
-  const original = jest.requireActual("stellar-sdk");
+vi.mock("stellar-sdk", async () => {
+  const original =
+    await vi.importActual<typeof import("stellar-sdk")>("stellar-sdk");
   return {
     Asset: original.Asset,
+    BASE_FEE: original.BASE_FEE,
     Operation: original.Operation,
     TransactionBuilder: original.TransactionBuilder,
     Networks: original.Networks,
@@ -229,11 +229,13 @@ jest.mock("stellar-sdk", () => {
   };
 });
 
-const publicKey = "GCXRLIZUQNZ3YYJDGX6Z445P7FG5WXT7UILBO5CFIYYM7Z7YTIOELC6O";
+const publicKey = vi.hoisted(
+  () => "GCXRLIZUQNZ3YYJDGX6Z445P7FG5WXT7UILBO5CFIYYM7Z7YTIOELC6O",
+);
 
 describe.skip("Swap", () => {
   beforeEach(() => {
-    jest.spyOn(global, "fetch").mockImplementation(() =>
+    vi.spyOn(global, "fetch").mockImplementation(() =>
       Promise.resolve({
         ok: true,
         json: async () => ({}),
@@ -244,7 +246,7 @@ describe.skip("Swap", () => {
   afterEach(() => {});
 
   afterAll(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("renders swap view initial state", async () => {
@@ -305,13 +307,13 @@ describe.skip("Swap", () => {
   });
 
   it("renders swap view with malicious asset", async () => {
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(swapMaliciousMockBalances));
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(swapMaliciousMockBalances),
+    );
 
-    jest
-      .spyOn(ApiInternal, "getAssetIcons")
-      .mockImplementation(() => Promise.resolve({}));
+    vi.spyOn(ApiInternal, "getAssetIcons").mockImplementation(() =>
+      Promise.resolve({}),
+    );
 
     render(
       <Wrapper
@@ -423,9 +425,9 @@ describe.skip("Swap", () => {
   });
 
   it("swap custom amount", async () => {
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(swapMockBalances));
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(swapMockBalances),
+    );
 
     render(
       <Wrapper

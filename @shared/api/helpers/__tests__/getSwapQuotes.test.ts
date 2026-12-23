@@ -1,11 +1,12 @@
+import type { Mock } from "vitest";
 import { captureException } from "@sentry/browser";
 
 import { getSwapQuotes, SwapQuotesError } from "../getSwapQuotes";
 import { fetchBackendV2 } from "../fetchBackendV2";
 
-jest.mock("../fetchBackendV2");
-jest.mock("@sentry/browser", () => ({ captureException: jest.fn() }));
-const mockedFetch = fetchBackendV2 as jest.Mock;
+vi.mock("../fetchBackendV2");
+vi.mock("@sentry/browser", () => ({ captureException: vi.fn() }));
+const mockedFetch = fetchBackendV2 as Mock;
 
 const ACCOUNT = "GCXRLIZUQNZ3YYJDGX6Z445P7FG5WXT7UILBO5CFIYYM7Z7YTIOELC6O";
 const USDC = "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
@@ -38,7 +39,7 @@ const quotes = {
 };
 
 describe("getSwapQuotes", () => {
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => vi.clearAllMocks());
 
   it("POSTs the quote request to /swap/quotes with the network in the query", async () => {
     mockedFetch.mockResolvedValue({ status: 200, body: { data: quotes } });

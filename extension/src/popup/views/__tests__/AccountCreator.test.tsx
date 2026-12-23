@@ -19,7 +19,7 @@ import { SettingsState } from "@shared/api/types";
 import { DEFAULT_ASSETS_LISTS } from "@shared/constants/soroban/asset-list";
 import { DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES } from "@shared/constants/autoLock";
 
-jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
+vi.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
   Promise.resolve({
     hasPrivateKey: true,
     publicKey: TEST_PUBLIC_KEY,
@@ -30,7 +30,7 @@ jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
   }),
 );
 
-jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
   Promise.resolve({
     networkDetails: TESTNET_NETWORK_DETAILS,
     networksList: DEFAULT_NETWORKS,
@@ -59,7 +59,7 @@ jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
 
 describe("Account Creator View", () => {
   afterAll(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("renders", async () => {
@@ -163,7 +163,7 @@ describe("Account Creator View", () => {
   });
 
   it("creates account", async () => {
-    const mockShowBackup = jest
+    const mockShowBackup = vi
       .spyOn(internalApi, "createAccount")
       .mockImplementation(() =>
         Promise.resolve({
@@ -220,7 +220,7 @@ describe("Account Creator View", () => {
   });
 
   it("warns before replacing an existing wallet", async () => {
-    const createAccountSpy = jest
+    const createAccountSpy = vi
       .spyOn(internalApi, "createAccount")
       .mockResolvedValue({
         publicKey: "",
@@ -282,7 +282,7 @@ describe("Account Creator View", () => {
   });
 
   it("still warns when the user left onboarding unfinished", async () => {
-    jest.spyOn(ApiInternal, "loadAccount").mockResolvedValueOnce({
+    vi.spyOn(ApiInternal, "loadAccount").mockResolvedValueOnce({
       hasPrivateKey: false,
       publicKey: "",
       applicationState: APPLICATION_STATE.PASSWORD_CREATED,

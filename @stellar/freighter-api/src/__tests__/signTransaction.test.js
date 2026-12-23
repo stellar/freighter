@@ -6,13 +6,15 @@ import { signTransaction } from "../signTransaction";
 describe("signTransaction", () => {
   it("returns a transaction", async () => {
     const TEST_TRANSACTION = "AAA";
-    extensionMessaging.sendMessageToContentScript = jest.fn().mockReturnValue({
+    vi.spyOn(extensionMessaging, "sendMessageToContentScript").mockReturnValue({
       signedTransaction: TEST_TRANSACTION,
       signerAddress: "baz",
     });
-    ApiExternal.requestAllowedStatus = jest.fn().mockImplementationOnce(() => ({
-      isAllowed: true,
-    }));
+    vi.spyOn(ApiExternal, "requestAllowedStatus").mockImplementationOnce(
+      () => ({
+        isAllowed: true,
+      }),
+    );
     const transaction = await signTransaction();
     expect(transaction).toEqual({
       signedTxXdr: TEST_TRANSACTION,
@@ -20,12 +22,14 @@ describe("signTransaction", () => {
     });
   });
   it("returns a generic error", async () => {
-    extensionMessaging.sendMessageToContentScript = jest
-      .fn()
-      .mockReturnValue({ apiError: "baz" });
-    ApiExternal.requestAllowedStatus = jest.fn().mockImplementationOnce(() => ({
-      isAllowed: true,
-    }));
+    vi.spyOn(extensionMessaging, "sendMessageToContentScript").mockReturnValue({
+      apiError: "baz",
+    });
+    vi.spyOn(ApiExternal, "requestAllowedStatus").mockImplementationOnce(
+      () => ({
+        isAllowed: true,
+      }),
+    );
     const transaction = await signTransaction();
 
     expect(transaction).toEqual({

@@ -1,3 +1,4 @@
+import type { Mock, MockInstance } from "vitest";
 import React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import {
@@ -27,18 +28,20 @@ import { SidebarSigningListener } from "../SidebarSigningListener";
 // background decides whether to close it (background/helpers/sidebarClose.ts)
 // and sends SIDEBAR_CLOSE.
 
-jest.mock("webextension-polyfill", () => ({
-  runtime: {
-    id: "freighter",
-    connect: jest.fn(),
+vi.mock("webextension-polyfill", () => ({
+  default: {
+    runtime: {
+      id: "freighter",
+      connect: vi.fn(),
+    },
+    windows: { getCurrent: vi.fn(() => Promise.resolve({ id: 1 })) },
+    // A side panel is not a tab.
+    tabs: { getCurrent: vi.fn(() => Promise.resolve(undefined)) },
   },
-  windows: { getCurrent: jest.fn(() => Promise.resolve({ id: 1 })) },
-  // A side panel is not a tab.
-  tabs: { getCurrent: jest.fn(() => Promise.resolve(undefined)) },
 }));
 
-jest.mock("@shared/api/internal", () => ({
-  rejectSigningRequest: jest.fn(() => Promise.resolve({})),
+vi.mock("@shared/api/internal", () => ({
+  rejectSigningRequest: vi.fn(() => Promise.resolve({})),
 }));
 
 const jsdomClose = window.close;
@@ -57,21 +60,21 @@ const LocationSpy = () => {
 
 const makePort = () => {
   const p = {
-    postMessage: jest.fn(),
-    disconnect: jest.fn(),
+    postMessage: vi.fn(),
+    disconnect: vi.fn(),
     onMessage: {
       handler: (() => undefined) as (message: unknown) => void,
       addListener: (fn: (message: unknown) => void) => {
         p.onMessage.handler = fn;
       },
-      removeListener: jest.fn(),
+      removeListener: vi.fn(),
     },
     onDisconnect: {
       handler: () => undefined as void,
       addListener: (fn: () => void) => {
         p.onDisconnect.handler = fn;
       },
-      removeListener: jest.fn(),
+      removeListener: vi.fn(),
     },
   };
   return p;
@@ -81,7 +84,7 @@ const portHandler = (message: unknown) => port.onMessage.handler(message);
 
 const renderListener = () => {
   port = makePort();
-  (browser.runtime.connect as jest.Mock).mockImplementation(() => port);
+  (browser.runtime.connect as Mock).mockImplementation(() => port);
   return render(
     <MemoryRouter initialEntries={[ROUTES.account]}>
       <SidebarSigningListener />
@@ -112,20 +115,18 @@ const doneMessages = () =>
   );
 
 describe("SidebarSigningListener request done", () => {
-  let nativeClose: jest.SpyInstance;
+  let nativeClose: MockInstance;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     window.location.hash = "";
-    nativeClose = jest
-      .spyOn(window, "close")
-      .mockImplementation(() => undefined);
+    nativeClose = vi.spyOn(window, "close").mockImplementation(() => undefined);
     renderListener();
   });
 
   afterEach(() => {
     cleanup();
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
     window.close = jsdomClose;
     window.location.hash = "";
   });
@@ -190,7 +191,7 @@ const flushPromises = async () => {
 
 describe("SidebarSigningListener port", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   afterEach(() => {
@@ -202,7 +203,7 @@ describe("SidebarSigningListener port", () => {
     renderListener();
     const firstPort = port;
     const secondPort = makePort();
-    (browser.runtime.connect as jest.Mock).mockImplementation(() => {
+    (browser.runtime.connect as Mock).mockImplementation(() => {
       port = secondPort;
       return secondPort;
     });
@@ -225,7 +226,7 @@ describe("SidebarSigningListener port", () => {
     const firstPort = port;
     receive({ type: SIDEBAR_OPENED_BY_HANDOFF });
     const secondPort = makePort();
-    (browser.runtime.connect as jest.Mock).mockImplementation(() => {
+    (browser.runtime.connect as Mock).mockImplementation(() => {
       port = secondPort;
       return secondPort;
     });
@@ -241,7 +242,7 @@ describe("SidebarSigningListener port", () => {
   });
 
   it("doesn't reconnect in a tab, where the background turns it away", async () => {
-    (browser.tabs.getCurrent as jest.Mock).mockResolvedValueOnce({ id: 7 });
+    (browser.tabs.getCurrent as Mock).mockResolvedValueOnce({ id: 7 });
     renderListener();
 
     act(() => port.onDisconnect.handler());
@@ -265,9 +266,9 @@ describe("SidebarSigningListener leaving a request", () => {
   let onLeft = () => undefined as void;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     window.location.hash = "";
-    jest.spyOn(window, "close").mockImplementation(() => undefined);
+    vi.spyOn(window, "close").mockImplementation(() => undefined);
     setSidebarRequestLeaveHandler((callback) => {
       onLeft = callback;
     });
@@ -280,7 +281,7 @@ describe("SidebarSigningListener leaving a request", () => {
   afterEach(() => {
     cleanup();
     setSidebarRequestLeaveHandler(null);
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
     window.close = jsdomClose;
     window.location.hash = "";
   });
@@ -342,7 +343,7 @@ describe("SidebarSigningListener New Signing Request screen", () => {
     `${ROUTES.signMessage}?${encodeObject({ uuid })}`;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     renderListener();
   });
 

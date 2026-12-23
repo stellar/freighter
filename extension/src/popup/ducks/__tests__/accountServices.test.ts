@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { combineReducers, configureStore } from "@reduxjs/toolkit";
 
 import * as internalApi from "@shared/api/internal";
@@ -15,9 +16,11 @@ import {
   resetWallet,
 } from "../accountServices";
 
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  resetWallet: jest.fn(),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  resetWallet: vi.fn(),
 }));
 
 const makeStore = () =>
@@ -62,7 +65,7 @@ describe("accountServices lockAccount reducer", () => {
 
 describe("accountServices resetWallet", () => {
   it("clears the analytics state of the erased wallet from page storage", async () => {
-    (internalApi.resetWallet as jest.Mock).mockResolvedValue({});
+    (internalApi.resetWallet as Mock).mockResolvedValue({});
     [
       METRICS_DATA,
       METRICS_USER_ID,

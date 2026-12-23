@@ -58,11 +58,9 @@ const dataStorageAccess = (storageApi: DataStorageAccess.StorageOption) => {
 
 const mockStorage = new MockStorage();
 
-jest
-  .spyOn(DataStorageAccess, "dataStorageAccess")
-  .mockImplementation(() =>
-    dataStorageAccess(mockStorage as Storage["StorageArea"]),
-  );
+vi.spyOn(DataStorageAccess, "dataStorageAccess").mockImplementation(() =>
+  dataStorageAccess(mockStorage as Storage["StorageArea"]),
+);
 
 describe("Storage migrations", () => {
   afterEach(async () => {

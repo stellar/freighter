@@ -7,7 +7,7 @@ import { SheetHeaderLayout } from "popup/components/SheetHeader";
 
 describe("InfoSheetContent", () => {
   it("renders the shared header with a bare X and no badge", async () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     render(
       <InfoSheetContent
         data-testid="sheet"
@@ -33,7 +33,7 @@ describe("InfoSheetContent", () => {
 
   it("leaves the action button out when no label is given", () => {
     render(
-      <InfoSheetContent title="Unverified token" onClose={jest.fn()}>
+      <InfoSheetContent title="Unverified token" onClose={vi.fn()}>
         Body
       </InfoSheetContent>,
     );
@@ -43,7 +43,7 @@ describe("InfoSheetContent", () => {
   });
 
   it("pins the action in the footer and dismisses with it by default", async () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     render(
       <InfoSheetContent
         data-testid="sheet"
@@ -65,8 +65,8 @@ describe("InfoSheetContent", () => {
   });
 
   it("stacks the header and runs a destructive action instead of dismissing", async () => {
-    const onClose = jest.fn();
-    const onAction = jest.fn();
+    const onClose = vi.fn();
+    const onAction = vi.fn();
     render(
       <InfoSheetContent
         data-testid="sheet"
@@ -100,8 +100,8 @@ describe("InfoSheetContent", () => {
         actionTestId="sheet-action"
         title="Forgot your password?"
         actionLabel="Reset wallet"
-        onAction={jest.fn()}
-        onClose={jest.fn()}
+        onAction={vi.fn()}
+        onClose={vi.fn()}
         isActionLoading
       >
         Body
@@ -118,7 +118,7 @@ describe("InfoSheetContent", () => {
         data-testid="sheet"
         title="Trustline"
         actionLabel="Got it"
-        onClose={jest.fn()}
+        onClose={vi.fn()}
       >
         Body
       </InfoSheetContent>,

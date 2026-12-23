@@ -1,24 +1,25 @@
+import type { Mock } from "vitest";
 import { getAnalyticsUserId } from "../analyticsUserId";
 import { getEncryptedTemporaryData } from "background/helpers/session";
 import { deriveAuthKeypair } from "@shared/api/helpers/deriveAuthKeypair";
 import { captureException } from "@sentry/browser";
 
-jest.mock("background/helpers/session", () => ({
-  getEncryptedTemporaryData: jest.fn(),
+vi.mock("background/helpers/session", () => ({
+  getEncryptedTemporaryData: vi.fn(),
 }));
-jest.mock("@shared/api/helpers/deriveAuthKeypair", () => ({
-  deriveAuthKeypair: jest.fn(),
+vi.mock("@shared/api/helpers/deriveAuthKeypair", () => ({
+  deriveAuthKeypair: vi.fn(),
 }));
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
-const mockTmp = getEncryptedTemporaryData as jest.Mock;
-const mockDerive = deriveAuthKeypair as jest.Mock;
-const mockCaptureException = captureException as jest.Mock;
+const mockTmp = getEncryptedTemporaryData as Mock;
+const mockDerive = deriveAuthKeypair as Mock;
+const mockCaptureException = captureException as Mock;
 
 describe("getAnalyticsUserId", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => vi.clearAllMocks());
 
   it("returns the public userId hex when unlocked", async () => {
     mockTmp.mockResolvedValue("test mnemonic phrase");

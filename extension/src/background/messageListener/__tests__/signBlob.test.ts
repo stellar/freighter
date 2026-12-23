@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { SERVICE_TYPES } from "@shared/constants/services";
 import {
   BlobQueue,
@@ -11,25 +12,25 @@ const MOCK_PUBLIC_KEY =
   "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF";
 const MOCK_SECRET = "SCZANGBA5YHTNYVVV3C7CAZMCLXPILHSE6PGYIGE2QHKDXUSUONTLHSK";
 
-jest.mock("background/helpers/session", () => ({
-  getEncryptedTemporaryData: jest.fn(),
+vi.mock("background/helpers/session", () => ({
+  getEncryptedTemporaryData: vi.fn(),
 }));
 
-jest.mock("background/helpers/account", () => ({
-  getNetworkDetails: jest.fn().mockResolvedValue({
+vi.mock("background/helpers/account", () => ({
+  getNetworkDetails: vi.fn().mockResolvedValue({
     networkPassphrase: "Test SDF Network ; September 2015",
   }),
 }));
 
-jest.mock("@shared/helpers/stellar", () => {
+vi.mock("@shared/helpers/stellar", () => {
   const signResult = Buffer.from("signed-blob");
   return {
-    getSdk: jest.fn().mockReturnValue({
+    getSdk: vi.fn().mockReturnValue({
       Keypair: {
         fromSecret: () => ({
           publicKey: () =>
             "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF",
-          sign: jest.fn().mockReturnValue(signResult),
+          sign: vi.fn().mockReturnValue(signResult),
         }),
       },
     }),
@@ -37,19 +38,19 @@ jest.mock("@shared/helpers/stellar", () => {
   };
 });
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
-jest.mock("helpers/stellar", () => ({
-  encodeSep53Message: jest.fn((msg: string) => Buffer.from(msg)),
+vi.mock("helpers/stellar", () => ({
+  encodeSep53Message: vi.fn((msg: string) => Buffer.from(msg)),
 }));
 
 const mockLocalStore = {
-  getItem: jest.fn().mockResolvedValue("mock-key-id"),
-  setItem: jest.fn(),
-  remove: jest.fn(),
-  clear: jest.fn(),
+  getItem: vi.fn().mockResolvedValue("mock-key-id"),
+  setItem: vi.fn(),
+  remove: vi.fn(),
+  clear: vi.fn(),
 } as any;
 
 const mockSessionStore = {} as any;
@@ -69,16 +70,18 @@ const makeBlobData = (uuid: string) => ({
 describe("signBlob handler", () => {
   let blobQueue: BlobQueue;
   let responseQueue: ResponseQueue<SignBlobResponse>;
-  let mockResponseFn: jest.Mock;
+  let mockResponseFn: Mock;
 
-  beforeEach(() => {
-    jest.clearAllMocks();
+  beforeEach(async () => {
+    vi.clearAllMocks();
     blobQueue = [];
     responseQueue = [];
-    mockResponseFn = jest.fn();
+    mockResponseFn = vi.fn();
 
-    const sessionModule = require("background/helpers/session");
-    sessionModule.getEncryptedTemporaryData.mockResolvedValue(MOCK_SECRET);
+    const sessionModule = await import("background/helpers/session");
+    vi.mocked(sessionModule.getEncryptedTemporaryData).mockResolvedValue(
+      MOCK_SECRET,
+    );
   });
 
   it("finds the correct blob by uuid and signs it", async () => {
@@ -224,8 +227,10 @@ describe("signBlob handler", () => {
   });
 
   it("returns session timeout error when no private key", async () => {
-    const sessionModule = require("background/helpers/session");
-    sessionModule.getEncryptedTemporaryData.mockResolvedValueOnce("");
+    const sessionModule = await import("background/helpers/session");
+    vi.mocked(sessionModule.getEncryptedTemporaryData).mockResolvedValueOnce(
+      "",
+    );
 
     const request: SignBlobMessage = {
       type: SERVICE_TYPES.SIGN_BLOB,
@@ -245,7 +250,7 @@ describe("signBlob handler", () => {
   });
 
   it("applies SEP-53 framing when apiVersion is legacy (3.0.0)", async () => {
-    const stellarHelpers = require("helpers/stellar");
+    const stellarHelpers = await import("helpers/stellar");
     blobQueue.push(makeBlobData("uuid-1"));
     responseQueue.push({
       response: mockResponseFn,
@@ -275,7 +280,7 @@ describe("signBlob handler", () => {
   });
 
   it("applies SEP-53 framing when apiVersion is missing", async () => {
-    const stellarHelpers = require("helpers/stellar");
+    const stellarHelpers = await import("helpers/stellar");
     blobQueue.push(makeBlobData("uuid-1"));
     responseQueue.push({
       response: mockResponseFn,
@@ -304,7 +309,7 @@ describe("signBlob handler", () => {
   });
 
   it("applies SEP-53 framing when apiVersion is current (5.0.0)", async () => {
-    const stellarHelpers = require("helpers/stellar");
+    const stellarHelpers = await import("helpers/stellar");
     blobQueue.push(makeBlobData("uuid-1"));
     responseQueue.push({
       response: mockResponseFn,

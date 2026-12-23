@@ -1,21 +1,23 @@
 import { importHardwareWallet } from "../handlers/importHardwareWallet";
 
-const mockStoreHardwareWalletAccount = jest.fn().mockResolvedValue(undefined);
-const mockGetBipPath = jest.fn().mockResolvedValue("m/44'/148'/0'");
+const mockStoreHardwareWalletAccount = vi.fn().mockResolvedValue(undefined);
+const mockGetBipPath = vi.hoisted(() =>
+  vi.fn().mockResolvedValue("m/44'/148'/0'"),
+);
 
-jest.mock("../helpers/store-hardware-wallet", () => ({
+vi.mock("../helpers/store-hardware-wallet", () => ({
   storeHardwareWalletAccount: (...args: unknown[]) =>
     mockStoreHardwareWalletAccount(...args),
 }));
 
-jest.mock("background/helpers/account", () => ({
+vi.mock("background/helpers/account", () => ({
   getBipPath: (...args: unknown[]) => mockGetBipPath(...args),
-  getIsHardwareWalletActive: jest.fn().mockResolvedValue(true),
+  getIsHardwareWalletActive: vi.fn().mockResolvedValue(true),
 }));
 
 describe("importHardwareWallet handler", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   // Regression: HW-only imports flip the session into the "HW-active"
@@ -25,16 +27,20 @@ describe("importHardwareWallet handler", () => {
   // auto-lock at all, contradicting the PR's stated security goal.
   it("arms the idle auto-lock alarm after storing the HW account", async () => {
     const sessionStore = {
-      dispatch: jest.fn(),
-      getState: jest.fn().mockReturnValue({
-        session: { publicKey: "GBHW", allAccounts: [], isHardwareWalletLocked: false },
+      dispatch: vi.fn(),
+      getState: vi.fn().mockReturnValue({
+        session: {
+          publicKey: "GBHW",
+          allAccounts: [],
+          isHardwareWalletLocked: false,
+        },
       }),
     } as any;
     const localStore = {
-      getItem: jest.fn().mockResolvedValue("hw:GBHW"),
+      getItem: vi.fn().mockResolvedValue("hw:GBHW"),
     } as any;
     const sessionTimer = {
-      startSession: jest.fn().mockResolvedValue(undefined),
+      startSession: vi.fn().mockResolvedValue(undefined),
     } as any;
 
     await importHardwareWallet({

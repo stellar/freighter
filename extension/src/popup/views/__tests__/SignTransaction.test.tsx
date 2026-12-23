@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { render, waitFor, screen, fireEvent } from "@testing-library/react";
 import { useLocation } from "react-router-dom";
@@ -41,32 +42,32 @@ import { WalletType } from "@shared/constants/hardwareWallet";
 import { sortBalances } from "popup/helpers/account";
 import { defaultBlockaidScanAssetResult } from "@shared/helpers/stellar";
 
-jest.setTimeout(20000);
+vi.setConfig({ testTimeout: 20000 });
 
-jest.mock("react-router-dom", () => ({
-  ...jest.requireActual("react-router-dom"),
-  useLocation: jest.fn(),
+vi.mock("react-router-dom", async () => ({
+  ...(await vi.importActual<typeof import("react-router-dom")>(
+    "react-router-dom",
+  )),
+  useLocation: vi.fn(),
 }));
 
-jest
-  .spyOn(ApiInternal, "getHiddenAssets")
-  .mockImplementation(() =>
-    Promise.resolve({ hiddenAssets: {}, networkName: "", error: "" }),
-  );
+vi.spyOn(ApiInternal, "getHiddenAssets").mockImplementation(() =>
+  Promise.resolve({ hiddenAssets: {}, networkName: "", error: "" }),
+);
 
-jest
-  .spyOn(ApiInternal, "getAccountBalances")
-  .mockImplementation(() => Promise.resolve(mockBalances));
+vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+  Promise.resolve(mockBalances),
+);
 
-jest
-  .spyOn(ApiInternal, "getAssetIcons")
-  .mockImplementation(() => Promise.resolve({}));
+vi.spyOn(ApiInternal, "getAssetIcons").mockImplementation(() =>
+  Promise.resolve({}),
+);
 
-jest
-  .spyOn(TokenListHelpers, "getCombinedAssetListData")
-  .mockImplementation(() => Promise.resolve([]));
+vi.spyOn(TokenListHelpers, "getCombinedAssetListData").mockImplementation(() =>
+  Promise.resolve([]),
+);
 
-jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
+vi.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
   Promise.resolve({
     hasPrivateKey: true,
     publicKey: mockAccounts[0].publicKey,
@@ -77,7 +78,7 @@ jest.spyOn(ApiInternal, "loadAccount").mockImplementation(() =>
   }),
 );
 
-jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
   Promise.resolve({
     networkDetails: FUTURENET_NETWORK_DETAILS,
     networksList: DEFAULT_NETWORKS,
@@ -104,19 +105,19 @@ jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
   }),
 );
 
-jest
-  .spyOn(UseIsDomainAllowed, "useIsDomainListedAllowed")
-  .mockImplementation(({}: { domain: string }) => ({
+vi.spyOn(UseIsDomainAllowed, "useIsDomainListedAllowed").mockImplementation(
+  ({}: { domain: string }) => ({
     isDomainListedAllowed: true,
-  }));
+  }),
+);
 
-jest.mock("helpers/metrics", () => ({
-  storeAccountMetricsData: jest.fn(),
-  registerHandler: jest.fn(),
-  storeBalanceMetricData: jest.fn(),
-  emitMetric: jest.fn(),
-  initAmplitude: jest.fn(),
-  metricsMiddleware: jest.fn(),
+vi.mock("helpers/metrics", () => ({
+  storeAccountMetricsData: vi.fn(),
+  registerHandler: vi.fn(),
+  storeBalanceMetricData: vi.fn(),
+  emitMetric: vi.fn(),
+  initAmplitude: vi.fn(),
+  metricsMiddleware: vi.fn(),
 }));
 
 const defaultSettingsState = {
@@ -171,7 +172,7 @@ const CLASSIC_TX_SOURCE =
 
 describe("SignTransactions", () => {
   beforeEach(() => {
-    jest.spyOn(global, "fetch").mockImplementation(() =>
+    vi.spyOn(global, "fetch").mockImplementation(() =>
       Promise.resolve({
         json: async () => ({
           decimals: 7,
@@ -181,7 +182,7 @@ describe("SignTransactions", () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   let currentSignTxDataMock = {
@@ -216,22 +217,22 @@ describe("SignTransactions", () => {
       },
       error: null,
     },
-    fetchData: jest.fn(),
+    fetchData: vi.fn(),
   } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-  jest.spyOn(SigningFlowHooks, "useSetupSigningFlow").mockReturnValue({
+  vi.spyOn(SigningFlowHooks, "useSetupSigningFlow").mockReturnValue({
     isConfirming: false,
     isHardwareWallet: false,
     isPasswordRequired: false,
-    handleApprove: jest.fn(),
+    handleApprove: vi.fn(),
     hwStatus: ShowOverlayStatus.IDLE,
-    rejectAndClose: jest.fn(),
-    setIsPasswordRequired: jest.fn(),
-    verifyPasswordThenSign: jest.fn(),
+    rejectAndClose: vi.fn(),
+    setIsPasswordRequired: vi.fn(),
+    verifyPasswordThenSign: vi.fn(),
     hardwareWalletType: WalletType.LEDGER,
   });
-  jest
-    .spyOn(SignTxDataHooks, "useGetSignTxData")
-    .mockReturnValue(currentSignTxDataMock);
+  vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+    currentSignTxDataMock,
+  );
 
   const searchObject = {
     accountToSign: mockAccounts[0].publicKey,
@@ -249,7 +250,7 @@ describe("SignTransactions", () => {
   const base64 = btoa(unescape(encodeURIComponent(jsonString)));
   const encodedSearch = `?${base64}`;
 
-  (useLocation as jest.Mock).mockReturnValue({
+  (useLocation as Mock).mockReturnValue({
     pathname: "/sign-transaction",
     search: encodedSearch,
     hash: "",
@@ -257,9 +258,9 @@ describe("SignTransactions", () => {
     key: "test-key",
   });
 
-  jest
-    .spyOn(ApiInternal, "getAccountBalances")
-    .mockImplementation(() => Promise.resolve(mockBalances));
+  vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+    Promise.resolve(mockBalances),
+  );
 
   it("renders", async () => {
     render(
@@ -321,12 +322,12 @@ describe("SignTransactions", () => {
         },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-    jest
-      .spyOn(SignTxDataHooks, "useGetSignTxData")
-      .mockReturnValue(currentSignTxDataMock);
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+      currentSignTxDataMock,
+    );
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: {
           ...defaultSettingsState.networkDetails,
@@ -361,7 +362,7 @@ describe("SignTransactions", () => {
       Networks.PUBLIC,
     ) as Transaction;
     const op = transaction.operations[0];
-    jest.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
+    vi.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
       ...mockTransactionInfo,
       transactionXdr: transactions.classic,
       transaction: {
@@ -433,12 +434,12 @@ describe("SignTransactions", () => {
         },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-    jest
-      .spyOn(SignTxDataHooks, "useGetSignTxData")
-      .mockReturnValue(currentSignTxDataMock);
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+      currentSignTxDataMock,
+    );
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: {
           ...defaultSettingsState.networkDetails,
@@ -477,7 +478,7 @@ describe("SignTransactions", () => {
       Networks.TESTNET,
     ) as Transaction;
     const op = transaction.operations[0];
-    jest.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
+    vi.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
       ...mockTransactionInfo,
       transactionXdr: transactions.classic,
       transaction: {
@@ -552,12 +553,12 @@ describe("SignTransactions", () => {
         },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-    jest
-      .spyOn(SignTxDataHooks, "useGetSignTxData")
-      .mockReturnValue(currentSignTxDataMock);
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+      currentSignTxDataMock,
+    );
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: {
           ...defaultSettingsState.networkDetails,
@@ -611,7 +612,7 @@ describe("SignTransactions", () => {
       innerTx,
       Networks.TESTNET,
     ).toXDR();
-    jest.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
+    vi.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
       ...mockTransactionInfo,
       transactionXdr: feeBumpXdr,
       transaction: {
@@ -695,12 +696,12 @@ describe("SignTransactions", () => {
         },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-    jest
-      .spyOn(SignTxDataHooks, "useGetSignTxData")
-      .mockReturnValue(currentSignTxDataMock);
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+      currentSignTxDataMock,
+    );
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: {
           ...defaultSettingsState.networkDetails,
@@ -753,7 +754,7 @@ describe("SignTransactions", () => {
       innerTx,
       Networks.TESTNET,
     ).toXDR();
-    jest.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
+    vi.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
       ...mockTransactionInfo,
       transactionXdr: feeBumpXdr,
       transaction: {
@@ -847,27 +848,27 @@ describe("SignTransactions", () => {
         },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-    jest.spyOn(SigningFlowHooks, "useSetupSigningFlow").mockReturnValue({
+    vi.spyOn(SigningFlowHooks, "useSetupSigningFlow").mockReturnValue({
       isConfirming: false,
       isHardwareWallet: false,
       isPasswordRequired: false,
-      handleApprove: jest.fn(),
+      handleApprove: vi.fn(),
       hwStatus: ShowOverlayStatus.IDLE,
-      rejectAndClose: jest.fn(),
-      setIsPasswordRequired: jest.fn(),
-      verifyPasswordThenSign: jest.fn(),
+      rejectAndClose: vi.fn(),
+      setIsPasswordRequired: vi.fn(),
+      verifyPasswordThenSign: vi.fn(),
       hardwareWalletType: WalletType.LEDGER,
     });
-    jest
-      .spyOn(SignTxDataHooks, "useGetSignTxData")
-      .mockReturnValue(currentSignTxDataMock);
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(mockBalancesEmpty));
+    vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+      currentSignTxDataMock,
+    );
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(mockBalancesEmpty),
+    );
 
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: {
           ...defaultSettingsState.networkDetails,
@@ -902,7 +903,7 @@ describe("SignTransactions", () => {
       Networks.PUBLIC,
     ) as Transaction;
     const op = transaction.operations[0];
-    jest.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
+    vi.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
       ...mockTransactionInfo,
       transactionXdr: transactions.classic,
       transaction: {
@@ -981,27 +982,27 @@ describe("SignTransactions", () => {
         },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-    jest.spyOn(SigningFlowHooks, "useSetupSigningFlow").mockReturnValue({
+    vi.spyOn(SigningFlowHooks, "useSetupSigningFlow").mockReturnValue({
       isConfirming: false,
       isHardwareWallet: false,
       isPasswordRequired: false,
-      handleApprove: jest.fn(),
+      handleApprove: vi.fn(),
       hwStatus: ShowOverlayStatus.IDLE,
-      rejectAndClose: jest.fn(),
-      setIsPasswordRequired: jest.fn(),
-      verifyPasswordThenSign: jest.fn(),
+      rejectAndClose: vi.fn(),
+      setIsPasswordRequired: vi.fn(),
+      verifyPasswordThenSign: vi.fn(),
       hardwareWalletType: WalletType.LEDGER,
     });
-    jest
-      .spyOn(SignTxDataHooks, "useGetSignTxData")
-      .mockReturnValue(currentSignTxDataMock);
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(mockBalancesEmpty));
+    vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+      currentSignTxDataMock,
+    );
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(mockBalancesEmpty),
+    );
 
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: {
           ...defaultSettingsState.networkDetails,
@@ -1036,7 +1037,7 @@ describe("SignTransactions", () => {
       Networks.PUBLIC,
     ) as Transaction;
     const op = transaction.operations[0];
-    jest.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
+    vi.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
       ...mockTransactionInfo,
       transactionXdr: transactions.classic,
       transaction: {
@@ -1107,12 +1108,12 @@ describe("SignTransactions", () => {
         },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-    jest
-      .spyOn(SignTxDataHooks, "useGetSignTxData")
-      .mockReturnValue(currentSignTxDataMock);
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+      currentSignTxDataMock,
+    );
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: {
           ...defaultSettingsState.networkDetails,
@@ -1151,7 +1152,7 @@ describe("SignTransactions", () => {
       Networks.TESTNET,
     ) as Transaction;
     const op = transaction.operations[0];
-    jest.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
+    vi.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
       ...mockTransactionInfo,
       transactionXdr: transactions.classic,
       transaction: {
@@ -1196,7 +1197,7 @@ describe("SignTransactions", () => {
     expect(screen.getByText("Confirm anyway")).toBeDefined();
   });
   it("keeps the malicious site verdict in the details sheet when a benign tx is expected to fail", async () => {
-    const getSiteSecurityStatesSpy = jest
+    const getSiteSecurityStatesSpy = vi
       .spyOn(BlockaidHelpers, "getSiteSecurityStates")
       .mockReturnValue({
         isMalicious: true,
@@ -1238,12 +1239,12 @@ describe("SignTransactions", () => {
         },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-    jest
-      .spyOn(SignTxDataHooks, "useGetSignTxData")
-      .mockReturnValue(currentSignTxDataMock);
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+      currentSignTxDataMock,
+    );
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: {
           ...defaultSettingsState.networkDetails,
@@ -1282,7 +1283,7 @@ describe("SignTransactions", () => {
       Networks.TESTNET,
     ) as Transaction;
     const op = transaction.operations[0];
-    jest.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
+    vi.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
       ...mockTransactionInfo,
       transactionXdr: transactions.classic,
       transaction: {
@@ -1367,12 +1368,12 @@ describe("SignTransactions", () => {
         },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-    jest
-      .spyOn(SignTxDataHooks, "useGetSignTxData")
-      .mockReturnValue(currentSignTxDataMock);
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+      currentSignTxDataMock,
+    );
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: {
           ...defaultSettingsState.networkDetails,
@@ -1411,7 +1412,7 @@ describe("SignTransactions", () => {
       Networks.TESTNET,
     ) as Transaction;
     const op = transaction.operations[0];
-    jest.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
+    vi.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
       ...mockTransactionInfo,
       transactionXdr: transactions.classic,
       transaction: {
@@ -1490,12 +1491,12 @@ describe("SignTransactions", () => {
         },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-    jest
-      .spyOn(SignTxDataHooks, "useGetSignTxData")
-      .mockReturnValue(currentSignTxDataMock);
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+      currentSignTxDataMock,
+    );
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: {
           ...defaultSettingsState.networkDetails,
@@ -1534,7 +1535,7 @@ describe("SignTransactions", () => {
       Networks.TESTNET,
     ) as Transaction;
     const op = transaction.operations[0];
-    jest.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
+    vi.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
       ...mockTransactionInfo,
       transactionXdr: transactions.classic,
       transaction: {
@@ -1607,12 +1608,12 @@ describe("SignTransactions", () => {
         },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-    jest
-      .spyOn(SignTxDataHooks, "useGetSignTxData")
-      .mockReturnValue(currentSignTxDataMock);
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+      currentSignTxDataMock,
+    );
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: {
           ...defaultSettingsState.networkDetails,
@@ -1651,7 +1652,7 @@ describe("SignTransactions", () => {
       Networks.TESTNET,
     ) as Transaction;
     const op = transaction.operations[0];
-    jest.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
+    vi.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
       ...mockTransactionInfo,
       transactionXdr: transactions.classic,
       transaction: {
@@ -1723,24 +1724,24 @@ describe("SignTransactions", () => {
         },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-    jest.spyOn(SigningFlowHooks, "useSetupSigningFlow").mockReturnValue({
+    vi.spyOn(SigningFlowHooks, "useSetupSigningFlow").mockReturnValue({
       isConfirming: false,
       isHardwareWallet: false,
       isPasswordRequired: false,
-      handleApprove: jest.fn(),
+      handleApprove: vi.fn(),
       hwStatus: ShowOverlayStatus.IDLE,
-      rejectAndClose: jest.fn(),
-      setIsPasswordRequired: jest.fn(),
-      verifyPasswordThenSign: jest.fn(),
+      rejectAndClose: vi.fn(),
+      setIsPasswordRequired: vi.fn(),
+      verifyPasswordThenSign: vi.fn(),
       hardwareWalletType: WalletType.LEDGER,
     });
-    jest
-      .spyOn(SignTxDataHooks, "useGetSignTxData")
-      .mockReturnValue(currentSignTxDataMock);
+    vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+      currentSignTxDataMock,
+    );
 
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: {
           ...defaultSettingsState.networkDetails,
@@ -1775,7 +1776,7 @@ describe("SignTransactions", () => {
       Networks.PUBLIC,
     ) as Transaction;
     const op = transaction.operations[0];
-    jest.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
+    vi.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
       ...mockTransactionInfo,
       transactionXdr: transactions.classic,
       transaction: {
@@ -1870,12 +1871,12 @@ describe("SignTransactions", () => {
         },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-    jest
-      .spyOn(SignTxDataHooks, "useGetSignTxData")
-      .mockReturnValue(currentSignTxDataMock);
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+      currentSignTxDataMock,
+    );
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: {
           ...defaultSettingsState.networkDetails,
@@ -1914,7 +1915,7 @@ describe("SignTransactions", () => {
       Networks.TESTNET,
     ) as Transaction;
     const op = transaction.operations[0];
-    jest.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
+    vi.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
       ...mockTransactionInfo,
       transactionXdr: transactions.classic,
       transaction: {
@@ -2045,12 +2046,12 @@ describe("SignTransactions", () => {
         },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-    jest
-      .spyOn(SignTxDataHooks, "useGetSignTxData")
-      .mockReturnValue(currentSignTxDataMock);
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+      currentSignTxDataMock,
+    );
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: {
           ...defaultSettingsState.networkDetails,
@@ -2089,7 +2090,7 @@ describe("SignTransactions", () => {
       Networks.TESTNET,
     ) as Transaction;
     const op = transaction.operations[0];
-    jest.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
+    vi.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
       ...mockTransactionInfo,
       transactionXdr: transactions.classic,
       transaction: {
@@ -2212,12 +2213,12 @@ describe("SignTransactions", () => {
         },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-    jest
-      .spyOn(SignTxDataHooks, "useGetSignTxData")
-      .mockReturnValue(currentSignTxDataMock);
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+      currentSignTxDataMock,
+    );
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: {
           ...defaultSettingsState.networkDetails,
@@ -2256,7 +2257,7 @@ describe("SignTransactions", () => {
       Networks.TESTNET,
     ) as Transaction;
     const op = transaction.operations[0];
-    jest.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
+    vi.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
       ...mockTransactionInfo,
       transactionXdr: transactions.classic,
       transaction: {
@@ -2336,12 +2337,12 @@ describe("SignTransactions", () => {
         },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-    jest
-      .spyOn(SignTxDataHooks, "useGetSignTxData")
-      .mockReturnValue(currentSignTxDataMock);
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+      currentSignTxDataMock,
+    );
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: {
           ...defaultSettingsState.networkDetails,
@@ -2390,7 +2391,7 @@ describe("SignTransactions", () => {
       .setTimeout(0)
       .build()
       .toXDR();
-    jest.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
+    vi.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
       ...mockTransactionInfo,
       transactionXdr: trustlineXdr,
       transaction: {
@@ -2470,12 +2471,12 @@ describe("SignTransactions", () => {
         },
         error: null,
       },
-      fetchData: jest.fn(),
+      fetchData: vi.fn(),
     } as ReturnType<typeof SignTxDataHooks.useGetSignTxData>;
-    jest
-      .spyOn(SignTxDataHooks, "useGetSignTxData")
-      .mockReturnValue(currentSignTxDataMock);
-    jest.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
+    vi.spyOn(SignTxDataHooks, "useGetSignTxData").mockReturnValue(
+      currentSignTxDataMock,
+    );
+    vi.spyOn(ApiInternal, "loadSettings").mockImplementation(() =>
       Promise.resolve({
         networkDetails: {
           ...defaultSettingsState.networkDetails,
@@ -2530,7 +2531,7 @@ describe("SignTransactions", () => {
       innerTx,
       Networks.TESTNET,
     ).toXDR();
-    jest.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
+    vi.spyOn(Stellar, "getTransactionInfo").mockImplementation(() => ({
       ...mockTransactionInfo,
       transactionXdr: trustlineXdr,
       transaction: {

@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -16,34 +17,30 @@ const USDC = `USDC:${USDC_ISSUER}`;
 
 // The sheet's steps are irrelevant to what a dismissal means; stub them so the
 // test is about the X and nothing else.
-jest.mock("popup/components/InternalTransaction/SubmitTransaction", () => ({
+vi.mock("popup/components/InternalTransaction/SubmitTransaction", () => ({
   TransactionConfirm: () => <div data-testid="stub-confirm" />,
 }));
 
-jest.mock("popup/components/swap/SwapAmount", () => ({
+vi.mock("popup/components/swap/SwapAmount", () => ({
   // Its token pill opens the source picker.
   SwapAmount: ({ goToEditSrc }: { goToEditSrc: () => void }) => (
     <button type="button" data-testid="stub-amount" onClick={goToEditSrc} />
   ),
 }));
 
-jest.mock("popup/components/swap/SwapAsset", () => ({
+vi.mock("popup/components/swap/SwapAsset", () => ({
   SwapAsset: () => <div data-testid="stub-asset" />,
 }));
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
-const renderSheet = ({
-  onDone,
-  onCancel,
-}: {
-  onDone: jest.Mock;
-  onCancel: jest.Mock;
-}) =>
+const renderSheet = ({ onDone, onCancel }: { onDone: Mock; onCancel: Mock }) =>
   render(
     <Wrapper
       routes={["/earn"]}
@@ -85,8 +82,8 @@ const settleSwap = () =>
 
 describe("EarnSwap dismissal", () => {
   it("reports a completion when the sheet is closed after the swap succeeded", async () => {
-    const onDone = jest.fn();
-    const onCancel = jest.fn();
+    const onDone = vi.fn();
+    const onCancel = vi.fn();
     renderSheet({ onDone, onCancel });
     settleSwap();
 
@@ -106,8 +103,8 @@ describe("EarnSwap dismissal", () => {
   });
 
   it("reports a cancellation when the sheet is closed before submitting", async () => {
-    const onDone = jest.fn();
-    const onCancel = jest.fn();
+    const onDone = vi.fn();
+    const onCancel = vi.fn();
     renderSheet({ onDone, onCancel });
 
     await userEvent.keyboard("{Escape}");
@@ -117,8 +114,8 @@ describe("EarnSwap dismissal", () => {
   });
 
   it("closes the amount step from the X at the top right", async () => {
-    const onDone = jest.fn();
-    const onCancel = jest.fn();
+    const onDone = vi.fn();
+    const onCancel = vi.fn();
     renderSheet({ onDone, onCancel });
 
     await userEvent.click(screen.getByTestId("earn-swap-close"));
@@ -128,7 +125,7 @@ describe("EarnSwap dismissal", () => {
   });
 
   it("steps back from the source picker with its arrow, not an X", async () => {
-    renderSheet({ onDone: jest.fn(), onCancel: jest.fn() });
+    renderSheet({ onDone: vi.fn(), onCancel: vi.fn() });
 
     await userEvent.click(screen.getByTestId("stub-amount"));
 

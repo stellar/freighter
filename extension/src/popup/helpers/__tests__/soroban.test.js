@@ -630,16 +630,16 @@ describe("getDecimalsForAsset", () => {
   let mockGetTokenDetails;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
 
     // Setup mocks
-    mockIsContractId = jest
+    mockIsContractId = vi
       .spyOn(SorobanHelpers, "isContractId")
       .mockImplementation((id) => {
         return typeof id === "string" && id.startsWith("C");
       });
 
-    mockGetTokenDetails = jest
+    mockGetTokenDetails = vi
       .spyOn(ApiInternal, "getTokenDetails")
       .mockImplementation(({ contractId }) => {
         if (contractId === sorobanContractId) {
@@ -654,7 +654,7 @@ describe("getDecimalsForAsset", () => {
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("should return CLASSIC_ASSET_DECIMALS (7) for native XLM", async () => {
@@ -942,7 +942,7 @@ describe("getAttrsFromSorobanHorizonOp", () => {
   });
 
   it("decodes an envelope once however many times it is asked for", () => {
-    const fromXdr = jest.spyOn(TransactionBuilder, "fromXdr");
+    const fromXdr = vi.spyOn(TransactionBuilder, "fromXdr");
     // A fresh source key makes this envelope unique, so no earlier test has
     // already cached it.
     const from = Keypair.random();

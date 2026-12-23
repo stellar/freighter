@@ -65,52 +65,50 @@ const renderAmount = (
     >
       <SwapAmount
         inputType={inputType}
-        setInputType={jest.fn()}
-        goBack={jest.fn()}
-        goToNext={jest.fn()}
-        goToEditSrc={jest.fn()}
-        goToEditDst={jest.fn()}
+        setInputType={vi.fn()}
+        goBack={vi.fn()}
+        goToNext={vi.fn()}
+        goToEditSrc={vi.fn()}
+        goToEditDst={vi.fn()}
       />
     </Wrapper>,
   );
 
 describe("SwapAmount fiat label", () => {
   beforeEach(() => {
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
+    vi.spyOn(UseSimulateSwapData, "useSimulateTxData").mockReturnValue({
       state: { state: RequestState.IDLE, data: null, error: null },
       isQuoteExpired: false,
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest.spyOn(FetchBackendV2, "fetchBackendV2").mockResolvedValue({
+    vi.spyOn(FetchBackendV2, "fetchBackendV2").mockResolvedValue({
       status: 200,
       body: { data: { routes: [], unavailable: [] } },
     });
-    jest
-      .spyOn(SwapQuote, "getSwapQuote")
-      .mockImplementation(async (params) => ({
-        route: {
-          sourceAmount: params.amount,
-          destinationAmount: "10",
-          path: [],
-        },
-        quotes: null,
-        key: SwapQuote.getSwapQuoteKey(params),
-      }));
+    vi.spyOn(SwapQuote, "getSwapQuote").mockImplementation(async (params) => ({
+      route: {
+        sourceAmount: params.amount,
+        destinationAmount: "10",
+        path: [],
+      },
+      quotes: null,
+      key: SwapQuote.getSwapQuoteKey(params),
+    }));
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   const mockAmountData = (tokenPrices: Record<string, unknown>) =>
-    jest.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
+    vi.spyOn(UseGetSwapAmountData, "useGetSwapAmountData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: makeSwapData(tokenPrices),
         error: null,
       },
-      fetchData: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(undefined),
     } as any);
 
   it("shows '--' on both cards when the selected assets have no price", async () => {
@@ -172,7 +170,7 @@ describe("SwapAmount fiat label", () => {
 
   describe("receive amount", () => {
     const quoteDestinationAmount = (destinationAmount: string) =>
-      jest
+      vi
         .spyOn(SwapQuote, "getSwapQuote")
         .mockImplementation(async (params) => ({
           route: { sourceAmount: params.amount, destinationAmount, path: [] },

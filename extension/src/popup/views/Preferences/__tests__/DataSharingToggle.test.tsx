@@ -14,14 +14,16 @@ import {
   requestDataCollection,
 } from "popup/helpers/dataCollectionConsent";
 
-jest.mock("react-redux", () => ({
-  useDispatch: () => jest.fn(),
+vi.mock("react-redux", () => ({
+  useDispatch: () => vi.fn(),
 }));
-jest.mock("popup/helpers/dataCollectionConsent", () => ({
-  ...jest.requireActual("popup/helpers/dataCollectionConsent"),
-  readDataCollectionGrants: jest.fn().mockResolvedValue({}),
-  requestDataCollection: jest.fn().mockResolvedValue(true),
-  removeDataCollection: jest.fn().mockResolvedValue(true),
+vi.mock("popup/helpers/dataCollectionConsent", async () => ({
+  ...(await vi.importActual<
+    typeof import("popup/helpers/dataCollectionConsent")
+  >("popup/helpers/dataCollectionConsent")),
+  readDataCollectionGrants: vi.fn().mockResolvedValue({}),
+  requestDataCollection: vi.fn().mockResolvedValue(true),
+  removeDataCollection: vi.fn().mockResolvedValue(true),
 }));
 
 const ALL_TYPES = [TECHNICAL_DATA, ...PERSONAL_DATA];
@@ -46,7 +48,7 @@ const firefox = (technical: boolean, personal: boolean) => ({
 });
 
 describe("DataSharingToggle", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => vi.clearAllMocks());
 
   describe("on Firefox", () => {
     it("shows Firefox's technical grant, not the old setting", () => {

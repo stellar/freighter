@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 
 import { SwapToFooter } from "popup/components/account/AssetDetail/SwapToFooter";
 
-jest.mock("react-i18next", () => ({
+vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, opts?: { code?: string }) =>
       opts?.code ? key.replace("{{code}}", opts.code) : key,
@@ -12,13 +12,13 @@ jest.mock("react-i18next", () => ({
 
 describe("SwapToFooter", () => {
   it("renders one Swap to button for an unflagged token", () => {
-    const onSelect = jest.fn();
+    const onSelect = vi.fn();
     render(
       <SwapToFooter
         code="USDC"
         side="to"
         onSelect={onSelect}
-        onCancel={jest.fn()}
+        onCancel={vi.fn()}
       />,
     );
 
@@ -33,8 +33,8 @@ describe("SwapToFooter", () => {
   ])(
     "renders Cancel and Swap to anyway for a %s token",
     (_name, flags, tone) => {
-      const onSelect = jest.fn();
-      const onCancel = jest.fn();
+      const onSelect = vi.fn();
+      const onCancel = vi.fn();
       render(
         <SwapToFooter
           code="SHX"
@@ -61,14 +61,14 @@ describe("SwapToFooter", () => {
   );
 
   it("sends a flagged token's Swap to anyway to the warning review when one is given", () => {
-    const onSelect = jest.fn();
-    const onReviewWarning = jest.fn();
+    const onSelect = vi.fn();
+    const onReviewWarning = vi.fn();
     render(
       <SwapToFooter
         code="SHX"
         side="to"
         onSelect={onSelect}
-        onCancel={jest.fn()}
+        onCancel={vi.fn()}
         onReviewWarning={onReviewWarning}
         isMalicious
       />,
@@ -85,8 +85,8 @@ describe("SwapToFooter", () => {
         code="SHX"
         side="from"
         isMalicious
-        onSelect={jest.fn()}
-        onCancel={jest.fn()}
+        onSelect={vi.fn()}
+        onCancel={vi.fn()}
       />,
     );
 

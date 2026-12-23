@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { combineReducers, configureStore } from "@reduxjs/toolkit";
 
 import { DEFAULT_AUTO_LOCK_TIMEOUT_MINUTES } from "@shared/constants/autoLock";
@@ -6,9 +7,11 @@ import { SettingsState } from "@shared/api/types";
 import { reducer as authReducer } from "../accountServices";
 import { reducer as settingsReducer, saveSettings } from "../settings";
 
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  saveSettings: jest.fn(),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  saveSettings: vi.fn(),
 }));
 
 const makeSettingsResponse = () => ({
@@ -61,14 +64,14 @@ const request = {
 
 describe("settings saveSettings thunk", () => {
   beforeEach(() => {
-    (saveSettingsService as jest.Mock).mockReset();
+    (saveSettingsService as Mock).mockReset();
   });
 
   it("leaves the popup auth state untouched after a successful save", async () => {
     // Background no longer reports an immediate-lock back to the popup —
     // saving settings is treated as user activity and the timer is
     // simply rearmed. The auth slice should remain unlocked.
-    (saveSettingsService as jest.Mock).mockResolvedValue(makeSettingsResponse());
+    (saveSettingsService as Mock).mockResolvedValue(makeSettingsResponse());
     const store = makeStore();
 
     await store.dispatch(saveSettings(request) as any);

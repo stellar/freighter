@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
@@ -12,14 +13,16 @@ import {
 } from "popup/helpers/dataCollectionConsent";
 import { DataConsentPrompt } from "popup/views/DataConsentPrompt";
 
-jest.mock("popup/helpers/dataCollectionConsent", () => ({
-  ...jest.requireActual("popup/helpers/dataCollectionConsent"),
-  readDataCollectionGrants: jest.fn().mockResolvedValue({
+vi.mock("popup/helpers/dataCollectionConsent", async () => ({
+  ...(await vi.importActual<
+    typeof import("popup/helpers/dataCollectionConsent")
+  >("popup/helpers/dataCollectionConsent")),
+  readDataCollectionGrants: vi.fn().mockResolvedValue({
     status: "supported",
     technical: true,
     personal: true,
   }),
-  requestDataCollection: jest.fn().mockResolvedValue(true),
+  requestDataCollection: vi.fn().mockResolvedValue(true),
 }));
 
 const renderPrompt = () =>
@@ -55,7 +58,7 @@ const renderPrompt = () =>
   );
 
 describe("DataConsentPrompt", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => vi.clearAllMocks());
 
   it("uses the Settings toggle's wording and links the privacy policy", () => {
     renderPrompt();
@@ -87,9 +90,7 @@ describe("DataConsentPrompt", () => {
   });
 
   it("continues even when Firefox's prompt fails", async () => {
-    (requestDataCollection as jest.Mock).mockRejectedValueOnce(
-      new Error("closed"),
-    );
+    (requestDataCollection as Mock).mockRejectedValueOnce(new Error("closed"));
     renderPrompt();
 
     fireEvent.click(screen.getByTestId("data-consent-continue"));

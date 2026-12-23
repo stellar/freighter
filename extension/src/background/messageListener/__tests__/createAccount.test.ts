@@ -20,14 +20,16 @@ import { ETHENA_LAUNCH_PROMO_STATUS } from "constants/ethenaLaunchPromo";
 import { createAccount } from "background/messageListener/handlers/createAccount";
 import { APPLICATION_STATE } from "@shared/constants/applicationState";
 
-jest.mock("stellar-hd-wallet", () => {
+vi.mock("stellar-hd-wallet", () => {
   return {
-    generateMnemonic: () => "mocked mnemonic phrase",
-    fromMnemonic: () => {
-      return {
-        getPublicKey: (_: number) => "pubKey",
-        getSecret: (_: number) => "secret",
-      };
+    default: {
+      generateMnemonic: () => "mocked mnemonic phrase",
+      fromMnemonic: () => {
+        return {
+          getPublicKey: (_: number) => "pubKey",
+          getSecret: (_: number) => "secret",
+        };
+      },
     },
   };
 });
@@ -39,12 +41,12 @@ describe("Create account message listener", () => {
     mockSessionStore.dispatch(sessionSlice.actions.reset());
     // Answers storeAccount's account subscription POST, so the tests don't
     // reach the network.
-    jest
-      .spyOn(global, "fetch")
-      .mockResolvedValue({ ok: true } as unknown as Response);
+    vi.spyOn(global, "fetch").mockResolvedValue({
+      ok: true,
+    } as unknown as Response);
   });
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
   it("creates a new account", async () => {
     const request = {

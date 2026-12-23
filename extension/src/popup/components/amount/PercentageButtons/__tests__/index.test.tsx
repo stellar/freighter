@@ -5,7 +5,7 @@ import { PercentageButtons } from "popup/components/amount/PercentageButtons";
 
 describe("PercentageButtons", () => {
   it("renders 25/50/75/Max and fires onSelect with the right percentage", () => {
-    const onSelect = jest.fn();
+    const onSelect = vi.fn();
     render(<PercentageButtons onSelect={onSelect} />);
 
     expect(screen.getByText("25%")).toBeInTheDocument();
@@ -22,7 +22,7 @@ describe("PercentageButtons", () => {
   });
 
   it("leaves every chip enabled by default", () => {
-    render(<PercentageButtons onSelect={jest.fn()} />);
+    render(<PercentageButtons onSelect={vi.fn()} />);
 
     const chips = screen.getAllByRole("button");
     expect(chips).toHaveLength(4);
@@ -30,7 +30,7 @@ describe("PercentageButtons", () => {
   });
 
   it("disables every chip when asked, and selects nothing", () => {
-    const onSelect = jest.fn();
+    const onSelect = vi.fn();
     render(<PercentageButtons onSelect={onSelect} isDisabled />);
 
     const chips = screen.getAllByRole("button");

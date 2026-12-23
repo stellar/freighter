@@ -1,16 +1,17 @@
+import type { Mock } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useMarkQueueActive } from "../useMarkQueueActive";
 import * as internal from "@shared/api/internal";
 
-jest.mock("@shared/api/internal", () => ({
-  markQueueActive: jest.fn(),
+vi.mock("@shared/api/internal", () => ({
+  markQueueActive: vi.fn(),
 }));
 
 describe("useMarkQueueActive", () => {
-  const mockMarkQueueActive = internal.markQueueActive as jest.Mock;
+  const mockMarkQueueActive = internal.markQueueActive as Mock;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("marks queue as active on mount", () => {

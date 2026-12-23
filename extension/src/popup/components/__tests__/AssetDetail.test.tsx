@@ -1,3 +1,4 @@
+import type { Mock, MockInstance } from "vitest";
 import React from "react";
 import { Asset } from "stellar-sdk";
 import {
@@ -44,15 +45,15 @@ import { AccountHistoryData } from "popup/views/Account/hooks/useGetAccountHisto
 // CopyText copies through a bundled copy-to-clipboard, which puts the text
 // in a span on <body> and runs execCommand("copy"). jsdom has no
 // execCommand, so record that span's text instead.
-const mockCopy = jest.fn();
-document.execCommand = jest.fn((command: string) => {
+const mockCopy = vi.fn();
+document.execCommand = vi.fn((command: string) => {
   if (command === "copy") {
     mockCopy(document.body.lastElementChild?.textContent);
   }
   return true;
 });
 
-// jest-fixed-jsdom has no PointerEvent; without this, fireEvent.pointerDown/
+// jsdom has no PointerEvent; without this, fireEvent.pointerDown/
 // pointerUp below would silently drop clientX/pointerId.
 installPointerEventPolyfill();
 
@@ -94,15 +95,15 @@ const mockHistoryData = {
 // fetch never settles and the view is stuck on <Loading />. getTokenPrices is
 // stubbed for the same reason (mirrors Send.test.tsx). Both resolve empty since
 // these tests seed prices in the redux cache and assert on balances.
-jest
-  .spyOn(ApiInternal, "getTokenPrices")
-  .mockImplementation(() => Promise.resolve({}));
-jest
-  .spyOn(ApiInternal, "getAssetDomains")
-  .mockImplementation(() => Promise.resolve({} as any));
+vi.spyOn(ApiInternal, "getTokenPrices").mockImplementation(() =>
+  Promise.resolve({}),
+);
+vi.spyOn(ApiInternal, "getAssetDomains").mockImplementation(() =>
+  Promise.resolve({} as any),
+);
 
 /** The props of the Notification the latest toast would render. */
-const lastToastProps = (spy: jest.SpyInstance) => {
+const lastToastProps = (spy: MockInstance) => {
   const renderToast = spy.mock.calls[spy.mock.calls.length - 1][0] as (
     id: string,
   ) => React.ReactElement<{ variant: string; title: string }>;
@@ -117,9 +118,9 @@ describe("AssetDetail", () => {
   });
 
   it("renders asset detail", async () => {
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(mockBalances));
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(mockBalances),
+    );
     const props = {
       handleClose: () => null,
       accountBalances: {
@@ -182,18 +183,18 @@ describe("AssetDetail", () => {
     expect(screen.getByText("Stellar Lumens")).toBeInTheDocument();
   });
   it("hides a non-native asset from the options menu", async () => {
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(mockBalances));
-    const changeVisibility = jest
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(mockBalances),
+    );
+    const changeVisibility = vi
       .spyOn(ApiInternal, "changeAssetVisibility")
       .mockImplementation(() =>
         Promise.resolve({ hiddenAssets: {}, error: "" } as any),
       );
     const usdcCanonical =
       "USDC:GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
-    const handleClose = jest.fn();
-    const onBalancesChanged = jest.fn();
+    const handleClose = vi.fn();
+    const onBalancesChanged = vi.fn();
     const props = {
       handleClose,
       onBalancesChanged,
@@ -258,13 +259,13 @@ describe("AssetDetail", () => {
   });
 
   it("hides Send, Swap and Remove but keeps Hide and stellar.expert when opened from the swap picker", async () => {
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(mockBalances));
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(mockBalances),
+    );
     // A held classic asset with a balance: under the Balances source this
     // fixture shows all four affordances.
     const props = {
-      handleClose: jest.fn(),
+      handleClose: vi.fn(),
       accountBalances: {
         balances: [
           {
@@ -316,7 +317,7 @@ describe("AssetDetail", () => {
   });
 
   it("renders a Swap to footer for a held asset when the caller offers it", async () => {
-    const onSelect = jest.fn();
+    const onSelect = vi.fn();
     const props = {
       accountBalances: {
         balances: [
@@ -372,11 +373,11 @@ describe("AssetDetail", () => {
   ])(
     "shows the flagged-token warning for a held asset Blockaid marked %s",
     async (resultType, copy) => {
-      jest
-        .spyOn(ApiInternal, "getAccountBalances")
-        .mockImplementation(() => Promise.resolve(mockBalances));
+      vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+        Promise.resolve(mockBalances),
+      );
       const props = {
-        handleClose: jest.fn(),
+        handleClose: vi.fn(),
         accountBalances: {
           balances: [
             {
@@ -423,11 +424,11 @@ describe("AssetDetail", () => {
   );
 
   it("shows no flagged-token warning for a held asset Blockaid marked Benign", async () => {
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(mockBalances));
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(mockBalances),
+    );
     const props = {
-      handleClose: jest.fn(),
+      handleClose: vi.fn(),
       accountBalances: {
         balances: [
           {
@@ -507,7 +508,7 @@ describe("AssetDetail", () => {
   ])(
     "the flagged banner opens the reasons of $name",
     async ({ balanceScan, recordScan, record, reason }) => {
-      const onSelect = jest.fn();
+      const onSelect = vi.fn();
       render(
         <Wrapper
           routes={[ROUTES.account]}
@@ -522,7 +523,7 @@ describe("AssetDetail", () => {
           }}
         >
           <AssetDetail
-            handleClose={jest.fn()}
+            handleClose={vi.fn()}
             accountBalances={
               {
                 balances: [
@@ -592,11 +593,11 @@ describe("AssetDetail", () => {
   ])(
     "held asset opened from a record: $name",
     async ({ blockaidData, record, warning, isFlaggedFooter }) => {
-      jest
-        .spyOn(ApiInternal, "getAccountBalances")
-        .mockImplementation(() => Promise.resolve(mockBalances));
+      vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+        Promise.resolve(mockBalances),
+      );
       const props = {
-        handleClose: jest.fn(),
+        handleClose: vi.fn(),
         accountBalances: {
           balances: [
             {
@@ -615,7 +616,7 @@ describe("AssetDetail", () => {
         selectedAsset:
           "USDC:GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM",
         historyData: mockHistoryData,
-        swapTo: { code: "USDC", side: "to" as const, onSelect: jest.fn() },
+        swapTo: { code: "USDC", side: "to" as const, onSelect: vi.fn() },
         ...record,
       };
 
@@ -656,7 +657,7 @@ describe("AssetDetail", () => {
       "USDC:GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM";
 
     const renderUsdcDetail = (props: {
-      handleClose: jest.Mock;
+      handleClose: Mock;
       isHidden?: boolean;
     }) =>
       render(
@@ -705,21 +706,19 @@ describe("AssetDetail", () => {
     };
 
     beforeEach(() => {
-      jest
-        .spyOn(ApiInternal, "getAccountBalances")
-        .mockImplementation(() => Promise.resolve(mockBalances));
+      vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+        Promise.resolve(mockBalances),
+      );
     });
 
     it("keeps the detail open and reports a failed hide", async () => {
-      jest
-        .spyOn(ApiInternal, "changeAssetVisibility")
-        .mockImplementation(() =>
-          Promise.resolve({ hiddenAssets: {}, error: "storage failed" } as any),
-        );
-      const toastSpy = jest
+      vi.spyOn(ApiInternal, "changeAssetVisibility").mockImplementation(() =>
+        Promise.resolve({ hiddenAssets: {}, error: "storage failed" } as any),
+      );
+      const toastSpy = vi
         .spyOn(toast, "custom")
         .mockImplementation(() => "toast");
-      const handleClose = jest.fn();
+      const handleClose = vi.fn();
 
       renderUsdcDetail({ handleClose });
       await clickHide();
@@ -730,7 +729,7 @@ describe("AssetDetail", () => {
     });
 
     it("offers no Hide for a token the account already hid", async () => {
-      renderUsdcDetail({ handleClose: jest.fn(), isHidden: true });
+      renderUsdcDetail({ handleClose: vi.fn(), isHidden: true });
       await waitFor(() => screen.getByTestId("AssetDetail"));
 
       fireEvent.click(screen.getByAltText("asset options"));
@@ -744,9 +743,9 @@ describe("AssetDetail", () => {
 
   /** Renders the detail for an LP share and waits for it. */
   const renderLpShareDetail = async () => {
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(mockBalances));
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(mockBalances),
+    );
     const liquidityPoolId =
       "67260c4c1807b262ff851b0a3fe141194936bb0215b2f77447f1df11998eabb9";
     const props = {
@@ -818,9 +817,9 @@ describe("AssetDetail", () => {
   });
 
   it("never offers to hide the native asset", async () => {
-    jest
-      .spyOn(ApiInternal, "getAccountBalances")
-      .mockImplementation(() => Promise.resolve(mockBalances));
+    vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+      Promise.resolve(mockBalances),
+    );
     const props = {
       handleClose: () => null,
       accountBalances: {
@@ -878,9 +877,9 @@ describe("AssetDetail", () => {
       selectedAsset: string;
       networkDetails: NetworkDetails;
     }) => {
-      jest
-        .spyOn(ApiInternal, "getAccountBalances")
-        .mockImplementation(() => Promise.resolve(mockBalances));
+      vi.spyOn(ApiInternal, "getAccountBalances").mockImplementation(() =>
+        Promise.resolve(mockBalances),
+      );
       const props = {
         handleClose: () => null,
         accountBalances: { balances: [balance] } as any,
@@ -1905,8 +1904,8 @@ describe("AssetDetail", () => {
       percentagePriceChange24h: "1.09",
     };
 
-    const historySpy = jest.spyOn(ApiInternal, "getTokenPriceHistory");
-    const statsSpy = jest.spyOn(ApiInternal, "getTokenStats");
+    const historySpy = vi.spyOn(ApiInternal, "getTokenPriceHistory");
+    const statsSpy = vi.spyOn(ApiInternal, "getTokenStats");
 
     beforeEach(() => {
       historySpy.mockReset();
@@ -1915,13 +1914,13 @@ describe("AssetDetail", () => {
       statsSpy.mockReset().mockResolvedValue({} as any);
     });
 
-    // Restored on its own: `jest.restoreAllMocks()` would also detach the
+    // Restored on its own: `vi.restoreAllMocks()` would also detach the
     // describe-scoped `historySpy`/`statsSpy` from every later test.
     let rectSpy: ReturnType<typeof mockChartRect> | undefined;
 
     afterEach(() => {
       resetCacheWriteClaims();
-      jest.useRealTimers();
+      vi.useRealTimers();
       rectSpy?.mockRestore();
       rectSpy = undefined;
     });
@@ -2208,7 +2207,7 @@ describe("AssetDetail", () => {
     });
 
     it("shows the placeholder for an uncached range, never the previous number", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       historySpy.mockImplementation(({ range }) =>
         range === "1Y" ? new Promise(() => {}) : Promise.resolve(HISTORY_1D),
       );
@@ -2216,7 +2215,7 @@ describe("AssetDetail", () => {
       await flush();
       expect(delta().textContent).toBe("+$0.0014 (0.86%)");
 
-      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       await user.click(screen.getByRole("tab", { name: "1Y" }));
 
       // Not one timer advanced: the switch flips the header to the skeleton
@@ -2225,14 +2224,14 @@ describe("AssetDetail", () => {
       expect(delta().querySelector(".AssetDetail__delta-ghost")).not.toBeNull();
 
       await act(async () => {
-        jest.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
+        vi.advanceTimersByTime(RANGE_SWITCH_DEBOUNCE_MS + 50);
         await Promise.resolve();
       });
       expect(delta().textContent).toBe("");
     });
 
     it("draws the loading delta as the frame's 152 × 20 shimmer pill", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       historySpy.mockImplementation(({ range }) =>
         range === "1Y" ? new Promise(() => {}) : Promise.resolve(HISTORY_1D),
       );
@@ -2240,7 +2239,7 @@ describe("AssetDetail", () => {
       await flush();
       expect(delta().textContent).toBe("+$0.0014 (0.86%)");
 
-      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       await user.click(screen.getByRole("tab", { name: "1Y" }));
 
       const pill = document.querySelector(
@@ -2513,7 +2512,7 @@ describe("AssetDetail history loading state", () => {
     });
 
     it("hides the asset and closes the sheet", async () => {
-      const changeAssetVisibility = jest
+      const changeAssetVisibility = vi
         .spyOn(ApiInternal, "changeAssetVisibility")
         .mockResolvedValue({
           hiddenAssets: {
@@ -2522,7 +2521,7 @@ describe("AssetDetail history loading state", () => {
           },
           error: "",
         } as any);
-      const handleClose = jest.fn();
+      const handleClose = vi.fn();
 
       renderDetail({ ...classicAsset, handleClose });
 
@@ -2745,7 +2744,7 @@ describe("AssetDetail history loading state", () => {
     // only means "looked up". The trustline check must not take it for a
     // domain to verify, or it flags the token's domain as invalid.
     it("gives the remove flow no domain when the issuer has none", async () => {
-      const checkSpy = jest
+      const checkSpy = vi
         .spyOn(SuspiciousAsset, "checkForSuspiciousAsset")
         .mockResolvedValue({ isRevocable: false, isInvalidDomain: false });
       try {

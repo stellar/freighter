@@ -8,11 +8,11 @@ import * as ApiInternal from "@shared/api/internal";
 
 describe("useValidateTransactionMemo", () => {
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
   it("should validate transaction memo if memo required accounts are found", async () => {
-    const txBuilderSpy = jest.spyOn(StellarSdk.TransactionBuilder, "fromXdr");
-    jest.spyOn(ApiInternal, "getMemoRequiredAccounts").mockResolvedValue({
+    const txBuilderSpy = vi.spyOn(StellarSdk.TransactionBuilder, "fromXdr");
+    vi.spyOn(ApiInternal, "getMemoRequiredAccounts").mockResolvedValue({
       memoRequiredAccounts: [
         {
           address: "G123",
@@ -61,12 +61,12 @@ describe("useValidateTransactionMemo", () => {
     );
   });
   it("should not validate transaction memo if memo required accounts are not found", async () => {
-    const txBuilderSpy = jest.spyOn(StellarSdk.TransactionBuilder, "fromXdr");
-    jest
-      .spyOn(ApiInternal, "getMemoRequiredAccounts")
-      .mockResolvedValue({ memoRequiredAccounts: [] } as unknown as Awaited<
-        ReturnType<typeof ApiInternal.getMemoRequiredAccounts>
-      >);
+    const txBuilderSpy = vi.spyOn(StellarSdk.TransactionBuilder, "fromXdr");
+    vi.spyOn(ApiInternal, "getMemoRequiredAccounts").mockResolvedValue({
+      memoRequiredAccounts: [],
+    } as unknown as Awaited<
+      ReturnType<typeof ApiInternal.getMemoRequiredAccounts>
+    >);
 
     const preloadedState = {
       auth: {

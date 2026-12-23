@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { act, renderHook } from "@testing-library/react";
 import { captureException } from "@sentry/browser";
@@ -31,38 +32,43 @@ const REJECTED = {
   },
 };
 
-const mockSignSoroban = jest.fn();
-const mockGetTokenPrices = jest.fn();
-const mockFetchBalances = jest.fn();
-const mockFetch = jest.fn();
+const mockSignSoroban = vi.hoisted(() => vi.fn());
+const mockGetTokenPrices = vi.hoisted(() => vi.fn());
+const mockFetchBalances = vi.hoisted(() => vi.fn());
+const mockFetch = vi.fn();
 
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
   signFreighterSorobanTransaction: (...args: unknown[]) =>
     mockSignSoroban(...args),
   getTokenPrices: (...args: unknown[]) => mockGetTokenPrices(...args),
 }));
 
-jest.mock("helpers/hooks/useGetBalances", () => ({
-  ...jest.requireActual("helpers/hooks/useGetBalances"),
+vi.mock("helpers/hooks/useGetBalances", async () => ({
+  ...(await vi.importActual<typeof import("helpers/hooks/useGetBalances")>(
+    "helpers/hooks/useGetBalances",
+  )),
   useGetBalances: () => ({ fetchData: mockFetchBalances }),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
-const { emitMetric } =
-  jest.requireMock<typeof import("helpers/metrics")>("helpers/metrics");
+const { emitMetric } = await import("helpers/metrics");
 
 const emittedMetricNames = () =>
-  (emitMetric as jest.Mock).mock.calls.map(([name]) => name);
+  (emitMetric as Mock).mock.calls.map(([name]) => name);
 
 const submittedXdrs = () =>
   mockFetch.mock.calls
@@ -157,7 +163,7 @@ describe("useSignAndSubmitEarnTx", () => {
   const originalFetch = global.fetch;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockGetTokenPrices.mockResolvedValue({
       [USDC]: { currentPrice: "0.9998" },
     });
@@ -169,7 +175,7 @@ describe("useSignAndSubmitEarnTx", () => {
     global.fetch = mockFetch as unknown as typeof global.fetch;
   });
 
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   afterAll(() => {
     global.fetch = originalFetch;
@@ -291,15 +297,16 @@ describe("useSignAndSubmitEarnTx", () => {
   });
 
   it("drops the price fetch when something throws, and throws on", async () => {
-    const cancel = jest.fn();
-    jest
-      .spyOn(ConfirmationPriceSnapshot, "startConfirmationPriceSnapshot")
-      .mockReturnValue({
-        resolve: () => {
-          throw new Error("snapshot broke");
-        },
-        cancel,
-      });
+    const cancel = vi.fn();
+    vi.spyOn(
+      ConfirmationPriceSnapshot,
+      "startConfirmationPriceSnapshot",
+    ).mockReturnValue({
+      resolve: () => {
+        throw new Error("snapshot broke");
+      },
+      cancel,
+    });
     const hook = renderCore();
 
     await act(async () => {

@@ -5,11 +5,11 @@ describe("fetchJson", () => {
 
   afterEach(() => {
     global.fetch = originalFetch;
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   const mockFetch = (response: Partial<Response>) => {
-    global.fetch = jest
+    global.fetch = vi
       .fn()
       .mockResolvedValue(response) as unknown as typeof fetch;
   };

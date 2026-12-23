@@ -1,3 +1,4 @@
+import type { MockInstance } from "vitest";
 import React from "react";
 import { renderHook, waitFor } from "@testing-library/react";
 import BigNumber from "bignumber.js";
@@ -112,14 +113,14 @@ const renderIcons = (heldBalances: AssetType[]) =>
   );
 
 describe("usePositionIcons", () => {
-  let getAssetIcons: jest.SpyInstance;
+  let getAssetIcons: MockInstance;
 
   beforeEach(() => {
-    jest.restoreAllMocks();
-    jest
-      .spyOn(ApiInternal, "getAssetIconCache")
-      .mockResolvedValue({ icons: { "OLD:GOLD": "https://example.com/old" } });
-    getAssetIcons = jest
+    vi.restoreAllMocks();
+    vi.spyOn(ApiInternal, "getAssetIconCache").mockResolvedValue({
+      icons: { "OLD:GOLD": "https://example.com/old" },
+    });
+    getAssetIcons = vi
       .spyOn(ApiInternal, "getAssetIcons")
       .mockResolvedValue({ [USDC_CANONICAL]: USDC_ICON });
   });

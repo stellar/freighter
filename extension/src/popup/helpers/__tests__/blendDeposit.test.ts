@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import {
   Asset,
   Keypair,
@@ -20,12 +21,14 @@ import { buildAndSimulateBlendDeposit } from "../blendDeposit";
 import { buildAndSimulateBlendSubmit } from "../blendSubmit";
 import { TimeoutError } from "../withTimeout";
 
-jest.mock("@shared/api/helpers/getAccountSequence", () => ({
-  getAccountSequence: jest.fn(),
+vi.mock("@shared/api/helpers/getAccountSequence", () => ({
+  getAccountSequence: vi.fn(),
 }));
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  simulateTransaction: jest.fn(),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  simulateTransaction: vi.fn(),
 }));
 
 const PUBLIC_KEY = Keypair.random().publicKey();
@@ -43,7 +46,7 @@ const SIMULATED_RESOURCE_FEE = "17974";
  * transaction, prepared with the simulated resources and resource fee.
  */
 const answerPrepared = () =>
-  (simulateTransaction as jest.Mock).mockImplementation(
+  (simulateTransaction as Mock).mockImplementation(
     async ({ xdr: sentXdr }: { xdr: string }) => ({
       ok: true,
       response: {
@@ -68,7 +71,7 @@ const answerPrepared = () =>
   );
 
 const mockSequence = (read: () => Promise<string>) =>
-  (getAccountSequence as jest.Mock).mockImplementation(read);
+  (getAccountSequence as Mock).mockImplementation(read);
 
 const build = () =>
   buildAndSimulateBlendDeposit({
@@ -83,10 +86,10 @@ const build = () =>
   });
 
 describe("buildAndSimulateBlendDeposit", () => {
-  beforeEach(() => jest.useFakeTimers());
+  beforeEach(() => vi.useFakeTimers());
   afterEach(() => {
-    jest.useRealTimers();
-    jest.clearAllMocks();
+    vi.useRealTimers();
+    vi.clearAllMocks();
   });
 
   it("returns the prepared deposit, with the instruction margin, and its raw simulation", async () => {
@@ -128,7 +131,7 @@ describe("buildAndSimulateBlendDeposit", () => {
       label: "Earn withdraw",
     });
 
-    const submitted = (simulateTransaction as jest.Mock).mock.calls[0][0].xdr;
+    const submitted = (simulateTransaction as Mock).mock.calls[0][0].xdr;
     expect(builtTransaction).toBe(submitted);
     expect(
       TransactionBuilder.fromXDR(builtTransaction, Networks.PUBLIC),
@@ -144,7 +147,7 @@ describe("buildAndSimulateBlendDeposit", () => {
     const assertion = expect(result).rejects.toThrow(
       "Earn deposit account load timed out",
     );
-    await jest.advanceTimersByTimeAsync(EARN_REQUEST_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(EARN_REQUEST_TIMEOUT_MS);
 
     await assertion;
     expect(simulateTransaction).not.toHaveBeenCalled();
@@ -163,7 +166,7 @@ describe("buildAndSimulateBlendDeposit", () => {
       networkDetails: MAINNET_NETWORK_DETAILS,
     });
     const built = TransactionBuilder.fromXDR(
-      (simulateTransaction as jest.Mock).mock.calls[0][0].xdr,
+      (simulateTransaction as Mock).mock.calls[0][0].xdr,
       Networks.PUBLIC,
     ) as Transaction;
     expect(built.sequence).toBe("263882790666240124");
@@ -184,11 +187,11 @@ describe("buildAndSimulateBlendDeposit", () => {
 
   it("fails when the simulation never answers", async () => {
     mockSequence(() => Promise.resolve("1"));
-    (simulateTransaction as jest.Mock).mockImplementation(never);
+    (simulateTransaction as Mock).mockImplementation(never);
 
     const result = build();
     const assertion = expect(result).rejects.toBeInstanceOf(TimeoutError);
-    await jest.advanceTimersByTimeAsync(EARN_REQUEST_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(EARN_REQUEST_TIMEOUT_MS);
 
     await assertion;
     await expect(result).rejects.toThrow("Earn deposit simulation timed out");

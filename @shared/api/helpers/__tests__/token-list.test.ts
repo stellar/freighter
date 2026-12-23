@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { getCombinedAssetListData } from "../token-list";
 import {
   MAINNET_NETWORK_DETAILS,
@@ -10,17 +11,17 @@ import {
 } from "@shared/constants/soroban/asset-list";
 
 // Mock Sentry captureException
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
 import { captureException } from "@sentry/browser";
 
 describe("getCombinedAssetListData", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     // Mock fetch globally
-    global.fetch = jest.fn() as jest.Mock;
+    global.fetch = vi.fn() as Mock;
   });
 
   it("should return cached asset lists when provided and not empty", async () => {
@@ -66,7 +67,7 @@ describe("getCombinedAssetListData", () => {
       assets: [],
     };
 
-    (global.fetch as jest.Mock).mockResolvedValue({
+    (global.fetch as Mock).mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => mockSuccessResponse,
@@ -93,7 +94,7 @@ describe("getCombinedAssetListData", () => {
       assets: [],
     };
 
-    (global.fetch as jest.Mock).mockResolvedValue({
+    (global.fetch as Mock).mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => mockSuccessResponse,
@@ -130,7 +131,7 @@ describe("getCombinedAssetListData", () => {
     };
 
     // Mock fetch to return 429 for Soroswap URL and success for others
-    (global.fetch as jest.Mock).mockImplementation((url: string) => {
+    (global.fetch as Mock).mockImplementation((url: string) => {
       if (url.includes("soroswap/token-list")) {
         return Promise.resolve({
           ok: false,
@@ -176,7 +177,7 @@ describe("getCombinedAssetListData", () => {
     };
 
     // Mock fetch to throw network error for Soroswap URL
-    (global.fetch as jest.Mock).mockImplementation((url: string) => {
+    (global.fetch as Mock).mockImplementation((url: string) => {
       if (url.includes("soroswap/token-list")) {
         return Promise.reject(new Error("Network error"));
       }
@@ -213,7 +214,7 @@ describe("getCombinedAssetListData", () => {
     };
 
     // Mock fetch to return 500 for Soroswap URL
-    (global.fetch as jest.Mock).mockImplementation((url: string) => {
+    (global.fetch as Mock).mockImplementation((url: string) => {
       if (url.includes("soroswap/token-list")) {
         return Promise.resolve({
           ok: false,
@@ -257,7 +258,7 @@ describe("getCombinedAssetListData", () => {
     };
 
     // Mock fetch to return invalid JSON for Soroswap URL
-    (global.fetch as jest.Mock).mockImplementation((url: string) => {
+    (global.fetch as Mock).mockImplementation((url: string) => {
       if (url.includes("soroswap/token-list")) {
         return Promise.resolve({
           ok: true,
@@ -300,7 +301,7 @@ describe("getCombinedAssetListData", () => {
     };
 
     // Mock all fetches to succeed
-    (global.fetch as jest.Mock).mockResolvedValue({
+    (global.fetch as Mock).mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => mockSuccessResponse,
@@ -329,7 +330,7 @@ describe("getCombinedAssetListData", () => {
       assets: [],
     };
 
-    (global.fetch as jest.Mock).mockResolvedValue({
+    (global.fetch as Mock).mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => mockSuccessResponse,

@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { SERVICE_TYPES } from "@shared/constants/services";
 import {
   TransactionQueue,
@@ -8,8 +9,8 @@ import {
 import { rejectTransaction } from "../handlers/rejectTransaction";
 import { captureException } from "@sentry/browser";
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
 const MOCK_PUBLIC_KEY =
@@ -18,19 +19,19 @@ const MOCK_PUBLIC_KEY =
 describe("rejectTransaction handler", () => {
   let transactionQueue: TransactionQueue;
   let responseQueue: ResponseQueue<RejectTransactionResponse>;
-  let mockResponseFn: jest.Mock;
+  let mockResponseFn: Mock;
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     transactionQueue = [];
     responseQueue = [];
-    mockResponseFn = jest.fn();
+    mockResponseFn = vi.fn();
   });
 
   it("finds the correct transaction by uuid and rejects it", () => {
-    const mockTransaction1 = { sign: jest.fn(), toXdr: jest.fn() } as any;
-    const mockTransaction2 = { sign: jest.fn(), toXdr: jest.fn() } as any;
-    const mockTransaction3 = { sign: jest.fn(), toXdr: jest.fn() } as any;
+    const mockTransaction1 = { sign: vi.fn(), toXdr: vi.fn() } as any;
+    const mockTransaction2 = { sign: vi.fn(), toXdr: vi.fn() } as any;
+    const mockTransaction3 = { sign: vi.fn(), toXdr: vi.fn() } as any;
 
     transactionQueue.push(
       { transaction: mockTransaction1, uuid: "uuid-1", createdAt: Date.now() },
@@ -62,7 +63,7 @@ describe("rejectTransaction handler", () => {
   });
 
   it("removes transaction from queue when uuid is found but no response queue item", () => {
-    const mockTransaction = { sign: jest.fn(), toXdr: jest.fn() } as any;
+    const mockTransaction = { sign: vi.fn(), toXdr: vi.fn() } as any;
 
     transactionQueue.push({
       transaction: mockTransaction,
@@ -90,7 +91,7 @@ describe("rejectTransaction handler", () => {
   });
 
   it("does not remove items when uuid is not found in queue", () => {
-    const mockTransaction = { sign: jest.fn(), toXdr: jest.fn() } as any;
+    const mockTransaction = { sign: vi.fn(), toXdr: vi.fn() } as any;
 
     transactionQueue.push({
       transaction: mockTransaction,
@@ -121,7 +122,7 @@ describe("rejectTransaction handler", () => {
   });
 
   it("returns early and logs error when uuid is undefined", () => {
-    const mockTransaction = { sign: jest.fn(), toXdr: jest.fn() } as any;
+    const mockTransaction = { sign: vi.fn(), toXdr: vi.fn() } as any;
 
     transactionQueue.push({
       transaction: mockTransaction,
@@ -153,9 +154,9 @@ describe("rejectTransaction handler", () => {
   });
 
   it("removes only the matched item from a multi-item queue", () => {
-    const tx1 = { sign: jest.fn(), toXdr: jest.fn() } as any;
-    const tx2 = { sign: jest.fn(), toXdr: jest.fn() } as any;
-    const tx3 = { sign: jest.fn(), toXdr: jest.fn() } as any;
+    const tx1 = { sign: vi.fn(), toXdr: vi.fn() } as any;
+    const tx2 = { sign: vi.fn(), toXdr: vi.fn() } as any;
+    const tx3 = { sign: vi.fn(), toXdr: vi.fn() } as any;
 
     transactionQueue.push(
       { transaction: tx1, uuid: "aaa", createdAt: Date.now() },
@@ -188,8 +189,8 @@ describe("rejectTransaction handler", () => {
   });
 
   it("handles multiple response queue items correctly", () => {
-    const mockTransaction = { sign: jest.fn(), toXdr: jest.fn() } as any;
-    const mockResponseFn2 = jest.fn();
+    const mockTransaction = { sign: vi.fn(), toXdr: vi.fn() } as any;
+    const mockResponseFn2 = vi.fn();
 
     transactionQueue.push({
       transaction: mockTransaction,
@@ -221,8 +222,8 @@ describe("rejectTransaction handler", () => {
   });
 
   it("removes transaction even when response queue item is missing", () => {
-    const mockTransaction1 = { sign: jest.fn(), toXdr: jest.fn() } as any;
-    const mockTransaction2 = { sign: jest.fn(), toXdr: jest.fn() } as any;
+    const mockTransaction1 = { sign: vi.fn(), toXdr: vi.fn() } as any;
+    const mockTransaction2 = { sign: vi.fn(), toXdr: vi.fn() } as any;
 
     transactionQueue.push(
       { transaction: mockTransaction1, uuid: "uuid-1", createdAt: Date.now() },

@@ -8,8 +8,8 @@ import {
 } from "@shared/constants/stellar";
 import { AccountBalancesInterface } from "../../types/backend-api";
 
-jest.mock("@sentry/browser", () => ({
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", () => ({
+  captureException: vi.fn(),
 }));
 
 // Real keys: ids without a valid G or C issuer are left out of the scan.
@@ -56,7 +56,7 @@ const maliciousResult = {
   result_type: "Malicious",
 };
 
-const mockFetch = jest.fn();
+const mockFetch = vi.fn();
 
 describe("addBlockaidScanResults", () => {
   beforeEach(() => {

@@ -1,8 +1,8 @@
 import { SERVICE_TYPES } from "@shared/constants/services";
 import { popupMessageListener } from "background/messageListener/popupMessageListener";
 
-const mockGetAnalyticsUserId = jest.fn();
-jest.mock("background/helpers/analyticsUserId", () => ({
+const mockGetAnalyticsUserId = vi.hoisted(() => vi.fn());
+vi.mock("background/helpers/analyticsUserId", () => ({
   getAnalyticsUserId: (...args: unknown[]) => mockGetAnalyticsUserId(...args),
 }));
 
@@ -14,19 +14,21 @@ jest.mock("background/helpers/analyticsUserId", () => ({
 // in @shared/constants/services, so they are mocked here rather than toggled
 // per-test.
 const DEV_SERVER_ORIGIN = "http://localhost:9000/";
-jest.mock("@shared/constants/services", () => ({
-  ...jest.requireActual("@shared/constants/services"),
+vi.mock("@shared/constants/services", async () => ({
+  ...(await vi.importActual<typeof import("@shared/constants/services")>(
+    "@shared/constants/services",
+  )),
   DEV_SERVER: true,
   DEV_SERVER_URL: "http://localhost:9000/",
 }));
 
 const mockSessionStore = {
-  getState: jest.fn().mockReturnValue({ session: { publicKey: "" } }),
+  getState: vi.fn().mockReturnValue({ session: { publicKey: "" } }),
 } as any;
 
 const mockLocalStore = {
-  getItem: jest.fn().mockResolvedValue(null),
-  setItem: jest.fn(),
+  getItem: vi.fn().mockResolvedValue(null),
+  setItem: vi.fn(),
 } as any;
 
 const mockKeyManager = {} as any;
@@ -34,7 +36,7 @@ const mockSessionTimer = {} as any;
 
 describe("GET_ANALYTICS_USER_ID dev-server carve-out", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockGetAnalyticsUserId.mockResolvedValue("pub123");
   });
 
@@ -45,7 +47,10 @@ describe("GET_ANALYTICS_USER_ID dev-server carve-out", () => {
       mockLocalStore,
       mockKeyManager,
       mockSessionTimer,
-      { tab: { id: 1 }, url: `${DEV_SERVER_ORIGIN}index.html?mode=popup` } as any,
+      {
+        tab: { id: 1 },
+        url: `${DEV_SERVER_ORIGIN}index.html?mode=popup`,
+      } as any,
     );
 
     expect(result).toEqual({ analyticsUserId: "pub123" });

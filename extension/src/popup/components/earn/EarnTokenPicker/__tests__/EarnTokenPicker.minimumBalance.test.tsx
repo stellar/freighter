@@ -11,19 +11,21 @@ import { EarnTokenPicker } from "popup/components/earn/EarnTokenPicker";
 
 let mockState: { state: RequestState; data: unknown; error: unknown };
 
-jest.mock(
+vi.mock(
   "popup/components/earn/EarnTokenPicker/hooks/useGetEarnTokensData",
   () => ({
-    useGetEarnTokensData: () => ({ state: mockState, fetchData: jest.fn() }),
+    useGetEarnTokensData: () => ({ state: mockState, fetchData: vi.fn() }),
   }),
 );
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
 }));
 
-jest.mock("popup/helpers/useNetworkFees", () => ({
+vi.mock("popup/helpers/useNetworkFees", () => ({
   useNetworkFees: () => ({ recommendedFee: "0.00001" }),
 }));
 
@@ -69,16 +71,16 @@ const showPicker = (xlmTotal: string) => {
     },
   };
 
-  const onSelect = jest.fn();
+  const onSelect = vi.fn();
   render(
     <Wrapper
       routes={["/earn"]}
       state={{ settings: { networkDetails: TESTNET_NETWORK_DETAILS } }}
     >
       <EarnTokenPicker
-        onClose={jest.fn()}
+        onClose={vi.fn()}
         onSelect={onSelect}
-        onSwapRequested={jest.fn()}
+        onSwapRequested={vi.fn()}
       />
     </Wrapper>,
   );

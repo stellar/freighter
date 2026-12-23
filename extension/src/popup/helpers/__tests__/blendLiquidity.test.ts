@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import { captureException } from "@sentry/browser";
 import {
   Address,
@@ -25,13 +26,15 @@ import {
   readBlendReserveLiquidity,
 } from "../blendLiquidity";
 
-jest.mock("@sentry/browser", () => ({ captureException: jest.fn() }));
-jest.mock("@shared/api/helpers/stellarSdkServer", () => ({
-  stellarSdkServer: jest.fn(),
+vi.mock("@sentry/browser", () => ({ captureException: vi.fn() }));
+vi.mock("@shared/api/helpers/stellarSdkServer", () => ({
+  stellarSdkServer: vi.fn(),
 }));
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  simulateTransaction: jest.fn(),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  simulateTransaction: vi.fn(),
 }));
 
 const PUBLIC_KEY = Keypair.random().publicKey();
@@ -167,7 +170,7 @@ describe("parseRawTokens", () => {
   });
 
   it.each(["", "-1", "1.5", "1e3", 5, undefined])(
-    "returns null for %p",
+    "returns null for %s",
     (v) => {
       expect(parseRawTokens(v)).toBeNull();
     },
@@ -210,7 +213,7 @@ describe("parseReserveRetval", () => {
     expect(parseReserveRetval(makeRetval({ b_rate: val }))).toBeNull();
   });
 
-  it.each([null, "map", [], undefined])("returns null for %p", (retval) => {
+  it.each([null, "map", [], undefined])("returns null for %s", (retval) => {
     expect(parseReserveRetval(retval)).toBeNull();
   });
 });
@@ -218,7 +221,7 @@ describe("parseReserveRetval", () => {
 describe("withdraw liquidity state", () => {
   const TOTAL = BigInt(5_000_000_000);
 
-  it.each([null, undefined])("is normal when available is %p", (available) => {
+  it.each([null, undefined])("is normal when available is %s", (available) => {
     expect(getWithdrawLiquidityState(TOTAL, available)).toBe("normal");
     expect(getWithdrawableTokens(TOTAL, available)).toBe(TOTAL);
   });
@@ -261,19 +264,19 @@ describe("readBlendReserveLiquidity", () => {
     response: { simulationResponse: { result: { retval } } },
   });
 
-  beforeEach(() => jest.useFakeTimers());
+  beforeEach(() => vi.useFakeTimers());
   afterEach(() => {
-    jest.useRealTimers();
-    jest.clearAllMocks();
+    vi.useRealTimers();
+    vi.clearAllMocks();
   });
 
   it("simulates one get_reserve call on the pool from the user's account, without Horizon", async () => {
-    (simulateTransaction as jest.Mock).mockResolvedValue(reply(makeRetval()));
+    (simulateTransaction as Mock).mockResolvedValue(reply(makeRetval()));
 
     await read();
 
     expect(stellarSdkServer).not.toHaveBeenCalled();
-    const { xdr, networkDetails } = (simulateTransaction as jest.Mock).mock
+    const { xdr, networkDetails } = (simulateTransaction as Mock).mock
       .calls[0][0];
     expect(networkDetails).toBe(MAINNET_NETWORK_DETAILS);
     const tx = TransactionBuilder.fromXDR(xdr, Networks.PUBLIC);
@@ -301,7 +304,7 @@ describe("readBlendReserveLiquidity", () => {
   });
 
   it("returns what the pool can pay and what the app offers of it", async () => {
-    (simulateTransaction as jest.Mock).mockResolvedValue(reply(makeRetval()));
+    (simulateTransaction as Mock).mockResolvedValue(reply(makeRetval()));
 
     // The reserve owes 982,707,264,219: the offer is 9,827,073 less.
     await expect(read()).resolves.toEqual({
@@ -311,7 +314,7 @@ describe("readBlendReserveLiquidity", () => {
   });
 
   it("is null, and silent, when the backend refuses", async () => {
-    (simulateTransaction as jest.Mock).mockResolvedValue({
+    (simulateTransaction as Mock).mockResolvedValue({
       ok: false,
       response: "Error: x - boom",
     });
@@ -321,26 +324,26 @@ describe("readBlendReserveLiquidity", () => {
   });
 
   it("is null, and silent, when the request rejects", async () => {
-    (simulateTransaction as jest.Mock).mockRejectedValue(new Error("offline"));
+    (simulateTransaction as Mock).mockRejectedValue(new Error("offline"));
 
     await expect(read()).resolves.toBeNull();
     expect(captureException).not.toHaveBeenCalled();
   });
 
   it("is null, and silent, when the request times out", async () => {
-    (simulateTransaction as jest.Mock).mockReturnValue(
+    (simulateTransaction as Mock).mockReturnValue(
       new Promise<never>(() => undefined),
     );
 
     const result = read();
-    jest.advanceTimersByTime(EARN_REQUEST_TIMEOUT_MS);
+    vi.advanceTimersByTime(EARN_REQUEST_TIMEOUT_MS);
 
     await expect(result).resolves.toBeNull();
     expect(captureException).not.toHaveBeenCalled();
   });
 
   it("is null, and reported once, for a reply of the wrong shape", async () => {
-    (simulateTransaction as jest.Mock).mockResolvedValue(
+    (simulateTransaction as Mock).mockResolvedValue(
       reply({ map: [entry("asset", { address: ASSET_ID })] }),
     );
 

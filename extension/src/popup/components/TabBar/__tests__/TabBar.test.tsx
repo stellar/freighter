@@ -6,7 +6,7 @@ import { Wrapper } from "popup/__testHelpers__";
 import { ROUTES } from "popup/constants/routes";
 import { TabBar } from "popup/components/TabBar";
 
-// Jest maps `*.svg?react` to a string stub, so a filled icon renders as a
+// The test config maps `*.svg?react` to a string stub, so a filled icon renders as a
 // <test-file-stub> element while an SDS icon renders as an <svg>.
 const FILLED_ICON = "test-file-stub";
 

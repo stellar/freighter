@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import {
   act,
@@ -26,14 +27,16 @@ import {
   getTestStore,
 } from "popup/__testHelpers__";
 
-jest.mock("@shared/api/helpers/blend", () => ({
-  getBlendSuppliedTokens: jest.fn(),
+vi.mock("@shared/api/helpers/blend", () => ({
+  getBlendSuppliedTokens: vi.fn(),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
 const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
@@ -108,11 +111,7 @@ const renderAmount = () =>
       }
       routes={["/"]}
     >
-      <EarnAmount
-        goBack={jest.fn()}
-        onClose={jest.fn()}
-        onConfirm={jest.fn()}
-      />
+      <EarnAmount goBack={vi.fn()} onClose={vi.fn()} onConfirm={vi.fn()} />
     </Wrapper>,
   );
 
@@ -122,41 +121,39 @@ const reviewSheet = () =>
 
 describe("EarnAmount position lookup", () => {
   beforeEach(() => {
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
+    vi.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: earnAmountData,
         error: null,
       },
-      fetchData: jest.fn().mockResolvedValue(earnAmountData),
-      loadCachedThenFresh: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(earnAmountData),
+      loadCachedThenFresh: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest
-      .spyOn(UseSimulateEarnDeposit, "useSimulateEarnDeposit")
-      .mockReturnValue({
-        state: {
-          state: RequestState.SUCCESS,
-          data: { transactionXdr: "AAAA", scanResult: null },
-          error: null,
-        },
-        // Resolves immediately, so the position lookup is always the slower leg.
-        simulate: jest.fn().mockResolvedValue({
-          transactionXdr: "AAAA",
-          scanResult: null,
-          inclusionFee: "0.00001",
-          resourceFee: "0.001",
-        }),
-      } as any);
+    vi.spyOn(UseSimulateEarnDeposit, "useSimulateEarnDeposit").mockReturnValue({
+      state: {
+        state: RequestState.SUCCESS,
+        data: { transactionXdr: "AAAA", scanResult: null },
+        error: null,
+      },
+      // Resolves immediately, so the position lookup is always the slower leg.
+      simulate: vi.fn().mockResolvedValue({
+        transactionXdr: "AAAA",
+        scanResult: null,
+        inclusionFee: "0.00001",
+        resourceFee: "0.001",
+      }),
+    } as any);
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("holds the review sheet closed until the position resolves, then opens with the settled before-value", async () => {
     const position = makeDeferred();
-    (getBlendSuppliedTokens as jest.Mock).mockReturnValue(position.promise);
+    (getBlendSuppliedTokens as Mock).mockReturnValue(position.promise);
 
     renderAmount();
 
@@ -182,7 +179,7 @@ describe("EarnAmount position lookup", () => {
   });
 
   it("builds the deposit for the pool the flow chose, the one Review names", async () => {
-    (getBlendSuppliedTokens as jest.Mock).mockResolvedValue(RAW_POSITION);
+    (getBlendSuppliedTokens as Mock).mockResolvedValue(RAW_POSITION);
     const { simulate } = UseSimulateEarnDeposit.useSimulateEarnDeposit();
 
     renderAmount();
@@ -200,7 +197,7 @@ describe("EarnAmount position lookup", () => {
   });
 
   it("still opens review when the position lookup fails, falling back to zero", async () => {
-    (getBlendSuppliedTokens as jest.Mock).mockRejectedValue(
+    (getBlendSuppliedTokens as Mock).mockRejectedValue(
       new Error("positions 500"),
     );
 

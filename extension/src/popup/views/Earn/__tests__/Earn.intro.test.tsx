@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -14,8 +15,10 @@ const TEST_PUBLIC_KEY =
 // The background read of the persisted flag, held open so each test decides
 // when, and to what, it resolves.
 let mockResolveIntroSeen: (seen: boolean) => void = () => {};
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
   getHasSeenEarnIntro: () =>
     new Promise<boolean>((resolve) => {
       mockResolveIntroSeen = resolve;
@@ -23,7 +26,7 @@ jest.mock("@shared/api/internal", () => ({
   dismissEarnIntro: () => Promise.resolve(true),
 }));
 
-jest.mock("popup/components/earn/EarnIntro", () => ({
+vi.mock("popup/components/earn/EarnIntro", () => ({
   EarnIntro: ({ onStart }: { onStart: () => void }) => (
     <button data-testid="stub-intro" onClick={onStart}>
       start
@@ -31,18 +34,20 @@ jest.mock("popup/components/earn/EarnIntro", () => ({
   ),
 }));
 
-jest.mock("popup/components/earn/EarnTokenPicker", () => ({
+vi.mock("popup/components/earn/EarnTokenPicker", () => ({
   EarnTokenPicker: () => <div data-testid="stub-picker" />,
 }));
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
 const screenViews = () =>
-  (emitScreenViewed as jest.Mock).mock.calls.map(([name]) => name);
+  (emitScreenViewed as Mock).mock.calls.map(([name]) => name);
 
 const renderEarn = () =>
   render(
@@ -65,7 +70,7 @@ const resolveIntroSeen = (seen: boolean) =>
 
 describe("Earn intro", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("shows nothing and reports nothing before the intro flag resolves", () => {

@@ -56,11 +56,13 @@ const buildDepositXdr = () =>
     .build()
     .toXDR();
 
-const mockGetWalletPublicKey = jest.fn();
-const mockHardwareSign = jest.fn();
+const mockGetWalletPublicKey = vi.hoisted(() => vi.fn());
+const mockHardwareSign = vi.hoisted(() => vi.fn());
 
-jest.mock("popup/helpers/hardwareConnect", () => {
-  const actual = jest.requireActual("popup/helpers/hardwareConnect");
+vi.mock("popup/helpers/hardwareConnect", async () => {
+  const actual = await vi.importActual<
+    typeof import("popup/helpers/hardwareConnect")
+  >("popup/helpers/hardwareConnect");
   return {
     ...actual,
     getWalletPublicKey: {
@@ -77,7 +79,7 @@ const renderReview = ({
   hardwareWalletType,
   hwStatus = ShowOverlayStatus.IDLE,
   onConfirm,
-  onCancel = jest.fn(),
+  onCancel = vi.fn(),
 }: {
   preparedXdr: string;
   hardwareWalletType: WalletType;
@@ -137,14 +139,14 @@ const renderReview = ({
         networkDetails={TESTNET_NETWORK_DETAILS}
         onCancel={onCancel}
         onConfirm={onConfirm}
-        onEditSettings={jest.fn()}
+        onEditSettings={vi.fn()}
       />
     </Wrapper>,
   );
 
 describe("EarnReview hardware wallet signing", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockGetWalletPublicKey.mockResolvedValue(TEST_PUBLIC_KEY);
     mockHardwareSign.mockImplementation(({ tx }) =>
       Promise.resolve(deviceKeypair.sign(tx.signatureBase())),
@@ -160,7 +162,7 @@ describe("EarnReview hardware wallet signing", () => {
     renderReview({
       preparedXdr,
       hardwareWalletType: WalletType.LEDGER,
-      onConfirm: jest.fn(),
+      onConfirm: vi.fn(),
     });
 
     await userEvent.click(screen.getByTestId("earn-review-confirm"));
@@ -180,7 +182,7 @@ describe("EarnReview hardware wallet signing", () => {
     // submittable, so the flow must stay on the review rather than walk into a
     // terminal that would post the unsigned envelope.
     const preparedXdr = buildDepositXdr();
-    const onConfirm = jest.fn();
+    const onConfirm = vi.fn();
     mockHardwareSign.mockRejectedValue(
       new Error("Transaction approval denied"),
     );
@@ -207,7 +209,7 @@ describe("EarnReview hardware wallet signing", () => {
     renderReview({
       preparedXdr: buildDepositXdr(),
       hardwareWalletType: WalletType.LEDGER,
-      onConfirm: jest.fn(),
+      onConfirm: vi.fn(),
     });
     await userEvent.click(screen.getByTestId("earn-review-confirm"));
 
@@ -220,7 +222,7 @@ describe("EarnReview hardware wallet signing", () => {
     // own review starts a device signature. Rendering the overlay for it would
     // ask the device to sign twice, then advance the deposit with the swap's
     // signed envelope.
-    const onConfirm = jest.fn();
+    const onConfirm = vi.fn();
 
     renderReview({
       preparedXdr: buildDepositXdr(),
@@ -240,7 +242,7 @@ describe("EarnReview hardware wallet signing", () => {
     // true: HardwareSign replaces preparedTransaction with the signed envelope
     // before onSubmit steps the flow forward.
     const preparedXdr = buildDepositXdr();
-    const onConfirm = jest.fn();
+    const onConfirm = vi.fn();
 
     renderReview({
       preparedXdr,
@@ -269,7 +271,7 @@ describe("EarnReview hardware wallet signing", () => {
   });
 
   it("confirms directly for a software wallet", async () => {
-    const onConfirm = jest.fn();
+    const onConfirm = vi.fn();
 
     renderReview({
       preparedXdr: buildDepositXdr(),

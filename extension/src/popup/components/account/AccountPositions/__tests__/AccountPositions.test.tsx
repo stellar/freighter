@@ -1,3 +1,4 @@
+import type { Mock, MockedFunction } from "vitest";
 import React from "react";
 import { useLocation } from "react-router-dom";
 import { Icon } from "@stellar/design-system";
@@ -161,23 +162,27 @@ const renderTab = (
   );
 };
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
 }));
 
-jest.mock("popup/helpers/blendLiquidity", () => ({
-  ...jest.requireActual("popup/helpers/blendLiquidity"),
-  readBlendReserveLiquidity: jest.fn(),
+vi.mock("popup/helpers/blendLiquidity", async () => ({
+  ...(await vi.importActual<typeof import("popup/helpers/blendLiquidity")>(
+    "popup/helpers/blendLiquidity",
+  )),
+  readBlendReserveLiquidity: vi.fn(),
 }));
 
-const mockReadLiquidity = readBlendReserveLiquidity as jest.MockedFunction<
+const mockReadLiquidity = readBlendReserveLiquidity as MockedFunction<
   typeof readBlendReserveLiquidity
 >;
 
 // Manage Assets' add-token review, which its own suites cover. Here it
 // stands in with what the token screen hands it, and its exits.
-jest.mock(
+vi.mock(
   "popup/components/manageAssets/ManageAssetRows/ChangeTrustInternal",
   () => ({
     ChangeTrustInternal: ({
@@ -241,7 +246,7 @@ const hasOpenFrozenSheet = () =>
 
 describe("AccountPositions", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it("spins while the request is in flight", () => {
@@ -481,7 +486,7 @@ describe("AccountPositions", () => {
   // figures and Activity are current. The pool's screen opens from the tab,
   // which is already fresh.
   it("re-reads the position when a token's screen opens, not a pool's", async () => {
-    const onTokenPositionOpen = jest.fn();
+    const onTokenPositionOpen = vi.fn();
     renderTab({
       positions: twoAssetPositions,
       pools: [pool],
@@ -500,7 +505,7 @@ describe("AccountPositions", () => {
   // counts as opening the pool's details, as on mobile. Another pool's has no
   // Overview: its tap counts as a row tap alone.
   const poolDetailsOpenedCalls = () =>
-    (emitMetric as jest.Mock).mock.calls.filter(
+    (emitMetric as Mock).mock.calls.filter(
       ([name]) => name === METRIC_NAMES.earnPoolDetailsOpened,
     );
 
@@ -576,7 +581,7 @@ describe("AccountPositions", () => {
     };
 
     it("deposits into the token's own pool from its screen", async () => {
-      const onDeposit = jest.fn();
+      const onDeposit = vi.fn();
       renderTab({
         positions: twoAssetPositions,
         pools: [pool],
@@ -626,7 +631,7 @@ describe("AccountPositions", () => {
     });
 
     it("opens Earn from the pool's own Deposit, pinned under its tokens", async () => {
-      const onPoolDeposit = jest.fn();
+      const onPoolDeposit = vi.fn();
       renderTab({
         positions: twoAssetPositions,
         pools: [pool],
@@ -812,7 +817,7 @@ describe("AccountPositions", () => {
     });
 
     it("says why from the Deposit button instead of opening Earn", () => {
-      const onDepositUnavailable = jest.fn();
+      const onDepositUnavailable = vi.fn();
       renderTab({
         positions: twoAssetPositions,
         pools: [pool],
@@ -827,8 +832,8 @@ describe("AccountPositions", () => {
     });
 
     it("says why from Start Earning instead of opening Earn, still counting the tap", () => {
-      const onDepositUnavailable = jest.fn();
-      const onStartEarning = jest.fn();
+      const onDepositUnavailable = vi.fn();
+      const onStartEarning = vi.fn();
       renderTab({
         positions: noPositions,
         state: flagOn,
@@ -937,7 +942,7 @@ describe("AccountPositions", () => {
 
     /** Each `earn.withdraw_limited_info_opened`, by its properties. */
     const infoSheetsOpened = () =>
-      (emitMetric as jest.Mock).mock.calls
+      (emitMetric as Mock).mock.calls
         .filter(([name]) => name === METRIC_NAMES.earnWithdrawLimitedInfoOpened)
         .map(([, props]) => props);
 
@@ -1093,7 +1098,7 @@ describe("AccountPositions", () => {
           positions: twoAssetPositions,
           pools: [pool],
           state: withdrawOn,
-          onWithdraw: jest.fn(),
+          onWithdraw: vi.fn(),
         });
         await openPool();
         await openToken();
@@ -1137,7 +1142,7 @@ describe("AccountPositions", () => {
           positions: twoAssetPositions,
           pools: [pool],
           state: withdrawOn,
-          onWithdraw: jest.fn(),
+          onWithdraw: vi.fn(),
         });
         await openPool();
         await openToken();
@@ -1177,7 +1182,7 @@ describe("AccountPositions", () => {
           positions: twoAssetPositions,
           pools: [{ ...pool, status: "FROZEN" }],
           state: withdrawOn,
-          onWithdraw: jest.fn(),
+          onWithdraw: vi.fn(),
         });
         await openPool();
         const tokenScreen = await openToken();
@@ -1223,7 +1228,7 @@ describe("AccountPositions", () => {
           positions: twoAssetPositions,
           pools: [{ ...pool, status: "FROZEN" }],
           state: withdrawOn,
-          onWithdraw: jest.fn(),
+          onWithdraw: vi.fn(),
         });
         await openPool();
         const tokenScreen = await openToken();
@@ -1264,7 +1269,7 @@ describe("AccountPositions", () => {
           positions: twoAssetPositions,
           pools: [{ ...pool, status: "FROZEN" }],
           state: withdrawOn,
-          onWithdraw: jest.fn(),
+          onWithdraw: vi.fn(),
         });
         await openPool();
         await openToken();
@@ -1329,7 +1334,7 @@ describe("AccountPositions", () => {
             positions: withSupply([row]),
             pools: [pool],
             state: withdrawOn,
-            onWithdraw: jest.fn(),
+            onWithdraw: vi.fn(),
           });
           await openPool();
           await openToken(code);
@@ -1340,7 +1345,7 @@ describe("AccountPositions", () => {
       );
 
       it("offers Withdraw alone, across the footer, in a pool Earn doesn't deposit into", async () => {
-        const onWithdraw = jest.fn();
+        const onWithdraw = vi.fn();
         renderTab({
           positions: withSupply([supply()], OTHER_POOL_ID),
           pools: [{ ...pool, id: OTHER_POOL_ID }],
@@ -1393,11 +1398,11 @@ describe("AccountPositions", () => {
         /** USDC's screen, its liquidity read settled, while Home awaits `change`. */
         const openAwaiting = async ({
           change,
-          onWithdraw = jest.fn(),
+          onWithdraw = vi.fn(),
           state = {},
         }: {
           change: AwaitedPositionChange;
-          onWithdraw?: jest.Mock;
+          onWithdraw?: Mock;
           state?: Record<string, unknown>;
         }) => {
           renderTab({
@@ -1422,7 +1427,7 @@ describe("AccountPositions", () => {
         ])(
           "holds Withdraw back, loading, through a %s on this token, leaving Deposit as it is",
           async (_, change) => {
-            const onWithdraw = jest.fn();
+            const onWithdraw = vi.fn();
             const footer = await openAwaiting({ change, onWithdraw });
 
             const withdraw = within(footer).getByTestId(
@@ -1477,7 +1482,7 @@ describe("AccountPositions", () => {
         });
 
         it("turns Withdraw back on once Home stops waiting", async () => {
-          const onWithdraw = jest.fn();
+          const onWithdraw = vi.fn();
           await openAwaiting({ change: WITHDRAWAL, onWithdraw });
           expect(screen.getByTestId("token-position-withdraw")).toBeDisabled();
 
@@ -1530,7 +1535,7 @@ describe("AccountPositions", () => {
             positions: classicPositions,
             pools: [pool],
             state: withdrawOn,
-            onWithdraw: jest.fn(),
+            onWithdraw: vi.fn(),
             heldBalances: [xlm],
           });
           await openPool();
@@ -1565,7 +1570,7 @@ describe("AccountPositions", () => {
             positions: classicPositions,
             pools: [{ ...pool, status: "FROZEN" }],
             state: withdrawOn,
-            onWithdraw: jest.fn(),
+            onWithdraw: vi.fn(),
             heldBalances: [xlm],
           });
           await openPool();
@@ -1593,7 +1598,7 @@ describe("AccountPositions", () => {
             positions: classicPositions,
             pools: [pool],
             state: withdrawOn,
-            onWithdraw: jest.fn(),
+            onWithdraw: vi.fn(),
             heldBalances: [xlm],
             assetIcons: { [`USDC:${USDC_ISSUER}`]: USDC_ICON },
           });
@@ -1641,10 +1646,10 @@ describe("AccountPositions", () => {
         });
 
         it("looks up the icon of a token the account no longer holds for the add-token sheet", async () => {
-          jest
-            .spyOn(ApiInternal, "getAssetIconCache")
-            .mockResolvedValue({ icons: {} });
-          const getAssetIcons = jest
+          vi.spyOn(ApiInternal, "getAssetIconCache").mockResolvedValue({
+            icons: {},
+          });
+          const getAssetIcons = vi
             .spyOn(ApiInternal, "getAssetIcons")
             .mockResolvedValue({ [`USDC:${USDC_ISSUER}`]: USDC_ICON });
           try {
@@ -1658,7 +1663,7 @@ describe("AccountPositions", () => {
                   tokenLists: [{ assets: [] }],
                 },
               },
-              onWithdraw: jest.fn(),
+              onWithdraw: vi.fn(),
               heldBalances: [xlm],
               // Home's icons cover only the balances.
               assetIcons: {},
@@ -1684,13 +1689,13 @@ describe("AccountPositions", () => {
             );
             expect(getAssetIcons).toHaveBeenCalledTimes(1);
           } finally {
-            jest.restoreAllMocks();
+            vi.restoreAllMocks();
           }
         });
 
         it("turns Withdraw on once the token is added and the balances hold it", async () => {
-          const onTrustlineAdded = jest.fn();
-          const onWithdraw = jest.fn();
+          const onTrustlineAdded = vi.fn();
+          const onWithdraw = vi.fn();
           // Home re-reads the balances when told the token was added.
           const Host = () => {
             const [held, setHeld] = React.useState<AssetType[]>([xlm]);
@@ -1757,7 +1762,7 @@ describe("AccountPositions", () => {
             positions: classicPositions,
             pools: [pool],
             state: withdrawOn,
-            onWithdraw: jest.fn(),
+            onWithdraw: vi.fn(),
             heldBalances: [xlm],
           });
           await openPool();
@@ -1775,7 +1780,7 @@ describe("AccountPositions", () => {
             positions: classicPositions,
             pools: [pool],
             state: withdrawOn,
-            onWithdraw: jest.fn(),
+            onWithdraw: vi.fn(),
             heldBalances: [],
           });
           await openPool();
@@ -1795,7 +1800,7 @@ describe("AccountPositions", () => {
           positions: twoAssetPositions,
           pools: [{ ...pool, status: "FROZEN" }],
           state: depositOn,
-          onWithdraw: jest.fn(),
+          onWithdraw: vi.fn(),
         });
 
         await openPool();
@@ -1945,7 +1950,7 @@ describe("AccountPositions", () => {
             positions: twoAssetPositions,
             pools: [{ ...pool, status: "FROZEN" }],
             state: withdrawOn,
-            onWithdraw: jest.fn(),
+            onWithdraw: vi.fn(),
           });
           await openPool();
           const tokenScreen = await openToken();
@@ -1977,7 +1982,7 @@ describe("AccountPositions", () => {
           positions: twoAssetPositions,
           pools: [pool],
           state: withdrawOn,
-          onWithdraw: jest.fn(),
+          onWithdraw: vi.fn(),
         });
         await openPool();
         await openToken();
@@ -2003,7 +2008,7 @@ describe("AccountPositions", () => {
     // The pool's screen now reads its tokens' liquidity, so Home re-reads
     // the positions it labels, as it does for a token's screen.
     it("re-reads positions as a pool's screen opens, while Withdraw is offered", async () => {
-      const onPoolPositionOpen = jest.fn();
+      const onPoolPositionOpen = vi.fn();
       renderTab({
         positions: twoAssetPositions,
         pools: [pool],
@@ -2017,7 +2022,7 @@ describe("AccountPositions", () => {
     });
 
     it("leaves a pool's screen to the tab's figures with the flag off", async () => {
-      const onPoolPositionOpen = jest.fn();
+      const onPoolPositionOpen = vi.fn();
       renderTab({
         positions: twoAssetPositions,
         pools: [pool],

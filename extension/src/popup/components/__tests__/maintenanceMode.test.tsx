@@ -1,18 +1,19 @@
+import type { Mock } from "vitest";
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { configureStore, combineReducers } from "@reduxjs/toolkit";
 
-jest.mock("helpers/experimentClient", () => ({
-  getExperimentClient: jest.fn(),
+vi.mock("helpers/experimentClient", () => ({
+  getExperimentClient: vi.fn(),
 }));
 
-jest.mock("popup/helpers/maintenance/parseMaintenanceContent", () => ({
-  parseBannerPayload: jest.fn(),
+vi.mock("popup/helpers/maintenance/parseMaintenanceContent", () => ({
+  parseBannerPayload: vi.fn(),
 }));
 
-jest.mock("popup/helpers/navigate", () => ({
-  openTab: jest.fn(),
+vi.mock("popup/helpers/navigate", () => ({
+  openTab: vi.fn(),
 }));
 
 import { reducer as remoteConfig } from "popup/ducks/remoteConfig";
@@ -21,13 +22,10 @@ import { MaintenanceBanner } from "popup/components/MaintenanceBanner";
 import type { MaintenanceBannerContent } from "popup/helpers/maintenance/types";
 import { BannerTheme } from "popup/helpers/maintenance/types";
 
-const { parseBannerPayload } = jest.requireMock<
-  typeof import("popup/helpers/maintenance/parseMaintenanceContent")
->("popup/helpers/maintenance/parseMaintenanceContent");
+const { parseBannerPayload } =
+  await import("popup/helpers/maintenance/parseMaintenanceContent");
 
-const { openTab } = jest.requireMock<typeof import("popup/helpers/navigate")>(
-  "popup/helpers/navigate",
-);
+const { openTab } = await import("popup/helpers/navigate");
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -82,7 +80,7 @@ function renderWithStore(
  * Helper to set up banner parse mock and create a store with an enabled banner.
  */
 function setupBanner(content: MaintenanceBannerContent) {
-  (parseBannerPayload as jest.Mock).mockReturnValue(content);
+  (parseBannerPayload as Mock).mockReturnValue(content);
   return makeStore({
     maintenance_banner: { enabled: true, payload: { stub: true } },
   });
@@ -154,7 +152,7 @@ describe("MaintenanceScreen", () => {
 // ---------------------------------------------------------------------------
 
 describe("MaintenanceBanner", () => {
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => vi.clearAllMocks());
 
   it("returns null when flag is disabled", () => {
     const store = makeStore();
@@ -163,7 +161,7 @@ describe("MaintenanceBanner", () => {
   });
 
   it("returns null when parser returns null even if enabled", () => {
-    (parseBannerPayload as jest.Mock).mockReturnValue(null);
+    (parseBannerPayload as Mock).mockReturnValue(null);
     const store = makeStore({
       maintenance_banner: { enabled: true, payload: { stub: true } },
     });

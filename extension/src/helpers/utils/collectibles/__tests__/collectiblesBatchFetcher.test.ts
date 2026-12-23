@@ -1,6 +1,7 @@
 /**
  * Tests for collectiblesBatchFetcher utility functions
  */
+import type { MockedFunction } from "vitest";
 import {
   batchFetchCollectibles,
   mergeCollections,
@@ -16,48 +17,48 @@ import {
 import { saveCollections } from "popup/ducks/cache";
 import { store } from "popup/App";
 
-jest.mock("popup/App", () => ({
+vi.mock("popup/App", () => ({
   store: {
-    dispatch: jest.fn(),
-    getState: jest.fn(),
+    dispatch: vi.fn(),
+    getState: vi.fn(),
   },
 }));
 
-jest.mock("popup/ducks/cache", () => ({
-  ...jest.requireActual("popup/ducks/cache"),
-  saveCollections: jest.fn((payload) => ({
+vi.mock("popup/ducks/cache", async () => ({
+  ...(await vi.importActual<typeof import("popup/ducks/cache")>(
+    "popup/ducks/cache",
+  )),
+  saveCollections: vi.fn((payload) => ({
     type: "saveCollections",
     payload,
   })),
 }));
 
 // Mock dependencies
-jest.mock("@shared/api/helpers/fetchCollectibles");
-jest.mock("../collectiblesCache", () => ({
-  ...jest.requireActual("../collectiblesCache"),
-  getCachedCollections: jest.fn(),
-  hasValidCache: jest.fn(),
-  deduplicateContracts: jest.fn(),
+vi.mock("@shared/api/helpers/fetchCollectibles");
+vi.mock("../collectiblesCache", async () => ({
+  ...(await vi.importActual<typeof import("../collectiblesCache")>(
+    "../collectiblesCache",
+  )),
+  getCachedCollections: vi.fn(),
+  hasValidCache: vi.fn(),
+  deduplicateContracts: vi.fn(),
 }));
 
-const mockFetchCollectibles = fetchCollectibles as jest.MockedFunction<
+const mockFetchCollectibles = fetchCollectibles as MockedFunction<
   typeof fetchCollectibles
 >;
-const mockGetCachedCollections = getCachedCollections as jest.MockedFunction<
+const mockGetCachedCollections = getCachedCollections as MockedFunction<
   typeof getCachedCollections
 >;
-const mockHasValidCache = hasValidCache as jest.MockedFunction<
-  typeof hasValidCache
->;
-const mockDeduplicateContracts = deduplicateContracts as jest.MockedFunction<
+const mockHasValidCache = hasValidCache as MockedFunction<typeof hasValidCache>;
+const mockDeduplicateContracts = deduplicateContracts as MockedFunction<
   typeof deduplicateContracts
 >;
-const mockSaveCollections = saveCollections as jest.MockedFunction<
+const mockSaveCollections = saveCollections as MockedFunction<
   typeof saveCollections
 >;
-const mockDispatch = store.dispatch as jest.MockedFunction<
-  typeof store.dispatch
->;
+const mockDispatch = store.dispatch as MockedFunction<typeof store.dispatch>;
 
 describe("collectiblesBatchFetcher", () => {
   const mockNetworkDetails: NetworkDetails = {
@@ -91,7 +92,7 @@ describe("collectiblesBatchFetcher", () => {
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     // Default mock implementations
     mockDeduplicateContracts.mockImplementation((contracts) => contracts);
     mockDispatch.mockClear();

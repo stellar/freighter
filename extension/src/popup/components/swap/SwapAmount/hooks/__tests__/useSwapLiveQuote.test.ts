@@ -1,3 +1,4 @@
+import type { MockInstance } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 
 import { RequestState } from "constants/request";
@@ -26,15 +27,15 @@ const baseProps = {
     state: RequestState.SUCCESS,
     data: { type: AppDataType.RESOLVED },
   } as any,
-  dispatch: jest.fn() as any,
+  dispatch: vi.fn() as any,
 };
 
 describe("useSwapLiveQuote re-quote triggers", () => {
-  let fetchBackendV2: jest.SpyInstance;
+  let fetchBackendV2: MockInstance;
 
   beforeEach(() => {
-    jest.useFakeTimers();
-    fetchBackendV2 = jest
+    vi.useFakeTimers();
+    fetchBackendV2 = vi
       .spyOn(FetchBackendV2, "fetchBackendV2")
       .mockResolvedValue({
         status: 200,
@@ -42,13 +43,13 @@ describe("useSwapLiveQuote re-quote triggers", () => {
       });
   });
   afterEach(() => {
-    jest.useRealTimers();
-    jest.restoreAllMocks();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   const settle = () =>
     act(async () => {
-      jest.advanceTimersByTime(600);
+      vi.advanceTimersByTime(600);
     });
 
   it.each([

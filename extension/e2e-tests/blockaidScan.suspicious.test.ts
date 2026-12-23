@@ -83,9 +83,6 @@ test.describe("BlockAid Scan - Suspicious States", () => {
     // Click on the warning banner to view blockaid details
     await page.getByText("This token was flagged as suspicious").click();
 
-    // Wait for pane animation to finish
-    await page.waitForTimeout(1000);
-
     // Should show expanded view with suspicious details
     await expect(page.getByText("Suspicious Request")).toBeVisible();
   });
@@ -132,9 +129,6 @@ test.describe("BlockAid Scan - Suspicious States", () => {
 
     // Click on the warning banner to view blockaid details
     await page.getByText("This transaction was flagged as suspicious").click();
-
-    // Wait for pane animation to finish
-    await page.waitForTimeout(1000);
 
     // Should show expanded view with suspicious details
     await expect(page.getByText("Suspicious Request")).toBeVisible();
@@ -257,9 +251,6 @@ test.describe("BlockAid Scan - Suspicious States", () => {
     // Click on the warning banner to view blockaid details
     await page.getByText("This transaction was flagged as suspicious").click();
 
-    // Wait for pane animation to finish
-    await page.waitForTimeout(1000);
-
     // Should show expanded view with suspicious details
     await expect(page.getByText("Suspicious Request")).toBeVisible();
     await testBlockaidFeedback({ page });
@@ -317,9 +308,6 @@ test.describe("BlockAid Scan - Suspicious States", () => {
 
     // Click on the warning banner to view blockaid details
     await page.getByText("This transaction was flagged as suspicious").click();
-
-    // Wait for pane animation to finish
-    await page.waitForTimeout(1000);
 
     // Should show suspicious details
     await expect(page.getByText("Suspicious Request")).toBeVisible();

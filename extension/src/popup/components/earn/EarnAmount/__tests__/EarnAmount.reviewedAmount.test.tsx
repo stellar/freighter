@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import React from "react";
 import {
   act,
@@ -35,29 +36,35 @@ import {
   Wrapper,
 } from "popup/__testHelpers__";
 
-jest.mock("@shared/api/helpers/blend", () => ({
-  getBlendSuppliedTokens: jest.fn(),
+vi.mock("@shared/api/helpers/blend", () => ({
+  getBlendSuppliedTokens: vi.fn(),
 }));
 
-jest.mock("@shared/api/helpers/getAccountSequence", () => ({
-  getAccountSequence: jest.fn(),
+vi.mock("@shared/api/helpers/getAccountSequence", () => ({
+  getAccountSequence: vi.fn(),
 }));
 
-jest.mock("@shared/api/internal", () => ({
-  ...jest.requireActual("@shared/api/internal"),
-  simulateTransaction: jest.fn(),
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  simulateTransaction: vi.fn(),
 }));
 
 // The test Wrapper mounts no Toaster; the tests render what the toast would.
-jest.mock("popup/basics/shadcn/Toast", () => ({
-  ...jest.requireActual("popup/basics/shadcn/Toast"),
-  showToast: jest.fn(),
+vi.mock("popup/basics/shadcn/Toast", async () => ({
+  ...(await vi.importActual<typeof import("popup/basics/shadcn/Toast")>(
+    "popup/basics/shadcn/Toast",
+  )),
+  showToast: vi.fn(),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
-  emitScreenViewed: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
+  emitScreenViewed: vi.fn(),
 }));
 
 const POOL_ID = BLEND_FIXED_POOL_IDS[NETWORKS.PUBLIC]!;
@@ -113,11 +120,7 @@ const renderAmount = () =>
       }
       routes={["/"]}
     >
-      <EarnAmount
-        goBack={jest.fn()}
-        onClose={jest.fn()}
-        onConfirm={jest.fn()}
-      />
+      <EarnAmount goBack={vi.fn()} onClose={vi.fn()} onConfirm={vi.fn()} />
     </Wrapper>,
   );
 
@@ -142,7 +145,7 @@ const openReview = async () => {
 };
 
 const rejections = () =>
-  (emitMetric as jest.Mock).mock.calls.filter(
+  (emitMetric as Mock).mock.calls.filter(
     ([name]) => name === "signing.transaction_rejected",
   );
 
@@ -174,7 +177,7 @@ const saveFee = async (fee: string) => {
 
 /** The title of the toast shown last. */
 const lastToastText = () => {
-  const calls = (showToast as jest.Mock).mock.calls;
+  const calls = (showToast as Mock).mock.calls;
   const { container } = render(calls[calls.length - 1][0]("toast"));
   return container.textContent;
 };
@@ -182,7 +185,7 @@ const lastToastText = () => {
 /** A simulation the test resolves itself, to act while the build is in flight. */
 const deferSimulation = () => {
   let resolve: () => void = () => {};
-  (simulateTransaction as jest.Mock).mockImplementationOnce(
+  (simulateTransaction as Mock).mockImplementationOnce(
     ({
       xdr,
       networkDetails,
@@ -210,23 +213,23 @@ const deferSimulation = () => {
 
 describe("EarnAmount reviewed amount", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    jest.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
+    vi.clearAllMocks();
+    vi.spyOn(UseNetworkFees, "useNetworkFees").mockReturnValue({
       networkCongestion: "LOW",
       recommendedFee: "0.00001",
     } as any);
-    jest.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
+    vi.spyOn(UseGetEarnAmountData, "useGetEarnAmountData").mockReturnValue({
       state: {
         state: RequestState.SUCCESS,
         data: earnAmountData,
         error: null,
       },
-      fetchData: jest.fn().mockResolvedValue(earnAmountData),
-      loadCachedThenFresh: jest.fn().mockResolvedValue(undefined),
+      fetchData: vi.fn().mockResolvedValue(earnAmountData),
+      loadCachedThenFresh: vi.fn().mockResolvedValue(undefined),
     } as any);
-    jest.spyOn(BlendDeposit, "buildAndSimulateBlendDeposit");
-    (getAccountSequence as jest.Mock).mockResolvedValue("1");
-    (simulateTransaction as jest.Mock).mockImplementation(
+    vi.spyOn(BlendDeposit, "buildAndSimulateBlendDeposit");
+    (getAccountSequence as Mock).mockResolvedValue("1");
+    (simulateTransaction as Mock).mockImplementation(
       async ({
         xdr,
         networkDetails,
@@ -245,9 +248,9 @@ describe("EarnAmount reviewed amount", () => {
         },
       }),
     );
-    (getBlendSuppliedTokens as jest.Mock).mockResolvedValue("0");
+    (getBlendSuppliedTokens as Mock).mockResolvedValue("0");
   });
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("keeps Review closed when the amount changes while the deposit is built", async () => {
     // The amount and the percentage buttons stay live during the build. A
@@ -349,7 +352,7 @@ describe("EarnAmount reviewed amount", () => {
     await openSettingsFromReview();
 
     // The pool rejects the rebuilt deposit.
-    (simulateTransaction as jest.Mock).mockResolvedValueOnce({
+    (simulateTransaction as Mock).mockResolvedValueOnce({
       ok: false,
       response: "Pool is frozen",
     });
@@ -396,7 +399,7 @@ describe("EarnAmount reviewed amount", () => {
   it("reports Review's transaction details each time they open", async () => {
     const DETAILS_VIEW = ["earn_deposit_transaction_details", { flow: "earn" }];
     const detailsViews = () =>
-      (emitScreenViewed as jest.Mock).mock.calls.filter(
+      (emitScreenViewed as Mock).mock.calls.filter(
         ([name]) => name === "earn_deposit_transaction_details",
       );
     await openReview();
@@ -419,7 +422,7 @@ describe("EarnAmount reviewed amount", () => {
 
     expect(detailsViews()).toEqual([DETAILS_VIEW, DETAILS_VIEW]);
     expect(
-      (emitScreenViewed as jest.Mock).mock.calls.filter(
+      (emitScreenViewed as Mock).mock.calls.filter(
         ([name]) => name === "earn_withdraw_transaction_details",
       ),
     ).toEqual([]);

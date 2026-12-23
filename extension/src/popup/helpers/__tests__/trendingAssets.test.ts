@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import {
   fetchTrendingAssets,
   MIN_TRENDING_VOLUME7D,
@@ -7,8 +8,8 @@ import { NetworkDetails } from "@shared/constants/stellar";
 import { sendMessageToBackground } from "@shared/api/helpers/extensionMessaging";
 import { SERVICE_TYPES } from "@shared/constants/services";
 
-jest.mock("@shared/api/helpers/extensionMessaging");
-const mockedSend = sendMessageToBackground as jest.Mock;
+vi.mock("@shared/api/helpers/extensionMessaging");
+const mockedSend = sendMessageToBackground as Mock;
 
 const MAINNET: NetworkDetails = {
   network: "PUBLIC",
@@ -44,12 +45,12 @@ const requestedPath = () => mockedSend.mock.calls[0][0].path as string;
 
 describe("fetchTrendingAssets", () => {
   afterEach(() => {
-    jest.clearAllMocks();
-    jest.restoreAllMocks();
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   it("asks freighter-backend-v2 for the volume7d-sorted list on mainnet, never StellarExpert directly", async () => {
-    const fetchSpy = jest
+    const fetchSpy = vi
       .spyOn(global, "fetch")
       .mockRejectedValue(new Error("direct fetch"));
     respondWithRecords([

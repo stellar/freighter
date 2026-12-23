@@ -1,3 +1,4 @@
+import type { Mock } from "vitest";
 import TransportWebHID from "@ledgerhq/hw-transport-webhid";
 import * as StellarSDK from "stellar-sdk";
 import {
@@ -21,16 +22,18 @@ import { WalletType } from "@shared/constants/hardwareWallet";
 import { TESTNET_NETWORK_DETAILS } from "@shared/constants/stellar";
 
 // Mutable so individual tests can pretend the device runs a different Stellar
-// app build. Must be `mock`-prefixed to be referenced from the jest.mock
+// app build. Must be `mock`-prefixed to be referenced from the vi.mock
 // factory below.
-let mockAppConfig: { version: string; maxDataSize?: number } = {
-  version: "6.0.3",
-  maxDataSize: 1024,
-};
-const mockSignMessage = jest.fn();
+let mockAppConfig: { version: string; maxDataSize?: number } = vi.hoisted(
+  () => ({
+    version: "6.0.3",
+    maxDataSize: 1024,
+  }),
+);
+const mockSignMessage = vi.hoisted(() => vi.fn());
 // Defaults to echoing the bip path back as the key; tests that need the device
 // to answer differently queue a one-off implementation.
-const mockGetPublicKey = jest.fn();
+const mockGetPublicKey = vi.hoisted(() => vi.fn());
 const mockEchoPublicKey = (param: string) =>
   Promise.resolve({ rawPublicKey: Buffer.from(param) });
 
@@ -41,35 +44,40 @@ const mockStatusError = (statusCode: number) =>
     { statusCode },
   );
 
-jest.mock("@ledgerhq/hw-transport-webhid", () => {
+vi.mock("@ledgerhq/hw-transport-webhid", () => {
   return {
-    list: jest.fn().mockResolvedValue([
-      {
-        close: jest.fn().mockImplementation(() => Promise.resolve()),
-      },
-    ]),
-    create: jest.fn().mockResolvedValue({
-      close: jest.fn(),
-    }),
-    request: jest.fn().mockResolvedValue({
-      close: jest.fn(),
-    }),
+    default: {
+      list: vi.fn().mockResolvedValue([
+        {
+          close: vi.fn().mockImplementation(() => Promise.resolve()),
+        },
+      ]),
+      create: vi.fn().mockResolvedValue({
+        close: vi.fn(),
+      }),
+      request: vi.fn().mockResolvedValue({
+        close: vi.fn(),
+      }),
+    },
   };
 });
 
-jest.mock("@ledgerhq/hw-app-str", () => {
-  return jest.fn().mockImplementation(() => {
-    return {
-      getPublicKey: mockGetPublicKey,
-      getAppConfiguration: () =>
-        Promise.resolve({ hashSigningEnabled: true, ...mockAppConfig }),
-      signTransaction: () => Promise.resolve({ signature: "signTransaction" }),
-      signHash: () => Promise.resolve({ signature: "signHash" }),
-      signSorobanAuthorization: () =>
-        Promise.resolve({ signature: "signSorobanAuthorization" }),
-      signMessage: mockSignMessage,
-    };
-  });
+vi.mock("@ledgerhq/hw-app-str", () => {
+  return {
+    default: vi.fn().mockImplementation(function () {
+      return {
+        getPublicKey: mockGetPublicKey,
+        getAppConfiguration: () =>
+          Promise.resolve({ hashSigningEnabled: true, ...mockAppConfig }),
+        signTransaction: () =>
+          Promise.resolve({ signature: "signTransaction" }),
+        signHash: () => Promise.resolve({ signature: "signHash" }),
+        signSorobanAuthorization: () =>
+          Promise.resolve({ signature: "signSorobanAuthorization" }),
+        signMessage: mockSignMessage,
+      };
+    }),
+  };
 });
 
 beforeEach(() => {
@@ -89,7 +97,7 @@ describe("connectToLedgerTransport", () => {
 describe("createWalletConnection", () => {
   const strKey = StellarSDK.StrKey;
   it("should create a wallet connection", async () => {
-    const StrKeySpy = jest.spyOn(strKey, "encodeEd25519PublicKey" as any);
+    const StrKeySpy = vi.spyOn(strKey, "encodeEd25519PublicKey" as any);
     const walletConnection =
       await createWalletConnection[WalletType.LEDGER]("test");
 
@@ -101,7 +109,7 @@ describe("createWalletConnection", () => {
 describe("getWalletPublicKey", () => {
   const strKey = StellarSDK.StrKey;
   it("should get a wallet public key", async () => {
-    const StrKeySpy = jest.spyOn(strKey, "encodeEd25519PublicKey" as any);
+    const StrKeySpy = vi.spyOn(strKey, "encodeEd25519PublicKey" as any);
     const publicKey = await getWalletPublicKey[WalletType.LEDGER]("test");
     expect(publicKey).toBeDefined();
     expect(StrKeySpy).toHaveBeenCalledWith(Buffer.from("test"));
@@ -118,20 +126,20 @@ describe("when the Stellar app is not open", () => {
     Buffer.from("Stellar", "ascii"),
   ];
 
-  const makeTransport = (send: jest.Mock) => ({
+  const makeTransport = (send: Mock) => ({
     send,
-    on: jest.fn(),
-    off: jest.fn(),
-    close: jest.fn().mockResolvedValue(undefined),
-    device: { close: jest.fn().mockResolvedValue(undefined) },
+    on: vi.fn(),
+    off: vi.fn(),
+    close: vi.fn().mockResolvedValue(undefined),
+    device: { close: vi.fn().mockResolvedValue(undefined) },
   });
 
-  const requestMock = TransportWebHID.request as jest.Mock;
-  const createMock = TransportWebHID.create as jest.Mock;
-  const reopenMock = jest.fn();
+  const requestMock = TransportWebHID.request as Mock;
+  const createMock = TransportWebHID.create as Mock;
+  const reopenMock = vi.fn();
 
   beforeEach(() => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     reopenMock.mockReset();
     (TransportWebHID as any).open = reopenMock;
     mockGetPublicKey.mockRejectedValueOnce(
@@ -140,19 +148,17 @@ describe("when the Stellar app is not open", () => {
   });
 
   afterEach(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   it("should ask the device to open it and carry on once it is running", async () => {
-    const dashboard = makeTransport(
-      jest.fn().mockResolvedValue(Buffer.from([])),
-    );
-    const relaunched = makeTransport(jest.fn());
+    const dashboard = makeTransport(vi.fn().mockResolvedValue(Buffer.from([])));
+    const relaunched = makeTransport(vi.fn());
     requestMock.mockResolvedValueOnce(dashboard);
     reopenMock.mockResolvedValue(relaunched);
 
     const connection = createWalletConnection[WalletType.LEDGER](BIP_PATH);
-    await jest.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(1000);
 
     expect(await connection).toBe(
       StellarSDK.StrKey.encodeEd25519PublicKey(Buffer.from(BIP_PATH)),
@@ -162,14 +168,12 @@ describe("when the Stellar app is not open", () => {
   });
 
   it("should do the same when signing with an already-added account", async () => {
-    const dashboard = makeTransport(
-      jest.fn().mockResolvedValue(Buffer.from([])),
-    );
+    const dashboard = makeTransport(vi.fn().mockResolvedValue(Buffer.from([])));
     createMock.mockResolvedValueOnce(dashboard);
-    reopenMock.mockResolvedValue(makeTransport(jest.fn()));
+    reopenMock.mockResolvedValue(makeTransport(vi.fn()));
 
     const publicKey = getWalletPublicKey[WalletType.LEDGER](BIP_PATH);
-    await jest.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(1000);
 
     expect(await publicKey).toBe(
       StellarSDK.StrKey.encodeEd25519PublicKey(Buffer.from(BIP_PATH)),
@@ -180,33 +184,31 @@ describe("when the Stellar app is not open", () => {
   it("should treat the device dropping off USB as the app launching", async () => {
     // The exchange never settles here, as happens when the device restarts
     // its USB stack before the reply gets out.
-    const dashboard = makeTransport(jest.fn(() => new Promise(() => {})));
+    const dashboard = makeTransport(vi.fn(() => new Promise(() => {})));
     requestMock.mockResolvedValueOnce(dashboard);
-    reopenMock.mockResolvedValue(makeTransport(jest.fn()));
+    reopenMock.mockResolvedValue(makeTransport(vi.fn()));
 
     const connection = createWalletConnection[WalletType.LEDGER](BIP_PATH);
-    await jest.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
     const [, onDisconnect] = dashboard.on.mock.calls.find(
       ([event]) => event === "disconnect",
-    );
+    )!;
     onDisconnect();
-    await jest.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(1000);
 
     await expect(connection).resolves.toBeDefined();
   });
 
   it("should keep looking while the device is re-enumerating", async () => {
-    const dashboard = makeTransport(
-      jest.fn().mockResolvedValue(Buffer.from([])),
-    );
+    const dashboard = makeTransport(vi.fn().mockResolvedValue(Buffer.from([])));
     requestMock.mockResolvedValueOnce(dashboard);
     reopenMock
       .mockResolvedValueOnce(null)
       .mockRejectedValueOnce(new Error("The device is already open."))
-      .mockResolvedValue(makeTransport(jest.fn()));
+      .mockResolvedValue(makeTransport(vi.fn()));
 
     const connection = createWalletConnection[WalletType.LEDGER](BIP_PATH);
-    await jest.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(3000);
 
     await expect(connection).resolves.toBeDefined();
     expect(reopenMock).toHaveBeenCalledTimes(3);
@@ -214,7 +216,7 @@ describe("when the Stellar app is not open", () => {
 
   it("should surface the original error when the user declines to open it", async () => {
     const dashboard = makeTransport(
-      jest.fn().mockRejectedValue(mockStatusError(0x5501)),
+      vi.fn().mockRejectedValue(mockStatusError(0x5501)),
     );
     requestMock.mockResolvedValueOnce(dashboard);
 
@@ -222,7 +224,7 @@ describe("when the Stellar app is not open", () => {
     const assertion = expect(connection).rejects.toMatchObject({
       statusCode: LEDGER_APP_NOT_OPEN_STATUS,
     });
-    await jest.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
 
     await assertion;
     expect(reopenMock).not.toHaveBeenCalled();
@@ -230,14 +232,14 @@ describe("when the Stellar app is not open", () => {
   });
 
   it("should give up when the prompt on the device goes unanswered", async () => {
-    const dashboard = makeTransport(jest.fn(() => new Promise(() => {})));
+    const dashboard = makeTransport(vi.fn(() => new Promise(() => {})));
     requestMock.mockResolvedValueOnce(dashboard);
 
     const connection = createWalletConnection[WalletType.LEDGER](BIP_PATH);
     const assertion = expect(connection).rejects.toMatchObject({
       statusCode: LEDGER_APP_NOT_OPEN_STATUS,
     });
-    await jest.advanceTimersByTimeAsync(30000);
+    await vi.advanceTimersByTimeAsync(30000);
 
     await assertion;
     expect(reopenMock).not.toHaveBeenCalled();
@@ -247,14 +249,14 @@ describe("when the Stellar app is not open", () => {
   });
 
   it("should release a device left open by an earlier attempt before connecting", async () => {
-    const leftOpen = { close: jest.fn().mockResolvedValue(undefined) };
-    (TransportWebHID.list as jest.Mock).mockResolvedValueOnce([leftOpen]);
+    const leftOpen = { close: vi.fn().mockResolvedValue(undefined) };
+    (TransportWebHID.list as Mock).mockResolvedValueOnce([leftOpen]);
     mockGetPublicKey.mockReset();
     mockGetPublicKey.mockImplementation(mockEchoPublicKey);
     requestMock.mockImplementationOnce(async () => {
       // WebHID returns the same device object, so it must be closed by now.
       expect(leftOpen.close).toHaveBeenCalled();
-      return makeTransport(jest.fn());
+      return makeTransport(vi.fn());
     });
 
     await expect(
@@ -263,9 +265,7 @@ describe("when the Stellar app is not open", () => {
   });
 
   it("should give up when the device cannot be reached again", async () => {
-    const dashboard = makeTransport(
-      jest.fn().mockResolvedValue(Buffer.from([])),
-    );
+    const dashboard = makeTransport(vi.fn().mockResolvedValue(Buffer.from([])));
     requestMock.mockResolvedValueOnce(dashboard);
     reopenMock.mockResolvedValue(null);
 
@@ -273,30 +273,28 @@ describe("when the Stellar app is not open", () => {
     const assertion = expect(connection).rejects.toMatchObject({
       statusCode: LEDGER_APP_NOT_OPEN_STATUS,
     });
-    await jest.advanceTimersByTimeAsync(10000);
+    await vi.advanceTimersByTimeAsync(10000);
 
     await assertion;
     expect(mockGetPublicKey).toHaveBeenCalledTimes(1);
   });
 
   it("should not guess which device came back when two Ledgers are attached", async () => {
-    const dashboard = makeTransport(
-      jest.fn().mockResolvedValue(Buffer.from([])),
-    );
+    const dashboard = makeTransport(vi.fn().mockResolvedValue(Buffer.from([])));
     requestMock.mockResolvedValueOnce(dashboard);
-    const attached = { close: jest.fn().mockResolvedValue(undefined) };
-    const listMock = TransportWebHID.list as jest.Mock;
+    const attached = { close: vi.fn().mockResolvedValue(undefined) };
+    const listMock = TransportWebHID.list as Mock;
     listMock
       // The stale-device cleanup before connecting.
       .mockResolvedValueOnce([attached])
       .mockResolvedValue([attached, attached]);
-    reopenMock.mockResolvedValue(makeTransport(jest.fn()));
+    reopenMock.mockResolvedValue(makeTransport(vi.fn()));
 
     const connection = createWalletConnection[WalletType.LEDGER](BIP_PATH);
     const assertion = expect(connection).rejects.toMatchObject({
       statusCode: LEDGER_APP_NOT_OPEN_STATUS,
     });
-    await jest.advanceTimersByTimeAsync(10000);
+    await vi.advanceTimersByTimeAsync(10000);
 
     await assertion;
     expect(reopenMock).not.toHaveBeenCalled();
@@ -330,22 +328,22 @@ describe("when another app is open", () => {
   // A device in the named app: answers the app-name request, and accepts
   // every other request unless told otherwise.
   const makeDevice = (name: string, otherReply?: () => Promise<Buffer>) => ({
-    send: jest.fn((cla: number, ins: number) =>
+    send: vi.fn((cla: number, ins: number) =>
       cla === 0xb0 && ins === 0x01
         ? Promise.resolve(appInfo(name))
         : (otherReply ?? (() => Promise.resolve(Buffer.from([0x90, 0x00]))))(),
     ),
-    on: jest.fn(),
-    off: jest.fn(),
-    close: jest.fn().mockResolvedValue(undefined),
-    device: { close: jest.fn().mockResolvedValue(undefined) },
+    on: vi.fn(),
+    off: vi.fn(),
+    close: vi.fn().mockResolvedValue(undefined),
+    device: { close: vi.fn().mockResolvedValue(undefined) },
   });
 
-  const requestMock = TransportWebHID.request as jest.Mock;
-  const reopenMock = jest.fn();
+  const requestMock = TransportWebHID.request as Mock;
+  const reopenMock = vi.fn();
 
   beforeEach(() => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     reopenMock.mockReset();
     (TransportWebHID as any).open = reopenMock;
     // Ethereum reads Stellar's get-public-key request as a malformed one of
@@ -354,7 +352,7 @@ describe("when another app is open", () => {
   });
 
   afterEach(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
   });
 
   it("should close it, open the Stellar app and carry on", async () => {
@@ -369,7 +367,7 @@ describe("when another app is open", () => {
     );
 
     const connection = createWalletConnection[WalletType.LEDGER](BIP_PATH);
-    await jest.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(2000);
 
     expect(await connection).toBe(
       StellarSDK.StrKey.encodeEd25519PublicKey(Buffer.from(BIP_PATH)),
@@ -403,7 +401,7 @@ describe("when another app is open", () => {
     const assertion = expect(connection).rejects.toMatchObject({
       statusCode: 0x6a80,
     });
-    await jest.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(1000);
 
     await assertion;
     expect(mockGetPublicKey).toHaveBeenCalledTimes(2);
@@ -593,7 +591,7 @@ describe("hardwareSignMessage", () => {
 });
 
 describe("parseWalletError", () => {
-  // i18n is not initialized under Jest, so t() returns the key and leaves
+  // i18n is not initialized in tests, so t() returns the key and leaves
   // {{version}} uninterpolated — assert on the key itself.
   const UPDATE_APP_MESSAGE =
     "Update the Stellar app on your Ledger to version {{version}} or later to sign messages.";

@@ -17,14 +17,18 @@ import { ROUTES } from "popup/constants/routes";
 import { Wrapper } from "popup/__testHelpers__";
 import { EthenaLaunchBanner } from "popup/components/account/EthenaLaunchBanner";
 
-jest.mock("@sentry/browser", () => ({
-  ...jest.requireActual("@sentry/browser"),
-  captureException: jest.fn(),
+vi.mock("@sentry/browser", async () => ({
+  ...(await vi.importActual<typeof import("@sentry/browser")>(
+    "@sentry/browser",
+  )),
+  captureException: vi.fn(),
 }));
 
-jest.mock("helpers/metrics", () => ({
-  ...jest.requireActual("helpers/metrics"),
-  emitMetric: jest.fn(),
+vi.mock("helpers/metrics", async () => ({
+  ...(await vi.importActual<typeof import("helpers/metrics")>(
+    "helpers/metrics",
+  )),
+  emitMetric: vi.fn(),
 }));
 
 // A network the user added, pointed at Mainnet: still a custom network.
@@ -50,14 +54,14 @@ const renderBanner = (networkDetails = MAINNET_NETWORK_DETAILS) =>
 
 describe("EthenaLaunchBanner", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
-    jest.clearAllMocks();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
   });
 
   it("shows the launch until it's dismissed", async () => {
-    jest
-      .spyOn(ApiInternal, "getEthenaLaunchBannerDismissed")
-      .mockResolvedValue(false);
+    vi.spyOn(ApiInternal, "getEthenaLaunchBannerDismissed").mockResolvedValue(
+      false,
+    );
     renderBanner();
 
     expect(
@@ -80,7 +84,7 @@ describe("EthenaLaunchBanner", () => {
   ])(
     "stays hidden on %s, without looking up its dismissal",
     (_networkName, networkDetails) => {
-      const lookup = jest
+      const lookup = vi
         .spyOn(ApiInternal, "getEthenaLaunchBannerDismissed")
         .mockResolvedValue(false);
       renderBanner(networkDetails);
@@ -91,7 +95,7 @@ describe("EthenaLaunchBanner", () => {
   );
 
   it("stays hidden once dismissed", async () => {
-    const lookup = jest
+    const lookup = vi
       .spyOn(ApiInternal, "getEthenaLaunchBannerDismissed")
       .mockResolvedValue(true);
     renderBanner();
@@ -102,9 +106,9 @@ describe("EthenaLaunchBanner", () => {
 
   it("stays hidden when the dismissal can't be looked up", async () => {
     const error = new Error("no background");
-    jest
-      .spyOn(ApiInternal, "getEthenaLaunchBannerDismissed")
-      .mockRejectedValue(error);
+    vi.spyOn(ApiInternal, "getEthenaLaunchBannerDismissed").mockRejectedValue(
+      error,
+    );
     renderBanner();
 
     await waitFor(() => expect(captureException).toHaveBeenCalledWith(error));
@@ -112,10 +116,10 @@ describe("EthenaLaunchBanner", () => {
   });
 
   it("hides and remembers the dismissal", async () => {
-    jest
-      .spyOn(ApiInternal, "getEthenaLaunchBannerDismissed")
-      .mockResolvedValue(false);
-    const dismiss = jest
+    vi.spyOn(ApiInternal, "getEthenaLaunchBannerDismissed").mockResolvedValue(
+      false,
+    );
+    const dismiss = vi
       .spyOn(ApiInternal, "dismissEthenaLaunchBanner")
       .mockResolvedValue({ isDismissed: true });
     renderBanner();
@@ -132,12 +136,12 @@ describe("EthenaLaunchBanner", () => {
 
   // The same event the mobile app reports, into the same project.
   it("reports the dismissal once the background has recorded it", async () => {
-    jest
-      .spyOn(ApiInternal, "getEthenaLaunchBannerDismissed")
-      .mockResolvedValue(false);
-    jest
-      .spyOn(ApiInternal, "dismissEthenaLaunchBanner")
-      .mockResolvedValue({ isDismissed: true });
+    vi.spyOn(ApiInternal, "getEthenaLaunchBannerDismissed").mockResolvedValue(
+      false,
+    );
+    vi.spyOn(ApiInternal, "dismissEthenaLaunchBanner").mockResolvedValue({
+      isDismissed: true,
+    });
     renderBanner();
 
     await userEvent.click(
@@ -150,13 +154,11 @@ describe("EthenaLaunchBanner", () => {
   });
 
   it("doesn't report a dismissal the background didn't record", async () => {
-    jest
-      .spyOn(ApiInternal, "getEthenaLaunchBannerDismissed")
-      .mockResolvedValue(false);
+    vi.spyOn(ApiInternal, "getEthenaLaunchBannerDismissed").mockResolvedValue(
+      false,
+    );
     const error = new Error("no background");
-    jest
-      .spyOn(ApiInternal, "dismissEthenaLaunchBanner")
-      .mockRejectedValue(error);
+    vi.spyOn(ApiInternal, "dismissEthenaLaunchBanner").mockRejectedValue(error);
     renderBanner();
 
     await userEvent.click(
@@ -170,9 +172,9 @@ describe("EthenaLaunchBanner", () => {
   });
 
   it("opens the full-screen promo", async () => {
-    jest
-      .spyOn(ApiInternal, "getEthenaLaunchBannerDismissed")
-      .mockResolvedValue(false);
+    vi.spyOn(ApiInternal, "getEthenaLaunchBannerDismissed").mockResolvedValue(
+      false,
+    );
     renderBanner();
 
     await userEvent.click(

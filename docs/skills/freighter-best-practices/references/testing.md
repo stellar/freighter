@@ -1,21 +1,43 @@
 # Testing -- Freighter Extension
 
-## Jest Unit Tests
+## Vitest unit tests
 
 - Test files live in `__tests__/` directories alongside the source they test
-- Environment: JSDOM (`jest-fixed-jsdom`)
-- Coverage collected from `src/**/*.{ts,tsx,mjs}`
-- Configuration in the root `jest.config.js`
+- Environment: JSDOM
+- Configuration in the root `vitest.config.mts`, shared setup in
+  `config/vitest/setup.tsx`
 
 ### Mocking Pattern
 
-Use typed mocks via `jest.requireMock` for type-safe mock access:
+Import the mocked module and wrap it in `vi.mocked` for type-safe mock access:
 
 ```typescript
-const { someFunction } = jest.requireMock<
-  typeof import("@shared/api/internal")
->("@shared/api/internal");
+import { someFunction } from "@shared/api/internal";
+
+vi.mock("@shared/api/internal", async () => ({
+  ...(await vi.importActual<typeof import("@shared/api/internal")>(
+    "@shared/api/internal",
+  )),
+  someFunction: vi.fn(),
+}));
+
+vi.mocked(someFunction).mockResolvedValue("result");
 ```
+
+Four differences from Jest cause most failures:
+
+- A factory must return every export the code reads, including `default`. A
+  missing one throws instead of being `undefined`.
+- A mock called with `new` needs a `function` implementation. Arrow functions
+  throw.
+- `vi.mock` is hoisted above the imports, so a factory can only use variables
+  created with `vi.hoisted`.
+- A function returned from `beforeEach` runs as cleanup. Write
+  `beforeEach(() => { mock.mockReset(); })` with braces, because `mockReset`
+  returns the mock.
+
+`scripts/codemods/jest-to-vitest.mjs` converts tests from branches that still
+use Jest. It is safe to run more than once, and prints what needs doing by hand.
 
 Factory functions create consistent test fixtures:
 
@@ -75,17 +97,17 @@ The `test-fixtures.ts` file provides:
 
 ## Running Tests
 
-| Command                   | Description                          |
-| ------------------------- | ------------------------------------ |
-| `yarn test`               | Run Jest in watch mode               |
-| `yarn test:ci`            | Run Jest for CI (no watch, coverage) |
-| `yarn test:e2e`           | Run all Playwright e2e tests         |
-| `yarn test:e2e --headed`  | Run e2e with visible browser         |
-| `yarn test:e2e --ui`      | Run e2e with Playwright UI mode      |
-| `PWDEBUG=1 yarn test:e2e` | Run e2e with Playwright debugger     |
+| Command                   | Description                           |
+| ------------------------- | ------------------------------------- |
+| `yarn test`               | Run Vitest on changed files, watching |
+| `yarn test:ci`            | Run all unit tests once               |
+| `yarn test:e2e`           | Run all Playwright e2e tests          |
+| `yarn test:e2e --headed`  | Run e2e with visible browser          |
+| `yarn test:e2e --ui`      | Run e2e with Playwright UI mode       |
+| `PWDEBUG=1 yarn test:e2e` | Run e2e with Playwright debugger      |
 
 ## CI Pipeline
 
-- **`runTests.yml`** -- runs Jest unit tests and Playwright e2e tests on every
-  pull request
+- **`runTests.yml`** -- runs the type check, ESLint, Vitest unit tests and
+  Playwright e2e tests on every pull request
 - **`codeql.yml`** -- runs CodeQL security analysis on every pull request

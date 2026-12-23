@@ -18,8 +18,8 @@ import { Wrapper } from "popup/__testHelpers__";
 
 // The global mock returns keys as is, which would hide the figures and the
 // pool's name this checks.
-jest.mock("react-i18next", () => ({
-  ...jest.requireActual("react-i18next"),
+vi.mock("react-i18next", async () => ({
+  ...(await vi.importActual<typeof import("react-i18next")>("react-i18next")),
   useTranslation: () => ({
     t: (key: string, values: Record<string, unknown> = {}) =>
       Object.entries(values).reduce(
@@ -96,10 +96,10 @@ type ReviewProps = React.ComponentProps<typeof EarnReview>;
 
 const renderReview = (props: Partial<ReviewProps> = {}) => {
   const handlers = {
-    onCancel: jest.fn(),
-    onConfirm: jest.fn(),
-    onEditSettings: jest.fn(),
-    onTransactionDetailsOpen: jest.fn(),
+    onCancel: vi.fn(),
+    onConfirm: vi.fn(),
+    onEditSettings: vi.fn(),
+    onTransactionDetailsOpen: vi.fn(),
   };
   render(
     <Wrapper
@@ -347,7 +347,7 @@ describe("EarnReview, withdrawing", () => {
     });
 
     it("reports each tap that opens the explanation, once", async () => {
-      const onInfoOpen = jest.fn();
+      const onInfoOpen = vi.fn();
       renderReview({ liquidityAlert: { ...LIMITED, onInfoOpen } });
       expect(onInfoOpen).not.toHaveBeenCalled();
 

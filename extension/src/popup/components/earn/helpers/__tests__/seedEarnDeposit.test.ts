@@ -31,7 +31,7 @@ const pool: BlendCatalogPool = {
 };
 
 const seed = (token: Parameters<typeof seedEarnDeposit>[1]["token"]) => {
-  const dispatch = jest.fn();
+  const dispatch = vi.fn();
   seedEarnDeposit(dispatch, { pool, token });
   return dispatch.mock.calls.map(([action]) => action);
 };
