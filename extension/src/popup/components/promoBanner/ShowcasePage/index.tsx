@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Heading, Icon } from "@stellar/design-system";
 import { useTranslation } from "react-i18next";
 
@@ -40,6 +40,7 @@ export interface BannerPageProps {
   returnScrollTop?: number;
   // How to offer a button or the footer link. Without it all are usable.
   getActionAvailability?: (action: BannerAction) => BannerActionAvailability;
+  onScroll?: (scroller: HTMLDivElement) => void;
 }
 
 interface ShowcasePageProps extends BannerPageProps {
@@ -166,6 +167,7 @@ export const ShowcasePage = ({
   onAction,
   returnScrollTop,
   getActionAvailability,
+  onScroll,
 }: ShowcasePageProps) => {
   const { t } = useTranslation();
   const text = useBannerText(banner);
@@ -195,8 +197,31 @@ export const ShowcasePage = ({
     }
   }, [returnScrollTop]);
 
+  // Reports what is on screen before any scrolling, and after a return.
+  const onScrollRef = useRef(onScroll);
+  onScrollRef.current = onScroll;
+  // An image that loads makes the page taller, which changes how much of
+  // it has been seen.
+  const reportScroll = () => {
+    if (scrollerRef.current) {
+      onScrollRef.current?.(scrollerRef.current);
+    }
+  };
+  useEffect(() => {
+    if (scrollerRef.current) {
+      onScrollRef.current?.(scrollerRef.current);
+    }
+  }, []);
+  // An image that failed is taken out of the page, which makes it shorter.
+  useEffect(() => {
+    if (failedImages.length > 0 && scrollerRef.current) {
+      onScrollRef.current?.(scrollerRef.current);
+    }
+  }, [failedImages]);
+
   const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
     setIsScrolled(event.currentTarget.scrollTop > 0);
+    onScroll?.(event.currentTarget);
   };
 
   const handleScrollToItems = (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -275,6 +300,7 @@ export const ShowcasePage = ({
                 src={theme.imageUrl}
                 alt=""
                 aria-hidden="true"
+                onLoad={reportScroll}
                 onError={() => markFailed(theme.imageUrl as string)}
                 data-testid="promo-banner-page-theme-image"
               />
@@ -284,6 +310,7 @@ export const ShowcasePage = ({
                 <img
                   src={hero.backdrop_url}
                   alt=""
+                  onLoad={reportScroll}
                   onError={() => markFailed(hero.backdrop_url as string)}
                   data-testid="promo-banner-page-backdrop"
                 />
@@ -295,6 +322,7 @@ export const ShowcasePage = ({
                 src={hero.image_url}
                 alt=""
                 aria-hidden="true"
+                onLoad={reportScroll}
                 onError={() => markFailed(hero.image_url as string)}
                 data-testid="promo-banner-page-image"
               />
