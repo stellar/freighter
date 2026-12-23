@@ -324,6 +324,13 @@ export const formatTokenAmount = (amount: BigNumber, decimals: number) => {
   return formatted;
 };
 
+/**
+ * Converts a decimal amount to the token's base units.
+ *
+ * Throws when the amount has more decimal places than the token. The fraction
+ * is added as base units, so extra digits would make the result larger:
+ * "1.12345" with 2 decimals would become 124.45 tokens.
+ */
 export const parseTokenAmount = (value: string, decimals: number) => {
   const comps = value.split(".");
 
@@ -339,6 +346,10 @@ export const parseTokenAmount = (value: string, decimals: number) => {
   // Trim trailing zeros
   while (fraction[fraction.length - 1] === "0") {
     fraction = fraction.substring(0, fraction.length - 1);
+  }
+
+  if (fraction.length > decimals) {
+    throw new Error("Amount has more decimal places than the token");
   }
 
   // If decimals is 0, we have an empty string for fraction

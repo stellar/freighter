@@ -1,7 +1,11 @@
 import { Asset, Networks } from "stellar-sdk";
 
 import { NetworkDetails } from "@shared/constants/stellar";
-import { getContractFnArgNames, isAssetSac } from "popup/helpers/soroban";
+import {
+  getContractFnArgNames,
+  isAssetSac,
+  parseTokenAmount,
+} from "popup/helpers/soroban";
 
 const futurenetDetails = {
   network: "FUTURENET",
@@ -176,5 +180,33 @@ describe("getContractFnArgNames", () => {
       definitions: { bump: { properties: { args: { properties: {} } } } },
     };
     expect(getContractFnArgNames(spec, "bump", 0)).toEqual([]);
+  });
+});
+
+describe("parseTokenAmount", () => {
+  it.each([
+    ["1.12", 2, "112"],
+    ["1.5", 2, "150"],
+    ["1.50", 1, "15"],
+    ["5.00", 0, "5"],
+    ["5", 0, "5"],
+    ["1", 7, "10000000"],
+    [".5", 2, "50"],
+    ["0", 2, "0"],
+  ])(
+    "converts %p with %p decimals to %p base units",
+    (value, decimals, units) => {
+      expect(parseTokenAmount(value, decimals).toFixed()).toBe(units);
+    },
+  );
+
+  it.each([
+    ["1.12345", 2],
+    ["1.1234567", 6],
+    ["1.5", 0],
+  ])("rejects %p for a token with %p decimals", (value, decimals) => {
+    expect(() => parseTokenAmount(value, decimals)).toThrow(
+      "more decimal places",
+    );
   });
 });

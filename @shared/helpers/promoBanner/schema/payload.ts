@@ -26,6 +26,11 @@ export const card = object({
 
 // The whole payload of a `promo_banner_<id>` flag, version 1. validate.ts
 // adds the rules that compare one part with another.
+//
+// The version stays at 1 until a wallet that reads these payloads is
+// released. A field added after that needs version 2, and a rule that
+// refuses the field below it, so released wallets skip the payload as a
+// newer version and do not report it as broken.
 export const payload = object({
   schema_version: literal(1),
   priority: optional(

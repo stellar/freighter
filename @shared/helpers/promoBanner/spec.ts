@@ -19,6 +19,13 @@ export const TOKEN_PATTERN = /^(?:native|[a-zA-Z0-9]{1,12}:[GC][A-Z2-7]{55})$/;
 // alone.
 export const HTTPS_URL_PATTERN = /^https:\/\/([a-zA-Z0-9.-]+)(?:[/?#]\S*)?$/;
 export const NOT_BLANK_PATTERN = /\S/;
+// A decimal above zero with up to seven places, as text. The lookahead
+// refuses zero. Shape only: the screen it fills checks it against the
+// balance.
+export const AMOUNT_PATTERN = /^(?=.*[1-9])(?:0|[1-9]\d{0,11})(?:\.\d{1,7})?$/;
+// A G, muxed M or contract C address. Shape only, no checksum: the screen
+// it fills validates it.
+export const RECIPIENT_PATTERN = /^(?:[GC][A-Z2-7]{55}|M[A-Z2-7]{68})$/;
 
 interface Base {
   // A note for people and for tools that read the shapes. The wallet never
@@ -42,6 +49,14 @@ export interface ImageUrlNode extends Base {
 }
 export interface TokenNode extends Base {
   kind: "token";
+}
+// An amount of a token, written as decimal text.
+export interface AmountNode extends Base {
+  kind: "amount";
+}
+// The address a payment goes to.
+export interface RecipientNode extends Base {
+  kind: "recipient";
 }
 // An id that no other button or link on the page uses.
 export interface IdNode extends Base {
@@ -101,6 +116,8 @@ export type SpecNode =
   | HttpsUrlNode
   | ImageUrlNode
   | TokenNode
+  | AmountNode
+  | RecipientNode
   | IdNode
   | StringNode
   | NumberNode
@@ -126,6 +143,8 @@ export const color = (): ColorNode => ({ kind: "color" });
 export const httpsUrl = (): HttpsUrlNode => ({ kind: "httpsUrl" });
 export const imageUrl = (): ImageUrlNode => ({ kind: "imageUrl" });
 export const token = (): TokenNode => ({ kind: "token" });
+export const amount = (): AmountNode => ({ kind: "amount" });
+export const recipient = (): RecipientNode => ({ kind: "recipient" });
 export const id = (): IdNode => ({ kind: "id" });
 export const string = (options: { max: number }): StringNode => ({
   kind: "string",
@@ -198,6 +217,8 @@ export type Infer<N> =
     ? Infer<I>
     : N extends
           | TextNode
+          | AmountNode
+          | RecipientNode
           | ColorNode
           | HttpsUrlNode
           | ImageUrlNode

@@ -2,7 +2,7 @@ import React from "react";
 import { Provider } from "react-redux";
 import { useLocation } from "react-router-dom";
 import { renderHook, act } from "@testing-library/react";
-import { StrKey } from "stellar-sdk";
+import { Asset, StrKey } from "stellar-sdk";
 import {
   makeDummyStore,
   TEST_PUBLIC_KEY,
@@ -14,6 +14,7 @@ import {
 } from "@shared/constants/stellar";
 import { useSendQueryParams } from "../useSendQueryParams";
 import {
+  saveAmount,
   saveDestination,
   saveAsset,
   saveCollectibleData,
@@ -94,6 +95,9 @@ describe("useSendQueryParams", () => {
             code: "USDC",
             issuer: "GCK3D3V2XNLLKRFGFFFDEJXA4O2J4X36HET2FE446AV3M4U7DPHO3PEM",
           };
+        }
+        if (canonical === "native") {
+          return Asset.native();
         }
         throw new Error("Invalid asset");
       },
@@ -252,6 +256,20 @@ describe("useSendQueryParams", () => {
       expect(dispatchSpy).toHaveBeenCalledWith(saveFederationAddress(""));
     });
 
+    it("should save a valid muxed account as destination", () => {
+      const muxedAccount =
+        "MBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLEAAAAAAAAAAAFJN3W";
+      mockUseLocation.mockReturnValue({
+        pathname: "/send",
+        search: `?destination=${muxedAccount}`,
+        state: null,
+      });
+
+      const { dispatchSpy } = renderHookWithStore();
+
+      expect(dispatchSpy).toHaveBeenCalledWith(saveDestination(muxedAccount));
+    });
+
     it("should save valid contract ID as destination", () => {
       mockUseLocation.mockReturnValue({
         pathname: "/send",
@@ -307,6 +325,96 @@ describe("useSendQueryParams", () => {
 
       expect(dispatchSpy).not.toHaveBeenCalledWith(
         saveDestination(expect.anything()),
+      );
+    });
+  });
+
+  describe("Amount query param", () => {
+    it("should save a well-formed amount", () => {
+      mockUseLocation.mockReturnValue({
+        pathname: "/send",
+        search: `?asset=${validAsset}&amount=10.5`,
+        state: null,
+      });
+
+      const { dispatchSpy } = renderHookWithStore();
+
+      expect(dispatchSpy).toHaveBeenCalledWith(saveAmount("10.5"));
+    });
+
+    it.each(["0", "-1", "1e3", "abc", "1.12345678", ""])(
+      "should ignore the amount %p",
+      (amount) => {
+        mockUseLocation.mockReturnValue({
+          pathname: "/send",
+          search: `?asset=${validAsset}&amount=${encodeURIComponent(amount)}`,
+          state: null,
+        });
+
+        const { dispatchSpy } = renderHookWithStore();
+
+        expect(dispatchSpy).not.toHaveBeenCalledWith(
+          saveAmount(expect.anything()),
+        );
+      },
+    );
+
+    it.each([
+      ["no asset selected", undefined],
+      ["an asset already selected", validAsset],
+    ])(
+      "should ignore the amount when its asset is invalid, with %s",
+      (_, selectedAsset) => {
+        mockUseLocation.mockReturnValue({
+          pathname: "/send",
+          search: "?asset=USDC:INVALID&amount=500",
+          state: null,
+        });
+
+        const { store } = renderHookWithStore({
+          ...defaultState,
+          transactionSubmission: {
+            ...transactionSubmissionInitialState,
+            transactionData: {
+              ...transactionSubmissionInitialState.transactionData,
+              asset: selectedAsset,
+            },
+          },
+        } as any);
+
+        const { transactionData } = (store.getState() as any)
+          .transactionSubmission;
+        expect(transactionData.asset).toBe(selectedAsset ?? "native");
+        expect(transactionData.amount).toBe(
+          transactionSubmissionInitialState.transactionData.amount,
+        );
+      },
+    );
+
+    it("should ignore an amount with no asset", () => {
+      mockUseLocation.mockReturnValue({
+        pathname: "/send",
+        search: "?amount=10.5",
+        state: null,
+      });
+
+      const { dispatchSpy } = renderHookWithStore();
+
+      expect(dispatchSpy).not.toHaveBeenCalledWith(saveAmount("10.5"));
+    });
+
+    it("should save an amount beside a destination and an asset", () => {
+      mockUseLocation.mockReturnValue({
+        pathname: "/send",
+        search: `?destination=${validEd25519PublicKey}&asset=native&amount=3`,
+        state: null,
+      });
+
+      const { dispatchSpy } = renderHookWithStore();
+
+      expect(dispatchSpy).toHaveBeenCalledWith(saveAmount("3"));
+      expect(dispatchSpy).toHaveBeenCalledWith(
+        saveDestination(validEd25519PublicKey),
       );
     });
   });

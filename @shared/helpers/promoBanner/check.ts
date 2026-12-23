@@ -3,6 +3,7 @@
 // Walks a payload against a shape from `schema/` and reports every value
 // that breaks it, with the path to that value.
 import {
+  AMOUNT_PATTERN,
   CaseNode,
   COLOR_PATTERN,
   Fields,
@@ -10,6 +11,7 @@ import {
   ID_PATTERN,
   ListNode,
   ObjectNode,
+  RECIPIENT_PATTERN,
   SpecNode,
   TOKEN_PATTERN,
 } from "./spec";
@@ -233,6 +235,16 @@ export const checkNode: Walk = (ctx, node, value, path) => {
     case "token":
       if (typeof value !== "string" || !TOKEN_PATTERN.test(value)) {
         fail(ctx, path, "not a valid token");
+      }
+      break;
+    case "amount":
+      if (typeof value !== "string" || !AMOUNT_PATTERN.test(value)) {
+        fail(ctx, path, "must be a positive amount with up to 7 decimals");
+      }
+      break;
+    case "recipient":
+      if (typeof value !== "string" || !RECIPIENT_PATTERN.test(value)) {
+        fail(ctx, path, "not a valid address");
       }
       break;
     case "id":

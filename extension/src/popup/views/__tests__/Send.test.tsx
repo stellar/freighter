@@ -604,10 +604,6 @@ describe("Send", () => {
           },
           transactionSubmission: {
             ...transactionSubmissionInitialState,
-            transactionData: {
-              ...transactionSubmissionInitialState.transactionData,
-              destination: testDestination,
-            },
             accountBalances: mockBalances,
           },
           tokenPaymentSimulation: tokenPaymentActions.initialState,
@@ -621,6 +617,79 @@ describe("Send", () => {
       const input = screen.getByTestId("send-to-input") as HTMLInputElement;
       expect(input).toBeDefined();
       expect(input.value).toBe(testDestination);
+    });
+  });
+
+  describe("query params with an asset", () => {
+    const testDestination =
+      "GBTYAFHGNZSTE4VBWZYAGB3SRGJEPTI5I4Y22KZ4JTVAN56LESB6JZOF";
+    const earlierDestination =
+      "GCQRIRNBBXZ6PCX7EGX5NDZBHS6X22TSHR5ANU77LBLQHAPPQS4X7GIG";
+
+    const renderSend = (search: string, storedDestination = "") =>
+      render(
+        <Wrapper
+          routes={[`${ROUTES.sendPayment}?${search}`]}
+          state={{
+            auth: {
+              error: null,
+              hasPrivateKey: true,
+              applicationState: ApplicationState.PASSWORD_CREATED,
+              publicKey,
+              allAccounts: mockAccounts,
+            },
+            settings: {
+              networkDetails: MAINNET_NETWORK_DETAILS,
+              networksList: DEFAULT_NETWORKS,
+            },
+            transactionSubmission: {
+              ...transactionSubmissionInitialState,
+              transactionData: {
+                ...transactionSubmissionInitialState.transactionData,
+                destination: storedDestination,
+              },
+              accountBalances: mockBalances,
+            },
+            tokenPaymentSimulation: tokenPaymentActions.initialState,
+          }}
+        >
+          <Send />
+        </Wrapper>,
+      );
+
+    it("shows the recipient from the URL over one from an earlier send", async () => {
+      renderSend(
+        `asset=native&destination=${testDestination}`,
+        earlierDestination,
+      );
+
+      expect(await screen.findByTestId("send-to-input")).toHaveValue(
+        testDestination,
+      );
+    });
+
+    it("does not show an earlier send's recipient when the URL has none", async () => {
+      renderSend("asset=native", earlierDestination);
+
+      expect(await screen.findByTestId("send-to-input")).toHaveValue("");
+    });
+
+    it("carries the recipient and the amount through to the amount step", async () => {
+      renderSend(`asset=native&amount=10.5&destination=${testDestination}`);
+
+      expect(await screen.findByTestId("send-to-input")).toHaveValue(
+        testDestination,
+      );
+      fireEvent.click(
+        await screen.findByTestId(
+          "send-to-btn-continue",
+          {},
+          { timeout: 3000 },
+        ),
+      );
+      expect(await screen.findByTestId("send-amount-amount-input")).toHaveValue(
+        "10.5",
+      );
     });
   });
 
@@ -889,10 +958,6 @@ describe("Send", () => {
           },
           transactionSubmission: {
             ...transactionSubmissionInitialState,
-            transactionData: {
-              ...transactionSubmissionInitialState.transactionData,
-              destination: validDestination,
-            },
             accountBalances: mockBalances,
           },
           tokenPaymentSimulation: tokenPaymentActions.initialState,
