@@ -33,6 +33,8 @@ export const HIDDEN_COLLECTIBLE_LIST = "hiddenCollectibleList";
 export const TEMPORARY_STORE_ID = "temporaryStore";
 export const TEMPORARY_STORE_EXTRA_ID = "temporaryStoreExtra";
 export const ETHENA_LAUNCH_BANNER_DISMISSED = "ethenaLaunchBannerDismissed";
+// The ids of the remote banners the user closed, as a list.
+export const DISMISSED_PROMO_BANNER_IDS = "dismissedPromoBannerIds";
 export const OVERRIDDEN_BLOCKAID_RESPONSE_ID = "overriddenBlockaidResponse";
 export const COLLECTIBLES_ID = "collectibles";
 export const IS_OPEN_SIDEBAR_BY_DEFAULT_ID = "isOpenSidebarByDefault";
