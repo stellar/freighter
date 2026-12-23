@@ -11,6 +11,10 @@ const WALLET_NAMESPACE = "translation";
 // nothing to translate and is left out.
 const SOURCE_LANGUAGE = "en";
 
+// True for English and its regional variants, such as `en-US`.
+const isSourceLanguage = (language: string | undefined) =>
+  language?.split("-")[0].toLowerCase() === SOURCE_LANGUAGE;
+
 // Each banner's translations are registered under a namespace of its own,
 // named after its flag.
 export const bannerNamespace = (bannerId: string) =>
@@ -132,11 +136,25 @@ const lookUp = (
 // the same English text, then falls back to the English. Each string
 // resolves alone: one with no translation falls back while the rest of the
 // banner stays translated.
+//
+// In English the text is returned as the payload has it, with no lookup.
+// Some of the wallet's English keys are not their own text (a few add a
+// full stop, a few are labels for a longer string), and a banner line equal
+// to one of those keys would otherwise show the wallet's wording.
 export const translateBannerText = (
   bannerId: string,
   english: string,
   { language, instance = i18n }: TranslateOptions = {},
-): string =>
-  lookUp(instance, bannerNamespace(bannerId), english, language) ||
-  lookUp(instance, WALLET_NAMESPACE, english, language) ||
-  english;
+): string => {
+  // `instance.language` is what i18next translates into when none is given.
+  // `resolvedLanguage` would be wrong here: it is English for a language the
+  // wallet does not ship, and a banner can still carry that language.
+  if (isSourceLanguage(language ?? instance.language)) {
+    return english;
+  }
+  return (
+    lookUp(instance, bannerNamespace(bannerId), english, language) ||
+    lookUp(instance, WALLET_NAMESPACE, english, language) ||
+    english
+  );
+};

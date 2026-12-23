@@ -16,6 +16,7 @@ const TITLE = "Meet Ethena on Stellar";
 const SUBTITLE = "USDe and sUSDe are now available.";
 const LEARN_MORE = "Learn more";
 const UNTRANSLATED = "Swap to USDe: now live.";
+const WALLET_KEY = "Transaction Rejected";
 
 const banner = {
   id: "ethena",
@@ -35,7 +36,13 @@ const makeInstance = async (language: string): Promise<I18n> => {
     lng: language,
     fallbackLng: "en",
     resources: {
-      en: { translation: { [LEARN_MORE]: "Learn more" } },
+      en: {
+        translation: {
+          [LEARN_MORE]: "Learn more",
+          // A wallet key whose English value is not the key itself.
+          [WALLET_KEY]: "Transaction Rejected.",
+        },
+      },
       pt: {
         translation: {
           [LEARN_MORE]: "Saiba mais",
@@ -108,6 +115,36 @@ describe("banner translations", () => {
     registerBannerTranslations(banner, instance);
     expect(translateBannerText("ethena", TITLE, { instance })).toBe(TITLE);
     expect(translateBannerText("other", TITLE, { instance })).toBe(TITLE);
+  });
+
+  it("keeps the payload's English when it matches a wallet key", async () => {
+    const instance = await makeInstance("en");
+    registerBannerTranslations(banner, instance);
+    expect(translateBannerText("ethena", WALLET_KEY, { instance })).toBe(
+      WALLET_KEY,
+    );
+  });
+
+  it("keeps the payload's English for a regional English", async () => {
+    const instance = await makeInstance("en-US");
+    registerBannerTranslations(banner, instance);
+    expect(translateBannerText("ethena", WALLET_KEY, { instance })).toBe(
+      WALLET_KEY,
+    );
+  });
+
+  it("keeps the payload's English when English is asked for", async () => {
+    const instance = await makeInstance("pt");
+    registerBannerTranslations(banner, instance);
+    expect(
+      translateBannerText("ethena", WALLET_KEY, { instance, language: "en" }),
+    ).toBe(WALLET_KEY);
+    expect(
+      translateBannerText("ethena", WALLET_KEY, {
+        instance,
+        language: "en-GB",
+      }),
+    ).toBe(WALLET_KEY);
   });
 
   it("can translate into a language other than the wallet's", async () => {
