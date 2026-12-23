@@ -50,6 +50,7 @@ import {
   OVERRIDDEN_BLOCKAID_RESPONSE_ID,
   REBRAND_ANNOUNCEMENT_STATUS_ID,
   RECENT_ADDRESSES,
+  REJECTED_PROMO_BANNER_REPORTS,
   RECENT_PROTOCOLS,
   STORAGE_VERSION,
   TEMPORARY_STORE_EXTRA_ID,
@@ -313,11 +314,13 @@ describe("RESET_WALLET", () => {
       TEMPORARY_STORE_ID,
       TOKEN_ID_LIST,
     ];
-    // Not top-level browser.storage.local keys: the metrics keys live in page
-    // localStorage, and TEMPORARY_STORE_EXTRA_ID is nested in temporaryStore.
+    // Not top-level browser.storage.local keys: the metrics keys and the
+    // rejected banner reports live in page localStorage, and
+    // TEMPORARY_STORE_EXTRA_ID is nested in temporaryStore.
     const notInStorageLocal = [
       METRICS_DATA,
       METRICS_USER_ID,
+      REJECTED_PROMO_BANNER_REPORTS,
       ACCOUNT_FUNDING_RECORDS_ID,
       TEMPORARY_STORE_EXTRA_ID,
     ];
