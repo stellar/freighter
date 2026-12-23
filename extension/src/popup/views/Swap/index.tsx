@@ -150,7 +150,9 @@ export const Swap = () => {
     // Blockaid verdict. Saving its code and issuer as details lets the amount
     // screen scan it, and the review then warns on a flagged token.
     let paramDestinationDetails: DestinationTokenDetails | null = null;
-    if (destinationAssetParam) {
+    // A destination equal to the source is ignored and the default applies,
+    // since a token cannot be swapped for itself.
+    if (destinationAssetParam && destinationAssetParam !== sourceAsset) {
       try {
         const { code, issuer } = getAssetFromCanonical(destinationAssetParam);
         destinationAsset = destinationAssetParam;

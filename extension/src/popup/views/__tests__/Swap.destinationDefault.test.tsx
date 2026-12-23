@@ -193,6 +193,46 @@ describe("Swap destination default (USDC)", () => {
     });
   });
 
+  it("ignores a native destination_asset when the source defaults to native", async () => {
+    renderSwap({
+      networkDetails: TESTNET_NETWORK_DETAILS,
+      routes: ["/swap?destination_asset=native"],
+    });
+
+    await waitFor(() => {
+      expect(getDestinationAsset()).toBe(TESTNET_USDC);
+    });
+    expect(getDestinationTokenDetails()).toBeNull();
+  });
+
+  it("ignores a destination_asset equal to a source that is the network USDC", async () => {
+    const usdc = encodeURIComponent(TESTNET_USDC);
+    renderSwap({
+      networkDetails: TESTNET_NETWORK_DETAILS,
+      routes: [`/swap?source_asset=${usdc}&destination_asset=${usdc}`],
+    });
+
+    await waitFor(() => {
+      expect(getDestinationAsset()).toBe("native");
+    });
+    expect(getDestinationTokenDetails()).toBeNull();
+  });
+
+  it("ignores a destination_asset equal to any other source", async () => {
+    const aqua = encodeURIComponent(
+      "AQUA:GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA",
+    );
+    renderSwap({
+      networkDetails: TESTNET_NETWORK_DETAILS,
+      routes: [`/swap?source_asset=${aqua}&destination_asset=${aqua}`],
+    });
+
+    await waitFor(() => {
+      expect(getDestinationAsset()).toBe(TESTNET_USDC);
+    });
+    expect(getDestinationTokenDetails()).toBeNull();
+  });
+
   it("scans a destination that comes from the URL", async () => {
     const issuer = "GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA";
     const scanAssetBulk = jest
